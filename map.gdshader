@@ -6,17 +6,13 @@ global uniform float map_edge;
 uniform sampler2D land:filter_linear,repeat_disable;
 uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
-// Each original climate quadrant has its own mip chain and its old
-// guard. Reflect before sampling; pre-fold gradients avoid seams at turns.
-uniform sampler2DArray materials:filter_linear_mipmap,repeat_disable;
+// Each quadrant has its own mip guard. Reflect the sampling coordinates
+// before the guard, with pre-fold gradients to avoid bright seams at turns.
+uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
- // Layer dimensions are half the old atlas. Double both UV guard
- // and explicit gradients to preserve the exact base texel coordinates
- // and LOD footprint. Still one texture sample per swatch.
- float layer=quadrant.x+2.*quadrant.y;
- return textureGrad(materials,vec3(.036+.928*folded,layer),dFdx(q)*.928,dFdy(q)*.928).rgb;
+ return textureGrad(materials,.5*quadrant+.018+.464*folded,dFdx(q)*.464,dFdy(q)*.464).rgb;
 }
 vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
  // World locked. Long folds, broken margins and grit use unrelated scales.

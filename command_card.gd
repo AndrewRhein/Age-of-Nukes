@@ -4,34 +4,13 @@ extends RefCounted
 const Manual=preload("res://field_manual.gd")
 const CAPTIONS={
  "homebase":"HQ","idle":"Idle","workers":"Workers","army":"Army","production":"Projects","clear":"Clear","center":"Center","map":"Map",
- # Current illustrated construction buildings deliberately have no overlaid
- # names. Their recognizable full icons, exact hover names and quotes remain.
- # Legacy unused keys are retained, as are all non-building action labels.
- "dock":"Dock","power":"Power","worker":"Worker","trade":"Truck","cargo":"Cargo","fishing":"Fishing",
+ "hq":"HQ","home":"House","flats":"Apts","office":"Office","farm":"Barn","field":"Field","lumber":"Lumber","mine":"Mining","market":"Market","townCenter":"Town","university":"Study","oil":"Oil","refinery":"Refinery","dock":"Dock","port":"Port","airport":"Airport","runway":"Runway","power":"Power","hospital":"Hospital","road":"Road","bridge":"Bridge","worker":"Worker","trade":"Truck","cargo":"Cargo","fishing":"Fishing",
  "rally":"Rally","stop":"Stop","vision":"Sight","fish":"Fish","demolition":"Remove","repeatWorkers":"Repeat","buildPriority":"Priority","communityWorkday":"Workday",
  "districtHousing":"Housing","districtExchange":"Exchange","districtCancel":"Cancel","annexFood":"Food","annexTimber":"Timber","annexSteel":"Steel","annexCancel":"Cancel",
  "civicRelief":"Relief","civicSettlers":"Invite","civicRenewal":"Renew","sanctuaryCharter":"Charter","sanctuaryCancel":"Cancel","sanctuaryArchive":"Archive","sanctuaryArchiveCancel":"Cancel","invoker":"Invoker","invokerHush":"Hush","invokerStone":"Stone","invokerTide":"Tide","invokerMend":"Mend","invokerCancel":"Cancel",
- "tools":"Tools","agricultureII":"Farm II","agricultureIII":"Farm III","forestryII":"Wood II","forestryIII":"Wood III","miningII":"Steel II","miningIII":"Steel III","extractionII":"Oil II","extractionIII":"Oil III","tradeRoute":"Freight",
+ "tools":"Tools","agricultureII":"Farm II","agricultureIII":"Farm III","forestryII":"Wood II","forestryIII":"Wood III","miningII":"Steel II","miningIII":"Steel III","tradeRoute":"Freight",
  "lock":"Lock","unlock":"Unlock","unload":"Unload","engineering":"Build","orders":"Orders"
 }
-# Only the four existing civilian resource programs qualify. The source
-# metadata must also confirm the two-step shape and direct prerequisite;
-# unrelated/branched research and all other producer offers remain untouched.
-const RESOURCE_PAIRS={"farm":["agricultureII","agricultureIII"],"lumber":["forestryII","forestryIII"],"mine":["miningII","miningIII"],"refinery":["extractionII","extractionIII"]}
-static func research_pair(site,types)->Array:
- var pair=RESOURCE_PAIRS.get(site,[])
- if pair.is_empty():return []
- var first=types.get(pair[0],{})
- var next=types.get(pair[1],{})
- if not first.get("tech",false) or not next.get("tech",false):return []
- if first.get("facility","")!=site or next.get("facility","")!=site:return []
- if first.get("study","")!="" or next.get("study","")!=pair[0]:return []
- if first.get("steps",[])!=pair or next.get("steps",[])!=pair:return []
- if not first.has("resource") or first.get("resource")!=next.get("resource") or not first.has("program") or first.program!=next.get("program"):return []
- for key in types.get(site,{}).get("train",[]):
-  if not key in pair and types.get(key,{}).get("study","") in pair:return []
- return pair
-
 static func caption(key,font,width)->String:
  var label=str(CAPTIONS.get(key,""))
  return label if Manual.measure(label,width,font,10) else ""

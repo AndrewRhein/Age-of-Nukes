@@ -380,7 +380,7 @@ console.log('Pass: opt-in field crews, existing claims, terrain, ownership and l
   o.stock=Math.floor(o.initialStock*.2);assert.equal(nodeStage(o),2)
  }
  // Every tree and resource sprite number the engine hands out has baked art.
- const art=JSON.parse((await import('node:fs')).readFileSync('data/nature-derived-sprites.json','utf8'))
+ const art=JSON.parse((await import('node:fs')).readFileSync('data/nature-sprites.json','utf8'))
  for(const o of w.objs.filter(o=>o.i<0))assert(art.kinds[o.sprite]?.length>=(o.r===1?2:3),'no nature art for sprite '+o.sprite)
  for(const k of [11,12,13])assert(art.kinds[k],'desert palms missing')
  console.log('Pass: resource depletion stages and nature art')

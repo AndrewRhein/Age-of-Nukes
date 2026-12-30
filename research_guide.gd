@@ -1,6 +1,5 @@
 extends Control
 const Discovery=preload("res://research_discovery.gd")
-const Nation=preload("res://nation.gd")
 # Read-only catalog of actual civilian research and age advances. The graph
 # remains the place to browse all production; this reference never orders work.
 const GROUPS=["All civilian research","Age advances","Worker logistics","Food","Timber","Steel","Oil","Municipal Works","Freight Logistics"]
@@ -44,10 +43,6 @@ var fields={}
 var locate:Button
 var updated_size=Vector2.ZERO
 var elapsed=1.
-var scope_waiting=false
-var last_report_context=[]
-var held_list_scroll=0.
-var held_detail_scroll=0
 
 func _init(owner):
  deck=owner
@@ -198,19 +193,11 @@ func _process(dt):
   deck.close_research_browser()
   return
  if updated_size!=g.size:arrange();signature=[]
- # Follow can change the seat at the same simulation tick while mounted.
- # Clear old fields immediately, then resume when the actual tag matches.
- if report_context()!=last_report_context:
-  elapsed=0.
-  sync()
-  return
- if scope_waiting:return
  elapsed+=dt
  if elapsed>=.15:elapsed=0.;sync()
 # Main gives this modal first refusal before global chat/build/group shortcuts.
 func global_key(e):
  if not valid():return false
- if report_context()!=last_report_context or not Nation.ready(deck):sync()
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode in [KEY_ESCAPE,KEY_F2]:deck.toggle_tree();return true
   if e.keycode==KEY_F5:deck.toggle_nation();return true
@@ -238,9 +225,7 @@ func reset_filters(refresh=true):
  search.text="";categories.select(0);statuses.select(0);signature=[]
  if refresh:sync()
 func navigate(key):
- if not valid():return
- if report_context()!=last_report_context or not Nation.ready(deck):sync();return
- if not entries.has(key) or not key in choices():return
+ if not valid() or not entries.has(key) or not key in choices():return
  reset_filters(false);selected=key;detail.scroll_vertical=0
  sync();rows.grab_focus();rows.ensure_current_is_visible()
 func valid():
@@ -356,48 +341,10 @@ func matches(row):
  if status_filter==2:return not row.status in ["Available","Queued","Researched"]
  if status_filter==3:return row.status in ["Queued","Researched"]
  return true
-func report_context():
- return [int(g.session.seat),g.session.get("watch",false),Nation.ready(deck)]
-
-func wait_for_report():
- context.text="Watching: "+str(deck.db.nations[deck.faction][0])+" · Waiting for matching research report"
- if scope_waiting:return
- scope_waiting=true
- held_list_scroll=rows.get_v_scroll_bar().value
- held_detail_scroll=detail.scroll_vertical
- var focused=get_viewport().gui_get_focus_owner()
- var restore_focus=focused==locate or focused==related_jump or focused in related_buttons.values()
- # Keep query, filters and chosen key. Remove every previous live row,
- # quote, progress tooltip and link until its report is verified.
- signature=[]
- list_signature=[]
- row_keys=[]
- entries={}
- rows.clear()
- for key in fields:
-  fields[key].text=""
-  fields[key].tooltip_text=""
- fields.name.text="Waiting for research report"
- fields.effect.text="The previous player's research is hidden until the matching report arrives."
- progress_bar.hide()
- progress_bar.tooltip_text=""
- show_related("")
- count_label.text="Waiting for report"
- locate.disabled=true
- locate.text="Locate research site"
- locate.tooltip_text="Waiting for the followed player's research report."
- if restore_focus:rows.grab_focus()
-
 func sync():
  if not valid():return
  # Followed faction can change even if the simulation tick has not advanced.
  deck.faction=int(g.session.players[int(g.session.seat)].civ)
- last_report_context=report_context()
- if not Nation.ready(deck):
-  wait_for_report()
-  return
- var resumed=scope_waiting
- scope_waiting=false
  var snap=snapshot()
  var fresh={}
  for key in choices():fresh[key]=info(key,snap)
@@ -441,22 +388,12 @@ func sync():
   if selected and not rows.is_selected(row_keys.find(selected)):rows.select(row_keys.find(selected));rows.ensure_current_is_visible()
  count_label.text="%d of %d research choices"%[row_keys.size(),entries.size()]
  show_details()
- if resumed and old==selected and selected:
-  restore_scope_scroll.call_deferred([selected,query,category,status_filter,last_report_context],held_list_scroll,held_detail_scroll)
-func restore_scope_scroll(context_key,list_scroll,detail_offset):
- if not valid() or not Nation.ready(deck) or context_key!=[selected,query,category,status_filter,report_context()]:return
- rows.get_v_scroll_bar().value=list_scroll
- detail.scroll_vertical=detail_offset
 func on_row(i):
- if not valid():return
- if report_context()!=last_report_context or not Nation.ready(deck):sync();return
  if i>=0 and i<row_keys.size():
   var next=str(row_keys[i])
   if selected!=next:detail.scroll_vertical=0
   selected=next;show_details()
 func show_details():
- if not valid():return
- if report_context()!=last_report_context or not Nation.ready(deck):sync();return
  if not entries.has(selected):
   for key in fields:fields[key].text=""
   fields.name.text="No matching research"
@@ -511,9 +448,7 @@ func show_related(key):
   related_buttons[target]=b
  if related_buttons.has(focus_key):related_buttons[focus_key].grab_focus()
 func focus_related():
- if not valid():return
- if report_context()!=last_report_context or not Nation.ready(deck):sync();return
- if related_buttons.is_empty():return
+ if not valid() or related_buttons.is_empty():return
  var first=related_buttons.values()[0]
  first.grab_focus()
  detail.ensure_control_visible(first)

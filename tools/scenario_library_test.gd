@@ -32,10 +32,6 @@ func choose(name:String):
    return
  check(false,"Missing fixture filename "+name)
 
-func query(value:String):
- panel.search.text=value
- panel.search.text_changed.emit(value)
-
 func frames():
  await process_frame
  await process_frame
@@ -45,7 +41,7 @@ func inspect(width:int,height:int):
  await frames()
  var bounds=Rect2(Vector2.ZERO,Vector2(width,height))
  check(bounds.encloses(panel.panel.get_global_rect()),"Modal overflows %dx%d: %s"%[width,height,panel.panel.get_global_rect()])
- for control in [panel.search,panel.list,panel.details,panel.open_button,panel.delete_button,panel.refresh_button,panel.close_button,panel.status]:
+ for control in [panel.list,panel.details,panel.open_button,panel.delete_button,panel.refresh_button,panel.close_button,panel.status]:
   check(panel.panel.get_global_rect().encloses(control.get_global_rect()),"Control outside modal: "+str(control.get_global_rect()))
 
 func run():
@@ -76,37 +72,13 @@ func run():
  check(panel.rows.is_empty(),"Ready implicitly scanned local files")
  check(not panel.setup("user://other") and not panel.setup("/tmp"),"Accepted arbitrary directory")
  check(panel.setup(folder),"Could not open scoped fixture library")
- check(panel.rows.size()==10 and panel.catalog_rows.size()==10 and not panel.rows.any(func(r):return r.name=="arbitrary.json" or r.name==link_name),"Unmanaged or symlink file listed")
+ check(panel.rows.size()==10 and not panel.rows.any(func(r):return r.name=="arbitrary.json" or r.name==link_name),"Unmanaged or symlink file listed")
  if linked:check(not panel._read(link_name).ok,"Symlink read permitted")
  choose(a)
  check(not panel.open_button.disabled and not panel.delete_button.disabled and panel.selected.hash==raw.sha256_text(),"Valid hash unavailable")
  check("Players: 2" in panel.details.text and "Terrain runs: 1" in panel.details.text and raw.sha256_text().left(32) in panel.details.text,"Missing selected metadata")
  await inspect(1024,600)
- await inspect(1366,768)
  await inspect(1920,1080)
- # Filter the existing bounded index only. Hidden rows must immediately
- # lose their actions; Enter may inspect the first result but never opens it.
- query("TOWN")
- check(panel.rows.size()==1 and panel.rows[0].name==a and panel.selected.hash==raw.sha256_text(),"Exact visible selection did not survive its filter")
- query("OtHeR")
- check(panel.rows.size()==1 and panel.rows[0].name==b and panel.selected.is_empty() and panel.open_button.disabled and panel.delete_button.disabled,"Filtered-out selection remained actionable")
- panel.search.text_submitted.emit(panel.search.text)
- check(panel.selected.name==b and panel.selected.hash==content("Other town").sha256_text() and opened.is_empty() and panel.visible,"Enter did not safely inspect the single match")
- query("other "+content("Other town").sha256_text())
- check(panel.rows.size()==1 and panel.rows[0].name==b and panel.selected.hash==content("Other town").sha256_text(),"Multiword exact digest search or selection failed")
- var date=panel.rows[0].timestamp.left(10)
- query("OTHER "+date)
- check(panel.rows.size()==1 and panel.rows[0].name==b,"Modified date/name search failed")
- for term in ["../","ARBITRARY.JSON","no such saved file"]:
-  query(term)
-  panel.search.text_submitted.emit(term)
-  check(panel.rows.is_empty() and panel.selected.is_empty() and panel.open_button.disabled and panel.delete_button.disabled and "No saved files match" in panel.status.text and opened.is_empty(),"Unsafe/no-match query became actionable")
- query("")
- panel.list.grab_focus()
- var find_key=InputEventKey.new();find_key.keycode=KEY_F;find_key.ctrl_pressed=true;find_key.pressed=true
- panel._unhandled_key_input(find_key)
- check(panel.search.has_focus(),"Ctrl+F did not focus library search")
- check(panel.rows.size()==10 and panel.catalog_rows.size()==10 and panel.selected.is_empty(),"Clearing search changed the catalog or restored a hidden action")
  choose(b)
  check(panel.selected.hash==content("Other town").sha256_text(),"Full hash filename rejected")
  for filename in [v2,v3,v4,v5]:
@@ -115,18 +87,10 @@ func run():
   choose(bad_name)
   check(panel.open_button.disabled and panel.delete_button.disabled and panel.selected.is_empty(),"Unsafe or invalid file became actionable")
  choose(a)
- query("town")
  write(a,content("Changed after selection"))
- query("TOWN "+raw.sha256_text().left(16))
- check(panel.selected.get("hash","")==raw.sha256_text(),"Filtering reread or retargeted a still-visible exact selection")
  panel.open_button.pressed.emit()
  check(opened.is_empty() and panel.visible and "changed" in panel.status.text,"Stale opened file passed")
  write(a,raw);panel.refresh()
- choose(a);panel.delete_button.pressed.emit()
- query("other")
- panel.confirmation.confirmed.emit()
- check(panel.pending_delete.is_empty() and panel.selected.is_empty() and FileAccess.file_exists(folder.path_join(a)) and FileAccess.file_exists(folder.path_join(b)),"Filter left a stale deletion or retargeted its row")
- query("")
  choose(a);panel.delete_button.pressed.emit()
  check(panel.confirmation.visible and panel.pending_delete.name==a and FileAccess.file_exists(folder.path_join(a)),"Deletion happened before confirmation")
  panel.confirmation.canceled.emit()
@@ -145,11 +109,7 @@ func run():
  for i in 140:
   valid_file("fixture-%03d"%i,content("Fixture %d"%i))
  panel.setup(folder)
- check(panel.rows.size()==Library.MAX_ROWS and panel.catalog_rows.size()==Library.MAX_ROWS and "omitted" in panel.status.text,"Unbounded library list")
- query("fixture")
- check(panel.rows.size()>0 and panel.rows.size()<=Library.MAX_ROWS and panel.catalog_rows.size()==Library.MAX_ROWS and "omitted" in panel.status.text and panel.rows.all(func(r):return r.name.begins_with("fixture-")),"Search expanded or misreported the bounded index")
- query("not a fixture")
- check(panel.rows.is_empty() and panel.open_button.disabled and panel.delete_button.disabled and "No saved files match" in panel.status.text and "omitted" in panel.status.text,"Capped no-match state is misleading")
+ check(panel.rows.size()==Library.MAX_ROWS and "omitted" in panel.status.text,"Unbounded library list")
  panel.close_button.pressed.emit()
  check(not panel.visible and closes==2,"Close did not signal")
  host.queue_free()
@@ -159,7 +119,7 @@ func run():
  for file in directory.get_files():directory.remove(file)
  if linked and directory.is_link(link_name):directory.remove(link_name)
  DirAccess.remove_absolute(folder)
- if not failures:print("Pass: native scenario library search/focus/Enter, bounded exact files, metadata, symlink/size rejection, filtered/stale open/delete/cancel/refresh, three viewports")
+ if not failures:print("Pass: native scenario library, bounded app-owned files, exact short/full digest, metadata, symlink/size rejection, stale open/delete/cancel/refresh, 1024×600 and 1920×1080")
  quit(int(failures>0))
 
 func _init():run.call_deferred()

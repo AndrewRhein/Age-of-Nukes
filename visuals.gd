@@ -48,10 +48,6 @@ var roster
 var local_seat=-1
 var mini
 var forest
-# Use the optional area-filtered texture only for the current, explicitly
-# fully revealed map. The fogged chart keeps its existing texture path.
-var minimap_all_visible=false
-var minimap_source_current=false
 var wells={}
 var scouted_wells=null
 
@@ -62,8 +58,6 @@ class Forest:
  var texture: ImageTexture
  var trees={}
  var canopy_color: Color
- var filtered: ImageTexture
- var filter_dirty=true
 
  func _init(terrain,resources,desert):
   image=terrain
@@ -81,27 +75,7 @@ class Forest:
   var color=canopy_color if standing else entry[1]
   if image.get_pixelv(entry[0])==color:return false
   image.set_pixelv(entry[0],color)
-  filter_dirty=true
   return true
-
- # Native trilinear minification before the diamond transform reduces
- # fine tree/shore aliasing. Keep the source texture intact for fogged
- # charts. Build lazily only after actual observed forest changes.
- static func minified_image(source:Image)->Image:
-  var down=source.duplicate()
-  down.convert(Image.FORMAT_RGBA8)
-  var edge=mini(184,roundi(source.get_width()*.87))
-  down.resize(edge,edge,Image.INTERPOLATE_TRILINEAR)
-  return down
-
- func prefiltered():
-  if not filter_dirty and filtered:return filtered
-  var down=minified_image(image)
-  # This small texture changes only with the observed source image.
-  # Retained chart draw commands keep the previous image until redrawn.
-  filtered=ImageTexture.create_from_image(down)
-  filter_dirty=false
-  return filtered
 
  func update(packet):
   var changed=false
@@ -375,8 +349,6 @@ var mapn=208
 func resize_map(n):
  mapn=n
  RenderingServer.global_shader_parameter_set("map_edge",float(n))
- minimap_all_visible=false
- minimap_source_current=false
  shade=null
  fog.set_image(clear_sky())
 func clear_sky():
@@ -401,33 +373,9 @@ func launcher_length(f):
  if rig and rig.has("length"):return float(rig.length)
  return 1.
 
-# Require both exact current sight and a completely transparent native
-# veil. A single remembered/unexplored cell, invalid/missing map, or
-# inconsistent packet fails closed. The byte count cheaply rejects
-# ordinary partial fog before scanning alpha, and no filtering is done.
-func classify_minimap_visibility(sight,overlay):
- minimap_all_visible=false
- if not minimap_source_current:return
- var dimensions=Vector2i(mapn,mapn)
- if not sight or not overlay or sight.get_size()!=dimensions or overlay.get_size()!=dimensions:return
- if sight.get_format()!=Image.FORMAT_L8 or overlay.get_format()!=Image.FORMAT_LA8:return
- if sight.get_data().count(255)!=mapn*mapn:return
- minimap_all_visible=not overlay.get_used_rect().has_area()
-
-func minimap_prefilter():
- if not minimap_source_current or not minimap_all_visible or not forest or forest.image.get_size()!=Vector2i(mapn,mapn):return null
- return forest.prefiltered()
-
-func install_minimap(terrain_image,resources,dry):
- minimap_all_visible=false
- forest=Forest.new(terrain_image,resources,dry)
- mini=forest.texture
- minimap_source_current=forest.image.get_size()==Vector2i(mapn,mapn)
-
 # The same maps, already unpacked by intake.gd.
 func show_fog(sight,light,overlay):
  visibility=sight
- classify_minimap_visibility(sight,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  fog.update(light)
@@ -437,15 +385,12 @@ func set_fog(b64,mask):
  var img=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
  visibility=img
  var overlay=Image.create_from_data(mapn,mapn,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
- classify_minimap_visibility(img,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  img.generate_mipmaps()
  fog.update(img)
 
 const Figures=preload("res://figures.gd")
-const PastureFigures=preload("res://pasture_figures.gd")
-var pasture
 var animals={}
 func walk_figure(actor,moving,time):
  for index in actor[1].size():
@@ -460,26 +405,15 @@ func wildlife(rows,dt,time):
   if not animals.has(id):
    var node=Node3D.new()
    scene.add_child(node)
-   var actor
-   if v.k in ["horse","cow"]:
-    if not pasture:pasture=PastureFigures.new()
-    actor=pasture.figure(node,v.k,id)
-   else:actor=Figures.new().figure(node,v.k)
+   var actor=Figures.new().figure(node,v.k)
    animals[id]=[node,actor]
    node.position=Vector3(v.x,0,v.y)
-   if v.k=="horse":
-    actor[0].rotation.y=-v.angle
-    add_shadow(node,1.55,.57)
-   elif v.k=="cow":
-    actor[0].rotation.y=-v.angle
-    add_shadow(node,1.55,.76)
-   else:add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
+   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
   var animal=animals[id]
   var blend=1.-exp(-dt*18.)
   animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
   animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
-  if animal[1].size()>2:pasture.animate(animal[1],v.move,time,throttle)
-  else:walk_figure(animal[1],v.move,time+id)
+  walk_figure(animal[1],v.move,time+id)
  for id in stale:
   stale[id][0].queue_free()
   animals.erase(id)
@@ -494,8 +428,6 @@ func observe_surge(events:Array,reactions:Array,corrected=false):
  fx.surge.observe(events,corrected)
 
 func reset():
- minimap_all_visible=false
- minimap_source_current=false
  surge_reactions.clear()
  surge_tick=0.
 
@@ -570,7 +502,8 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  hills_usec=Time.get_ticks_usec()-t0
  var mi=Terrain.minimap(raw,mapn,paint,relief)
  Terrain.cliff_marks(mi,info.get("cliffs",[]))
- install_minimap(mi,info.nodes,desert)
+ forest=Forest.new(mi,info.nodes,desert)
+ mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -728,7 +661,7 @@ func add_shadow(parent,sx,sz,box=false):
 
 # Keep the contributor's baked sheet at strategic zoom. The same kind and
 # depletion stage select a depth-writing mesh at normal and close zoom.
-var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
 var grove
 var detailed_nature=true
 # A pan retires one strip before drawing the next. Keep a bounded set of
@@ -738,7 +671,7 @@ var spare_plants=[]
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():
- textures.nature=load("res://art/%s.png"%str(nature.texture))
+ textures.nature=load("res://art/nature.png")
  # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
  # and avoid a texture readback during hover or on each zoom change.
  nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)

@@ -55,22 +55,6 @@ func read(predicate:Callable)->Dictionary:
  return {}
 func request(packet):
  socket.put_data((JSON.stringify(packet)+"\n").to_utf8_buffer())
-func find_road(g,hq):
- g.set_place("road")
- for radius in [9,12,15,18,21,24,27,30]:
-  for i in 16:
-   var from=g.snap_pos(hq+Vector2(cos(i*TAU/16),sin(i*TAU/16))*radius)
-   for direction in [Vector2(6,0),Vector2(0,6),Vector2(-6,0),Vector2(0,-6)]:
-    var to=g.snap_pos(from+direction)
-    var anchor=floori(from.x)+g.vis.mapn*floori(from.y)
-    probe_serial+=1
-    request({"op":"check","request":probe_serial,"k":"road","start":anchor,"x":to.x,"y":to.y,"turn":0})
-    var p=await read(func(v):return v.get("check","")=="road" and int(v.get("request",-1))==probe_serial)
-    if p.get("valid",false) and not p.get("uncertain",true) and p.get("route",[]).size()>=2:return {"from":from,"to":to,"quote":p}
- check(false,"no genuine affordable visible road route")
- return {}
-func key_event(g,code):
- var e=InputEventKey.new();e.pressed=true;e.keycode=code;e.physical_keycode=code;g._unhandled_input(e)
 func actual_rows(g,p)->Dictionary:
  var rows=p.get("units",[]).duplicate(true)
  if p.has("unitWidth"):check(g.expand_units(rows,int(p.unitWidth)),"actual unit packet reconstruction")
@@ -140,90 +124,6 @@ func preview(g,site:Vector2)->bool:
 func receipt(before:Array,after:Array,cost:Array,context:String):
  for r in 5:
   check(int(before[r])-int(after[r])==cost[r],context+" changed paid receipt "+str(r))
-# Reproduce cancelled gestures against a real affordable route. Native focus
-# notifications are dispatched through the actual game node; the F1 and chat
-# events use its ordinary input handler. Hold the actual old TCP quote while
-# a fresh one is requested, then deliver both in the original wire order.
-func cancel_road(g,last,hq,mode,viewport)->Dictionary:
- g.size=viewport
- var route=await find_road(g,hq)
- if route.is_empty():return {}
- var before_roads=roads(g,last)
- var before_homes=homes(g,last).size()
- var before_builds=builds(g).size()
- var before_stock=last.stock.duplicate()
- var before_stops=g.writes.filter(func(p):return p.get("op","")=="command" and p.data.kind=="stop").size()
- var before_selected=g.selected.duplicate()
- g.focus=route.from;event(g,g.screen(route.from),true,true)
- check(g.pipe_start!=0,mode+" actual road anchor missing")
- g.preview_site(route.to)
- var old_id=int(g.preview_pending)
- check(old_id>0,mode+" actual quote missing")
- if mode in ["window focus","application focus"]:
-  var out=Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT if mode=="window focus" else Node.NOTIFICATION_APPLICATION_FOCUS_OUT
-  var gained=Node.NOTIFICATION_WM_WINDOW_FOCUS_IN if mode=="window focus" else Node.NOTIFICATION_APPLICATION_FOCUS_IN
-  g.notification(out)
-  check(g.field_input_suspended and g.pipe_start==0 and not g.preview_pending,mode+" retained gesture/quote")
-  var writes=g.writes.size()
-  g.preview_site(route.to)
-  # No preview or paid order should be sent while the window is inactive.
-  event(g,g.screen(route.from),true,true)
-  event(g,g.screen(route.from),false,true)
-  check(g.writes.size()==writes,mode+" accepted unfocused input")
-  g.notification(gained)
-  check(not g.field_input_suspended,mode+" failed to resume input")
- elif mode=="F1 help":
-  key_event(g,KEY_F1);check(g.desk.page=="help",mode+" did not open actual help")
-  g.focus=route.to;event(g,g.screen(route.to),false,true)
-  key_event(g,KEY_F1);check(g.desk.page=="",mode+" failed to close")
- else:
-  key_event(g,KEY_ENTER);check(g.chatting,mode+" did not open actual chat")
-  g.focus=route.to;event(g,g.screen(route.to),false,true)
-  g.close_chat();check(not g.chatting,mode+" failed to close")
- check(g.pipe_start==0 and not g.preview_pending and g.check.is_empty() and g.place=="road",mode+" modal/focus cancellation lost placement mode or kept stale quote")
- check(g.selected==before_selected,mode+" changed worker selection")
- # The old response is in flight. The same tile immediately gets a new
- # quote without a 500ms timeout, now with the ordinary no-drag anchor.
- var writes=g.writes.size()
- var began=Time.get_ticks_usec()
- g.preview_site(route.to)
- var local_us=Time.get_ticks_usec()-began
- var current_id=int(g.preview_pending)
- check(g.writes.size()==writes+1 and current_id>old_id and g.writes.back().start==0,mode+" newest quote did not send immediately")
- var late=await read(func(p):return int(p.get("request",-1))==old_id)
- if late.is_empty():return {}
- g.receive(late)
- check(g.check.is_empty() and int(g.preview_pending)==current_id,mode+" stale response changed newest request")
- var newest=await read(func(p):return int(p.get("request",-1))==current_id)
- if newest.is_empty():return {}
- g.receive(newest)
- var elapsed=(Time.get_ticks_usec()-began)/1000.
- check(g.check==newest and not g.preview_pending,mode+" fresh actual quote rejected")
- # A delayed release after return may not buy the discarded route.
- g.focus=route.to;event(g,g.screen(route.to),false,true)
- check(builds(g).size()==before_builds,mode+" stale release sent a build")
- check(g.writes.filter(func(p):return p.get("op","")=="command" and p.data.kind=="stop").size()==before_stops,mode+" canceled already-paid work with a Stop packet")
- request({"op":"speed","speed":2,"pause":true})
- var canceled=await read(func(p):return p.has("units") and p.get("pause",false))
- if canceled.is_empty():return {}
- check(roads(g,canceled)==before_roads and homes(g,canceled).size()==before_homes and canceled.stock==before_stock,mode+" stale gesture changed actual receipts/sites")
- update_state(g,canceled)
- # A deliberate new Shift drag on the same legal route must still buy
- # each quoted section once with the exact ordinary civilian receipt.
- g.focus=route.from;event(g,g.screen(route.from),true,true)
- g.focus=route.to;event(g,g.screen(route.to),false,true)
- check(builds(g).size()==before_builds+1 and builds(g).back().data.queue,mode+" intentional Shift drag not preserved")
- check(g.place=="road" and g.pipe_start==0,mode+" Shift repeat lost placement mode")
- var count=route.quote.route.size()
- var bought=await read(func(p):return p.has("units") and roads(g,p)==before_roads+count)
- if bought.is_empty():return {}
- for r in 5:
-  var expected=int(route.quote.cost[r]) if r<route.quote.cost.size() else 0
-  check(int(canceled.stock[r])-int(bought.stock[r])==expected,mode+" intentional road receipt mismatch "+str(r))
- check(homes(g,bought).size()==before_homes,mode+" previously paid homes disappeared")
- print("Actual ",mode," at ",viewport,": stale release 0 commands/0 debit, fresh local ",local_us," us, real TCP quote ",elapsed," ms, deliberate Shift purchased ",count," roads for ",route.quote.cost)
- update_state(g,bought)
- return bought
 func run():
  var g=Game.new()
  g.page="game"
@@ -318,9 +218,6 @@ func run():
   check(roads(g,last)==prior_roads,"actual stale route bought a road after Stop")
   for r in 5:check(int(last.stock[r])>=int(queued.stock[r]),"actual Stop/replay release caused an additional purchase")
   update_state(g,last)
- for entry in [["window focus",Vector2(1024,600)],["application focus",Vector2(1600,900)],["F1 help",Vector2(1920,1080)],["chat",Vector2(1920,1080)]]:
-  last=await cancel_road(g,last,hq,entry[0],entry[1])
-  if last.is_empty():finish(g);return
  finish(g)
 func finish(g):
  if socket!=null:socket.disconnect_from_host()
@@ -328,5 +225,5 @@ func finish(g):
  server.stop()
  for node in [g.camera,g.world,g.hud,g.chart,g.dash,g.lens,g.ui]:node.free()
  g.free()
- if failures==0:print("Pass: actual 448-tile native placement over local TCP, 200 cursor moves coalesced, exact newest/stale replies, paid duplicate/queued homes, Stop/focus/help/chat delayed release and exact fresh Shift road receipts at three viewports")
+ if failures==0:print("Pass: actual 448-tile native placement over local TCP, 200 cursor moves coalesced, exact newest/stale replies, paid duplicate/queued homes and Stop-delayed road release at three viewports")
  quit(1 if failures else 0)

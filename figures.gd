@@ -76,6 +76,20 @@ func figure(parent,k):
  finish(body)
  return [body,legs]
 
-# Cosmetic connected rock mesh; gameplay owns the blocked tile run.
-func ridge(parent,run,paint=0):
- return preload("res://cliff_art.gd").new().spawn(parent,run,paint)
+# Continuous, chipped vertical faces. Rendered relief never changes tile height.
+func ridge(parent,run):
+ var rng=RandomNumberGenerator.new()
+ rng.seed=int(run[0][0]*137+run[0][1])
+ var rock=Color("837364")
+ for pt in run:
+  var base=Vector3(pt[0],0.,pt[1])
+  var h=1.25+.13*sin(pt[0]*.46+pt[1]*.5)
+  for i in 6:
+   var ang=TAU*i/6.
+   var offset=Vector3(cos(ang),0,sin(ang))
+   var tall=h+rng.randf_range(-.22,.11)
+   var tint=rock.lerp(Color("493e38"),rng.randf()*.63)
+   part(tint,base+offset*.29+Vector3.UP*tall*.42,Vector3(.54,tall,.53),rng.randf_range(-.17,.17),true)
+   part(tint.lightened(.14),base+offset*.25+Vector3.UP*tall*.91,Vector3(.61,.34,.51))
+   part(tint,base+offset*rng.randf_range(.46,.72),Vector3(.41,.49,.38))
+ finish(parent)

@@ -19,13 +19,3 @@ static func field_fill(enabled:bool)->Color:
 
 static func field_empty(enabled:bool)->Color:
  return EMPTY if enabled else Color("cb3b33")
-
-
-# Preserve exact empty/full and the proportional middle. Only the two
-# subpixel endpoints need a one-pixel minimum: a living selection should
-# never look dead, and a damage sliver should never look full.
-# Keep in step with marks.gdshader (the instanced field bar).
-static func field_fill_width(width:float,share:float)->float:
- if share<=0.:return 0.
- if share>=1.:return width
- return clampf(width*share,1.,width-1.)

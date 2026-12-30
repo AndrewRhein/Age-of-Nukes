@@ -15,7 +15,6 @@ const Region=preload("res://scenario_region.gd")
 const Playability=preload("res://scenario_playability.gd")
 const Compare=preload("res://scenario_compare_panel.gd")
 const Navigation=preload("res://scenario_navigation.gd")
-const KeysGuide=preload("res://scenario_keys.gd")
 const GOLD=Color("edc889")
 const LIGHT=Color("e4edea")
 const MUTED=Color("a2b7bf")
@@ -35,9 +34,6 @@ var fill_mode=false
 var navigation_open=false
 var navigation:Panel
 var navigation_button:Button
-var keys_button:Button
-var keys_panel:Control
-var keys_previous_focus:Control
 var shape_tool="freehand"
 var shape_picker:OptionButton
 var shape_hint:Label
@@ -182,7 +178,6 @@ func _ready():
  name_box.text=model.config.name;name_box.max_length=96;name_box.placeholder_text="Scenario name"
  name_box.tooltip_text="Name included in the portable scenario file."
  name_box.text_changed.connect(func(t):var c=model.config.duplicate(true);c.name=t;change_config(c,false))
- keys_button=make_button(self,"Keys (F1)",open_keys);keys_button.tooltip_text="Open the read-only map and editing keyboard reference."
  validation_badge=make_button(self,"Draft",func():if is_valid():DisplayServer.clipboard_set(validated.hash);set_notice("Exact scenario SHA-256 copied: "+validated.hash,GOOD));validation_badge.tooltip_text="Validate before copying the exact scenario digest."
  back=make_button(self,"Back",request_back);back.tooltip_text="Leave the editor. Unsaved changes require confirmation."
  for i in TAB_NAMES.size():
@@ -216,7 +211,7 @@ func _ready():
  watch_button=make_button(self,"Watch test",playtest.bind(true));watch_button.tooltip_text="Watch all seats as computer players using the exact validated scenario."
  host_button=make_button(self,"Host scenario",host_room,true);host_button.tooltip_text="Create an online scenario room using the exact validated file. At least two human seats are required."
  footer=[save_button,library_button,import_button,export_button,validate_button,play_button,watch_button,host_button]
- navigation_button=make_button(canvas_bar,"Nav (M)",toggle_navigation);navigation_button.toggle_mode=true;navigation_button.tooltip_text="Toggle the read-only map overview and exact coordinate jump. Arrow keys pan; Shift+Arrow moves faster."
+ navigation_button=make_button(canvas_bar,"Nav (M)",toggle_navigation);navigation_button.toggle_mode=true;navigation_button.tooltip_text="Toggle the read-only map overview and exact coordinate jump."
  navigation=Navigation.new(self);add_child(navigation);navigation.hide()
  file_dialog=FileDialog.new();file_dialog.access=FileDialog.ACCESS_FILESYSTEM;file_dialog.filters=PackedStringArray(["*.json ; Scenario JSON"]);file_dialog.file_selected.connect(file_selected);file_dialog.canceled.connect(func():dialog_import_hash="";dialog_export_hash="";dialog_room_code="");add_child(file_dialog)
  confirmation=ConfirmationDialog.new();add_child(confirmation)
@@ -235,8 +230,7 @@ func arrange():
  var w=size.x;var h=size.y
  var sw=clampf(w*.28,300.,340.)
  var mx=sw+30.;var mw=w-mx-14.
- var name_width=minf(360.,w-660.)-80.
- put(header,16,7,248,42);put(version_button,270,12,90,34);put(name_box,370,12,name_width,34);put(keys_button,378+name_width,12,72,34);put(validation_badge,w-282,12,158,34);put(back,w-112,12,96,34)
+ put(header,16,7,248,42);put(version_button,270,12,90,34);put(name_box,370,12,minf(360.,w-660.),34);put(validation_badge,w-282,12,158,34);put(back,w-112,12,96,34)
  var tab_w=(sw-10.)/tabs.size()
  for i in tabs.size():put(tabs[i],16+i*tab_w,54,tab_w-4.,33)
  put(side,14,94,sw,h-202.)
@@ -256,7 +250,6 @@ func arrange():
  var bw=(w-32-(footer.size()-1)*7.)/footer.size()
  for i in footer.size():put(footer[i],16+i*(bw+7.),h-48,bw,38)
  arrange_playability()
- if is_instance_valid(keys_panel):keys_panel.arrange(size)
  queue_redraw();map_canvas.queue_redraw()
 func _draw():draw_rect(Rect2(Vector2.ZERO,size),Color("0b1822"))
 func _process(dt):
@@ -699,42 +692,7 @@ func refresh_navigation():
  navigation.visible=navigation_visible()
  if not navigation.visible:navigation.cancel_pointer()
  navigation.refresh()
-func authoring_open():return is_instance_valid(keys_panel) or is_instance_valid(batch_panel) or is_instance_valid(template_panel) or is_instance_valid(lint_overlay) or is_instance_valid(compare_panel)
-func map_gesture_active()->bool:
- return map_canvas.dragging or map_canvas.shape_dragging or map_canvas.region_dragging or map_canvas.panning or model.painting
-func keyboard_pan_key(e):
- if tab==3 or draft_locked() or confirmation.visible or file_dialog.visible or version_menu.visible or not map_canvas.visible or map_gesture_active():return
- if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
- if e.ctrl_pressed or e.alt_pressed or e.meta_pressed:return
- # Native text/list/option controls retain their own arrow-key navigation.
- var focus_owner=get_viewport().gui_get_focus_owner()
- if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is ItemList or focus_owner is Tree or focus_owner is OptionButton or focus_owner is Range:return
- var direction=Vector2.ZERO
- match e.keycode:
-  KEY_LEFT:direction=Vector2.LEFT
-  KEY_RIGHT:direction=Vector2.RIGHT
-  KEY_UP:direction=Vector2.UP
-  KEY_DOWN:direction=Vector2.DOWN
- if map_canvas.keyboard_pan(direction,e.shift_pressed):refresh_navigation()
-func keys_allowed()->bool:
- return not draft_locked() and not region_busy() and not map_gesture_active() and not confirmation.visible and not file_dialog.visible and not version_menu.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible)
-func open_keys():
- if not keys_allowed():return
- keys_previous_focus=get_viewport().gui_get_focus_owner()
- keys_panel=KeysGuide.new(self)
- add_child(keys_panel)
- keys_panel.arrange(size)
- refresh_controls()
- keys_panel.close_button.grab_focus()
-func close_keys():
- if not is_instance_valid(keys_panel):return
- keys_panel.hide()
- keys_panel.queue_free()
- keys_panel=null
- refresh_controls()
- if is_instance_valid(keys_previous_focus) and keys_previous_focus.is_visible_in_tree() and keys_previous_focus.focus_mode!=Control.FOCUS_NONE:keys_previous_focus.grab_focus()
- elif tab!=3 and map_canvas.visible:map_canvas.grab_focus()
- keys_previous_focus=null
+func authoring_open():return is_instance_valid(batch_panel) or is_instance_valid(template_panel) or is_instance_valid(lint_overlay) or is_instance_valid(compare_panel)
 func open_compare():
  if draft_locked() or region_busy() or confirmation.visible or file_dialog.visible:return
  if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
@@ -1051,7 +1009,7 @@ func cursor_feedback(p):
  if model.in_bounds(p):label_text+=" · %d,%d"%[p.x,p.y]
  label_text+=" · %d%%"%roundi(map_canvas.zoom*100.)
  canvas_hint.text=label_text
- var tip="Generated starts shown as numbered circles. Wheel zoom; right/middle drag or Arrow keys pan (Shift faster). F1 opens Keys. Red mask is the last validated restriction map."
+ var tip="Generated starts shown as numbered circles. Wheel zoom; right/middle drag pan. Red mask is the last validated restriction map."
  if model.in_bounds(p):
   tip+="\nTile %d,%d — %s · %s"%[p.x,p.y,model.effective(p,map_canvas.raw).capitalize(),"Editable" if model.paint_allowed(p,active_brush()) else "Protected/unavailable"]
   if model.resources.has(p):tip+="\nAuthored %s: %d stock"%model.resources[p]
@@ -1274,7 +1232,6 @@ func refresh_controls():
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
- keys_button.disabled=not keys_allowed()
  back.disabled=authoring_open()
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
@@ -1526,7 +1483,6 @@ func build_rooms():
   room_code.text_changed.connect(func(value):typed_room_code=value;refresh_room_browser())
   refresh_room_browser()
 func key(e):
- if is_instance_valid(keys_panel):keys_panel.key(e);return
  if authoring_open():
   if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and not confirmation.visible:
    if is_instance_valid(batch_panel) and not batch_panel.file_dialog.visible:batch_panel.closed.emit()
@@ -1536,15 +1492,7 @@ func key(e):
   return
  if is_instance_valid(library) and library.visible or is_instance_valid(trigger_panel) and trigger_panel.visible:return
  if confirmation.visible or file_dialog.visible:return
- if not e is InputEventKey or not e.pressed:return
- # Held-key repeats are intentionally accepted only for read-only map pan.
- if e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and not e.ctrl_pressed and not e.alt_pressed and not e.meta_pressed:
-  keyboard_pan_key(e)
-  return
- if e.echo:return
- if e.keycode==KEY_F1 and not e.ctrl_pressed and not e.alt_pressed and not e.meta_pressed and not e.shift_pressed:
-  open_keys()
-  return
+ if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
   if map_canvas.cancel_shape(true):return
   if region_active():
