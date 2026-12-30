@@ -20,6 +20,7 @@ import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers,localSeatEras,
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
+import {encodeCivilianDelta} from './civilian_row_cache.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
 import {oilRate,capacity,gatheringPace} from './gathering.mjs'
@@ -347,16 +348,9 @@ function report(news,units){
  if(!changes){send(news);return}
  // A corrected timeline may reuse ids, so the client starts over too.
  if(news.correction)told.clear()
- const now=new Map(),rows=[],gone=[]
- news.full=!told.size
- for(const u of units){
-  const row=JSON.stringify(u)
-  now.set(u[0],row)
-  if(told.get(u[0])!==row)rows.push(row)
- }
- for(const id of told.keys())if(!now.has(id))gone.push(id)
- told=now
- news.gone=gone
+ const delta=encodeCivilianDelta(told,news,units)
+ told=delta.told
+ const rows=delta.rows
  socket.write(JSON.stringify(news).slice(0,-1)+',"units":['+rows.join(',')+']}\n')
 }
 // Resolve explored tiles before comparing frames. A snapshot owns a fresh
