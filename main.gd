@@ -4662,7 +4662,7 @@ func translated_squad_edge(saved,points:PackedVector2Array)->PackedVector2Array:
 
 # Hover and inspection outline a squad without changing selection, orders
 # or health bars. Only use members in the current visibility snapshot.
-func squad_rings():
+func squad_rings(with_roles=false):
  var rings=[]
  # Keep just the last frame's visible groups. A new zoom changes both
  # the foot ellipse and whether the small-scale contour uses insets.
@@ -4673,9 +4673,13 @@ func squad_rings():
  var extra={}
  if units.has(hover) and squad_of(units[hover]) and hover not in selected:
   extra[Vector2i(int(units[hover][2]),squad_of(units[hover]))]=true
+ var selected_groups={}
  for id in selected:
   var u=units.get(id)
-  if u and not own(u) and squad_of(u):extra[Vector2i(int(u[2]),squad_of(u))]=true
+  if not u or not squad_of(u):continue
+  var sq=Vector2i(int(u[2]),squad_of(u))
+  if with_roles:selected_groups[sq]=true
+  if not own(u):extra[sq]=true
  if not selected and not extra:return rings
  var radius=.38*20.*sqrt(2.)*zoom
  if rim_zoom!=zoom:
@@ -4722,7 +4726,7 @@ func squad_rings():
    var translated:=translated_squad_edge(saved,points)
    if not translated.is_empty():
     squad_edges[sq]=saved
-    rings.append(translated)
+    rings.append({"edge":translated,"selected":selected_groups.has(sq)} if with_roles else translated)
     continue
   # Only the outermost centers can contribute to the rounded envelope.
   var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
@@ -4733,7 +4737,7 @@ func squad_rings():
    for offset in squad_rim:edge.append(outer[i]+offset)
   var outline=squad_outline(Geometry2D.convex_hull(edge),points,radius)
   squad_edges[sq]={"feet":points,"edge":outline}
-  rings.append(outline)
+  rings.append({"edge":outline,"selected":selected_groups.has(sq)} if with_roles else outline)
  return rings
 
 # Follow the outside arcs of adjacent feet. Pull the long tangents inward
@@ -4867,10 +4871,20 @@ func draw_waypoints(anchor,turns):
   anchor=to
 
 func draw_squad_floor():
- for edge in squad_rings():
-  if edge.size()<3:continue
-  squad_floor.draw_polyline(edge,Color("15241d99"),3.5,true)
-  squad_floor.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ for ring in squad_rings(true):
+  draw_squad_edge(squad_floor,ring.edge,ring.selected)
+
+# Keep the selected white perimeter unchanged. A different, merely
+# hovered group still has one closed outline, but should not look like
+# another selection. Both strokes use the identical cached boundary.
+func draw_squad_edge(canvas,edge,active):
+ if edge.size()<3:return
+ if active:
+  canvas.draw_polyline(edge,Color("15241d99"),3.5,true)
+  canvas.draw_polyline(edge,Color("fffff3ed"),1.6,true)
+ else:
+  canvas.draw_polyline(edge,Color("15241d99"),2.5,true)
+  canvas.draw_polyline(edge,Color("fffff399"),1.,true)
 
 # Keep the same field geometry and colours as the instanced marks shader.
 func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=null):
