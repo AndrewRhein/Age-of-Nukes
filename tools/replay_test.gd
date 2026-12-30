@@ -414,6 +414,7 @@ class ModeDeck:
  var warning=""
  func flash(s):warning=s
  func focus_id(id):found=id
+ func press_hero_strip(_event):return false
 
 func check_placement_input(game):
  game.page="game"

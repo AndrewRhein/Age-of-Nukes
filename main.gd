@@ -3523,7 +3523,7 @@ func id_set(ids):
 # A squad is picked as one: every soldier of a picked soldier's squad
 # joins the selection (row 36 holds the squad, 0 for none).
 func squad_of(u)->int:
- return int(u[36]) if u.size()>36 else 0
+ return int(u[36]) if u.size()>36 and u[36]!=null else 0
 func whole_squads(changed=null,previous={}):
  var squads={}
  for id in selected:
