@@ -40,6 +40,8 @@ for(const kind of ['trade','cargo']){
  // national value. No credit at pickup and no extra on a second home tick.
  assert(run(w,4500,()=>vessel.trade.load>0),'New freight never arrived');assert.equal(vessel.trade.load,expected);assert.equal(vessel.trade.value,expected);assert.equal(p.stock[2],afterPaid+old);assert.equal(w.results.rows[0].income[2],prior+old)
  const pre=w.prosperity.earned[0],income=w.results.rows[0].income.slice();assert(run(w,4500,()=>p.stock[2]>afterPaid+old),'Researched freight never returned');assert.equal(p.stock[2],afterPaid+old+expected);assert.equal(w.results.rows[0].income[2],prior+old+expected)
+ const totals=w.results.rows[0].freightDelivered
+ assert.deepEqual(totals,kind==='trade'?{truckTrips:2,truckSteel:old+expected,shipTrips:0,shipSteel:0}:{truckTrips:0,truckSteel:0,shipTrips:2,shipSteel:old+expected})
  const allGross=w.results.rows[0].income.reduce((n,v,r)=>n+v-income[r],0);assert.equal(w.prosperity.earned[0]-pre,Math.round(allGross*1000));assert.equal(vessel.trade.load,0);const done=p.stock[2];tradeStep(w,vessel);assert.equal(p.stock[2],done)
  // Reassign a fresh route to the same genuine terminal; no cargo is issued
  // by the order and no old report fields or route constraints change.

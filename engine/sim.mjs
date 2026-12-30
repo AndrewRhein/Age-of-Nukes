@@ -1078,7 +1078,7 @@ export class World{
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
     const sell=k.startsWith('sell'),r=Number(k.at(-1)),lots=c.queue?5:1
-    const done=market.trade(this.market,p,r,sell,lots)
+    const done=market.recordedTrade(this,p,r,sell,lots)
     if(!done)this.note(i,sell?'Need '+market.LOT+' '+resources[r].toLowerCase()+' to sell':'Need '+market.quote(this.market,r).buy+' Money to buy '+market.LOT+' '+resources[r].toLowerCase())
    }
  }else if(kind==='go'){
