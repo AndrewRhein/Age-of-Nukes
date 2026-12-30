@@ -80,7 +80,8 @@ func run():
     var modal=g.mode_rules_panel
     check(is_instance_valid(modal) and modal.visible,"Rules button did not open actual native overlay")
     if not is_instance_valid(modal):continue
-    check(modal.scrim.size==g.size and Rect2(Vector2.ZERO,g.size).encloses(Rect2(modal.panel.position,modal.panel.size)),"Rules modal clipped at "+str(viewport))
+    check(modal.scrim.size==g.size and Rect2(Vector2.ZERO,g.size).encloses(Rect2(modal.panel.position,modal.panel.size)),"Rules modal clipped at "+str(viewport)+" panel="+str(Rect2(modal.panel.position,modal.panel.size)))
+    check(Rect2(Vector2.ZERO,modal.panel.size).encloses(Rect2(modal.stack.position,modal.stack.size)),"Rules content clipped at "+str(viewport)+" stack="+str(Rect2(modal.stack.position,modal.stack.size)))
     check(modal.active_mode==mode and g.MODES[mode] in modal.current_title.text,"Current opening mode not shown")
     var expected="Time limit · 45 minutes" if mode==g.DEATH_MATCH else g.MODES[mode]
     check(modal.current_rule.text.begins_with("Victory: "+expected),"Wrong effective victory rule: "+modal.current_rule.text)

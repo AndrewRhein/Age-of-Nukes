@@ -9,7 +9,7 @@ const FADE=Color("a2b7bf")
 const EDGE=Color("405563")
 var host
 var scrim=ColorRect.new()
-var panel=PanelContainer.new()
+var panel=Panel.new()
 var stack=VBoxContainer.new()
 var current_title:Label
 var current_rule:Label
@@ -30,6 +30,11 @@ func _init(game):
  add_child(panel)
  panel.add_theme_stylebox_override("panel",surface(INK,GOLD,14))
  panel.add_child(stack)
+ stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ stack.offset_left=14.
+ stack.offset_top=14.
+ stack.offset_right=-14.
+ stack.offset_bottom=-14.
  stack.add_theme_constant_override("separation",8)
  var header=HBoxContainer.new()
  stack.add_child(header)
