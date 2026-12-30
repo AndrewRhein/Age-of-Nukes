@@ -8,6 +8,17 @@ const SLOTS={
  "heal":Vector2(-139,-130),"fury":Vector2(0,-130),"labor":Vector2(139,-130),
  "shield":Vector2(-78,-31),"bolt":Vector2(78,-31),
  "renew":Vector2(-78,81),"raid":Vector2(78,81),"tempest":Vector2(0,193)}
+const PAGES=[SLOTS,{
+ "recon":Vector2(-101,-123),"smoke":Vector2(101,-123),
+ "emp":Vector2(-101,7),"blitz":Vector2(101,7),
+ "propaganda":Vector2(-140,124),"covid":Vector2(0,124),"nano":Vector2(140,124)},{
+ "stimulus":Vector2(-101,-123),"firestorm":Vector2(101,-123),
+ "boom":Vector2(-101,7),"quake":Vector2(101,7),
+ "oilFind":Vector2(-101,137),"tornado":Vector2(101,137)}]
+const TITLES=["Battle","Operations","Economy & nature"]
+var tab=0
+func tab_rect(g,i):
+ return Rect2(center(g)+Vector2(-437,-90+i*53),Vector2(150,44))
 var opened=false
 var armed=""
 var pointer=Vector2.ZERO
@@ -53,11 +64,12 @@ func rail(g):
  var out={}
  var j=0
  var book=g.state.battleBook
- var spacing=minf(50.,(g.size.y-g.panel_y-177.)/maxi(1,book.ready.size()-1))
- for k in SLOTS:
-  if book.ready.has(k):
-   out[k]=Vector2(34.,123.+spacing*j)
-   j+=1
+ var rows=maxi(1,floori((g.size.y-g.panel_y-154.)/46.)+1)
+ for page in PAGES:
+  for k in page:
+   if book.ready.has(k):
+    out[k]=Vector2(34.+47.*floorf(float(j)/rows),123.+46.*(j%rows))
+    j+=1
  return out
 
 func linked(book,k):
@@ -96,8 +108,15 @@ func input(g,e):
   return true
  var left=click and e.button_index==MOUSE_BUTTON_LEFT
  if opened:
-  for k in SLOTS:
-   if pointer.distance_to(center(g)+SLOTS[k])<=42:
+  for i in PAGES.size():
+   if tab_rect(g,i).has_point(pointer):
+    if left:
+     tab=i
+     focus=PAGES[tab].keys()[0]
+     message=""
+    return true
+  for k in PAGES[tab]:
+   if pointer.distance_to(center(g)+PAGES[tab][k])<=42:
     if focus!=k:message=""
     focus=k
     if left:
@@ -194,7 +213,11 @@ func draw(g):
    h.draw_circle(p,17,Color("06111b94"))
    h.draw_arc(p,19,-PI*.5,TAU*left/float(d.cd)-PI*.5,48,GOLD,2.5,true)
    label(h,p,str(ceili(left*.1)),14)
-  if hover:
+ for k in positions:
+  var p=positions[k]
+  var d=book.powers[k]
+  var left=delay(g,k)
+  if pointer.distance_to(p)<22:
    h.draw_rect(Rect2(p+Vector2(29,-26),Vector2(482,52)),INK)
    label(h,p+Vector2(270,-11),d.name+"   ·   "+("Effect limit reached" if book.get("blocked","") else "Ready" if not left else "%ds remaining"%ceili(left*.1)),15,GOLD)
    label(h,p+Vector2(270,10),d.description,14)
@@ -210,7 +233,7 @@ func draw(g):
   h.draw_polyline(path,Color(ICE,.75+pulse*.25),1.7,true)
   var note=Vector2(g.size.x*.5,g.size.y-g.panel_y-29)
   h.draw_rect(Rect2(note-Vector2(236,16),Vector2(472,32)),INK)
-  label(h,note,d.name+"   ·   Click visible ground   /   Esc to cancel",15,GOLD)
+  label(h,note,d.name+("   ·   Scan anywhere" if armed=="recon" else "   ·   Click visible ground")+"   /   Esc to cancel",15,GOLD)
 
 func draw_tree(g,h,book,pulse):
  var c=center(g)
@@ -247,14 +270,20 @@ func draw_tree(g,h,book,pulse):
   h.draw_line(c+v*250,c+v*(259 if i%4==0 else 254),Color(GOLD,.65 if i%4==0 else .27),1.5,true)
  label(h,c+Vector2(0,-231),"P O W E R S",18,GOLD)
  label(h,c+Vector2(0,-207),"God mode · Unlimited points" if book.get("unlimited",false) else "%d points · %d damage / point"%[int(book.points),int(book.get("damagePerPoint",700))],16)
+ for i in PAGES.size():
+  var rect=tab_rect(g,i)
+  var lit=i==tab or rect.has_point(pointer)
+  h.draw_rect(rect,Color("17384c") if lit else INK)
+  h.draw_rect(rect,GOLD if i==tab else Color("537181"),false,1.5)
+  label(h,rect.get_center(),TITLES[i],15,GOLD if lit else PALE,148)
  var close=c+Vector2(235,-208)
  h.draw_circle(close,18,INK)
  ring(h,close,18,GOLD)
  label(h,close,"×",23)
- for k in SLOTS:
-  var pos=c+SLOTS[k]
+ for k in PAGES[tab]:
+  var pos=c+PAGES[tab][k]
   for parent in book.powers[k].needs:
-   var a=c+SLOTS[parent]
+   var a=c+PAGES[tab][parent]
    var live=book.ready.has(parent)
    var mid=a.lerp(pos,.5)
    var dir=a.direction_to(pos)
@@ -262,9 +291,9 @@ func draw_tree(g,h,book,pulse):
    h.draw_line(a,pos,ICE if live else Color("4d6877"),2.6,true)
    if live:halo(h,a.lerp(pos,.34+.32*pulse),14,ICE)
    for side in [-1,1]:h.draw_line(mid,mid-dir*7+dir.orthogonal()*5*side,ICE if live else Color("638092"),2.,true)
- for k in SLOTS:
+ for k in PAGES[tab]:
   var d=book.powers[k]
-  var pos=c+SLOTS[k]
+  var pos=c+PAGES[tab][k]
   var known=book.ready.has(k)
   var lit=known or linked(book,k) and book.points>=d.cost
   medal(g,h,pos,32,d,lit,focus==k)
@@ -273,7 +302,7 @@ func draw_tree(g,h,book,pulse):
   ring(h,badge,13,ICE if known else GOLD)
   label(h,badge,"✓" if known else str(int(d.cost)),13,ICE if known else GOLD)
   var offset=Vector2(0,-45)
-  if int(d.cost) in [10,15]:offset=Vector2(signf(SLOTS[k].x)*88.,0.)
+  if tab==0 and int(d.cost) in [10,15]:offset=Vector2(signf(PAGES[tab][k].x)*88.,0.)
   elif d.cost==25:offset=Vector2(0,-43)
   label(h,pos+offset,d.name,14,PALE if lit else Color("a0b5c0"))
  var d=book.powers[focus]
@@ -284,3 +313,16 @@ func draw_tree(g,h,book,pulse):
  if not linked(book,focus):hint="Requires a connected power"
  label(h,info+Vector2(0,-13),"%s  ·  %s  ·  %s"%[d.name,"Instant recharge" if book.get("unlimited",false) else "%ds cooldown"%int(d.cd*.1),message if message else hint],15,GOLD)
  label(h,info+Vector2(0,12),d.description,15)
+
+func status(g,u):
+ var meta=u[34]
+ if meta.has("covid"):
+  label(g.hud,g.screen(Vector2(u[3],u[4]))-Vector2(0,49*g.zoom),"+"+str(int(meta.covid)),12,Color("ff8959") if meta.severe else Color("c1ef87"))
+ if meta.has("riot"):
+  var riot=meta.riot
+  var p=g.screen(Vector2(u[3],u[4]))-Vector2(0,30*g.zoom)
+  var tint=Color("ff6550") if riot.open else Color("ffd061")
+  g.hud.draw_circle(p,9,INK)
+  label(g.hud,p,"M" if riot.molotov else "!",14,tint)
+ elif meta.get("emp",false) or meta.get("blitz",false):
+  label(g.hud,g.screen(Vector2(u[3],u[4]))-Vector2(0,32*g.zoom),"EMP" if meta.emp else "»",13,ICE)

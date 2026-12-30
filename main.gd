@@ -1326,7 +1326,8 @@ func _process(dt):
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.wildlife(state.get("wild",[]),dt,visual_clock)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
-  battle_flights.advance(vis,state.get("battleEvents",[]))
+  if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
+  battle_flights.advance(vis,state.get("battleEvents",[]),units)
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
@@ -5608,6 +5609,7 @@ func paint():
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
+  if u.size()>34 and u[34] is Dictionary:battle_book.status(self,u)
   if u[1]=="gate" and u.size()>34 and u[34] and u[34].locked:padlock(screen(Vector2(u[3],u[4]))-Vector2(0,34*zoom))
   var sel=id in marked
   if not sel and id!=hover and u[7]>=u[8] and u[9]==0:continue

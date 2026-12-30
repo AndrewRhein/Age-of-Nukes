@@ -1,11 +1,14 @@
 extends RefCounted
 const Arrivals=preload("res://sky_arrivals.gd")
 # Transient art for server-confirmed casts. Never add targets to the unit list.
+const Operations=preload("res://operation_vfx.gd")
+var operations=Operations.new()
 var aircraft={}
 var played={}
 var serial=-900000
 
 func reset():
+ operations.reset()
  for rig in aircraft.values():
   if is_instance_valid(rig.root):rig.root.queue_free()
  aircraft.clear()
@@ -40,12 +43,14 @@ func plane(vis,e,key,lane,age):
  rig.body.rotation.x=lane*(.32*smoothstep(2.9,4.4,age)-.24*(1.-smoothstep(0.,1.4,age)))
  for jet in rig.get("jets",[]):jet.scale.x=1.08+.09*sin(43.*age)
 
-func advance(vis,events):
+func advance(vis,events,units={}):
+ operations.advance(vis.scene,events,vis.fx.clock,units)
  if events.is_empty() and aircraft.is_empty() and played.is_empty():return
  var current={}
  var alive={}
  var fx=vis.fx
  for e in events:
+  if e.k in Operations.IDS:continue
   var age=fx.clock-e.t*.1
   var key=str(e.get("id","%d/%d/%s"%[int(e.t),int(e.i),e.k]))
   var dest=Vector3(e.x,.04,e.y)
