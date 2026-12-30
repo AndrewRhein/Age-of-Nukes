@@ -23,8 +23,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git hash-object command.gd)" = "054d657388a9f0ff61d37f130656d482a1fe9e4a"
-          test "$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)" = "88ba438327df648f58b1fb0012dfd6a609b2d52c"
-          git diff-tree --no-commit-id --name-only -r HEAD
+          test "$(git hash-object main.gd)" = "aec1c2776c3d8b1eed9d452b10f49879f3f0c067"
+          test "$(git hash-object field_desk.gd)" = "1c014c916a75f51647c43fb3465c1ed66b964930"
+          test "$(git hash-object economy_needs.gd)" = "0a2f7cda514e02f636654187fab47fd41f7f056b"
+          test "$(git hash-object engine/bridge.mjs)" = "2edf43da0cca99637bc6ae9bd84af268f38849a4"
+          test "$(git hash-object engine/sim.mjs)" = "d93d4d5b4363bce550bc53f5edf6b041838745f4"
+          test "$(git hash-object tools/minimap_resource_fixture.mjs)" = "e7dbcd03f038c515f63b4f0e1f14719254273b43"
+          test "$(git hash-object data/atlas.json)" = "9575228532b46fcacc700eaa685bea645133d637"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.17.0'
