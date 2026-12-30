@@ -126,7 +126,7 @@ func input(g,e):
     g.choosing_rally=false
    return true
  if armed:
-  if left and pointer.y>33 and pointer.y<g.size.y-g.panel_y and not g.group_strip_contains(pointer) and not g.city_view_strip_contains(pointer):
+  if left and pointer.y>33 and pointer.y<g.size.y-g.panel_y and not g.group_strip_contains(pointer) and not g.city_view_strip_contains(pointer) and not g.deck.hero_strip_contains(pointer):
    g.give("up","pp!"+armed,g.at(pointer),0,0,false)
    armed=""
   return true

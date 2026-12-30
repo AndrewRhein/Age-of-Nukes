@@ -489,7 +489,7 @@ function bakePresidents(catalog){
  const skins=presidents.map(id=>models.get(id))
  catalog.president={...skins[1],skins}
 }
-function infantry(catalog,k,portraitId){
+function infantry(catalog,k,portraitId,geometryOnly=false){
  const hero=k==='president'
  const [id,joint,bore,folder=own?.folder||air]=hero?[portraitId,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
  const texture=hero&&portraitId!==189?'infantry_president_'+portraitId:own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
@@ -566,6 +566,7 @@ function infantry(catalog,k,portraitId){
    bottom=Math.max(bottom,r*.5-.866026*v[j+2])
   }
  }
+ if(geometryOnly)return frames.map(frame=>frame.body)
  const span=Math.max(2*radius,top+bottom)*1.055
  const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
  // Paint graded for the realistic viewer is darker than the older flat colours.
@@ -578,6 +579,12 @@ function infantry(catalog,k,portraitId){
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  fs.writeFileSync('art/'+texture+'.png',pictures)
  console.log('Baked',k,spec.id,dirs*poses)
+}
+// The comparison uses the exact posed meshes that the regular benchmark's
+// infantry sprite sheets were baked from. This build-only path skips raster
+// output and doesn't add entries to the normal model inventory.
+export function benchmarkInfantry(){
+ return Object.fromEntries(['rifle','rocket'].map(k=>[k,infantry({},k,null,true)]))
 }
 // Shared workers keep the builder's hard hat, vest and team colours. The
 // other civilian rigs supply the tool and its two-handed grip. Custom civs

@@ -18,6 +18,7 @@ export const PROFILES={
  // One-way latency in ms, jitter in ms, loss probability, outages per client.
  clean:{lat:10,jitter:5,loss:0},
  wan:{lat:60,jitter:40,loss:.01},
+ squad:{lat:60,jitter:40,loss:.01,squad:true},
  rough:{lat:120,jitter:120,loss:.05},
  outage:{lat:60,jitter:40,loss:.01,outage:[[25,37]]},
  crash:{lat:60,jitter:40,loss:.01,crash:[25,31]},
@@ -155,6 +156,7 @@ class Player{
   if(p.error&&this.init)this.errors.push('E:'+p.error)
   if(p.lobby||p.error||p.starting){this.lobby=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.digest){this.digest=p;this.digests=(this.digests||0)+1;return}
+  if(p.mark&&this.net.squad){(this.marks??={})[p.mark]=p;return}
   if(p.init){this.init=p;for(const f of this.waiters.splice(0))f(p);return}
   if(p.tick===undefined)return
   const now=performance.now()
@@ -163,6 +165,11 @@ class Player{
   this.god=p.god;this.stock=p.stock
   this.catchup=0
   for(const u of p.units||[])if(u[2]===this.init?.seat&&!['hq'].includes(u[1])){this.mine.add(u[0]);(this.kinds??=new Map()).set(u[0],u[1])}
+  if(this.net.squad){
+   this.ranks??=new Map()
+   for(const u of p.units||[])if(u[2]===this.init?.seat&&u[36])this.ranks.set(u[0],u)
+   for(const id of p.gone||[])this.ranks.delete(id)
+  }
   for(const id of p.gone||[]){this.mine.delete(id);(this.removed??=new Set()).add(id)}
   for(const [,text] of p.chat||[])if(!this.seen.has(text))this.seen.set(text,now)
  }
@@ -230,6 +237,22 @@ export async function run(count=12,seconds=60,profile='wan'){
   demolished=[building,unit].filter(Boolean)
   for(const id of demolished)p.send({op:'command',data:{kind:'delete',what:'',ids:[id],x:0,y:0,target:0,queue:false,attack:false}})
  }
+ let squadOrders
+ if(net.squad){
+  // Each player issues an actual compact squad command through its bridge
+  // and the network relay, then queues another after the initial member dies.
+  await new Promise(r=>setTimeout(r,3000))
+  squadOrders=players.map(p=>{
+   const ranks=[...(p.ranks?.values()||[])],first=ranks[0]
+   if(ranks.length!==3||!first?.[36])throw Error('Expected initial squad of three')
+   const x=first[3],y=first[4],token=-first[36]
+   const go=(a,b,queue,mark)=>p.send({op:'command',mark,data:{kind:'go',what:'line',ids:[token],x:Math.round(a*100),y:Math.round(b*100),queue,target:0}})
+   go(x+4,y+3,false,101)
+   p.send({op:'command',data:{kind:'delete',ids:[first[0]],x:0,y:0,target:0}})
+   go(x+6,y+5,true,102)
+   return {first:first[0],members:ranks.map(u=>u[0]),start:ranks.map(u=>[u[3],u[4]]),token}
+  })
+ }
  // Scripted play: everyone moves units every second or two and chats now and then.
  const sent=[],end=Date.now()+seconds*1000
  // The second player, whose game closes in some profiles, asks for god mode.
@@ -266,7 +289,7 @@ export async function run(count=12,seconds=60,profile='wan'){
     continue
    }
    const ids=[...p.mine].slice(0,6)
-   if(ids.length&&Math.random()<.8)p.send({op:'command',data:{kind:'go',ids,target:0,x:Math.round((p.init.center[0]+Math.random()*16-8)*100),y:Math.round((p.init.center[1]+Math.random()*16-8)*100),what:'line'}})
+   if(!net.squad&&ids.length&&Math.random()<.8)p.send({op:'command',data:{kind:'go',ids,target:0,x:Math.round((p.init.center[0]+Math.random()*16-8)*100),y:Math.round((p.init.center[1]+Math.random()*16-8)*100),what:'line'}})
    else{const text='m'+p.n+'.'+k++;sent.push([text,performance.now(),p.n]);p.send({op:'command',data:{kind:'chat',what:text,ids:[]}})}
   }
  })
@@ -275,6 +298,12 @@ export async function run(count=12,seconds=60,profile='wan'){
  const result={players:count,seconds,profile,relayRequests:log.requests,orders:log.orders,clients:[],
   // What each PC shows as every seat's nation and name.
   demolished:demolished&&{ids:demolished,seenGone:players.map(p=>demolished.every(id=>p.removed?.has(id)))},
+  squad:squadOrders?.map((q,i)=>{
+   const p=players[i],left=q.members.filter(id=>id!==q.first).map(id=>p.ranks.get(id))
+   return {token:q.token,oneMarker:p.marks?.[101]?.squads?.length===1&&p.marks[101].squads[0].length===3&&!p.marks[101].slots.length,
+    queuedMarker:p.marks?.[102]?.squads?.length===1,anchorGone:!p.ranks.has(q.first),
+    survivors:left.filter(Boolean).length,moved:left.every((u,j)=>u&&Math.hypot(u[3]-q.start[j+1][0],u[4]-q.start[j+1][1])>.5)}
+  }),
   settings,inits:players.map(p=>p.init&&{map:p.init.map,n:p.init.n,cheats:p.init.cheats,popLimit:p.init.popLimit,seats:p.init.players.length,teams:p.init.players.map(q=>q.team).join()}),
   god:players.map(p=>!!p.god),stock:players.map(p=>p.stock?.[0]),
   rosters:players.map(p=>(p.init?.players||[]).map(q=>q.civ+' '+q.name).join(', ')),chosen:players.map(p=>p.civ+' P'+p.n).join(', ')}

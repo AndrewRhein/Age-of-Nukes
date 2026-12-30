@@ -60,6 +60,9 @@ function hit(w,e,u,damage){
  // Temporary interruption does not remove the ordered destination,
  // target, queued waypoints or squad ID. Recompute the path after recovery.
  u.path=null
+ // A displaced squad must dress around its new center after recovery.
+ // Old halt/arrival hints belong to the pre-displacement position.
+ if(u.sq){u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null}
  u.move=false
  u.busy=0
 }

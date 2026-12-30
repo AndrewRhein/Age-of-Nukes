@@ -88,6 +88,8 @@ class Forest:
    if set_tree(d[0],d[1]==0):changed=true
   if changed:texture.update(image)
 var throttle=false
+var benchmark_art=false
+const BENCHMARK_MODELS=["rifle","rocket","apc","humvee","tank","arty"]
 # Batched drawing of the units in a match. Null on the model screens and in tests.
 var crowd
 const layered=["tank","bradley","humvee","arty","ship"]
@@ -290,6 +292,9 @@ func seat_hero(seat):
  return db.catalog.president
 
 func model_for(k,civ,seat=-1):
+ # Both benchmark render paths use the identical shared visual assets, even
+ # when the player selected an alternative or a custom civilization.
+ if benchmark_art and k in BENCHMARK_MODELS:return db.catalog[k]
  if k=="president" and presidents:
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
   var hero=seat_hero(seat)
@@ -449,6 +454,7 @@ func reset():
  incoming.clear()
  sheets.clear()
  throttle=false
+ benchmark_art=false
 
 func piece(parent,mesh,mat):
  var v=MeshInstance3D.new()
@@ -463,9 +469,10 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  Atmosphere.apply(local_atmosphere)
  outlines=preload("res://outlines.gd").new()
  scene.add_child(outlines)
+ benchmark_art=info.get("stress",false) and not info.get("online",false)
  # Matches draw in batches. Scenes that pose single units themselves do not.
  if info.get("init",false):
-  crowd=preload("res://crowd.gd").new(self)
+  crowd=preload("res://crowd.gd").new(self,benchmark_art)
   scene.add_child(crowd)
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
@@ -2090,6 +2097,20 @@ func infantry_frame(rig,seat,pose):
   texture=m.looks[trade].texture
  var frame=row*int(m.dirs)+direction
  rig.pose=pose
+ if benchmark_art and crowd and crowd.full_geometry and rig.get("infantry",false):
+  var mesh=crowd.stress_geometry.frame(rig.get("kind",""),pose)
+  if mesh:
+   if not rig.has("stress_body"):rig.stress_body=piece(rig.body,mesh,armor(seat,m))
+   rig.stress_body.mesh=mesh
+   rig.stress_body.rotation.y=-rig.yaw
+   rig.stress_body.layers=1
+   rig.stress_body.show()
+   rig.sprite.layers=0
+   rig.frame=-1
+   return
+ if rig.has("stress_body"):
+  rig.stress_body.hide()
+  rig.sprite.layers=1
  if frame+trade*100000!=rig.frame:
   rig.sprite.material_override=sheet(texture,frame,int(m.dirs),int(m.poses),seat,m.anchor)
   rig.frame=frame+trade*100000

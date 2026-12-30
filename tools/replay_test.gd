@@ -97,14 +97,31 @@ func check_squad_packets(game):
  # The last selected soldier leaves on the tick another one disembarks.
  game.receive(packet.merged({"tick":122,"full":false,"gone":[20],"units":[rifle(22,7),rifle(23,7,1)]},true))
  if game.selected!=[22]:return false
+ # Hover and group summaries share the current packet's roster. Keep
+ # identical squad numbers on different sides separate.
+ var ours=Vector2i(0,7)
+ var theirs=Vector2i(1,7)
+ game.focus=Vector2(5,5)
+ game.hover=23
+ if game.squad_rings().size()!=2:return false
+ var roster=game.displayed_squads()
+ if roster.get(ours)!=[22] or roster.get(theirs)!=[23]:return false
+ if game.group_strip_members(KEY_2)!=[22] or not is_same(roster,game.displayed_squads()):return false
+ # At the same tick, both visibility and the composition can change
+ # without changing the total number of rows.
+ game.receive(packet.merged({"tick":122,"full":false,"gone":[23],"units":[rifle(27,7)]},true))
+ if game.squad_rings().size()!=1 or game.selected!=[22,27]:return false
+ var revised=game.displayed_squads()
+ if revised.has(theirs) or revised.get(ours)!=[22,27]:return false
+ if game.group_strip_members(KEY_2)!=[22] or game.group_members(KEY_2)!=[22,27]:return false
  # Even a gap with nobody deployed must not erase a numbered group.
  game.receive(packet.merged({"tick":123,"units":[rifle(21,8)]},true))
- if game.selected:return false
+ if game.selected or game.group_strip_members(KEY_2) or game.displayed_squads().has(ours):return false
  # A correction after the first soldier spawned preserves squad identity.
  game.receive(packet.merged({"tick":124,"units":[rifle(21,8),rifle(24,7),rifle(25,7,1)],
   "correction":{"restored":[],"stable":20}},true))
  game.control_group(KEY_2,false,false)
- if game.selected!=[24]:return false
+ if game.selected!=[24] or game.group_strip_members(KEY_2)!=[24]:return false
  # Rewind before the squad was created. Neither ID nor squad number
  # identifies the original unit on the new timeline.
  game.receive(packet.merged({"tick":125,"units":[rifle(20,7),rifle(26,7)],

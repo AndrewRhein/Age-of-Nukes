@@ -66,6 +66,27 @@ assert.equal(caster.surgeReady,WARMUP+COOLDOWN)
 assert(!command(w,caster),"Cooldown blocks another surge")
 assert(!w.surgeEvents,"Event expires")
 const endClone=clone(w);assert.equal(endClone.ids[caster.id].surgeReady,caster.surgeReady)
+// An already dressed squad must keep the displacement while closing
+// ranks around its new center. Reusing its expired pre-cast halt positions
+// leaves a permanent ragged formation (or silently undoes the displacement).
+{
+ const {w,caster,men}=arena()
+ const ranks=men.filter(u=>u.sq===men[0].sq)
+ const center=()=>({x:ranks.reduce((sum,u)=>sum+u.x,0)/ranks.length,y:ranks.reduce((sum,u)=>sum+u.y,0)/ranks.length})
+ for(let t=0;t<35;t++)w.step()
+ assert(ranks.every(u=>u.halt),'The real idle formation must already have assigned slots')
+ const before=center(),old=ranks.map(u=>u.halt)
+ command(w,caster)
+ for(let t=0;t<WARMUP+WAVE+REACTION+38;t++)w.step()
+ const after=center()
+ assert(after.x>before.x+2,'The squad must remain pushed away from the caster')
+ assert(ranks.every((u,i)=>u.halt&&u.halt!==old[i]),'Squad retained obsolete pre-displacement slots')
+ assert(ranks.every(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)<.08),'Recovered squad did not close ranks')
+ const settled=ranks.map(u=>[u.x,u.y])
+ for(let t=0;t<24;t++)w.step()
+ assert.deepEqual(ranks.map(u=>[u.x,u.y]),settled,'Recovered formation jitters or drifts')
+ console.log('Pass: displaced squad reforms around its new center, retains outward displacement and settles without jitter')
+}
 {
  const {w,caster,men}=arena()
  // One enemy is staged adjacent to a blocking cell: fantasy displacement

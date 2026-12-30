@@ -36,3 +36,6 @@ art/*civ-*.import
 art/buildings/civ-*.import
 .bake-civ.json
 civ-pages/
+
+# Rebuilt local-only render benchmark assets
+data/stress-geometry.json

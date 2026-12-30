@@ -114,6 +114,13 @@ var card=QuadMesh.new()
 var posing:Array[Batch]=[]
 var flat_batches:Array[Batch]=[]
 var close_up=false
+var benchmark=false
+var full_geometry=false
+var stress_geometry
+var benchmark_soldiers={}
+var geometry_batches={}
+const StressGeometry=preload("res://stress_geometry.gd")
+const STRESS_SHEETS={"marine":"rifle","infantry_rocket":"rocket"}
 
 # Show pictures where they are ready and sharp enough for this view.
 func develop(zoom:float):
@@ -121,6 +128,7 @@ func develop(zoom:float):
  if near!=close_up:
   close_up=near
   for batch in flat_batches:wear(batch)
+ if full_geometry:return # No dynamic impostor work in mesh-only mode.
  for i in range(posing.size()-1,-1,-1):
   var batch=posing[i]
   var album=pictures.of(batch.shape,batch.paint)
@@ -143,8 +151,61 @@ func develop(zoom:float):
   flat_batches.append(batch)
   wear(batch)
 func wear(batch:Batch):
- batch.mesh.mesh=batch.shape if close_up else card
- batch.node.material_override=batch.paint if close_up else batch.picture
+ batch.mesh.mesh=batch.shape if close_up or full_geometry else card
+ batch.node.material_override=batch.paint if close_up or full_geometry else batch.picture
+
+# This switch changes only drawing for the local benchmark. Keep the actual
+# batch slots, motion, visibility, shadows and selected units intact.
+func set_full_geometry(enabled:bool)->bool:
+ if not benchmark:return false
+ if enabled==full_geometry:return true
+ if enabled:
+  if stress_geometry==null:stress_geometry=StressGeometry.new()
+  if not stress_geometry.prepare():return false
+ full_geometry=enabled
+ pictures.set_process(not enabled)
+ for batch in flat_batches:wear(batch)
+ for name in sheets:
+  if STRESS_SHEETS.has(name):sheets[name].node.layers=0 if enabled else 3
+ if not enabled:
+  for rig in benchmark_soldiers.values():drop_geometry(rig.place)
+ else:
+  for rig in benchmark_soldiers.values():show_geometry(rig)
+ return true
+
+func drop_geometry(p):
+ if p.geometry_slot<0:return
+ p.geometry.give(p.geometry_slot)
+ p.geometry_slot=-1
+ p.geometry=null
+
+func show_geometry(rig):
+ var p=rig.place
+ if p.a==null:return
+ var role=STRESS_SHEETS.get(rig.model.get("texture",""),"")
+ if role=="":return
+ sync(rig)
+ var mesh=stress_geometry.frame(role,int(rig.pose))
+ if mesh==null:return
+ var mat=vis.armor(int(p.b[2]),rig.model)
+ var key=[mesh,mat]
+ if not geometry_batches.has(key):
+  geometry_batches[key]=Batch.new(self,mesh,mat,false,3)
+ var batch=geometry_batches[key]
+ if batch!=p.geometry:
+  drop_geometry(p)
+  p.geometry=batch
+  p.geometry_slot=batch.take()
+ batch.set_transform(p.geometry_slot,Transform3D(Basis(Vector3.UP,-rig.yaw),p.root.position))
+
+func geometry_counts()->Dictionary:
+ var infantry=0
+ var pictures_in_use=0
+ for batch in geometry_batches.values():infantry+=batch.used
+ for batch in flat_batches:
+  if batch.mesh.mesh==card:pictures_in_use+=batch.used
+ return {"infantry":infantry,"impostor_parts":pictures_in_use,"supported_infantry":benchmark_soldiers.size()}
+
 
 const NOWHERE=Transform3D(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
 # An empty place in a batch whose rows hold a step (see crowd.gdshaderinc):
@@ -196,6 +257,8 @@ class Place:
  var base_pose:float=0.
  var pose_mode:int=0
  var surge_key=-1.
+ var geometry:Batch
+ var geometry_slot:int=-1
 
 var vis
 var hulls={}
@@ -210,8 +273,9 @@ var hull_shader=preload("res://hull.gdshader")
 var followers={}
 var clock:float=0.
 
-func _init(owner_vis):
+func _init(owner_vis,local_benchmark=false):
  vis=owner_vis
+ benchmark=local_benchmark
  card.size=Vector2(2.,2.)
  add_child(pictures)
  for i in 12:
@@ -287,6 +351,7 @@ func adopt(rig,u,d):
    p.parts.append(part)
    part.layers=0
  rig.place=p
+ if benchmark and soldier and STRESS_SHEETS.has(rig.model.get("texture","")):benchmark_soldiers[rig.look]=rig
  if rig.has("shadow"):
   rig.shadow.layers=0
   var s=rig.shadow
@@ -339,6 +404,9 @@ func drop(rig):
  if p==null:return
  rig.erase("place")
  followers.erase(rig.look)
+ if benchmark:
+  benchmark_soldiers.erase(rig.look)
+  drop_geometry(p)
  if p.shade>=0:p.caster.give(p.shade)
  if p.spot>=0:p.sheet.give(p.spot)
  if p.mark>=0:marks.give(p.mark)
@@ -388,6 +456,7 @@ func sheet_for(rig,name)->Batch:
   mat.set_shader_parameter("colors",team_colors)
   sheets[name]=Batch.new(self,vis.quad,mat,true,3)
   cast_figures(sheets[name],mat)
+  if full_geometry and STRESS_SHEETS.has(name):sheets[name].node.layers=0
  return sheets[name]
 
 func flight_shadow(body):
@@ -614,6 +683,8 @@ func advance(now:float):
  clock=now
  RenderingServer.global_shader_parameter_set("battle_clock",now)
  for rig in followers.values():sync(rig)
+ if full_geometry:
+  for rig in benchmark_soldiers.values():show_geometry(rig)
 
 # Only selected units own a health bar, regardless of team or damage.
 var picked={}

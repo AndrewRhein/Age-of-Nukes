@@ -144,6 +144,42 @@ func run():
  check(g.selected==[4],"Original idle key still active")
  press(g,KEY_F13)
  check(g.selected==[7],"Rebound hero shortcut not routed")
+ # The new large portrait must also be handled by the real mouse pathway,
+ # before the battlefield interprets a left click, order or Alt-ping.
+ var cards=g.deck.hero_strip_rects()
+ check(cards.size()==1 and cards[0][0].position.x>=g.group_strip_rects().back()[0].end.x,"Leader portrait overlaps control-group keys")
+ if cards:
+  var mouse_event=InputEventMouseButton.new()
+  mouse_event.position=cards[0][0].get_center()
+  mouse_event.button_index=MOUSE_BUTTON_LEFT;mouse_event.pressed=true
+  g.selected=[4]
+  g._unhandled_input(mouse_event)
+  check(g.selected==[7] and g.focus==Vector2(17,27),"Real hero portrait click didn't select and center")
+  g.selected=[4]
+  mouse_event.button_index=MOUSE_BUTTON_RIGHT
+  g._unhandled_input(mouse_event)
+  check(g.selected==[4] and g.sent.is_empty(),"Right-click on leader portrait leaked a field order")
+  mouse_event.button_index=MOUSE_BUTTON_LEFT;mouse_event.alt_pressed=true
+  g._unhandled_input(mouse_event)
+  check(g.selected==[4] and g.sent.is_empty(),"Alt-click on leader portrait leaked a ping")
+  # The separate battlefield spellbook must not consume a portrait click
+  # as a ground target while a power is armed.
+  mouse_event.alt_pressed=false
+  g.state.battleBook={"ready":{"heal":0},"points":0,"powers":{}}
+  g.state.reconnecting=false
+  g.battle_book.armed="heal"
+  check(g.battle_book.input(g,mouse_event) and g.battle_book.armed=="heal" and g.sent.is_empty(),"Armed power cast through leader portrait")
+  g.battle_book.cancel()
+  g.state.erase("battleBook")
+  g.state.erase("reconnecting")
+
+  g.group_strip_open=false
+  check(g.deck.hero_strip_rects()==cards,"Collapsing groups must not hide or move leader portrait")
+  g.group_strip_open=true
+  g.city_views_open=true
+  check(g.deck.hero_strip_rects()==cards,"Camera bookmarks must not hide or move leader portrait")
+  g.city_views_open=false
+
  g.selected=[4]
  press(g,KEY_F7)
  check(g.selected==[4],"Original hero shortcut still active")

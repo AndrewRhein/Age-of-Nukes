@@ -27,6 +27,12 @@ const god=r=>{
  assert(r.crash.tickOnReturn>=r.crash.othersTick-6,'The player with god mode did not catch up')
 }
 const cases={
+ squad:async()=>{
+  const r=await run(3,18,'squad')
+  assert(r.synced,'Squad-token commands diverged between network clients')
+  assert(r.squad.every(q=>q.oneMarker&&q.queuedMarker&&q.anchorGone&&q.survivors===2&&q.moved),'Squad command or formation marker was lost: '+JSON.stringify(r.squad))
+  console.log('Pass: compact squad orders, one destination footprint, casualty, queued move and identical three-client WAN replay')
+ },
  wan:async()=>{
   const wan=await run(4,25,'wan')
   assert(wan.synced,'Clients disagree about the match')
@@ -96,7 +102,7 @@ if(name){
 }else{
  // Two at a time, in an order that keeps the rejoins apart: catching up is the
  // one moment a case needs the processor. Every case runs even when one fails.
- const queue=['badsave','crash','crashlate','cheats','cheatslate','wan','forgetful','fair','demolish'],failed=[]
+ const queue=['badsave','crash','crashlate','cheats','cheatslate','wan','forgetful','fair','demolish','squad'],failed=[]
  assert.deepEqual(queue.slice().sort(),Object.keys(cases).sort(),'A case is missing from the queue')
  const one=name=>new Promise(done=>{
   let text=''

@@ -56,8 +56,13 @@ export function fit(plan,x,y,edge){
 // entry of the list, so Line beats the others. Units never told otherwise
 // stand in Line.
 export function common(units){
- const count=new Map()
- for(const u of units){const k=formations.includes(u.formation)?u.formation:'line';count.set(k,(count.get(k)||0)+1)}
+ const count=new Map(),squads=new Set()
+ for(const u of units){
+  const sq=u.sq?u.i+':'+u.sq:null
+  if(sq&&squads.has(sq))continue
+  if(sq)squads.add(sq)
+  const k=formations.includes(u.formation)?u.formation:'line';count.set(k,(count.get(k)||0)+1)
+ }
  let best='line',most=0
  for(const k of formations)if((count.get(k)||0)>most){best=k;most=count.get(k)}
  return best

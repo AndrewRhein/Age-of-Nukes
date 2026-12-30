@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {World,types} from '../engine/sim.mjs'
+import {indexTraffic,steer} from '../engine/traffic.mjs'
 import {installRidges} from '../engine/frontier.mjs'
+import {squadRoutes} from '../engine/unit_rows.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
 // one soldier goes to the squad, the squad keeps together, fallen soldiers
@@ -111,6 +113,21 @@ for(const count of [15,9]){
  f.command(0,{kind:'go',ids,x:10000,y:14000,queue:true})
  f.command(0,{kind:'go',ids,x:6000,y:14000,queue:true})
  assert(m.every(u=>Math.abs(u.route[0].facing-Math.PI/2)<1e-6),'turn starts at first waypoint')
+ const route=squadRoutes(m,0)[sq]
+ assert.equal(route.turns.length,2)
+ for(const [i,[x,y]] of [route.via,...route.turns].entries()){
+  assert(Math.hypot(x-[100,100,60][i],y-[100,140,140][i])<.001,'one marker at each formation center')
+ }
+ assert.deepEqual(squadRoutes(m,1),{},'rival must not see our queue')
+ assert.deepEqual(squadRoutes(decode(encode(f)).active,0)[sq],route,'saved shared legs')
+ const pending=m[0].route
+ const firstWith=orders=>squadRoutes([{...m[0],route:orders},...m.slice(1)],0)[sq]
+ assert.deepEqual(firstWith([{x:70,y:99},...pending]),{via:null,turns:route.turns},'ignore private regroup')
+ assert.deepEqual(firstWith(pending.slice(1)),{via:null,turns:route.turns.slice(1)},'front moved ahead')
+ assert.equal(firstWith([]),undefined,'no common queued leg')
+ assert.equal(firstWith([pending[0],{...pending[1],march:{},convoy:{}}]),undefined,'matching coordinates alone are insufficient')
+ assert.equal(firstWith([pending[0],{...pending[1],id:41}]),undefined,'never plot a targeted attack as a ground order')
+ assert.deepEqual(squadRoutes([...m,{...m[0],i:1,route:[]}],0)[sq],route,'same squad number on another side')
  const crossing=new Set()
  let worst=0,replay
  for(let t=0;t<750;t++){
@@ -261,13 +278,63 @@ for(const manual of [false,true]){
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
 }
 
+// Once formation movement hands off to the final approach, don't pull
+// a trailing file backwards or insert a new order ahead of a queued turn.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const camp=f.add(1,'camp',80,80)
+ const m=Array.from({length:9},(_,i)=>Object.assign(f.add(0,'rifle',71+i%3,79+Math.floor(i/3)),{sq:10}))
+ const rear=m[0]
+ f.recount()
+ for(const u of m)f.order(u,camp.x,camp.y,camp)
+ f.command(0,{kind:'go',ids:[rear.id],queue:true,x:6000,y:8000})
+ const turn=rear.route[0]
+ assert(turn)
+ for(const [x,y] of [[68,80],[72,83.5]]){
+  Object.assign(rear,{x,y})
+  f.keepSquads()
+  assert.equal(rear.job,'attack','closing soldier sent back to a stale regroup point')
+  assert.equal(rear.target,camp.id)
+  assert.equal(rear.route.length,1)
+  assert.equal(rear.route[0],turn)
+ }
+ // A stranded file must still regroup and then resume the assault.
+ rear.fallback=f.layout
+ f.keepSquads()
+ assert.equal(rear.job,'move')
+ assert.equal(rear.route[0].id,camp.id)
+ assert.equal(rear.route[1],turn)
+}
+
+// A short final step can pass a squadmate attacking the same building.
+// Held lines, other squads and opponents must still block that step.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.block.fill(0)
+ const rear=f.add(0,'rifle',70,80),front=f.add(0,'rifle',70.55,80)
+ const camp=f.add(1,'camp',76.5,80),tank=f.add(1,'tank',77,90)
+ const attack={sq:f.newSquad(),job:'attack',target:camp.id}
+ for(const u of [rear,front])Object.assign(u,attack)
+ f.army=[rear,front]
+ indexTraffic(f,f.n)
+ const straight=()=>steer(f,rear,.2,0,f.n)===0
+ assert(straight(),'rear rank blocked by a squadmate')
+ for(const change of [{sq:f.newSquad()},{i:1},{target:tank.id},{job:'idle',braced:true}]){
+  Object.assign(front,attack,{i:0,braced:false},change)
+  assert(!straight(),'incorrect clearance for '+JSON.stringify(change))
+ }
+ Object.assign(front,attack,{braced:false,target:tank.id})
+ rear.target=tank.id
+ assert(!straight(),'building approach clearance carried over to a mobile target')
+}
+
 // #72: a direct attack through a forest gap used to strand riflemen
 // behind the tanks or repeatedly send them back to a regroup point.
-for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
+for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0,4],[4,'camp',2,0,4.8],[4,'camp',3,0,5],[4,'camp',3,3,5.1],[4,'camp',2,-3,6],[4,'camp',4,4,5.2]]){
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
  f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
  for(const o of f.objs)if(o.i<0)o.hp=0
- for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<98||y>102)f.node(x,y,x%7?1:2)
+ for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<100-gap||y>100+gap)f.node(x,y,x%7?1:2)
  for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
  const squads=Array.from({length:count},(_,j)=>{
   const sq=f.newSquad(),y=98.5+(j-(count-1)/2)*4
@@ -277,16 +344,24 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
    return u
   })
  })
- const target=f.add(1,kind,kind==='tank'?99:98,100)
+ const target=f.add(1,kind,kind==='tank'?99:98,100+offset)
  target.hp=target.max=1e6;target.stance='passive';target.braced=true
  f.recount()
  const ids=squads.map(m=>m[0].id)
- f.command(0,{kind:'go',ids,x:target.x*100,y:10000,target:target.id})
+ f.command(0,{kind:'go',ids,x:target.x*100,y:target.y*100,target:target.id})
  let worst=0,replay
- for(let t=0;t<500;t++){
+ for(let t=0;t<(count===4?600:500);t++){
   if(count===1&&t===90)replay=decode(encode(f))
   f.step()
   if(replay)replay.step()
+  // The target blocks its own center. A reachable edge must not send
+  // the outer files to a displaced rally point beyond the building.
+  if(target.b&&t===0)assert(squads.flat().every(u=>!u.approach),'unnecessary rally at a reachable footprint')
+  if(target.b&&t===119)replay=decode(encode(f)) // Midway through the bottleneck.
+  if(target.b&&t===349){
+   assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
+   assert(worst<3.8,'assault formation stretched through the forest: '+worst)
+  }
   for(const m of squads){
    const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
    for(const u of m){
@@ -298,9 +373,9 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
    }
   }
  }
- assert(worst<(count===1?2.5:count===2?4:6),'split at the forest gap: '+worst)
+ assert(worst<limit,'split at the forest gap: '+worst)
  assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
- console.log('Pass: direct attack through forest and armor by',count,'squad(s), max radius',worst.toFixed(2))
+ console.log('Pass: direct attack through forest and armor by',count,'squad(s), gap',gap,'offset',offset,'max radius',worst.toFixed(2))
 }
 
 // A direct attack should keep ranks through a bend, then release all
@@ -499,6 +574,39 @@ for(const mode of ['diagonal','crossing','breach','halt','occupied']){
  run(f,30)
  assert.deepEqual(a.map(u=>[u.x,u.y]),settled,'idle jitter')
  console.log('Pass:',mode,'max slot error',peak.toFixed(3),'final',slotError(a).toFixed(3))
+ if(mode==='diagonal'){
+  // A passing actor deflects a previously settled file. It must close the
+  // gap without a fresh command, recentering, or moving the other files.
+  const original=a.map(u=>[u.x,u.y])
+  a[0].x-=.32;a[0].y+=.17
+  run(f,45)
+  assert(a.every(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)<.08),'a displaced idle file did not return to its rank')
+  assert(a.slice(1).every((u,i)=>Math.hypot(u.x-original[i+1][0],u.y-original[i+1][1])<.025),'other files shifted their halt')
+  const quiet=a.map(u=>[u.x,u.y]);run(f,25)
+  assert.deepEqual(a.map(u=>[u.x,u.y]),quiet,'idle file recovery jittered')
+  console.log('Pass: a deflected idle file closes its gap without shifting the squad')
+ }
+ if(tank){
+  const before=Math.max(...a.map(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)))
+  assert(before>.4,'fixture must have a temporarily obstructed rank')
+  const recoveredSave=decode(encode(f))
+  const clear={kind:'go',ids:[tank.id],x:11000,y:10000}
+  f.command(0,clear);recoveredSave.command(0,clear)
+  for(let t=0;t<135;t++){
+   f.step();recoveredSave.step()
+   for(const u of a){
+    const v=recoveredSave.ids[u.id]
+    assert.deepEqual([u.x,u.y,u.halt],[v.x,v.y,v.halt],'formation clearance differed after reload')
+   }
+  }
+  assert(tank.x>107,'the actual game obstruction moved away')
+  const after=Math.max(...a.map(u=>Math.hypot(u.x-u.halt.x,u.y-u.halt.y)))
+  assert(after<.08,'squad failed to close temporary gaps after the parked hull left: '+after)
+  const recovered=a.map(u=>[u.x,u.y])
+  run(f,30)
+  assert.deepEqual(a.map(u=>[u.x,u.y]),recovered,'idle recovery jittered')
+  console.log('Pass: temporary formation gap closes after traffic clears, error',before.toFixed(2),'→',after.toFixed(3))
+ }
 }
 // Squads meeting several enemies used to split every volley, even
 // when all fifteen soldiers could reach the same target.
