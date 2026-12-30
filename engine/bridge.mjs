@@ -1,6 +1,9 @@
+import {heroChoiceRoom} from './heroes.mjs'
+import {localPlaytestOptions,activeLocalPlaytestRoom,localPlaytestReport} from './local_playtest_rules.mjs'
 import {report as battleReport} from './battle_powers.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
+import {unifiedRoads} from './infrastructure.mjs'
 import * as annex from './depot_annex.mjs'
 import {municipalRoom} from './municipal.mjs'
 import * as invocation from './invocation.mjs'
@@ -21,7 +24,7 @@ import {unitAction} from './labor.mjs'
 import {oilRate,capacity,gatheringPace} from './gathering.mjs'
 import {Results,cityBuilding,marketSummary} from './results.mjs'
 import {credit,points,standings as investments} from './investment.mjs'
-import {visiblePatch,idleAssignmentAllowed} from './economy.mjs'
+import {visiblePatch,idleAssignmentAllowed,fieldOwner} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 import {report as civicReport} from './initiatives.mjs'
 import {report as influenceReport,powerbookRoom,expandedRoom,gatheringTicks as influenceGatheringTicks} from './powerbook.mjs'
@@ -36,6 +39,8 @@ import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize} from './sim.mjs'
+import {price} from './roster.mjs'
+import {finiteFarms,FARM_SUPPLIES_WAIT} from './finite_farms.mjs'
 import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
@@ -241,7 +246,8 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- send({init:true,...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,invoker:true,...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ const playtest=localPlaytestReport(room)
+ send({init:true,...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,invoker:true,...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -251,6 +257,8 @@ function terrain(){
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
 function start(r,id=0,large=false,solo=false,resume=false){
+ // Isolated native/TCP verification only. Production default, ordinary
+ // protocol and every authored scenario version remain unchanged.
  replay=null
  // Only one match runs at a time; any older relay loop stops here.
  generation++
@@ -334,6 +342,7 @@ const lockTypes=Object.values(types).filter(d=>d.line||d.requires||d.study||d.ti
  nationalRules.some(p=>offered(p.civ,d.k)&&unavailable(p,d)))
 
 function report(news,units){
+ if(!online&&activeLocalPlaytestRoom(room)&&heroChoiceRoom(room)&&seat===0)news.heroChoiceModel=w.players[0].heroModel
  // Even eliminated players must wait until every side has finished.
  if(w.win!==-1)news.results={rows:w.results.rows,history:w.results.history,marketLots:marketSummary(w)}
  if(w.hill)news.hill=w.hill
@@ -372,6 +381,10 @@ function fogFrame(vis,god){
  for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222
  return {shade,b64}
 }
+function finiteFieldReport(world,field){
+ const owner=fieldOwner(world,field)
+ return {field:{remaining:field.stock,capacity:field.fieldCapacity,assigned:!!owner,waiting:!!owner?.fieldReplantWait}}
+}
 function snapshot(){
  if(socket.writableLength>500000&&w.win===-1)return
  // A late order may take several slices to reconstruct. Never publish
@@ -379,6 +392,7 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
+ const finiteLocal=activeLocalPlaytestRoom(room)&&finiteFarms(room)
  let queuedSquad=false
  const civilianTotals=civicReview()?recruitment.count(w,seat):null
  const researchPrices=copiedPrices(p)
@@ -403,7 +417,7 @@ function snapshot(){
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),unitAction(u),!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
-   sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?(invocation.localInvoker(w,p)&&u.invocationTideUntil>w.tick?{...freightReport(u,seat,watch),tide:u.invocationTideUntil-w.tick}:freightReport(u,seat,watch)):u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.k==='gate'&&w.allied(u.i,seat)?{locked:!!u.locked}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):u.i===seat&&['hq','townCenter'].includes(u.k)?{...u.k==='townCenter'&&(civicReview()||u.district)?{district:districtReport(p,u)}:{},...civicReview()?{repeat:recruitment.report(u,civilianTotals)}:{}}:u.i===seat&&!watch&&!p.dead&&w.win===-1&&civicReview()&&annex.depotAnnex(room)&&annex.eligible(u.k)&&!u.build&&u.hp>0?{annex:annex.report(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='university'&&!u.build?{sanctuary:invocation.charterReport(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='invoker'?{invocation:invocation.report(w,p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='prophet'?{surge:domeSurge.report(w,p,u)}:u.i===seat&&invocation.localInvoker(w,p)&&u.k==='worker'&&u.invocationHushUntil>w.tick?{hush:u.invocationHushUntil-w.tick}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&['fishing','cargo'].includes(u.k)&&u.invocationTideUntil>w.tick?{tide:u.invocationTideUntil-w.tick}:null,
+   sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],finiteLocal&&u.i===seat&&u.fieldReplantWait?FARM_SUPPLIES_WAIT:u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?(invocation.localInvoker(w,p)&&u.invocationTideUntil>w.tick?{...freightReport(u,seat,watch),tide:u.invocationTideUntil-w.tick}:freightReport(u,seat,watch)):u.i===seat&&u.k==='operator'?{active:!!u.drone}:finiteLocal&&u.i===seat&&u.k==='field'&&Number.isFinite(u.fieldCapacity)?finiteFieldReport(w,u):u.k==='gate'&&w.allied(u.i,seat)?{locked:!!u.locked}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):u.i===seat&&['hq','townCenter'].includes(u.k)?{...u.k==='townCenter'&&(civicReview()||u.district)?{district:districtReport(p,u)}:{},...civicReview()?{repeat:recruitment.report(u,civilianTotals)}:{}}:u.i===seat&&!watch&&!p.dead&&w.win===-1&&civicReview()&&annex.depotAnnex(room)&&annex.eligible(u.k)&&!u.build&&u.hp>0?{annex:annex.report(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='university'&&!u.build?{sanctuary:invocation.charterReport(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='invoker'?{invocation:invocation.report(w,p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='prophet'?{surge:domeSurge.report(w,p,u)}:u.i===seat&&invocation.localInvoker(w,p)&&u.k==='worker'&&u.invocationHushUntil>w.tick?{hush:u.invocationHushUntil-w.tick}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&['fishing','cargo'].includes(u.k)&&u.invocationTideUntil>w.tick?{tide:u.invocationTideUntil-w.tick}:null,
    u.i===seat&&!u.b?u.formation||'line':'',u.sq||0])
   if(u.i===seat&&!watch&&!p.dead&&w.win===-1&&prioritySite(u))units.at(-1).push(u.buildPriority===true)
  }
@@ -851,7 +865,8 @@ async function handle(m){
   const secondary=secondaryDeadlineMinutes(m)
   const aiEconomy=localEconomicProfile({...m,code:null,mode,watch:viewer})?normalizedEconomies(m.aiEconomy,players):[]
   const seatEras=localSeatEras({mode,front:m.front,city:m.city,conquest:m.conquest,stress:m.stress,victory:m.victory})?normalizedSeatEras(m.seatEras,count):[]
-  start({mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
+  const playtest=localPlaytestOptions(m,mode,viewer)
+  start({...playtest,mode,front:m.front,watch:viewer,seed:m.city||m.stress||m.front?24129:validSeed(m.seed)?m.seed:Math.floor(Math.random()*0x7fffffff),map:m.front||m.stress?0:m.map,players,city:m.city&&!viewer,conquest:m.conquest||m.front,stress:m.stress,peace:m.level===0,hard:m.level===2,
    ...expandedRoom({...m,code:null,mode,watch:viewer})?{expandedPowerbook:true}:{},...aiEconomy.length?{aiEconomy}:{},...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...seatWorkers.length?{seatWorkers}:{},...gatherPace!==100?{gatherPace}:{},...abundance!==100?{depositAbundance:abundance}:{},...seatEras.length?{seatEras}:{},...secondary?{secondaryDeadline:secondary}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
@@ -963,7 +978,13 @@ async function handle(m){
   }
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
-   if(watch||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&(prophetSpells.isOrder(m.data.what)||m.data.what===domeSurge.KEY)&&(!invocation.localInvoker(w,w.players[seat])||room.scenario)||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
+   if(watch||m.data.kind==='buildInfrastructure'&&(!activeLocalPlaytestRoom(room)||!unifiedRoads(room))||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&(prophetSpells.isOrder(m.data.what)||m.data.what===domeSurge.KEY)&&(!invocation.localInvoker(w,w.players[seat])||room.scenario)||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
+   // Only a confirmed explicit local match can receive replacement choice
+   // metadata. Other modes retain ordinary recruitment.
+   if(m.data.heroModel!==undefined&&(online||!activeLocalPlaytestRoom(room)||!heroChoiceRoom(room)||seat!==0)){
+    const {heroModel:ignored,...ordinary}=m.data
+    m.data=ordinary
+   }
    if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)

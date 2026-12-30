@@ -590,6 +590,7 @@ func flash(s):
  local_notice=s
  until=Time.get_ticks_msec()+1550
 func prices(d):
+ if d.k=="road" and g.has_method("unified_roads") and g.unified_roads():return d.cost
  # The bridge quotes the followed player's exact price, including rounding.
  return g.state.get("researchPrices",{}).get(d.k,d.prices[faction])
 # A kind with this nation's own numbers (engine/doctrine.mjs).
@@ -834,7 +835,7 @@ func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k not in ["hq","fieldRepair"] and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k not in ["hq","fieldRepair"] and d.category==CATEGORIES[category] and not (k=="bridge" and g.has_method("unified_roads") and g.unified_roads()):slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 
@@ -1168,6 +1169,20 @@ func actions():
   line(21,top+99,277,top+99,Color("91866983"))
   txt(s,20,top+121,13,IVORY,258,TEXT)
   txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
+
+# Only owner-provided finite field rows have this optional report. Legacy
+# fields, other seats and old scenarios retain their exact existing text.
+static func field_maintenance_text(u):
+ if u.size()<32:return ""
+ if u[1]=="worker" and u[31]=="Waiting for field supplies":return "Waiting for supplies to pay for field replanting."
+ if u[1]!="field" or u.size()<35 or not u[34] is Dictionary or not u[34].has("field"):return ""
+ var harvest=u[34].field
+ if u[9]>0:return "Planting. Food becomes available when construction finishes."
+ if harvest.remaining<=0:
+  if bool(harvest.get("waiting",false)):return "Depleted. Assigned worker is waiting for replanting supplies."
+  if bool(harvest.get("assigned",false)):return "Depleted. The assigned worker will return and pay to replant."
+  return "Depleted. Assign a worker to pay and replant."
+ return "%s / %s food remaining · paid replanting"%[resource_amount(harvest.remaining),resource_amount(harvest.capacity)]
 
 static func resource_amount(value):
  return String.num(value,1).trim_suffix(".0")
@@ -1534,9 +1549,13 @@ func stats(u,x,y,w,civ,friendly):
  line(x,y+121,x+w,y+121,Color("93764288"))
  var tail=d.desc
  if friendly and k in ["trade","cargo"] and u[31]=="Route blocked":tail="Route blocked. Reconnect the road or clear traffic." if k=="trade" else "Route blocked. Check the waterway between ports."
- if friendly and k=="field" and not g.watch.on():tail="One worker per field. Ctrl-right-click to staff nearby plots."
+ if friendly and k=="field" and not g.watch.on():
+  tail="One worker per field. Ctrl-right-click to staff nearby plots."
+  var maintenance=field_maintenance_text(u)
+  if maintenance:tail=maintenance
  if friendly and k=="worker":
-  if u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
+  if u[31]=="Waiting for field supplies":tail=field_maintenance_text(u)
+  elif u[15]=="blocked" or u[31]=="Route blocked":tail="Waiting for access. Clear the route or give a new order."
   elif u[15]=="idle":tail="Waiting for work." if g.watch.on() else "Right-click to work. Ctrl-right-click a field to spread out."
   elif u[15] in ["gather","return"] and u[26]>=0:
    tail="%s   ·   %.1fs base labor per load   ·   %d queued"%[db.res[int(u[26])],g.state.gathering.ticks[int(u[26])]*.1,u[30].size()]
@@ -1628,10 +1647,14 @@ func blueprint():
  txt(d.name,x,y+40,24,INK,w-87,TITLE)
  right("6 × 1" if k=="gate" else "%d × %d"%[d.get("span",d.size),d.size],x+w-80,y+39,80,16,FAINT)
  cost_row(k,x,y+54,INK)
- var desc=d.desc
+ var mixed=k=="road" and g.has_method("unified_roads") and g.unified_roads()
+ var desc="Water automatically needs a bridge." if mixed else d.desc
  if g.state.finances.gain.has(k):desc=tax_preview(k)
  txt(desc,x,y+108,14,INK,w,TEXT)
- if g.housing_planner(k):
+ if mixed:
+  txt("Bridges cost more and build slower.",x,y+129,14,FAINT,w)
+  txt("Drag · Shift to queue · Right-click: cancel",x,y+149,12,FAINT,w)
+ elif g.housing_planner(k):
   txt("Ctrl-drag: block (max 16)",x,y+129,14,FAINT,w)
   txt("Shift: queue · Right-click: cancel",x,y+149,12,FAINT,w)
  else:txt("Drag to place    ·    Shift to queue    ·    Right-click to cancel" if k in ["wall","reinforced","gate","pipe","road"] else "Click to place    ·    R to turn    ·    Shift to queue    ·    Right-click to cancel" if g.can_turn(k) else "Click to place    ·    Shift to queue    ·    Right-click to cancel",x,y+145,14,FAINT,w)
@@ -1755,6 +1778,7 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if k=="road" and g.has_method("unified_roads") and g.unified_roads():message="Drag a road. Water needs expensive, slower bridge sections. Turn on dry land."
  if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Shared 15-second recharge for this Prophet; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k=="prophetSurge":message="Charge and burst a huge circular fantasy wave around the Prophet. Enemy ground units take game damage and are knocked back; riflemen fall and recover."
@@ -2564,6 +2588,7 @@ func press(e):
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
 func activate(k,batch):
+ if k=="bridge" and g.has_method("unified_roads") and g.unified_roads():k="road"
  if k=="prophetSurge":
   var why=ProphetPaint.surge_reason(g)
   if why:flash(why);return
@@ -2724,15 +2749,27 @@ func market_policy_order(id,k):
  if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
  order_for(id,"up",k,0)
 
-func order_for(id,kind,k,target):
+func order_for(id,kind,k,target,hero_identity=-2):
  g.desk.cue.play(g,"order")
- g.send({"op":"command","data":{"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}})
-func train(k,count):
+ var data={"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}
+ if hero_identity>=0:data.heroModel=hero_identity
+ g.send({"op":"command","data":data})
+func train(k,count,hero_identity=-2):
+ var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
+ if choosing and hero_identity==-2:
+  g.open_hero_choice(true)
+  return
+ if hero_identity>=0 and (not choosing or not g.hero_choice_available(hero_identity)):return
+
  var d=db.types[k]
  var times={}
  var slots={}
  var space={}
- for u in producers:
+ for old_unit in producers:
+  var u=old_unit
+  if choosing and hero_identity>=0:
+   u=g.units.get(int(old_unit[0]))
+   if not u or not g.own(u) or u[1]!="hq" or u[7]<=0 or u[9] or not int(u[0]) in g.selected:continue
   if not u[17].has(k):continue
   var id=int(u[0])
   times[id]=0
@@ -2761,7 +2798,7 @@ func train(k,count):
   if missing:
    why="Next unit needs "+", ".join(missing)
    break
-  order_for(id,"train",k,0)
+  order_for(id,"train",k,0,hero_identity)
   times[id]+=spec(k).time*10
   slots[id]+=1
   space[id]-=1

@@ -838,6 +838,7 @@ func finder_matches():
    var d=g.db.types[k]
    var title=g.deck.name_for(k)
    var keywords=(title+" "+str(d.name)+" "+k+" "+g.deck.CATEGORIES[i]+" "+FINDER_ALIASES.get(k,"")).to_lower()
+   if k=="road" and g.has_method("unified_roads") and g.unified_roads():keywords+=" bridge crossing water"
    if not Array(terms).all(func(term):return term in keywords):continue
    var reason=g.deck.blocked(k)
    var price=[]

@@ -16,11 +16,17 @@ node tools/model_index_test.mjs "$out/models-before-bake.json"
 node tools/checks.mjs "$out" <<'CHECKS'
 # The longest ones first, so none is left running alone at the end.
 node tools/commander_test.mjs
+240 node tools/hero_choice_identity_test.mjs | ^Pass: | no errors
 node tools/islands_test.mjs
 node tools/save_test.mjs
 node tools/civilians_test.mjs
+180 node tools/finite_farms_test.mjs | ^Pass:
+120 node tools/finite_farms_legacy_test.mjs | ^Pass:
+120 node tools/finite_farms_ai_test.mjs | ^Pass: | no errors
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
+node tools/ai_civilian_nearest_transfer_test.mjs
+90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
@@ -105,6 +111,7 @@ node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
+node tools/infrastructure_trial_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
 node tools/invoker_depth_test.mjs
@@ -184,6 +191,7 @@ godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/nature_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
+240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
@@ -192,6 +200,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/deposit_abundance_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/housing_planner_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/infrastructure_trial_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/depot_annex_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/invoker_ui_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/magic_icons_test.gd | ^Pass: | no errors
@@ -256,6 +265,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
