@@ -8,6 +8,7 @@ import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
 import {REACH,access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
+import {capacity} from './gathering.mjs'
 import {quote,BASE,LOT} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
@@ -525,6 +526,19 @@ export function agenda(w,p,m,s){
  if(has('field')<farmers){
   const plots=farmers-has('field')
   for(let j=0;j<Math.min(4,plots);j++)list.push({k:'field',crops:true,must:n<20})
+ }
+ // A nearly exhausted berry patch is not two sustainable farm jobs.
+ // Consider one early paid transition plot after the original agenda,
+ // only during real food scarcity. The normal pending/affordability
+ // guard prevents a duplicate if an ordinary plot is paid first.
+ const berryRoom=w.room
+ if(localCivilianResearch(w,p)&&berryRoom.localPlaytestRulesVersion===1&&berryRoom.civilianPlanner===1&&berryRoom.mode===0&&!berryRoom.watch&&!berryRoom.scenario&&
+  Number.isFinite(m.want?.[0])&&p.stock[0]<m.want[0]*.6&&berries>0&&farmers-has('field')<4&&!s.sites.some(a=>a.k==='field'&&a.build)){
+  const load=capacity(p)
+  const available=m.sources[0].reduce((n,{a,haul})=>n+(haul<14&&sourceFor({i:p.id,resource:0},a,0)?Math.min(2,Math.floor(a.stock/load)):0),0)
+  const future=Math.min(m.keen?46:34,Math.ceil((m.jobs?.[0]??6)-available+1))
+  const reserve=[0,40,0,0,0].map((v,r)=>v+(m.hold?.[r]||0))
+  if(available<berries&&has('field')<future&&affordable(p,'field',reserve))list.push({k:'field',crops:true,depotReserve:reserve})
  }
  for(const r of [1,2,0])outpost(w,p,m,s,r,list)
  // Builder may bring forward a supported commercial block, after basic
