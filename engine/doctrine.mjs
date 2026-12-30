@@ -130,9 +130,16 @@ export function spec(p,k){
    if(stat==='extra'){v.cost=f.map((n,r)=>n+(v.cost[r]||0));continue}
    if(stat==='rush'){v.rush=f;continue}
    if(d[stat]===undefined)continue
-   if(stat==='cost')v.cost=v.cost.map(n=>Math.round(n*f))
+   if(stat==='cost'){
+    if(d.specialistSquad){
+     v.singleCost=d.singleCost.map(n=>Math.round(n*f));v.cost=v.singleCost.map(n=>n*d.squad)
+    }else v.cost=v.cost.map(n=>Math.round(n*f))
+   }
    else if(stat==='hp'||stat==='delay'||stat==='capacity')v[stat]=Math.round(d[stat]*f)
-   else v[stat]=tidy(d[stat]*f)
+   else{
+    v[stat]=tidy(d[stat]*f)
+    if(stat==='time'&&d.specialistSquad)v.singleTime=tidy(d.singleTime*f)
+   }
    if(d.tiers&&(stat==='hp'||stat==='damage'))v.tiers=v.tiers.map(t=>({...t,[stat]:stat==='damage'?Math.round(t[stat]*f*10)/10:Math.round(t[stat]*f)}))
   }
  }

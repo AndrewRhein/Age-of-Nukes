@@ -8,7 +8,7 @@ Use the same V2 metadata, template, rules, seats, terrain, resources, removals, 
 
 Sites retain the existing [seat,kind,x,y] rows. The V3 backend permits additional ordinary, already-existing game buildings with generic placement footprints. The actual engine's site and snap validators, starting era and civilization eligibility, prerequisites, normal per-kind limits and occupied-tile checks remain authoritative. All rows are completed opening assets, not free purchases during play.
 
-A unit row now has five fields: [seat,kind,x,y,group]. The last field is null for individual units (including existing V2 civilian worker/transport rows), or an integer group ID for a unit kind that normally belongs to a squad.
+A unit row now has five fields: [seat,kind,x,y,group]. The last field is null for individual units (including existing V2 civilian worker/transport rows), or an integer group ID for a unit kind that normally belongs to a squad. The expanded specialist infantry palette creates groups for new placements; old V3–V5 specialist rows with null group remain valid individual placements, preserving their canonical bytes and former population.
 
 Example opening excerpt:
 

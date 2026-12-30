@@ -27,6 +27,9 @@ const digest=w=>{
  assert.equal(palette.version,3)
  const rifle=palette.units.find(u=>u.id==='rifle')
  assert.equal(rifle.squadSize,15);assert.equal(rifle.pop,10);assert(rifle.requiresGroup&&rifle.available)
+ const medic=palette.units.find(u=>u.id==='medic'),flamer=palette.units.find(u=>u.id==='flamer')
+ assert(medic.requiresGroup&&medic.squadSize===2&&medic.pop===2)
+ assert(flamer.requiresGroup&&flamer.squadSize===6&&flamer.pop===6)
  const old=scenarioPalette(2,'builtin:france',1)
  assert(!old.units.some(u=>u.id==='rifle'))
  const early=scenarioPalette(3,'builtin:france',0).units.find(u=>u.id==='medic')
@@ -53,6 +56,7 @@ const digest=w=>{
  assert.deepEqual([...groups.values()].map(g=>g.length).sort((a,b)=>a-b),[3,15,15])
  assert([...groups.values()].every(g=>g.every(o=>o.i===g[0].i)))
  assert.equal(a.players[0].used,17);assert.equal(a.players[1].used,10)
+ assert(a.owned.filter(o=>o.k==='medic'||o.k==='scout').every(o=>!o.sq),'legacy null specialist rows remain individual')
  assert.equal(p.authoredUnits.length,s.units.length)
  assert.equal(p.authoredUnits.find(r=>r[1]==='rifle'&&r[0]===0)[6],1)
  const reordered=copy(s);reordered.units.reverse();reordered.sites.reverse()
@@ -74,7 +78,9 @@ const digest=w=>{
 {
  const s=fixture()
  assert.throws(()=>canonicalScenario({...s,units:[[0,'rifle',50,50,null]]}),/Squad group/)
- assert.throws(()=>canonicalScenario({...s,units:[[0,'medic',50,50,1]]}),/null squad group/)
+ assert.throws(()=>canonicalScenario({...s,units:[[0,'worker',50,50,1]]}),/null squad group/)
+ assert.throws(()=>canonicalScenario({...s,units:[[0,'medic',50,50,1],[0,'medic',51,50,1],[0,'medic',52,50,1]]}),/member count/)
+ assert.throws(()=>canonicalScenario({...s,units:[[0,'medic',50,50,1],[0,'scout',51,50,1]]}),/same existing unit kind/)
  assert.throws(()=>canonicalScenario({...s,units:squad(0,50,50,1,16)}),/member count/)
  assert.throws(()=>canonicalScenario({...s,units:[[0,'worker',50,50]]}),/group ID/)
  assert.throws(()=>canonicalScenario({...s,units:[[0,'operator',50,50,null]]}),/unit kind/)
@@ -101,6 +107,19 @@ const digest=w=>{
  const crowded=copy(s);crowded.units=[...squad(0,50,50,1),...squad(0,57,50,2)]
  assert.throws(()=>make(crowded),/population capacity/)
  console.log('Pass malformed and excluded roster IDs, invalid group count/spread/connectivity, blocked/wet/too-close ground placement, era/prerequisite/nation and population rejections')
+}
+{
+ const s=fixture()
+ s.sites=[[0,'home',32,35],[0,'camp',36,50],[0,'academy',32,58]]
+ s.units=[[0,'medic',50,50,1],[0,'medic',51,50,1],...Array.from({length:6},(_,j)=>[0,'flamer',56+j%3,55+(j/3|0),2])]
+ const world=make(s)
+ const medics=world.owned.filter(o=>o.k==='medic'),flamers=world.owned.filter(o=>o.k==='flamer')
+ assert.equal(medics.length,2);assert.equal(flamers.length,6)
+ assert(medics.every(o=>o.sq===medics[0].sq&&o.squadCapacity===2))
+ assert(flamers.every(o=>o.sq===flamers[0].sq&&o.squadCapacity===6))
+ assert.notEqual(medics[0].sq,flamers[0].sq)
+ assert.equal(world.players[0].used,8);assert.equal(digest(world),digest(decode(encode(world))))
+ console.log('Pass authored specialist squad identity, six-flamer grouping, capacity and legacy-compatible canonical rows')
 }
 for(const [i,size] of SIZE_KEYS.entries()){
  const s=base(size,12),n=canonicalScenario(s).n

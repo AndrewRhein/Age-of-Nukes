@@ -209,6 +209,16 @@ for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b){
  d.hp=Math.round(d.hp*.85)
  if(d.damage)d.damage=Math.round(d.damage*.85*10)/10
 }
+// The rifle squad remains the 15-member mainline unit. Specialists train
+// as smaller two-rank squads. Keep the former per-member price/statistics
+// and population, not the former one-person price for a multi-person order.
+// Retain old single-member quotes for paid legacy queues without receipts.
+for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,medic:2,engineer:3,scout:4,operator:2,special:6,flamer:6})){
+ const d=types[k]
+ d.specialistSquad=true;d.squad=count;d.singleCost=d.cost.slice();d.singleTime=d.time
+ d.cost=d.cost.map(v=>v*count);d.pop=count;d.time=Math.ceil(d.time*count*.65)
+ d.desc='Squad of '+count+'; listed combat statistics are per member. '+d.desc
+}
 for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
 addGathering(types)
 addMunicipal(types)
@@ -236,6 +246,12 @@ export const QUEUE_LIMIT=25
 // order's population and price.
 export const members=k=>types[k]?.squad||1
 export const share=k=>(types[k]?.pop||1)/members(k)
+// The old save queue contained one member of every specialist kind, but
+// an ordinary unmarked rifle order always meant its whole squad.
+export const queueMembers=q=>q.members??(q.k==='rifle'?members(q.k):1)
+export const queuePopulation=q=>Math.ceil(share(q.k)*queueMembers(q))
+export const queueDuration=(p,q)=>types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleTime:spec(p,q.k).time
+export const queuePrice=(p,q)=>q.paid||(types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.

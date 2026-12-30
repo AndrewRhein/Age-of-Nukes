@@ -69,7 +69,7 @@ export function secondaryDeadlineMinutes(room){
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
-import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps} from './roster.mjs'
+import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
@@ -410,12 +410,13 @@ export class World{
    f.crop=(farms.indexOf(f)*43+24)%150;this.add(0,'worker',f.x,f.y)
   }
   const guard=this.newSquad()
+  let specialists
   for(let x=0;x<6;x++)for(let y=0;y<3;y++){
     const a=X+3+x*.94,b=Y+6.4+y*.85;
     if(this.free(Math.floor(a),Math.floor(b))){
      const man=this.add(0,x===5?'rocket':'rifle',a,b)
      man.angle=.18
-     if(x!==5)man.sq=guard
+     man.sq=x!==5?guard:(specialists??=this.newSquad())
     }
   }
   for(let x of ([10.65,14.5,18.35]))if(this.free(Math.floor(X+x),Y+8))this.add(0,'tank',X+x,Y+8.6).angle=.03;
@@ -424,7 +425,9 @@ export class World{
       for(let j=0;j<15;j++){
         const x=X+dx+j%4,y=Y+dy+Math.floor(j/4)
         if(!this.free(x|0,y|0))continue
-        const u=this.add(0,k,x,y);u.angle=-.11;break
+        const u=this.add(0,k,x,y);u.angle=-.11
+        if(types[k].specialistSquad){u.sq=this.newSquad();u.squadCapacity=1}
+        break
       }
     }
     const port=this.owned.find(a=>!a.i&&a.k==='port')
@@ -546,11 +549,11 @@ export class World{
    if(q.made&&q.sq){
     let deployed=false
     for(const u of this.owned)if(u.i===o.i&&u.sq===q.sq&&u.hp>0){
-     u.squadCapacity=types[q.k].squad;deployed=true
+     u.squadCapacity=queueMembers(q);deployed=true
     }
     if(deployed)continue
    }
-   p.pending+=types[q.k].pop||1
+   p.pending+=queuePopulation(q)
   }
  }
  else if(!types[o.k].transient){if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;this.army.push(o)}
@@ -583,11 +586,11 @@ export class World{
   let n=0
   for(const o of this.owned)if(o.i===p.id&&o.hp>0){
    if(o.k===k)n++
-   if(!d.b)for(const q of o.q)if(q.k===k)n++
+   if(!d.b)for(const q of o.q)if(q.k===k)n+=d.specialistSquad?queueMembers(q):1
   }
   if(d.hero&&n>=d.limit)return 'You already have a hero or one in training.'
   if(k==='invoker'&&n>=d.limit)return 'You already have an Invoker or one in training.'
-  return n>=d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
+  return n+(d.specialistSquad?d.squad:1)>d.limit?'Limit of '+d.limit+' '+d.name.toLowerCase()+'s reached':''
  }
  // The headquarters or any completed town center keeps the seat of government.
  seated(p){
@@ -602,7 +605,7 @@ export class World{
  // A blocked squad stays paid and queued at 100%. Commit all members
  // before issuing a single rally order, including for AI producers.
  muster(a,k){
-  const ids=placeSquad(this,a,k,types[k].squad,a.q[0])
+  const ids=placeSquad(this,a,k,queueMembers(a.q[0]),a.q[0])
   if(!ids)return false
   const rally=a.rally
   if(rally)this.command(a.i,{kind:'go',ids,x:Math.round(rally.x*100),y:Math.round(rally.y*100),target:rally.id})
@@ -749,6 +752,7 @@ export class World{
    // is, even when an obstacle has split it in two.
    let mid=m[0],best=Infinity
    for(const a of m){let t=0;for(const b of m)t+=Math.hypot(a.x-b.x,a.y-b.y);if(t<best){best=t;mid=a}}
+   const specialistSlots=types[m[0].k].specialistSquad?new Map(slots(m,{x:cx,y:cy},'squad',SQUAD_SPACING,u=>u,m[0].rankFacing??m[0].angle).map(s=>[s.unit.id,s])):null
    m.forEach((a,n)=>{
     const far=Math.hypot(a.x-cx,a.y-cy)
     if(far<=SQUAD_LEASH||a.march?.pursuit||a.patrol?.[0].regroup||a.job==='idle'&&a.route[0]?.squadLeg)return
@@ -803,7 +807,8 @@ export class World{
      this.order(a,round(mid.x),round(mid.y),null,false)
      return
     }
-    const x=clamp(cx+(n%5-2)*SQUAD_SPACING,1,N-1),y=clamp(cy+(Math.floor(n/5)-1)*SQUAD_SPACING,1,N-1)
+    const slot=specialistSlots?.get(a.id)
+    const x=clamp(slot?.x??cx+(n%5-2)*SQUAD_SPACING,1,N-1),y=clamp(slot?.y??cy+(Math.floor(n/5)-1)*SQUAD_SPACING,1,N-1)
     if(a.job==='attack'&&t?.hp>0)a.route.unshift({x:t.x,y:t.y,id:a.target,attack:true})
     this.order(a,round(x),round(y),null,false)
    })
@@ -982,7 +987,7 @@ export class World{
  // Record the actual supplies charged, not the nominal quote. God
  // mode creates a zero receipt so a later cancellation cannot mint stock.
  const paid=price(p,k).map(v=>p.god?0:v)
- if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1});if(!d.tech)p.pending+=d.pop||1}
+ if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...d.specialistSquad?{members:d.squad}:{}});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
@@ -990,7 +995,7 @@ export class World{
  // The real stockpile is parked while cheats are active. As with town
  // service cancellation, refund the receipt there and reverse the
  // original expense regardless of the current God setting.
- const stock=p.god?(p.savedStock||p.stock):p.stock,refund=q.paid||price(p,q.k)
+ const stock=p.god?(p.savedStock||p.stock):p.stock,refund=queuePrice(p,q)
  refund.forEach((v,j)=>{if(v){stock[j]+=v;p.record.spent-=v}})
  this.recount()
  }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
@@ -1990,7 +1995,7 @@ export class World{
  // God mode finishes the current order on its first step.
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
- if(!types[k].tech&&!(types[k].squad?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
+ if(!types[k].tech&&!(queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
  u.q.shift()
  if(types[k].tech){
   p.tech[k]=true;complete(this,u,'study',k)

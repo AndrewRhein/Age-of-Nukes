@@ -38,7 +38,7 @@ export function raiseForces(w,p,m,s){
   const before=a.q.length
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
   if(a.q.length===before)return false
-  queued.add(k);s.count[k]=n(k)+1
+  queued.add(k);s.count[k]=n(k)+(d.specialistSquad?d.squad:1)
   return true
  }
  const ready=s.sites.filter(a=>!a.build&&!a.ghost&&a.hp>0)
@@ -70,8 +70,8 @@ export function raiseForces(w,p,m,s){
  }
  // One-way drones are saved up for a strike of their own (warfare.mjs).
  if(offered(p.civ,'shahed')&&p.era===2&&!w.room.peace&&n('shahed')<(m.keen?8:5)&&p.stock[2]>350)train(ready.find(a=>a.k==='heliport'&&!a.q.length),'shahed')
- if(p.era===2&&p.tech.sensors&&n('operator')<(m.keen?5:3)&&p.stock[0]>450)train(academy,'operator')
- if(p.era&&n('medic')<Math.min(4,Math.floor(foot/18)))train(academy,'medic')
+ if(p.era===2&&p.tech.sensors&&n('operator')+types.operator.squad<=(m.keen?5:3)&&p.stock[0]>450)train(academy,'operator')
+ if(p.era&&n('medic')+types.medic.squad<=Math.min(4,Math.floor(foot/18)))train(academy,'medic')
  if(p.era&&n('recovery')<Math.min(3,Math.floor(armor/10)))train(garage,'recovery')
  if(p.era&&!w.room.peace&&n('lift')<(w.islands?m.keen?4:3:m.style.raids>1.2?2:1)&&s.army.length>24)train(pad,'lift')
  if(w.islands){navy(w,p,m,s,ready,train,n,foot)}

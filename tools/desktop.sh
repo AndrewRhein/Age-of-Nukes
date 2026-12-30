@@ -144,6 +144,8 @@ node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
 node tools/squads_test.mjs
+node tools/infantry_squads_test.mjs
+node tools/infantry_squads_bridge_test.mjs
 node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs
 node tools/airdefense_test.mjs
