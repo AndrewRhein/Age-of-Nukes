@@ -86,7 +86,9 @@ var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
+const ScoreDisplay=preload("res://score_display.gd")
 var high_contrast_health=false
+var player_scores_visible=true # Local HUD preference, never a match rule.
 var session={}
 var last_wonder=null
 var objective_names={}
@@ -1421,6 +1423,8 @@ func load_profile():
  field_atmosphere=Atmosphere.read(cfg)
  key_bindings=Hotkeys.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
+ player_scores_visible=ScoreDisplay.read(cfg)
+ if deck:deck.scores_open=player_scores_visible
  vis.load_models(cfg)
 func save_profile():
  if test!="":return
@@ -1435,6 +1439,7 @@ func save_profile():
  Atmosphere.write(cfg,field_atmosphere)
  Hotkeys.write(cfg,key_bindings)
  HealthDisplay.write(cfg,high_contrast_health)
+ ScoreDisplay.write(cfg,player_scores_visible)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  cfg.save("user://setup.cfg")
@@ -3603,6 +3608,13 @@ func set_economy_needs(on):
   deck_due=true
   dash_age=1.
   if state:refresh()
+ save_profile()
+
+func set_player_scores_visible(on:bool):
+ if player_scores_visible==on:return
+ player_scores_visible=on
+ if deck:deck.scores_open=on
+ dash_age=1.
  save_profile()
 
 func group_storage_allowed():
