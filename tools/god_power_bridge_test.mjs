@@ -42,6 +42,10 @@ try{
  cmd('powerbook','cast:harvest');frame=await read(v=>v.powerbook?.event?.key==='harvest')
  cmd('up','airstrike',hero[0],hero[3]+1,hero[4])
  frame=await read(v=>v.god&&v.units&&v.units.filter(u=>u[2]===0&&u[1]==='heavyBomber').length===4)
+ for(const plane of own('heavyBomber')){
+  assert.equal(plane[37],frame.tick,'Both paused strikes start on the cast tick')
+  assert.equal(plane[34].phase,'airborne','Arrival must preserve aircraft status')
+ }
  assert.equal(frame.hero.cd,0)
  god();frame=await read(v=>!v.god&&v.units)
  assert(!frame.battleBook.unlimited&&!frame.powerbook.unlimited)
@@ -58,17 +62,19 @@ try{
  assert.equal(frame.battleEvents.length,eventCount)
  // Build an actual University, Charter and Invoker via the same bridge.
  god();frame=await read(v=>v.god&&v.units)
- let site
- outer:for(let r=9;r<=18;r+=2)for(let dx=-r;dx<=r;dx+=2)for(const dy of [-r,r]){
-  const x=hq[3]+dx,y=hq[4]+dy
-  send({op:'check',k:'university',x,y})
-  if((await read(v=>v.check==='university')).valid){site={x,y};break outer}
+ async function build(k){
+  for(let r=9;r<=18;r+=2)for(let dx=-r;dx<=r;dx+=2)for(const dy of [-r,r]){
+   const x=hq[3]+dx,y=hq[4]+dy
+   send({op:'check',k,x,y})
+   if(!(await read(v=>v.check===k)).valid)continue
+   cmd('build',k,worker[0],x,y)
+   send({op:'speed',speed:2,pause:false})
+   frame=await read(v=>v.units?.some(u=>u[2]===0&&u[1]===k&&!u[9]))
+   return own(k)[0]
+  }
+  assert.fail('No legal site for '+k)
  }
- assert(site,'No legal University site')
- cmd('build','university',worker[0],site.x,site.y)
- send({op:'speed',speed:2,pause:false})
- frame=await read(v=>v.units?.some(u=>u[2]===0&&u[1]==='university'&&!u[9]))
- const university=own('university')[0]
+ const university=await build('university')
  cmd('up','sanctuaryCharter',university[0])
  frame=await read(v=>v.units?.find(u=>u[0]===university[0])?.[34]?.sanctuary?.active)
  cmd('train','invoker',university[0])
@@ -82,6 +88,16 @@ try{
  assert(!invoker[34].invocation.unlimited)
  assert.equal(invoker[34].invocation.faith,40,'God did not award permanent Faith')
  assert(invoker[34].invocation.options.invokerStone.blocked)
+ // Use a real instant production order. Arrival is a short-lived cue on
+ // the existing unit, including when the client receives compressed rows.
+ god();frame=await read(v=>v.god&&v.pause&&v.units)
+ const mill=await build('mill')
+ cmd('train','tank',mill[0])
+ frame=await read(v=>v.units?.some(u=>u[2]===0&&u[1]==='tank'&&Number.isInteger(u[37])))
+ const tank=own('tank').find(u=>Number.isInteger(u[37]))
+ assert(frame.tick>=tank[37]&&frame.tick-tank[37]<24)
+ frame=await read(v=>v.units&&v.tick>=tank[37]+24)
+ assert.equal(frame.units.find(u=>u[0]===tank[0])[37],undefined,'Expired drop replayed')
  socket.destroy()
 }finally{clearTimeout(timer);child.kill();server.close()}
-console.log('Pass: actual desktop bridge God overlay and restoration for battlefield, Influence, hero strike and trained Invoker; paused repeated cast events are unique')
+console.log('Pass: desktop God overlay, restoration, repeated casts, Invoker, bomber call-ins and expiring instant tank drops')

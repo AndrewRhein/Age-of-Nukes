@@ -987,6 +987,8 @@ func update_units_in_view():
   # while its ground position lies outside the ordinary padded viewport.
   var vertical=x+y-down
   var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
+  # The highest canopy can be visible ~14 tiles above its landing site.
+  if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
   if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
  view_dirty=false

@@ -1,6 +1,7 @@
 extends RefCounted
 var db
 const Diagonal=preload("res://diagonal.gd")
+const Arrivals=preload("res://sky_arrivals.gd")
 var diagonals=Diagonal.new()
 var meshes=[]
 var textures={}
@@ -1044,6 +1045,7 @@ func update(u,dt,time,instant=false):
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var d=unit_defs[u[1]]
+ var arriving=Arrivals.active(u)
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
@@ -1051,7 +1053,10 @@ func update(u,dt,time,instant=false):
   rig=make(u)
   if not d.get("b",false):
    unit_layers(rig,3)
-   if crowd:crowd.adopt(rig,u,d)
+   if crowd:
+    # The hull shader pins the body to terrain. Hand it the rig after landing.
+    if arriving and not d.get("air",false):rig.dropping=true
+    else:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
  if rig.has("plot") and u[9]>0:remove_plot(rig)
@@ -1148,6 +1153,14 @@ func update(u,dt,time,instant=false):
  a.position=position
  if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
+ if arriving and air:
+  var age=maxf(0.,fx.clock-u[37]*.1)
+  if u[1]=="heavyBomber":
+   Arrivals.fly(b,age,d.speed)
+   rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
+   rig.tail_roll=clampf(b.rotation.x*.46,-.22,.22)
+  else:
+   b.position.y=altitude+7.*(1.-smoothstep(0.,Arrivals.TOUCHDOWN,age))
  if rig.has("taxi_scale"):
   var lift=1. if rig.get("field",false) else smoothstep(.18,2.48,b.position.y) if air else 0.
   var display_scale=lerpf(rig.taxi_scale,1.,lift)
@@ -1159,6 +1172,8 @@ func update(u,dt,time,instant=false):
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
   b.position.y=-model.dive*model.s*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
+ if arriving and not d.get("air",false):
+  Arrivals.lower(rig,maxf(0.,fx.clock-u[37]*.1),fx,d.get("sea",false))
  if rig.has("shadow"):
   if Diagonal.slope(u):rig.shadow.rotation.y=Diagonal.slope(u)*PI*.25
   elif k=="gate":
@@ -1702,6 +1717,8 @@ const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","ml
 # they stop, lean out of turns and rock back when the main gun fires. Ships
 # ride a slow swell. Land vehicles raise dust and ships push a wake.
 func vehicle_motion(rig,d,u,time):
+ # No wheel dust, wake or wave motion while still suspended.
+ if rig.has("suspended"):return
  var dt=clampf(time-rig.get("motion_time",time),0.,.1)
  rig.motion_time=time
  var pos=rig.root.position
@@ -2200,6 +2217,9 @@ func retire(f):
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
  if rig.has("plot"):remove_plot(rig)
+ if rig.has("chute"):
+  Arrivals.clear(rig)
+  rig.body.position.y=0.
  objs.erase(id)
  if crowd:crowd.release(rig)
  rig.kind=k

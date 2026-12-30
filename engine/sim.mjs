@@ -2047,7 +2047,13 @@ export class World{
  // God mode finishes the current order on its first step.
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
- if(!types[k].tech&&!(queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
+ if(!types[k].tech){
+  const placed=queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k)
+  if(!placed){u.q[0].left=0;return}
+  // Only instant orders that actually put a vehicle in the world.
+  // Commissioned planes still have to leave their hangar via the runway.
+  if(p.god&&placed!==true&&!placed.inside&&(types[k].armor||types[k].sea||types[k].air||k==='trade'))placed.skyTick=this.tick
+ }
  const receipt=u.q.shift()
  if(receipt.heroModel!==undefined)completedHeroIdentity(this,p,u,receipt)
  if(types[k].tech){

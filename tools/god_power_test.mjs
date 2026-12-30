@@ -176,6 +176,30 @@ const ticks=(w,n)=>{for(let i=0;i<n;i++)w.step()}
  god(w);assert(prophetReport(w,p,prophet).cooldown>0)
  assert(!cast(w,'testVfx_fireball',prophet,103,104))
 }
+{
+ const {w,p,add}=arena({era:2})
+ const mill=add(0,'mill',80,90),pad=add(0,'heliport',90,90),base=add(0,'airport',110,80)
+ p.stock.fill(9000)
+ w.recount()
+ cmd(w,'train','tank',mill)
+ mill.q[0].left=1
+ w.step()
+ const regular=w.owned.find(u=>u.k==='tank'&&u.i===0)
+ assert(regular&&regular.skyTick===undefined,'Ordinary factory completion must drive out')
+ god(w)
+ cmd(w,'train','tank',mill)
+ cmd(w,'train','apache',pad)
+ cmd(w,'train','bomber',base)
+ cmd(w,'train','worker',p.hq)
+ const before=w.last
+ w.step()
+ const recruits=w.owned.filter(u=>u.id>before&&u.i===0)
+ assert.deepEqual(recruits.filter(u=>u.skyTick===w.tick).map(u=>u.k).sort(),['apache','tank'])
+ assert(recruits.some(u=>u.k==='bomber'&&u.inside===base.id&&!u.skyTick))
+ assert(recruits.some(u=>u.k==='worker'&&!u.skyTick))
+ const saved=decode(encode(w))
+ for(const u of recruits)assert.equal(saved.ids[u.id].skyTick,u.skyTick)
+}
 for(const extra of [{code:'TEST',cheats:false},{victory:'prosperity'}]){
  const {w,p}=arena(extra)
  god(w);assert(!p.god&&!view(w).unlimited)

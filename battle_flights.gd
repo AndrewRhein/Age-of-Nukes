@@ -1,4 +1,5 @@
 extends RefCounted
+const Arrivals=preload("res://sky_arrivals.gd")
 # Transient art for server-confirmed casts. Never add targets to the unit list.
 var aircraft={}
 var played={}
@@ -13,7 +14,8 @@ func reset():
 # Each pass crosses the target in +X. The bombs keep exactly this horizontal
 # velocity for 0.6 seconds, accelerating down from the moving bomb bay.
 func height_at(t):
- return 2.4+6.*smoothstep(.48,2.25,absf(t))
+ # The three bay releases are at -0.9, -0.6 and -0.3 seconds.
+ return Arrivals.pass_height(t,-.95,.2,-2.4,2.5)
 
 func position(e,lane,age):
  var t=age-2.4-(.3 if lane==1 else 0.)
@@ -35,7 +37,7 @@ func plane(vis,e,key,lane,age):
  rig.body.position.y=p.y
  var slope=position(e,lane,age+.025).y-position(e,lane,age-.025).y
  rig.body.rotation.z=atan2(slope,.05*40./3.)
- rig.body.rotation.x=lane*.29*smoothstep(2.7,4.,age)
+ rig.body.rotation.x=lane*(.32*smoothstep(2.9,4.4,age)-.24*(1.-smoothstep(0.,1.4,age)))
  for jet in rig.get("jets",[]):jet.scale.x=1.08+.09*sin(43.*age)
 
 func advance(vis,events):
