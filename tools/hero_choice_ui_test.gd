@@ -115,16 +115,16 @@ func run():
   var rules=await open_rules(g)
   if rules==null:continue
   rules_bounds(rules,viewport)
-  check(rules.checks.size()==4 and rules.checks.values().all(func(n):return not n.button_pressed),"Legacy rules did not begin unchecked")
+  check(rules.checks.size()==5 and rules.checks.has("governmentCenters") and rules.checks.values().all(func(n):return not n.button_pressed),"Legacy rules did not begin unchecked")
   click(rules.enable_button.get_global_rect().get_center());await settle()
-  check(rules.checks.values().all(func(n):return n.button_pressed),"Enable new rules did not select all four")
+  check(rules.checks.values().all(func(n):return n.button_pressed),"Enable new rules did not select all five")
   click(rules.cancel_button.get_global_rect().get_center());await settle()
   check(g.local_playtest_rules.is_empty() and g.sent.is_empty(),"Cancel changed the current match rules or sent a command")
   rules=await open_rules(g)
   if not rules:continue
   click(rules.enable_button.get_global_rect().get_center());await settle()
   click(rules.apply_button.get_global_rect().get_center());await settle()
-  check(g.local_playtest_rules.size()==4 and g.profile==original_profile and g.sent.is_empty(),"Apply leaked into profile or sent a premature packet")
+  check(g.local_playtest_rules.size()==5 and g.profile==original_profile and g.sent.is_empty(),"Apply leaked into profile or sent a premature packet")
   var entry=button(g,"Choose hero")
   check(is_instance_valid(entry),"Actual Standard Solo entry is not visible")
   if not entry:continue
@@ -152,8 +152,18 @@ func run():
   check(g.starting_hero_choice==chosen_id and g.sent.is_empty(),"Selection committed prematurely to engine")
   g.play(false,false)
   var wire=g.sent[0].get("localPlaytestRules",{}) if g.sent.size()==1 else {}
-  check(wire=={"version":1,"heroChoice":true,"startingHero":chosen_id,"finiteFarms":true,"unifiedRoads":true,"civilianPlanner":true},"Actual local start did not carry all four selected rules and exact identity")
-  check(not g.sent[0].has("heroChoice") and not g.sent[0].has("unifiedRoads") and g.local_playtest_rules.is_empty(),"Raw flags leaked or next setup inherited draft")
+  check(wire=={"version":1,"heroChoice":true,"startingHero":chosen_id,"finiteFarms":true,"unifiedRoads":true,"civilianPlanner":true,"governmentCenters":true},"Actual local start did not carry all five selected rules and exact identity")
+  check(not g.sent[0].has("heroChoice") and not g.sent[0].has("unifiedRoads") and not g.sent[0].has("governmentCenters") and g.local_playtest_rules.is_empty(),"Raw flags leaked or next setup inherited draft")
+  g.sent.clear()
+  # The new local-only progression choice is independently selectable;
+  # it must not infer the older planner or hero settings.
+  setup(g);await settle()
+  rules=await open_rules(g)
+  if rules:
+   click(rules.checks.governmentCenters.get_global_rect().get_center());await settle()
+   click(rules.apply_button.get_global_rect().get_center());await settle()
+  g.play(false,false)
+  check(g.sent.size()==1 and g.sent[0].get("localPlaytestRules",{})=={"version":1,"governmentCenters":true},"Era-center choice leaked another rule or raw flag")
   g.sent.clear()
   g.starting_hero_choice=-1;setup(g);await settle()
   rules=await open_rules(g)
