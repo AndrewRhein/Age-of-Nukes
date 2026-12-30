@@ -3378,7 +3378,17 @@ func inspect():
  choice(inspect_keys.map(func(key):return "Hero" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
  if hero:
-  label("Each player starts with a random hero.",size.x-613,78,510,36,15,GOLD)
+  var region=deck.hero_face_region(int(model.get("heroModel",-1)))
+  if region.has_area():
+   var profile=mount(TextureRect.new(),size.x-613,80,76,76)
+   var face=AtlasTexture.new()
+   face.atlas=HeroChoice.FACES
+   face.region=region
+   face.filter_clip=true
+   profile.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+   profile.texture=face
+   profile.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  label("Hero   /   %02d of %02d"%[vis.study_skin+1,styles.size()],size.x-525,99,360,36,15,GOLD)
  elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
  if hero:
