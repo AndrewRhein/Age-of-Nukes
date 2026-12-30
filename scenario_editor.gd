@@ -717,7 +717,7 @@ func keyboard_pan_key(e):
   KEY_DOWN:direction=Vector2.DOWN
  if map_canvas.keyboard_pan(direction,e.shift_pressed):refresh_navigation()
 func keys_allowed()->bool:
- return not draft_locked() and not region_busy() and not map_gesture_active() and not confirmation.visible and not file_dialog.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible)
+ return not draft_locked() and not region_busy() and not map_gesture_active() and not confirmation.visible and not file_dialog.visible and not version_menu.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible)
 func open_keys():
  if not keys_allowed():return
  keys_previous_focus=get_viewport().gui_get_focus_owner()

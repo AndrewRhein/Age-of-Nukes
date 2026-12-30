@@ -102,13 +102,19 @@ func run():
    canvas.set(prop,true)
    at=canvas.pan
    e.keyboard_pan_key(direct)
-   check(canvas.pan==at and canvas.get(prop),"Pan finished or moved an active "+prop+" gesture")
+   e.open_keys()
+   check(canvas.pan==at and canvas.get(prop) and not is_instance_valid(e.keys_panel),"Pan/guide interrupted an active "+prop+" gesture")
    canvas.set(prop,false)
   e.model.painting=true
   at=canvas.pan;e.keyboard_pan_key(direct)
   check(canvas.pan==at and e.model.painting,"Pan changed an active draft stroke")
   e.model.painting=false
   assert_same(g,e,before,"Gesture and focus guards")
+  e.open_version_menu();await process_frame
+  check(e.version_menu.visible,"Existing native version menu did not open")
+  at=canvas.pan;e.keyboard_pan_key(direct);e.open_keys()
+  check(canvas.pan==at and not is_instance_valid(e.keys_panel),"Version popup allowed map pan or overlapping Keys guide")
+  e.version_menu.hide();await process_frame
   # A native click and F1 both discover the read-only shortcut guide.
   await button_click(e.keys_button)
   await process_frame
@@ -124,6 +130,12 @@ func run():
   check(is_instance_valid(e.keys_panel),"F1 did not open native guide")
   if is_instance_valid(e.keys_panel):await key_press(KEY_ESCAPE)
   check(not is_instance_valid(e.keys_panel),"Escape did not dismiss guide")
+  e.name_box.grab_focus();await process_frame
+  var prior_name=e.name_box.text
+  await key_press(KEY_F1)
+  check(is_instance_valid(e.keys_panel),"Keys guide unavailable from native name focus")
+  if is_instance_valid(e.keys_panel):await key_press(KEY_ESCAPE)
+  check(e.name_box.has_focus() and e.name_box.text==prior_name,"Keys guide did not restore original text focus")
   assert_same(g,e,before,"Keys reference")
   # A room tab is not a map view. This tab change explicitly suppresses the
   # existing room-list request and should not send any network action.
