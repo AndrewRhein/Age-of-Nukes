@@ -513,10 +513,16 @@ func receive(p):
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
-  if checked_tick<0:preview_pending=0;return
+  # The bridge returns exactly one reply per request. Even a geometry
+  # mismatch has consumed that request; don't make a fresh tile wait for
+  # a timeout, and never restore an obsolete quote after cancellation.
+  preview_pending=0
+  if checked_tick<0:return
   if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:
-   preview_pending=0
    check=p
+  else:
+   checked_tick=-1
+   check={}
  elif p.has("preview"):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
@@ -1230,7 +1236,7 @@ func _process(dt):
   battle_flights.advance(vis,state.get("battleEvents",[]))
   vis.fx.advance()
   lap("effects")
-  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
+  if place and not field_input_suspended and not showing_menu and not deck.tree_open and not desk.page and not chatting and not is_instance_valid(guide) and results_tab<0 and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
    hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse) else -1
@@ -2082,6 +2088,7 @@ func viewer():return watching and page=="setup"
 var guide
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
+ if page=="game":cancel_field_gesture()
  guide=preload("res://guide.gd").new()
  add_child(guide)
  guide.host=self
@@ -3368,11 +3375,7 @@ func over():return state and (state.win!=-1 or state.dead)
 func open_chat(team_only=false):
  if chatting or showing_menu or over() or watch.on() or Time.get_ticks_msec()<chat_ready:return
  if deck.tree_open:deck.toggle_tree()
- dragging=false
- minimoving=false
- pan=false
- if housing_planner(place) and pipe_start:reset_preview()
- pipe_start=0
+ cancel_field_gesture()
  desk.channel=team_only
  chatting=true
  ui_tag=""
@@ -3414,6 +3417,7 @@ func rejoin():
  send({"op":"rejoin","name":profile.name,"civ":profile.civ})
 func menu():
  showing_menu=not showing_menu
+ if showing_menu:cancel_field_gesture()
  if not session.online:
   if showing_menu:sampled=int(state.pause)
   speed(state.speed,showing_menu or sampled==1)
@@ -3424,6 +3428,9 @@ func menu():
 const EDGE=3.
 const EDGE_SPEED=1050.
 var pointer_inside=true
+# Native focus loss cancels a held drag even if the release happens in
+# another application. Already-sent queued construction is unaffected.
+var field_input_suspended=false
 func edge_push()->Vector2:
  if test!="" or pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
  var p=get_viewport().get_mouse_position()
@@ -3432,6 +3439,10 @@ func edge_push()->Vector2:
 func _notification(what):
  if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
  elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
+ elif what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+  field_input_suspended=true
+  if page=="game":cancel_field_gesture()
+ elif what in [NOTIFICATION_WM_WINDOW_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_IN]:field_input_suspended=false
 # Hold the pointer inside the window during a match, or it would slip past the
 # side it should push. The menu, the end of a match and Alt+Tab let it go.
 func hold_pointer():
@@ -3444,7 +3455,17 @@ func reset_preview():
  preview_pending=0
  check={}
 
+# Cancel only a local, incomplete gesture and its asynchronous quote.
+# Keep placement mode/selection and already-committed Shift queues intact.
+func cancel_field_gesture():
+ dragging=false
+ minimoving=false
+ pan=false
+ pipe_start=0
+ reset_preview()
+
 func preview_site(s):
+ if field_input_suspended:return
  # Allow one outstanding query. While the bridge is busy, remember only
  # the latest snapped tile. Never delay a real order on a preview.
  if s!=checked:
@@ -3923,9 +3944,7 @@ func show_results(tab):
   desk.regions.clear()
   ui.visible=true
  results_tab=tab
- pan=false
- minimoving=false
- dragging=false
+ cancel_field_gesture()
  ui_tag=""
  refresh()
 
@@ -4382,7 +4401,7 @@ func _unhandled_input(e):
   if digit>=0:
    control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
    return
- if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0:return
+ if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0 or (page=="game" and field_input_suspended):return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
@@ -4470,9 +4489,8 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
-  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
-   pipe_start=0
-   reset_preview()
+  if field_input_suspended or showing_menu or chatting or deck.tree_open or desk.page!="" or is_instance_valid(guide) or results_tab>=0 or over():
+   cancel_field_gesture()
    return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
@@ -4487,6 +4505,7 @@ func finish_drag(e):
    refresh()
 
 func _input(e):
+ if page=="game" and field_input_suspended and e is InputEventMouse:return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
