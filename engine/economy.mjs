@@ -59,6 +59,53 @@ function estimate(sites,x,y){
  }
  return best
 }
+// Only the exact scalar heuristic is shared, never a route or a depot
+// decision. A tick can contain construction, annex completion, removal or
+// ownership changes, so compare the ordered *live* candidate footprint
+// snapshot on every haul. Re-evaluate eligibility and access beforehand.
+const haulEstimates=new WeakMap()
+const ESTIMATE_SITE_MIN=8,ESTIMATE_SITE_LIMIT=128,ESTIMATE_LIMIT=16384,ESTIMATE_BUCKET_LIMIT=4096
+function sameEstimateSites(signature,sites){
+ if(signature.length!==sites.length)return false
+ for(let i=0;i<sites.length;i++){
+  const s=sites[i],v=signature[i]
+  if(v.o!==s.o||v.x!==s.o.x||v.y!==s.o.y||v.wide!==s.wide||v.half!==s.half)return false
+ }
+ return true
+}
+function haulEstimate(w,u,sites){
+ // Small or huge live lists and unusual old save state retain the original
+ // cheap uncached behavior. Only a repeated substantial haul allocates cells.
+ if(sites.length<ESTIMATE_SITE_MIN||sites.length>ESTIMATE_SITE_LIMIT||!Number.isInteger(u.i)||u.i<0||u.i>=12||!Number.isInteger(u.carry)||u.carry<0||u.carry>=3)
+  return (x,y)=>estimate(sites,x,y)
+ let frame=haulEstimates.get(w)
+ if(!frame||frame.tick!==w.tick||frame.layout!==w.layout||frame.n!==N){
+  frame={tick:w.tick,layout:w.layout,n:N,count:0,buckets:new Map()}
+  haulEstimates.set(w,frame)
+ }
+ const key=u.i*3+u.carry
+ let bucket=frame.buckets.get(key)
+ // Store independent numeric values, not mutable building coordinates.
+ // Object identity and ordered geometry must both match, including exclusions.
+ if(!bucket||!sameEstimateSites(bucket.signature,sites)){
+  const signature=sites.map(s=>({o:s.o,x:s.o.x,y:s.o.y,wide:s.wide,half:s.half}))
+  bucket={signature,goal:null}
+  frame.buckets.set(key,bucket)
+  return (x,y)=>estimate(sites,x,y)
+ }
+ if(!bucket.goal){
+  const values=new Map()
+  bucket.goal=(x,y)=>{
+   // World.route visits only tile centers; use the same cell identifier.
+   const j=cell(x,y),old=values.get(j)
+   if(old!==undefined)return old
+   const result=estimate(sites,x,y)
+   if(values.size<ESTIMATE_BUCKET_LIMIT&&frame.count<ESTIMATE_LIMIT){values.set(j,result);frame.count++}
+   return result
+  }
+ }
+ return bucket.goal
+}
 // World.owned appends newly added objects and replaces the array when
 // removing them. Cache only the static building flag in array order; do
 // not cache ownership, completion, health, access or routes. Save/clone
@@ -87,7 +134,7 @@ function haul(w,u,exclude){
  if(sites.length<2)return sites[0]
  // One search, terminating at the first legal unloading cell. All sites
  // have already passed the component check, so no fallback projection.
- const path=w.route(u,sites[0].o,.8,true,null,(x,y)=>estimate(sites,x,y))
+ const path=w.route(u,sites[0].o,.8,true,null,haulEstimate(w,u,sites))
  const j=path[0]??cell(u.x,u.y),x=j%N+.5,y=(j/N|0)+.5
  const site=sites.find(s=>Math.abs(x-s.o.x)<=s.wide&&Math.abs(y-s.o.y)<=s.half)
  if(site)return {o:site.o,path}
