@@ -32,22 +32,67 @@ try{
  await read(p=>p.token==='scenario-objective-scope')
  send({op:'scenario_play',scenario:s,watch:false,seat:1,name:'Author',requestId:1})
  const active=await read(p=>p.init);assert.equal(active.seat,1);assert(!active.watch)
- verify(await read(p=>p.tick>=1&&p.scenarioObjectives?.authoredGrants?.[1]===70),1)
+ const initial=await read(p=>p.tick>=1&&p.scenarioObjectives?.authoredGrants?.[1]===70)
+ verify(initial,1)
+ assert(!Object.hasOwn(initial,'researchSeat'),'Own-seat report must remain unchanged')
  send({op:'reset'})
  send({op:'scenario_play',scenario:s,watch:true,seat:0,requestId:2})
  const watching=await read(p=>p.init);assert(watching.watch)
- verify(await read(p=>p.tick>=1&&p.scenarioObjectiveSeat===0&&p.scenarioObjectives?.authoredGrants?.[0]===50),0)
+ const scoped=await read(p=>p.tick>=1&&p.scenarioObjectiveSeat===0&&p.scenarioObjectives?.authoredGrants?.[0]===50)
+ verify(scoped,0)
+ assert.equal(scoped.researchSeat,0)
  send({op:'follow',seat:1})
  // Prior packets may already have been queued; scope must remain attached
  // to those exact bytes. The UI never infers ownership from arrival time.
- for(;;){const p=await read(p=>p.scenarioObjectives);verify(p,p.scenarioObjectiveSeat);if(p.scenarioObjectiveSeat===1)break}
+ for(;;){const p=await read(p=>p.scenarioObjectives);verify(p,p.scenarioObjectiveSeat);assert.equal(p.researchSeat,p.scenarioObjectiveSeat);if(p.scenarioObjectiveSeat===1)break}
  send({op:'follow',seat:0})
- for(;;){const p=await read(p=>p.scenarioObjectives);verify(p,p.scenarioObjectiveSeat);if(p.scenarioObjectiveSeat===0)break}
+ for(;;){const p=await read(p=>p.scenarioObjectives);verify(p,p.scenarioObjectiveSeat);assert.equal(p.researchSeat,p.scenarioObjectiveSeat);if(p.scenarioObjectiveSeat===0)break}
  send({op:'reset'})
  send({op:'scenario_play',scenario:{...s,triggers:null},watch:true,seat:0,requestId:3})
  await read(p=>p.init)
  const noReport=await read(p=>p.units)
  assert(!Object.hasOwn(noReport,'scenarioObjectives')&&!Object.hasOwn(noReport,'scenarioObjectiveSeat'))
- console.log('Pass: actual local selected-seat and Watch follow scope, private objectives/messages/grants, no report/tag for non-trigger scenario')
+ assert.equal(noReport.researchSeat,0,'Old/non-trigger scenarios keep research scope but no scenario-only fields')
+ // Standard Watch has no scenario objective tag. Pause before follow so
+ // the research report must switch identity even at the identical tick.
+ const standard={op:'solo',name:'Research scope',map:0,size:0,count:2,civ:0,mode:0,level:0,resources:1,era:1,pop:200,victory:'conquest',minutes:30,reveal:0,speed:1,seed:711,seats:[{civ:0,color:0,team:0},{civ:1,color:1,team:0}]}
+ send({op:'reset'})
+ send({...standard,watch:true})
+ await read(p=>p.init&&p.watch&&!p.scenarioHash)
+ send({op:'speed',speed:1,pause:true})
+ const paused=await read(p=>p.pause&&p.researchSeat===0&&p.units)
+ const checkResearch=p=>{
+  assert([0,1].includes(p.researchSeat))
+  assert(!Object.hasOwn(p,'scenarioObjectiveSeat')&&!p.results&&!p.report)
+  assert(p.units.every(u=>u[2]===p.researchSeat||!u[18].length&&!u[30].length),'Queue and route details escaped the followed seat')
+ }
+ checkResearch(paused)
+ send({op:'follow',seat:1})
+ send({op:'command',data:{kind:'giveup',ids:[]}})
+ for(;;){
+  const p=await read(p=>p.pause&&p.units)
+  checkResearch(p);assert.equal(p.tick,paused.tick)
+  assert.equal(p.win,-1);assert(!p.dead)
+  if(p.researchSeat===1)break
+ }
+ send({op:'follow',seat:0})
+ for(;;){
+  const p=await read(p=>p.pause&&p.units)
+  checkResearch(p);assert.equal(p.tick,paused.tick)
+  if(p.researchSeat===0)break
+ }
+ // Normal player packets remain byte-shape compatible: no new identity
+ // field and no detailed board or other player's research report.
+ send({op:'reset'})
+ send({...standard,watch:false})
+ await read(p=>p.init&&!p.watch)
+ const checkPlayer=p=>{
+  assert(!Object.hasOwn(p,'researchSeat')&&!p.board&&!p.results&&!p.report)
+  assert(p.statusRows.slice(1).every(row=>row.length===1))
+ }
+ checkPlayer(await read(p=>p.units&&p.tick>=1))
+ send({op:'follow',seat:1})
+ checkPlayer(await read(p=>p.units&&p.tick>=3))
+ console.log('Pass: actual local selected-seat and Watch follow scope, private objectives/messages/grants, same-tick paused Standard follow, ordinary player privacy, and no scenario-only report/tag for non-trigger scenario')
  socket.end()
 }finally{clearTimeout(timer);child.kill();server.close()}
