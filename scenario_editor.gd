@@ -6,6 +6,7 @@ const Shapes=preload("res://scenario_shapes.gd")
 const Canvas=preload("res://scenario_canvas.gd")
 const Players=preload("res://scenario_players.gd")
 const Library=preload("res://scenario_library.gd")
+const FileWriter=preload("res://scenario_file_write.gd")
 const MapSetup=preload("res://scenario_map_setup.gd")
 const Triggers=preload("res://scenario_triggers_editor.gd")
 const Objects=preload("res://scenario_objects.gd")
@@ -134,6 +135,7 @@ var notice_color=MUTED
 var validated={}
 var saved_hash=""
 var saved_canonical=""
+var save_warning=""
 var requested_geometry=[]
 var preview_geometry=[]
 var preview_due=.1
@@ -981,7 +983,7 @@ func set_brush(k):
 func refresh_brushes():
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
- if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
+ if is_instance_valid(stock_spin):stock_spin.editable=brush in (Draft.V2_RESOURCES if model.v2() else Draft.RESOURCES)
  if is_instance_valid(shape_picker):
   shape_picker.disabled=shape_brush().is_empty()
   if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
@@ -1021,7 +1023,19 @@ func cursor_feedback(p):
  canvas_hint.tooltip_text=tip
 func confirm_clear():
  if draft_locked():return
- ask("Clear every authored terrain edit and resource addition? The generated template stays. You can undo this.",func():if not draft_locked() and model.clear_edits():schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw())
+ # The clear action removes every authored map layer, not just the paint tab's
+ # terrain and resources. Tell the player exactly what this revision contains.
+ map_canvas.finish_gesture()
+ var revision=model.revision
+ var counts="Terrain cells: %d  |  Resource additions: %d"%[model.terrain.size(),model.resources.size()]
+ if model.v2():
+  counts+="\nGenerated resource removals: %d  |  Sites: %d  |  Units: %d"%[model.removals.size(),model.sites.size(),model.units.size()]
+  if model.v4():counts+="\nFacility berths: %d"%model.berth_count()
+ var keep="The template, player settings and rules stay."
+ if model.v2():keep="The template, custom starts, player settings, rules and objectives/triggers stay."
+ ask("Clear ALL authored map edits?\n"+counts+"\n\n"+keep+" One Undo restores the cleared edits.",func():
+  if draft_locked() or model.revision!=revision or model.painting:return
+  if model.clear_edits():schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw())
 func undo():
  if draft_locked():return
  map_canvas.finish_gesture()
@@ -1259,23 +1273,26 @@ func safe_name():
   if ch in "abcdefghijklmnopqrstuvwxyz0123456789":result+=ch
   elif ch in " -_" and not result.ends_with("-"):result+="-"
  return result.strip_edges().trim_suffix("-").left(48) if result.strip_edges().trim_suffix("-")!="" else "scenario"
-func write_file(path):
+func write_file(path,replace_existing=true):
+ save_warning=""
  if authoring_open() or region_busy():return false
  if playtest_hash!="":return false
  if not is_valid():set_notice("Validate the current draft before saving.",WARN);return false
- var f=FileAccess.open(path,FileAccess.WRITE)
- if not f:set_notice("Could not save scenario file: "+error_string(FileAccess.get_open_error()),WARN);return false
- f.store_string(validated.canonical);var result=f.get_error();f.close()
- if result!=OK or FileAccess.get_file_as_string(path)!=validated.canonical:set_notice("Scenario write failed verification.",WARN);return false
- saved_hash=validated.hash;saved_canonical=validated.canonical;set_notice("Saved exact validated scenario: "+path,GOOD);return true
+ var result=FileWriter.write_exact(path,validated.canonical,validated.hash,Draft.MAX_BYTES,replace_existing)
+ if not result.ok:set_notice(str(result.error),WARN);return false
+ saved_hash=validated.hash;saved_canonical=validated.canonical
+ save_warning=str(result.get("warning",""))
+ set_notice("Saved exact validated scenario: "+path+(" · "+save_warning if not save_warning.is_empty() else ""),WARN if not save_warning.is_empty() else GOOD);return true
 func save_local():
  if draft_locked() or not is_valid() or region_busy():return
  var folder="user://scenarios"
+ var local=DirAccess.open("user://")
+ if local==null or local.is_link("scenarios"):set_notice("Local scenario library is unavailable or linked.",WARN);return
  if DirAccess.make_dir_recursive_absolute(folder)!=OK:set_notice("Could not create local scenario library.",WARN);return
  var path=folder+"/"+safe_name()+"-"+validated.hash.left(16)+".json"
- if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path)!=validated.canonical:path=folder+"/"+safe_name()+"-"+validated.hash+".json"
- if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path)!=validated.canonical:set_notice("File name conflict; use Export JSON to choose a new file.",WARN);return
- write_file(path)
+ if not FileWriter.available_exact(path,validated.canonical,Draft.MAX_BYTES):path=folder+"/"+safe_name()+"-"+validated.hash+".json"
+ if not FileWriter.available_exact(path,validated.canonical,Draft.MAX_BYTES):set_notice("File name conflict; use Export JSON to choose a new file.",WARN);return
+ write_file(path,false)
 func open_library():
  if draft_locked() or is_instance_valid(library):return
  library=Library.new();add_child(library);library.setup()
@@ -1302,7 +1319,7 @@ func file_selected(path):
  dialog_import_hash="";dialog_export_hash="";dialog_room_code=""
  if file_dialog.file_mode==FileDialog.FILE_MODE_SAVE_FILE:
   if expected_export!="" and not matches_locked_room(expected_export):set_notice("The locked scenario digest changed. Export canceled.",WARN);return
-  if write_file(path) and expected_export!="":set_notice("Exported exact room JSON. Share this file and the room code with friends.",GOOD)
+  if write_file(path) and expected_export!="":set_notice("Exported exact room JSON. Share this file and the room code with friends."+(" · "+save_warning if not save_warning.is_empty() else ""),WARN if not save_warning.is_empty() else GOOD)
   return
  if expected_code!="" and (draft_locked() or not is_instance_valid(room_code) or normalized_code(room_code.text)!=expected_code or room_digest(listed_room(expected_code))!=expected_import):set_notice("Room selection changed. Choose its exact file again.",WARN);return
  import_path(path,expected_import,expected_code=="")

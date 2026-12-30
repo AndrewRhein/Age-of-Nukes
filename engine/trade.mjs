@@ -269,6 +269,7 @@ export function tradeStep(w,u){
    w.results?.earn(u.i,2,t.load)
    w.players[u.i].stock[2]+=t.load
    if(w.players[u.i].record)w.players[u.i].record.income+=t.load
+   w.results?.freightReturn(u.i,u.k,t.load)
    t.load=0
    if(t.phase==='recall'){w.idle(u);return}
    leg(u,'out')

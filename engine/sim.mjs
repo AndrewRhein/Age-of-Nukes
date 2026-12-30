@@ -2,7 +2,7 @@ import * as recruitment from './recruitment.mjs'
 import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
-import {dealHeroes} from './heroes.mjs'
+import {dealHeroes,openingHero,replacementHero,completedHeroIdentity} from './heroes.mjs'
 import {heroMeleeTarget,attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -43,13 +43,16 @@ import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
+import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFieldHarvest,plantField,replantField,keepFieldSupplyWait} from './finite_farms.mjs'
+import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
 import {buildHousing} from './housing_planner.mjs'
+import {fullUnloadMark} from './civilian_haul_reallocation.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
-import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
+import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
 import {install as installScenarioTriggers} from './scenario_triggers.mjs'
@@ -203,7 +206,7 @@ export class World{
  }
  if(!blank){
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
- else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS){this.kit(bases,rand,passClear);this.scatter(bases,rand,passClear)}
+ else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS||room.map===WILLOW_MARSH){this.kit(bases,rand,passClear);this.scatter(bases,rand,room.map===WILLOW_MARSH?(x,y,pad=0)=>willowMeadowClear(room,x+.5,y+.5,mid,pad):passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){
@@ -228,6 +231,7 @@ export class World{
  if((!room.code||room.seats)&&!room.stress)this.options(room)
  if(!room.stress){
   dealHeroes(this.players,room.seed,rng)
+  openingHero(this.players,room)
   if(!minimal)for(const p of this.players){
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
   }
@@ -264,6 +268,7 @@ export class World{
  else frontier.populate(this,alpine)
  scaleNeutralDeposits(this)
  if(room.scenario)applyScenarioWorld(this,room.scenario)
+ finalizeOpeningFields(this)
  if(v2?.triggers)installScenarioTriggers(this,JSON.stringify(v2.triggers))
  this.timeline=[];this.interval=300;sample(this)
  }
@@ -484,7 +489,7 @@ export class World{
  if(air.fixed(k)){o.flight='airborne';o.fuel=air.MAX_FUEL;if(air.LOAD[k])o.bombs=air.LOAD[k]}
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
-   this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0
+   this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0;initialField(this,o,p,unfinished)
  }else if(d.surface)this.footprint(o,j=>this.fields[j]=o.id)
  else if(o.b||i<0){this.footprint(o,j=>this.block[j]=o.id);this.layoutChanged()}
  if(k==='bridge'&&!unfinished)this.layoutChanged()
@@ -492,8 +497,10 @@ export class World{
  return o
  }
  spawn(a,k,probe=false,opening=false){
- // A pure probe exists only for civilian repeat recruitment.
- if((probe||opening)&&k!=='worker')return null
+ // A pure probe exists only for civilian repeat recruitment and the
+ // opt-in island town's ordinary fishing boat purchase. Opening still
+ // accepts workers only; other non-worker probe guards are unchanged.
+ if(opening&&k!=='worker'||probe&&k!=='worker'&&k!=='fishing')return null
  let d=types[k],z=a.size/2;
  if(air.fixed(k))return air.commission(this,a,k)
  if(d.air){
@@ -991,7 +998,11 @@ export class World{
  // Record the actual supplies charged, not the nominal quote. God
  // mode creates a zero receipt so a later cancellation cannot mint stock.
  const paid=price(p,k).map(v=>p.god?0:v)
- if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...d.specialistSquad?{members:d.squad}:{}});if(!d.tech)p.pending+=d.pop||1}
+ // A selected hero portrait is metadata on the already valid paid receipt.
+ // It cannot bypass availability, cost, population or the normal queue.
+ const choose=k==='president'&&c.heroModel!==undefined&&this.room.heroChoice===true;
+ if(choose&&!replacementHero(this,p,a,c.heroModel))return this.note(i,'Choose an available hero identity.');
+ if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...d.specialistSquad?{members:d.squad}:{},...choose?{heroModel:c.heroModel}:{}});if(!d.tech)p.pending+=d.pop||1}
  }else if(kind==='cancel'&&a.b&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
@@ -1002,7 +1013,15 @@ export class World{
  const stock=p.god?(p.savedStock||p.stock):p.stock,refund=queuePrice(p,q)
  refund.forEach((v,j)=>{if(v){stock[j]+=v;p.record.spent-=v}})
  this.recount()
- }else if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
+ }else if(kind==='buildInfrastructure'){
+  // Explicit ordinary prototype only. Legacy road/bridge commands (and
+  // all immutable scenarios) still execute their original exact rules.
+  if(!unifiedRoads(this.room)||k!=='road')return
+  const builders=units.filter(u=>canBuild(u,types.road)&&canBuild(u,types.bridge))
+  if(!builders.length)return
+  return buildInfrastructure(this,p,builders,c.target,cell(x,y),c.queue,N)
+ }
+ if(kind==='build'&&d?.b&&d.age<=p.era&&units.some(u=>canBuild(u,d))){
  const lock=requirement(p,d,types);if(lock)return this.note(i,lock)
  if(k==='hq'&&p.hq.hp>0)return this.note(i,'You already have a headquarters or a reserved site.')
  const full=this.limitReason(p,k);if(full)return this.note(i,full)
@@ -1059,7 +1078,7 @@ export class World{
    else if(a.k==='market'&&!a.build&&/^(buy|sell)[0-3]$/.test(k)){
     // Shift trades five lots. Every lot moves the shared price.
     const sell=k.startsWith('sell'),r=Number(k.at(-1)),lots=c.queue?5:1
-    const done=market.trade(this.market,p,r,sell,lots)
+    const done=market.recordedTrade(this,p,r,sell,lots)
     if(!done)this.note(i,sell?'Need '+market.LOT+' '+resources[r].toLowerCase()+' to sell':'Need '+market.quote(this.market,r).buy+' Money to buy '+market.LOT+' '+resources[r].toLowerCase())
    }
  }else if(kind==='go'){
@@ -1139,7 +1158,7 @@ export class World{
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
      if(!mode&&tar?.b&&tar.i===i&&tar.k!=='field'&&tar.hp<tar.max&&['worker','engineer'].includes(u.k))order.repair=true
-     if(u.route.length<20)u.route.push(order)
+     if(u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
     }else{
      this.clearRoute(u)
      if(split?.has(u.id))order.id=split.get(u.id).id
@@ -1164,7 +1183,7 @@ export class World{
    if(o.plan&&!refundCivilianPlan(p,o))price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
  }else if(kind==='stop')for(let u of units){
-   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
+   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;setGatherSource(this,u,0);u.resource=undefined
    if(u.job!=='fuel'){this.idle(u);u.braced=true}
  }
  }
@@ -1202,8 +1221,9 @@ export class World{
   const first=sites[0],ids=sites.map(o=>o.id)
   for(const u of workers){
    const wall=u.job==='build'&&barrier(first.k)&&barrier(this.ids[u.target]?.k)
-   if(wall&&!u.route.length){(u.follow??=[]).push(...ids);continue}
+   if(wall&&!u.route.length){if(u.civilianUnload)delete u.civilianUnload;(u.follow??=[]).push(...ids);continue}
    if(queue&&(u.route.length||['advance','move','attack','attackTo','build','return','gather','blocked'].includes(u.job))){
+    if(u.civilianUnload)delete u.civilianUnload
     u.route.push({sites:ids,x:first.x,y:first.y})
     continue
    }
@@ -1245,7 +1265,7 @@ export class World{
   const px=clamp(o.x+side[0]*reach,1,N-1),py=clamp(o.y+side[1]*reach,1,N-1)
   for(const slot of this.positions(group,{what:'box'},px,py)){
    const u=slot.unit
-   this.clearRoute(u);u.task=null;u.source=0;u.resource=undefined
+   this.clearRoute(u);u.task=null;setGatherSource(this,u,0);u.resource=undefined
    this.order(u,slot.x,slot.y,null)
    u.piled=o.id
   }
@@ -1253,7 +1273,7 @@ export class World{
  // A direct construction order replaces a player's gathering assignment.
  // Shift-queued sites and repairs return to the old patch afterwards.
  dropTask(u){
-  if(u.k==='worker'&&u.job==='build'&&this.ids[u.target]?.build&&!this.players[u.i].bot){u.task=null;u.source=0}
+  if(u.k==='worker'&&u.job==='build'&&this.ids[u.target]?.build&&!this.players[u.i].bot){u.task=null;setGatherSource(this,u,0)}
  }
  startSites(u,ids){
   this.idle(u);u.braced=false;u.follow=ids.slice()
@@ -1328,6 +1348,8 @@ export class World{
  // Units that reach their formation slot turn to face the formation.
  idle(u){
  abilityOrders.clear(u)
+ if(u.civilianUnload)delete u.civilianUnload
+ if(u.fieldReplantWait)delete u.fieldReplantWait
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
   u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null
@@ -1343,7 +1365,7 @@ export class World{
  else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
  else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
- else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r;u.task=assignment(o)}
+ else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';setGatherSource(this,u,o.id);u.resource=o.r;u.task=assignment(o)}
  if(u.job==='build'&&o.build)u.project={x:o.x,y:o.y}
  if(!['move','advance'].includes(u.job))u.target=o.id;
  }
@@ -1749,7 +1771,7 @@ export class World{
     for(let j=0;j<left.length;j++){
      const o=this.ids[left[j]]
      const panel=o.k==='wall'||o.k==='reinforced'
-     if(left.length===1||!panel&&o.k!=='pipe'&&o.k!=='road')break
+     if(left.length===1||!panel&&o.k!=='pipe'&&o.k!=='road'&&!(o.k==='bridge'&&o.roadCorridor))break
      const other=this.ids[o.builder]
      const busy=other?.hp>0&&other.job==='build'&&other.target===o.id
      const score=(busy?N*N*2:0)+(panel?j:(o.x-u.x)**2+(o.y-u.y)**2)
@@ -1759,7 +1781,7 @@ export class World{
      }
     }
     const o=this.ids[left.splice(pick,1)[0]]
-    if(o.k==='pipe'||o.k==='road'||o.k==='wall'||o.k==='reinforced')o.builder=u.id
+    if(o.k==='pipe'||o.k==='road'||o.k==='wall'||o.k==='reinforced'||o.k==='bridge'&&o.roadCorridor)o.builder=u.id
     this.idle(u);u.project={x:o.x,y:o.y};u.job='build';u.target=o.id;u.dest={x:o.x,y:o.y}
     return
    }
@@ -1802,6 +1824,12 @@ export class World{
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  // A removed or changed depot must not accept an outdated delivery order.
  if(u.job==='return'&&u.cargo&&!dropFor(u,o)){deliver(this,u,o);return}
+ if(u.job==='gather'&&o.k==='field'&&o.build&&finiteFarms(this.room)){
+   // A paid planting can be resumed, but its zero stock is never
+   // extracted before construction actually completes.
+   if(u.task?.field===o.id&&o.i===u.i&&!u.route.length&&claimField(this,u,o)){u.job='build';u.project={x:o.x,y:o.y}}
+   else{this.gather(u);return}
+ }
  const building=u.job==='build'&&o.b
  const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
@@ -1838,6 +1866,12 @@ export class World{
  if(!(o.k==='field'&&u.job==='gather')&&u.job!=='return'&&closeIn(this,u,o))return
  if(!(o.k==='field'&&u.job==='gather'))u.angle=Math.atan2(o.y-u.y,o.x-u.x)
  else if(!u.move)u.angle=stand(o).angle
+ // An exhausted field stays as a bare plot. Only its assigned farmer,
+ // after the final food was delivered, can buy the next planting here.
+ if(o.k==='field'&&u.job==='gather'&&exhaustedField(this,o)){
+   if(u.route.length){this.gather(u);return}
+   replantField(this,u,o,T);return
+ }
  if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
  u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u)*(u.battleLabor>this.tick?1.5:1):1;
  if(o.k==='field'&&u.job==='gather'){
@@ -1856,16 +1890,17 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(o.k==='field'&&finiteFarms(this.room))plantField(o,p);if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
  if(!o.build&&o.hp>=o.max-.01){o.hp=o.max;this.finishSite(u,o)}
  }else if(u.job==='gather'&&u.busy>=workTicks(p,u.resource)){
  if(o.r===1&&!felled(o))this.layoutChanged()
- u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0)o.hp=0;
+ u.cargo=Math.min(o.stock,capacity(p));u.carry=o.r;o.stock-=u.cargo;if(o.stock<=0&&!finishFieldHarvest(this,o))o.hp=0;
  deliver(this,u)
  }else if(u.job==='return'){
+  const civilianUnload=fullUnloadMark(this,p,u,o)
   influence.earnRaw(this,p,u)
   const bonus=mentorDelivery(this,u)
   districts.delivery(this,p,o,u.carry,u.cargo)
@@ -1873,6 +1908,7 @@ export class World{
   prosperity.earn(this,p.id,u.cargo)
   this.results?.earn(p.id,u.carry,u.cargo)
   unloadCargo(p,u,this.tick);this.gather(u)
+  if(civilianUnload&&u.job==='gather'&&u.task===civilianUnload.task&&u.source===civilianUnload.source)u.civilianUnload=civilianUnload
  }
  }
  // The first ranks used to converge on the same occupied tile, then
@@ -2011,7 +2047,8 @@ export class World{
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
  if(!types[k].tech&&!(queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
- u.q.shift()
+ const receipt=u.q.shift()
+ if(receipt.heroModel!==undefined)completedHeroIdentity(this,p,u,receipt)
  if(types[k].tech){
   p.tech[k]=true;complete(this,u,'study',k)
   for(const q of this.players)if(q!==p)q.known.add(k)
@@ -2076,7 +2113,7 @@ export class World{
  if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
   if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
-  else if(this.tick>=u.retryAt||this.layout!==u.retryLayout)this.gather(u)
+  else if((this.tick>=u.retryAt||this.layout!==u.retryLayout)&&!keepFieldSupplyWait(this,u,p))this.gather(u)
   return
  }
  if(['gather','build','return'].includes(u.job)){this.work(u);return}

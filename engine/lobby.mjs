@@ -1,4 +1,5 @@
 import {nations} from './roster.mjs'
+import {sharedMask,sharedMarkers} from './shared_rules.mjs'
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 
 // The lobby service relays a room's title, its members and its chat, nothing
@@ -26,8 +27,12 @@ const BASE=BigInt(DIGITS.length)
 const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=7,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
- ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
-// The bridge version identifies the full underlying build. Rule 8 includes Alpine Pass and retains
+ ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS],['sharedRules',16]]
+// Authored V1–V5 saves have a fixed legacy metadata codec, independent of
+// ordinary room extensions. Its 14 maps and option radices never grow.
+const AUTHORED_FIELDS=[['map',14],['size',6],['mode',7],['level',3],['resources',4],['era',4],
+ ['pop',12],['victory',4],['minutes',5],['reveal',3],['speed',2],['cheats',2],['humans',12]]
+// The bridge version identifies the full underlying build. Rule A includes Willow Marsh and immutable shared civilian and opening identity options; it retains
 // six base62 option digits after the explicit leading format digit.
 // Older decoders reject the leading rule digit even if the code length fits.
 const FORMAT=0n
@@ -61,14 +66,14 @@ export function normalize(o){
  return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
   resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
-  humans:seats.filter(s=>!s.bot).length-1,seats}
+  humans:seats.filter(s=>!s.bot).length-1,sharedRules:sharedMask(o.sharedRules,o.mode??0),seats}
 }
 // Explicit code-format/rules discriminator. Earlier builds used 0..6
 // with five option digits. This format can now grow without exceeding
 // the relay's fixed title budget; assert the whole schema fits, not just
 // the specific options somebody happened to choose.
 const RULE_DIGIT=BASE**BigInt(HEAD-1)
-const BUILD_RULES=8n
+const BUILD_RULES=10n
 const OPTION_COUNT=FIELDS.reduce((n,[,size])=>n*BigInt(size),1n)
 if(OPTION_COUNT>RULE_DIGIT)throw RangeError('Room option schema exceeds the header')
 export const roomCodeInfo=Object.freeze({
@@ -77,11 +82,20 @@ export const roomCodeInfo=Object.freeze({
  maxMapsWithCurrentRules:Number(RULE_DIGIT/(OPTION_COUNT/BigInt(biomes.length))),
  seatWidths:Object.freeze(WIDTHS.slice())
 })
-export function encode(o){
+export function encode(o){return encodePacked(normalize(o),FIELDS,BUILD_RULES)}
+// This is only an authored scenario's saved metadata, never an ordinary
+// room title or accepted ordinary setup. Keep exact prior format-8 bytes.
+export function encodeAuthoredSetup(o){
+ if(o?.mode!==0||!Number.isInteger(o.map)||o.map<0||o.map>=14||!Number.isInteger(o.size)||o.size<0||o.size>=6||
+  o.sharedRules!==undefined&&o.sharedRules!==0)throw RangeError('Invalid authored scenario setup metadata.')
  const v=normalize(o)
- const options=FIELDS.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
+ if(AUTHORED_FIELDS.some(([k,size])=>v[k]<0||v[k]>=size))throw RangeError('Authored scenario setup exceeds its fixed schema.')
+ return encodePacked(v,AUTHORED_FIELDS,8n)
+}
+function encodePacked(v,fields,buildRules){
+ const options=fields.reduce((n,[k,size])=>n*BigInt(size)+BigInt(v[k]),FORMAT)
  if(options>=RULE_DIGIT)throw RangeError('Room options exceed the header')
- const head=BUILD_RULES*RULE_DIGIT+options
+ const head=buildRules*RULE_DIGIT+options
  // The colours are a pick of distinct numbers: store each as its place
  // among the ones still free.
  const free=Array.from({length:COLORS},(_,i)=>i)
@@ -102,7 +116,7 @@ export function parse(code){
  n%=RULE_DIGIT
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
- if(n!==FORMAT)return null
+ if(n!==FORMAT||v.sharedRules&&MODES[v.mode]!==0)return null
  const tail=code.slice(HEAD+PAINT),marks=[],count=WIDTHS.indexOf(tail.length)
  if(count<0)return null
  let pack=read(tail)
@@ -117,7 +131,7 @@ export function parse(code){
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
  return {map:v.map,size:v.size,mode:MODES[v.mode],level:v.level,resources:v.resources,era:v.era,pop:POPS[v.pop],
   victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,cheats:!!v.cheats,
-  seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
+  ...v.sharedRules?{sharedRules:v.sharedRules}:{},seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
 }
 // The relayed name is limited to 48 UTF-16 code units. The canonical
 // AoNYYYYMMDDbb build identifier remains readable in source/logs; only its
@@ -161,7 +175,7 @@ export function decode(code){
  if(!o)return null
  const {mode,...rest}=o
  const rules={...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
-  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode)}
+  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode),...sharedMarkers(o.sharedRules)}
  if(rules.victory==='prosperity')rules.cheats=false
  return rules
 }
@@ -173,6 +187,8 @@ const MARKS=['civ','team','color']
 const alike=(a,b)=>MARKS.every(k=>a[k]===b[k])
 export function merge(now,from,to){
  const out={...now},total=now.seats.length
+ const mask=now.sharedRules||0
+ if((from.sharedRules||0)!==mask||(to.sharedRules||0)!==mask||mask&&(from.mode!==0||to.mode!==0))return now
  for(const k of SCALARS)if(from[k]!==to[k])out[k]=to[k]
  const split=o=>[o.seats.filter(s=>!s.bot).map(s=>({...s})),o.seats.filter(s=>s.bot).map(s=>({...s}))]
  const [people,bots]=split(now),[oldPeople,oldBots]=split(from),[newPeople,newBots]=split(to)
@@ -211,14 +227,17 @@ const reads=line=>{
 // each change named, and the line the host should add, if any, so that
 // people who come later or missed something see the same.
 export function fold(code,chat,seen=null){
- const lines=Array.isArray(chat)?chat:[],marks=lines.map(reads),first=marks.find(Boolean)
+ const lines=Array.isArray(chat)?chat:[],initial=parse(code),mask=initial?.sharedRules||0
+ // The relay chat prefix is merely the display name, not an authenticated
+ // seat. Neither a mutable set nor sync line may rewrite the title's mask.
+ const marks=lines.map(reads).map(m=>m&&(m.from.sharedRules||0)===mask&&(m.to.sharedRules||0)===mask&&(!mask||m.from.mode===0&&m.to.mode===0)?m:null),first=marks.find(Boolean)
  let now,at=0
  if(seen){
   // The new lines are those after the longest stretch both lists share.
   at=Math.min(seen.lines.length,lines.length)
   while(at&&!seen.lines.slice(-at).every((l,i)=>l===lines[i]))at--
  }
- if(seen&&(at||!seen.lines.length||!first))now=parse(seen.setup)
+ if(seen&&(parse(seen.setup)?.sharedRules||0)===mask&&(at||!seen.lines.length||!first))now=parse(seen.setup)
  // The oldest change still listed says what the setup was before it.
  else{now=first?first.from:parse(code);at=0}
  for(let i=at;i<lines.length;i++){

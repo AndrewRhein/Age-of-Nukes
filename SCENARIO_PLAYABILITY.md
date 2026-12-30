@@ -127,7 +127,23 @@ strict blockers rather than lint warnings.
 | `workers-no-hq-route` | info | At least one worker has no current ground route to any owned completed HQ/town center; coordinates identify the first affected worker. Remote camps and transport may be intentional. |
 | `nearby-resource-imbalance` | warning | Comparable nonzero nearby finite stock differs by over 3×, using the existing fairness comparison. |
 | `nearby-field-imbalance` | warning | Reachable completed field counts differ by over 3× when all starts have fields. |
+| `objective-no-completion` | warning | An authored objective has no Complete objective effect in any trigger. Includes its exact ID and audience. Add a reachable completion effect, or remove the unused objective. |
+| `objective-dependency-blocked` | warning | One or more triggers require objective completion that no structurally reachable trigger can produce. Triggers sharing the same unsatisfiable prerequisite set are grouped. Details identify trigger IDs, required objective IDs and genuinely unreachable completion IDs. Other effects, including messages and civilian grants, cannot run either. |
 | `objective-site-limit` | warning | A declarative completed-site condition exceeds the actual site's permanent ordinary limit or uses a permanently unavailable site. Includes seat, HQ tile, trigger ID and affected completed-objective IDs. Does not guess eventual stock or timer feasibility. |
+
+Objective dependency checks use an optimistic fixed point: every
+non-objective condition (timer, site, stock, civilian region, etc.) is
+considered potentially satisfiable. An objective is structurally reachable
+if at least one trigger completing it has only reachable objective
+prerequisites. This respects alternative producers, independent of trigger
+order, and the actual audience semantics: private/public audience filters
+who sees an objective, not whether another trigger can depend on it.
+The check does not predict future supplies, population, player actions,
+region access, or actual timing. A null trigger document yields no
+structural findings. All supported trigger rows are enabled; unknown
+fields like `enabled` still fail ordinary strict validation. These warnings
+are local authoring advice only and never change canonical scenario content,
+opening state, player reports, or whether a validated file can be hosted.
 
 A report is deterministic for the same validated file and actual installed
 civilization set. Fixing a warning is an explicit next authoring action

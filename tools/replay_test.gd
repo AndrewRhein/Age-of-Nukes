@@ -305,9 +305,20 @@ func check_preview(game):
  game.preview_site(site)
  var tick=game.checked_tick
  var reply={"request":game.preview_pending,"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
+ # Each matching serial is one terminal response, even if its geometry
+ # became obsolete. A later duplicate must never resurrect that quote.
  for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
+  var old_request=game.preview_pending
   game.receive(reply.merged(changed,true))
-  if game.check:return false
+  if game.check or game.preview_pending or game.checked_tick!=-1:return false
+  game.receive(reply)
+  if game.check or game.preview_pending or game.checked_tick!=-1:return false
+  game.preview_site(site)
+  var fresh_request=game.preview_pending
+  if not fresh_request or fresh_request==old_request or game.checked_tick!=tick:return false
+  game.receive(reply)
+  if game.check or game.preview_pending!=fresh_request or game.checked_tick!=tick:return false
+  reply=reply.merged({"request":fresh_request},true)
  game.receive(reply)
  if game.check!=reply:return false
  game.state.tick=tick+3

@@ -13,7 +13,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
-import {registerV5Cases} from './scenario_v5_peer_cases.mjs'
+import {registerV5Cases,scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
@@ -1019,6 +1019,10 @@ if(only.startsWith('v4-')){
    const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
    assert.equal(x.meta.scenarioHash,expected.hash);assert.equal(y.meta.scenarioHash,expected.hash);assert.equal(x.meta.tick,y.meta.tick)
    const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+   // An explicitly selected actual frozen backend may not have the new
+   // observer-only final counters. Never strip known metrics or normalize
+   // a same-build save; every other gameplay/result byte stays in the check.
+   if(frozen)for(const key of ['freightDelivered','marketExchange'])if(right.results.rows.every(row=>row[key]===undefined))for(const row of left.results.rows)delete row[key]
    assert(isDeepStrictEqual(left,right),'V4 independent decoded saved World graphs differ')
    verifySavedV4(right)
    const valid=await restart(p.guest,r.code);assert.equal(valid.init.scenarioVersion,4);assert.equal(valid.init.scenarioHash,expected.hash);assert.equal(valid.init.from,y.meta.tick)
@@ -1116,6 +1120,182 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
   assert((await p.guest.ordinary('join',{code})).error,'Old ordinary backend joined a new ordinary room')
   assert.equal(r.members.length,1)
   console.log('  Frozen scenario-core ordinary 2937 bridge rejects deeper ordinary 2938 room')
+ }finally{await dispose(p)}
+})
+
+// New ordinary room: two independent actual desktop bridges, shared local
+// relay, map changed after joining, matching deterministic civilian opening.
+if(only==='ordinary-willow-marsh')await runCase('ordinary-willow-marsh',async()=>{
+ const p=await pair({digestAt:80})
+ try{
+  const options={title:'Willow Marsh QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code
+  assert((await p.guest.ordinary('join',{code})).lobby)
+  const base=opened.lobby.room.options,changed={...base,map:14}
+  const edited=await p.host.ordinary('set',{options:changed,base});assert.equal(edited.lobby.room.options.map,14)
+  const seen=await p.guest.ordinary('poll');assert.equal(seen.lobby.room.options.map,14)
+  assert((await p.guest.ordinary('ready',{ready:true})).lobby)
+  const h=await p.host.ordinary('start');assert(h.starting||h.init||h.lobby?.room.start)
+  const g=await p.guest.ordinary('poll');assert(g.starting||g.init||g.lobby?.room.start)
+  const r=p.relay.scene();await waitFor(()=>picks(r).length>=2,'marsh opening picks')
+  p.relay.advance(r,95)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert(a.online&&b.online);assert.equal(a.map,14);assert.equal(b.map,14);assert.equal(a.n,184)
+  assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary marsh host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary marsh guest digest')]);assert.equal(da.digest,db.digest)
+  console.log('  Two actual new ordinary peers changed joined room to Willow Marsh and match tick80 digest',da.digest)
+ }finally{await dispose(p)}
+})
+// Run against the exact frozen pre-Willow main checkout for release QA.
+if(only==='ordinary-willow-previous-build')await runCase('ordinary-willow-previous-build',async()=>{
+ const old=process.env.AON_ORDINARY_OLD_BACKEND;assert(old,'Set exact frozen pre-Willow backend')
+ const p=await pair({guestBackend:resolve(old)})
+ try{
+  const options={title:'New ordinary QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code,r=p.relay.scene(),joins=p.relay.count('join')
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.guest.ordinary('join',{code})).error);assert.equal(p.relay.count('join'),joins);assert.equal(r.members.length,1)
+  const base=opened.lobby.room.options,changed={...base,map:14}
+  assert.equal((await p.host.ordinary('set',{options:changed,base})).lobby.room.options.map,14)
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.guest.ordinary('join',{code})).error);assert.equal(p.relay.count('join'),joins);assert.equal(r.members.length,1)
+  await p.host.ordinary('leave')
+  const older=await p.guest.ordinary('create',{...options,title:'Old ordinary QA',map:13});assert(older.lobby&&!older.error)
+  assert.equal((await p.host.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.host.ordinary('join',{code:older.lobby.room.code})).error)
+  console.log('  Exact frozen ordinary 3120 and new 3121 reject each other before relay join, including old map0 and new map14')
+ }finally{await dispose(p)}
+})
+// Scenario map keys and immutable protocol tokens V1–V5 were not extended.
+// Verify actual frozen-main guest peers still load identical authored files
+// and reach identical civilian world digests in all five versions.
+if(only==='willow-legacy-scenarios')await runCase('willow-legacy-scenarios',async()=>{
+ const old=process.env.AON_ORDINARY_OLD_BACKEND;assert(old,'Set exact frozen pre-Willow backend')
+ const oldData=await import(pathToFileURL(join(old,'engine/scenario_data.mjs')).href)
+ for(const [version,make] of [[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]){
+  const p=await pair({digestAt:80,guestBackend:resolve(old)})
+  try{
+   const expected=canonicalScenario(make()),previous=oldData.canonicalScenario(make())
+   assert.equal(expected.canonical,previous.canonical);assert.equal(expected.hash,previous.hash)
+   await prepareMatch(p,expected.canonical)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,version),scenarioAnnouncement(expected.hash,version)])
+   p.relay.advance(r,95);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.scenarioVersion??1,version);assert.equal(init.scenarioHash,expected.hash)}
+   assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'new scenario digest'),first(p.guest,v=>v.digest&&v.at===80,'frozen-main scenario digest')]);assert.equal(da.digest,db.digest)
+   console.log('  Frozen-main scenario V'+version+' canonical/hash and actual peer digest80',da.digest)
+  }finally{await dispose(p)}
+ }
+})
+
+// Two actual loopback desktop clients, only ordinary civilian freight orders.
+// Save at the pre-return mark, restart a process, then compare final receipts
+// and the public gameplay fingerprint against the uninterrupted client.
+if(only==='v2-freight-rejoin')await runCase('v2-freight-rejoin',async()=>{
+ const frozen=process.env.AON_FREIGHT_PEER_BASELINE,p=await pair({digestAt:700,...frozen?{guestBackend:resolve(frozen)}:{}})
+ try{
+  const s=scenarioV2();s.name='Freight accounting rejoin';s.template.map='heartland';s.template.seed=0
+  s.rules={...s.rules,era:2,speed:1};for(const seat of s.seats){seat.era=2;seat.stock=[5000,5000,5000,5000,5000]}
+  s.terrain=Array.from({length:17},(_,i)=>[70,100+i,38,'deep-water']);s.resources=[];s.removals=[];s.triggers=null
+  s.sites=[[0,'market',78,87],[0,'market',94,87],...Array.from({length:6},(_,i)=>[0,'road',80+i*2,86]),[0,'port',78,99],[0,'port',94,99]]
+  s.units=[[0,'trade',80,86],[0,'cargo',79,108]]
+  await prepareMatch(p,s);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)]);assert.equal(a.scenarioHash,b.scenarioHash)
+  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'freight initial civilian rows'),rows=expandedUnits(frame)
+  const truck=rows.find(u=>u[1]==='trade'&&u[2]===0),ship=rows.find(u=>u[1]==='cargo'&&u[2]===0)
+  const market=rows.filter(u=>u[1]==='market'&&u[2]===0).at(-1),port=rows.filter(u=>u[1]==='port'&&u[2]===0).at(-1)
+  assert(truck&&ship&&market&&port)
+  const send=async(client,seat,data)=>{
+   const from=r.orders.length;client.send({op:'command',data})
+   await waitFor(()=>r.orders.slice(from).some(o=>o.seat===seat&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual freight order on relay',15000)
+  }
+  const go=(u,b)=>({kind:'go',what:'',ids:[u[0]],x:Math.round(b[3]*100),y:Math.round(b[4]*100),target:b[0],queue:false})
+  await send(p.host,0,go(truck,market));await send(p.host,0,go(ship,port));p.relay.advance(r,90)
+  const paid=await first(p.host,v=>v.stock?.[2]>5000&&v.tick>=80,'first real truck credit')
+  assert(!paid.results&&!paid.report)
+  await send(p.host,0,{kind:'stop',ids:[truck[0]],what:'',x:0,y:0,target:0,queue:false})
+  // Let the asynchronous first checkpoint settle before advancing another
+  // 300 simulated ticks; the real bridge intentionally skips overlapping writes.
+  p.relay.advance(r,350);await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick===100),'first real checkpoint',30000)
+  await sleep(100)
+  p.relay.advance(r,650);await Promise.all([tickFor(p.host,620),tickFor(p.guest,620)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick>=400),'actual freight checkpoint',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest);assert.equal(x.meta.tick,y.meta.tick);assert.equal(x.meta.tick,400)
+  let wx=deserialize(Buffer.from(x.bytes)),wy=deserialize(Buffer.from(y.bytes))
+  const carried=wx.ids[ship[0]].trade?.load
+  assert(carried>0,'checkpoint must hold real undelivered cargo')
+  const recorded=wx.results.rows[0].freightDelivered
+  assert(recorded.truckTrips>0&&recorded.truckSteel>0);assert.equal(recorded.shipTrips,0);assert.equal(recorded.shipSteel,0)
+  if(frozen)for(const key of ['freightDelivered','marketExchange'])if(wy.results.rows.every(row=>row[key]===undefined))for(const row of wx.results.rows)delete row[key]
+  assert(isDeepStrictEqual(wx,wy),'saved gameplay graph differs before restart')
+  const rejoined=await restart(p.guest,r.code);assert.equal(rejoined.init.from,y.meta.tick)
+  p.relay.advance(r,730)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===700,'freight host digest'),first(p.guest,v=>v.digest&&v.at===700,'freight rejoined digest')]);assert.equal(da.digest,db.digest)
+  for(const c of [p.host,p.guest])assert(!c.messages.some(v=>v.tick!==undefined&&v.win===-1&&(v.results||v.report||Object.hasOwn(v,'freightDelivered'))),'premature freight results')
+  await send(p.guest,1,{kind:'giveup',ids:[],what:'',x:0,y:0,target:0,queue:false})
+  p.relay.advance(r,770)
+  const [fa,fb]=await Promise.all([first(p.host,v=>v.results&&v.win!==-1,'host final freight'),first(p.guest,v=>v.results&&v.win!==-1,'rejoined final freight')])
+  const totals=fa.results.rows[0].freightDelivered
+  assert.equal(totals.truckTrips,recorded.truckTrips);assert.equal(totals.truckSteel,recorded.truckSteel)
+  assert.equal(totals.shipTrips,1);assert.equal(totals.shipSteel,carried)
+  assert.equal(totals.truckSteel+totals.shipSteel,fa.results.rows[0].income[2]);assert.equal(fa.stock[2]-5000,fa.results.rows[0].income[2])
+  if(frozen)for(const key of ['freightDelivered','marketExchange'])if(fb.results.rows.every(row=>row[key]===undefined))for(const row of fa.results.rows)delete row[key]
+  assert.deepEqual(fa.results,fb.results)
+  console.log('  actual freight save tick',x.meta.tick,'carried',carried,'credited',totals,'rejoin digest',da.digest)
+ }finally{await dispose(p)}
+})
+
+// Actual two-peer manual/standing commodity trade, stable save and restart.
+// With a prior same-protocol build, restart that player's old checkpoint
+// in the new recorder: unavailable complete history must remain unknown.
+if(only==='v2-market-rejoin')await runCase('v2-market-rejoin',async()=>{
+ const frozen=process.env.AON_MARKET_PEER_BASELINE,p=await pair({digestAt:500,...frozen?{guestBackend:resolve(frozen)}:{}})
+ try{
+  const s=scenarioV2();s.name='Market cash flow rejoin';s.template.map='heartland';s.template.seed=0
+  s.rules={...s.rules,era:2,speed:1};for(const seat of s.seats){seat.era=2;seat.stock=[700,1000,1000,1000,5000]}
+  s.terrain=[];s.resources=[];s.removals=[];s.triggers=null;s.sites=[[0,'market',78,87],[1,'market',94,87]];s.units=[]
+  await prepareMatch(p,s);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)]);assert.equal(a.scenarioHash,b.scenarioHash)
+  const initial=await Promise.all([first(p.host,v=>v.tick===0&&v.units?.length,'seat0 market opening'),first(p.guest,v=>v.tick===0&&v.units?.length,'seat1 market opening')])
+  const market0=expandedUnits(initial[0]).find(u=>u[1]==='market'&&u[2]===0),market1=expandedUnits(initial[1]).find(u=>u[1]==='market'&&u[2]===1)
+  assert(market0&&market1)
+  const send=async(client,seat,data)=>{
+   const from=r.orders.length;client.send({op:'command',data})
+   await waitFor(()=>r.orders.slice(from).some(o=>o.seat===seat&&isDeepStrictEqual(JSON.parse(o.data),data)),'ordinary market order on relay',15000)
+  }
+  const command=(client,seat,market,what,queue=false)=>send(client,seat,{kind:'up',what,ids:[market[0]],x:0,y:0,target:0,queue})
+  await command(p.host,0,market0,'buy2',true);await command(p.guest,1,market1,'sell2',true)
+  await command(p.host,0,market0,'reserve0');await command(p.guest,1,market1,'restock2');await command(p.guest,1,market1,'restock2')
+  p.relay.advance(r,350);await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick===100),'real market checkpoint',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest);assert.equal(x.meta.tick,y.meta.tick)
+  const wx=deserialize(Buffer.from(x.bytes)),wy=deserialize(Buffer.from(y.bytes)),recorded=wx.results.rows.map(row=>row.marketExchange)
+  assert.deepEqual(recorded[0].bought,[0,0,5,0]);assert.deepEqual(recorded[0].sold,[2,0,0,0])
+  assert.deepEqual(recorded[1].sold,[0,0,5,0]);assert.deepEqual(recorded[1].bought,[0,0,2,0])
+  if(frozen){assert(wy.results.rows.every(row=>row.marketExchange===undefined));for(const key of ['marketExchange','freightDelivered'])if(wy.results.rows.every(row=>row[key]===undefined))for(const row of wx.results.rows)delete row[key]}
+  assert(isDeepStrictEqual(wx,wy),'market checkpoint gameplay graph differs')
+  // Real executable upgrade during rejoin; the saved previous recorder is
+  // unknown even after this now-current process receives further trades.
+  if(frozen)p.guest.backendPath=backend
+  const restored=await restart(p.guest,r.code);assert.equal(restored.init.from,y.meta.tick)
+  await command(p.guest,1,market1,'buy1')
+  p.relay.advance(r,530)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===500,'market host digest'),first(p.guest,v=>v.digest&&v.at===500,'market rejoined digest')]);assert.equal(da.digest,db.digest)
+  for(const c of [p.host,p.guest])assert(!c.messages.some(v=>v.tick!==undefined&&v.win===-1&&(v.results||v.report||Object.hasOwn(v,'marketExchange'))),'premature market results')
+  await send(p.guest,1,{kind:'giveup',ids:[],what:'',x:0,y:0,target:0,queue:false});p.relay.advance(r,570)
+  const [fa,fb]=await Promise.all([first(p.host,v=>v.results&&v.win!==-1,'host final market'),first(p.guest,v=>v.results&&v.win!==-1,'rejoined final market')])
+  const [left,right]=fa.results.rows.map(row=>row.marketExchange)
+  assert.deepEqual(left.bought,[0,0,5,0]);assert.deepEqual(left.sold,[2,0,0,0])
+  assert.deepEqual(right.bought,[0,1,5,0]);assert.deepEqual(right.sold,[0,0,5,0])
+  assert.equal(5000+fa.results.rows[0].income[4]-left.moneySpent+left.moneyReceived,fa.stock[4]);assert.equal(5000+fa.results.rows[1].income[4]-right.moneySpent+right.moneyReceived,fb.stock[4])
+  assert.deepEqual(fa.results.marketLots,{lot:100,bought:[0,1,10,0],sold:[2,0,5,0]})
+  if(frozen){assert(fb.results.rows.every(row=>row.marketExchange===undefined));for(const key of ['marketExchange','freightDelivered'])if(fb.results.rows.every(row=>row[key]===undefined))for(const row of fa.results.rows)delete row[key]}
+  assert.deepEqual(fa.results,fb.results)
+  console.log('  actual market save tick',x.meta.tick,'final receipts',left,right,'rejoin digest',da.digest,'legacy upgrade',!!frozen)
  }finally{await dispose(p)}
 })
 

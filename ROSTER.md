@@ -171,8 +171,8 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Military academy | Worker | 2000s | Barracks | Train specialist infantry. |
 | Advanced shipyard | Worker | Modern Day | Naval yard | Build heavy ships and submarines on the shoreline. |
 | Nuclear missile silo | Worker | Modern Day | Armory, Optics | Includes one missile. Construction is public. First launch starts an eight-minute deadline to win. |
-| FPV drone operator | Military academy | Modern Day | Optics | Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload. |
-| Special forces | Military academy | Modern Day | Armory, Fire control | Elite mobile infantry. |
+| FPV drone operator | Military academy | Modern Day | Optics | Squad of 2; listed combat statistics are per member. Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload. |
+| Special forces | Military academy | Modern Day | Armory, Fire control | Squad of 6; listed combat statistics are per member. Elite mobile infantry. |
 | Heavy tank | Tank factory | 2000s | Armory | Slow breakthrough armor. |
 | Rocket artillery | Artillery factory | 2000s | Armory | Wide-area bombardment. |
 | Mobile SAM launcher | Artillery factory | Modern Day | Armory, Optics | Long-range air defense. |
