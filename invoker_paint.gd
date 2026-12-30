@@ -31,11 +31,11 @@ static func target_reason(g,u,key,pt):
  var f=faith(u)
  var why=f.get("options",{}).get(key,{}).get("blocked","Unavailable")
  if why:return why
- if pt.x<1 or pt.y<1 or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
- if Vector2(u[3],u[4]).distance_to(pt)>float(f.range):return "Choose a point within %d tiles."%int(f.range)
+ if not pt.is_finite() or pt.x<1 or pt.y<1 or pt.x>=g.vis.mapn-1 or pt.y>=g.vis.mapn-1:return "Choose a valid map point."
  if g.vis.get("terrain") is Image:
   var water=g.vis.terrain.get_pixel(floori(pt.x),floori(pt.y)).r*255.<128.
   if water!=bool(f.options[key].get("water",false)):return "Choose water." if f.options[key].get("water",false) else "Choose dry ground."
+ if Vector2(u[3],u[4]).distance_to(pt)>float(f.range):return ""
  for id in g.state.get("invocationMarkers",[]):
   var v=g.units.get(int(id))
   var s=sanctuary(v)

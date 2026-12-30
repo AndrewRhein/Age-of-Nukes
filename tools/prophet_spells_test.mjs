@@ -65,7 +65,7 @@ for(const [k,d] of Object.entries(SPELLS)){
 }
 {
  const {w,p,caster,second}=arena()
- assert(!cast(w,caster,order('fireball'),150,150))
+ assert(cast(w,caster,order('fireball'),150,150));assert(caster.abilityOrder&&!publicEvents(w,p).length);w.command(0,{kind:'stop',ids:[caster.id]});assert(!caster.abilityOrder)
  w.room.scenario={name:'scenario'};assert(!cast(w,caster,order('fireball')));delete w.room.scenario
  assert(!cast(w,caster,order('fireball'),NaN,100))
  assert(!cast(w,caster,order('fireball'),105,100,[caster.id,second.id]))
