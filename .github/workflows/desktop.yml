@@ -1,99 +1,73 @@
-name: Windows game update
+name: Latest civilian five-opt core Node verification (no publish)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/dec30-five-opt-core-node-validation-20261230]
 permissions:
   contents: read
+concurrency:
+  group: age-of-nukes-core-node-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  package:
+  core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
+    env:
+      CIVS: none
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install pinned build tools
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: de57e3185e5bedd2b79b50eafeeda23d603752bf
+          path: frozen-de57
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Install pinned Node 22.17.0
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
           curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
           echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
           tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+      - name: Inspect exact source and audit membership
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          set -euo pipefail
+          git rev-parse HEAD HEAD^{tree}
+          git -C frozen-de57 rev-parse HEAD
+          node -v
+          node tools/civilian_claim_buckets_test.mjs --audit-only
+      - name: Current core finite fields, actual de57 legacy and TCP
+        shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          node tools/finite_farms_test.mjs
+          node tools/finite_farms_legacy_test.mjs "$GITHUB_WORKSPACE/frozen-de57/engine"
+          node tools/finite_farms_ai_test.mjs
+          node tools/finite_farms_bridge_test.mjs
+      - name: Current civilian infrastructure and identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/infrastructure_trial_test.mjs
+          node tools/hero_choice_identity_test.mjs
+      - name: Current civilian workers and paid depots
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/ai_civilian_assignment_test.mjs
+          node tools/ai_civilian_nearest_transfer_test.mjs
+          node tools/ai_civilian_idle_assignment_test.mjs
+          node tools/idle_assignment_test.mjs
+          node tools/civilian_depots_test.mjs
