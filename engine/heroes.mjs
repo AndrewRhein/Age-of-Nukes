@@ -4,11 +4,15 @@ import {sharedEnabled} from './shared_rules.mjs'
 export const heroModels = Object.freeze([190,189,191,192,193,194,195,
   ...Array.from({length:30},(_,i)=>196+i)])
 
-export function dealHeroes(players,seed,rng){
+// Portrait identities have no bakeable player model. Keep heroModels stable.
+export const heroIdentities=Object.freeze([...heroModels,...Array.from({length:48},(_,i)=>1001+i)])
+
+export function dealHeroes(players,seed,rng,room){
+  const pool=room&&(heroChoiceRoom(room)||sharedOpeningHeroes(room))?heroIdentities:heroModels
   const random=rng(seed ^ 0x9e3779b9)
-  const deck=[...heroModels]
+  const deck=[...pool]
   for(const p of players){
-    if(!deck.length)deck.push(...heroModels)
+    if(!deck.length)deck.push(...pool)
     const i=Math.floor(random()*deck.length)
     p.heroModel=deck.splice(i,1)[0]
   }
@@ -18,7 +22,7 @@ export function dealHeroes(players,seed,rng){
 // Explicit local Standard identity choice only. The common new-match
 // rules validator alone supplies the versioned capability. No role, costs,
 // effects, training timing or power data are defined here.
-export const knownHero = id => Number.isInteger(id) && heroModels.includes(id)
+export const knownHero = id => Number.isInteger(id) && heroIdentities.includes(id)
 export const heroChoiceRoom = room => room?.localPlaytestRulesVersion===1 && room.mode===0 && room.heroChoice===true && !room.code && !room.scenario &&
  !room.watch && !room.city && !room.conquest && !room.front && !room.stress
 

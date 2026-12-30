@@ -1,6 +1,7 @@
 extends CanvasLayer
+const LeaderProfiles=preload("res://leader_profiles.gd")
 
-# Local-only identity chooser for the existing 37 gallery portraits. No
+# Local-only identity chooser for model and portrait identities. No
 # simulation rules, unit stats or ability data belong in this interface.
 const FACES=preload("res://art/hero_portraits.webp")
 const FACE_SIZE=96
@@ -23,6 +24,9 @@ var apply_button:Button
 var cancel_button:Button
 var rows:Array=[]
 var icons={}
+var figure_button:Button
+var viewer:PanelContainer
+var studio
 
 func _init(game,replace:bool,initial:int,start_match=false):
  g=game
@@ -102,6 +106,10 @@ func _ready():
  var footer=HBoxContainer.new()
  footer.alignment=BoxContainer.ALIGNMENT_END
  v.add_child(footer)
+ figure_button=Button.new()
+ figure_button.text="View 3D model"
+ figure_button.pressed.connect(view_model)
+ footer.add_child(figure_button)
  cancel_button=Button.new()
  cancel_button.text="Cancel"
  cancel_button.custom_minimum_size=Vector2(116,40)
@@ -124,6 +132,55 @@ func arrange():
  panel.size=bounds
  panel.position=(viewport-panel.size)*.5
 
+ if is_instance_valid(viewer):
+  viewer.size=bounds
+  viewer.position=panel.position
+
+func view_model():
+ if not LeaderProfiles.has_id(picked) or not rows.has(picked) or is_instance_valid(viewer):return
+ panel.hide()
+ viewer=PanelContainer.new()
+ viewer.add_theme_stylebox_override("panel",panel.get_theme_stylebox("panel"))
+ shell.add_child(viewer)
+ var column=VBoxContainer.new()
+ viewer.add_child(column)
+ var title=Label.new()
+ title.text=LeaderProfiles.identity(picked).name
+ title.add_theme_font_size_override("font_size",22)
+ title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ column.add_child(title)
+ studio=preload("res://leader_studio.gd").new()
+ viewer.add_child(studio)
+ var picture=TextureRect.new()
+ picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ picture.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ picture.texture=studio.get_texture()
+ column.add_child(picture)
+ var bar=HBoxContainer.new()
+ bar.alignment=BoxContainer.ALIGNMENT_CENTER
+ column.add_child(bar)
+ for option in [["Front",0.,false],["Angle",.66,false],["Side",1.47,false],["Full model",.3,true],["Back view",PI,true]]:
+  var b=Button.new()
+  b.text=option[0]
+  b.pressed.connect(studio.view.bind(option[1],option[2]))
+  bar.add_child(b)
+ var close=Button.new()
+ close.text="Done"
+ close.pressed.connect(close_model)
+ bar.add_child(close)
+ arrange()
+ studio.show_model(picked,.24)
+ close.grab_focus()
+
+func close_model():
+ if not is_instance_valid(viewer):return
+ viewer.queue_free()
+ viewer=null
+ studio=null
+ panel.show()
+ figure_button.grab_focus()
+
 func model(id:int):
  return g.hero_choice_model(id)
 
@@ -131,24 +188,32 @@ func icon(id:int):
  if id<RANDOM+1:return null
  if not icons.has(id):
   var index=id-189
-  if index<0 or index>=37:return null
+  var extended=LeaderProfiles.has_id(id)
+  if not extended and (index<0 or index>=37):return null
   var crop=AtlasTexture.new()
-  crop.atlas=FACES
-  crop.region=Rect2((index%FACE_COLUMNS)*FACE_SIZE,floori(float(index)/FACE_COLUMNS)*FACE_SIZE,FACE_SIZE,FACE_SIZE)
+  crop.filter_clip=true
+  crop.atlas=LeaderProfiles.SHEET if extended else FACES
+  crop.region=LeaderProfiles.region(id) if extended else Rect2((index%FACE_COLUMNS)*FACE_SIZE,floori(float(index)/FACE_COLUMNS)*FACE_SIZE,FACE_SIZE,FACE_SIZE)
   icons[id]=crop
  return icons[id]
+
+func search_key(value:String):
+ var key=value.strip_edges().to_lower()
+ for pair in ["áa","ée","íi","óo","öo","ồo","úu","üu","ğg","ễe","êe","õo"]:
+  key=key.replace(pair[0],pair[1])
+ return key
 
 func rebuild():
  rows.clear()
  list.clear()
- var query=search.text.strip_edges().to_lower()
+ var query=search_key(search.text)
  if not replacement and (query.is_empty() or "random seeded deal".contains(query)):
   rows.append(RANDOM)
   list.add_item("Random · seeded deal")
- for m in g.vis.presidents:
+ for m in LeaderProfiles.choices(g.vis.presidents):
   var id=int(m.get("heroModel",NONE))
-  if id<189 or id>225 or rows.has(id):continue
-  if not query.is_empty() and not str(m.name).to_lower().contains(query):continue
+  if rows.has(id) or ((id<189 or id>225) and not LeaderProfiles.has_id(id)):continue
+  if not query.is_empty() and not search_key(str(m.name)).contains(query):continue
   rows.append(id)
   var allowed=not replacement or g.hero_choice_available(id)
   var current=replacement and id==g.hero_choice_current()
@@ -167,9 +232,11 @@ func select_row(at:int):
 func detail():
  var visible_row=rows.has(picked) and not list.is_item_disabled(rows.find(picked))
  var chosen=model(picked)
+ figure_button.visible=visible_row and LeaderProfiles.has_id(picked)
  portrait.texture=icon(picked) if visible_row else null
  identity.text=("Random" if picked==RANDOM else str(chosen.get("name",""))) if visible_row else "Select a hero"
  availability.text="The match seed draws unique identities." if visible_row and picked==RANDOM else ("Requested identity · resolved when every seat confirms" if visible_row and not replacement and g.in_room() else "Available · appearance only" if visible_row else "Choose an available row. Your current selection is not visible in this search.")
+ if visible_row and LeaderProfiles.has_id(picked):availability.text+="\nField unit: security detail"
  apply_button.disabled=not visible_row or (replacement and not g.hero_choice_available(picked))
 
 func confirm():
@@ -181,6 +248,9 @@ func confirm():
  else:g.apply_starting_hero_choice(id,launch)
 
 func cancel():
+ if is_instance_valid(viewer):
+  close_model()
+  return
  g.close_hero_choice()
 
 func key(event):

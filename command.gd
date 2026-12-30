@@ -1,4 +1,5 @@
 extends RefCounted
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
 const MagicIcons=preload("res://magic_icons.gd")
 const CommandCard=preload("res://command_card.gd")
@@ -39,6 +40,7 @@ const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrik
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
 const ILLUSTRATED=preload("res://art/illustrated.webp")
+const INVOKER_FACE=preload("res://art/invoker_portrait.webp")
 const HERO_FACES=preload("res://art/hero_portraits.webp")
 const FACE_SIZE=96
 const FACE_COLUMNS=8
@@ -292,7 +294,22 @@ func symbol(idx,r,alpha=1.):
 func shared_tile(tile,sheet="shared"):
  return [tex[sheet],Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 const GOODS=["food","timber","steel","petroleum"]
+# A viewed unit can belong to a different seat from the local recruiter.
+func profile_art(k,seat):
+ if k=="invoker":return [INVOKER_FACE,Rect2(Vector2.ZERO,INVOKER_FACE.get_size())]
+ var number=226
+ if k=="president":
+  if not db.get("catalog",{}).has("president"):return []
+  number=int(g.vis.seat_hero(seat).get("heroModel",-1))
+ elif k!="prophet":return []
+ if LeaderProfiles.has_id(number):return [LeaderProfiles.SHEET,LeaderProfiles.region(number)]
+ var region=hero_face_region(number)
+ return [HERO_FACES,region] if region.has_area() else []
+
 func art(k,civ):
+ if k in ["president","prophet","invoker"]:
+  var face=profile_art(k,owner)
+  if face:return face
  if k=="layMine":return model_art("seaMine",civ)
  if k.begins_with("buy") or k.begins_with("sell"):return illustrations[GOODS[int(k[-1])]]
  var key=db.types.get(k,{}).get("line",k)
@@ -352,11 +369,7 @@ func icon(k,r,civ=-1,dim=false):
  if k in ["prophetPage","prophetSurge"] or FantasyVFX.id_from_order(k)!="":
   ProphetPaint.icon(h,k,r,dim)
   return
- if k=="prophet":
-  icon("worker",r,civ,dim)
-  ProphetPaint.sigil(h,r.position+Vector2(r.size.x*.76,r.size.y*.24),r.size.x*.19,FAINT if dim else GOLD)
-  return
- if k in InvokerPaint.ORDERS or k=="invoker":
+ if k in InvokerPaint.ORDERS:
   MagicIcons.command(h,k,r,dim)
   return
  if k=="buildPriority":
@@ -1387,7 +1400,10 @@ func single(u):
  var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ,int(u[2]))
- if model and (u[1]=="president" or model.has("skins")):
+ var face=profile_art(u[1],int(u[2]))
+ if face:
+  h.draw_texture_rect_region(face[0],r.grow(-4),face[1])
+ elif model and (u[1]=="president" or model.has("skins")):
   var tile=g.vis.lot(model,u[3],u[4])
   var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
@@ -1746,7 +1762,9 @@ func formation():
   var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[hp,capacity,job(u)]
   var over=pressable(r,["select",int(u[0])],["info",squad_title(u[1]) if squad else g.unit_name(u),info])
   frame(r,over)
-  icon(u[1],r.grow(-2))
+  var face=profile_art(u[1],int(u[2]))
+  if face:h.draw_texture_rect_region(face[0],r.grow(-2),face[1])
+  else:icon(u[1],r.grow(-2))
   health_bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
   if squad:
    rect(r.end.x-18,r.position.y,18,15,BLACK)
@@ -2416,12 +2434,14 @@ func draw_hero_strip():
    if u:prophet_card(item[0],u)
 
 func card_face(portrait:Rect2,look:Dictionary,health:bool):
- var crop=hero_face_region(int(look.get("heroModel",-1)))
+ var number=int(look.get("heroModel",-1))
+ var extended=LeaderProfiles.has_id(number)
+ var crop=LeaderProfiles.region(number) if extended else hero_face_region(number)
  var tint=Color.WHITE if health else Color(.6,.6,.6,.65)
  if crop.has_area():
   var trim=(crop.size.y-crop.size.x*portrait.size.y/portrait.size.x)*.5
   var source=Rect2(crop.position+Vector2(0,trim),crop.size-Vector2(0,trim*2.))
-  h.draw_texture_rect_region(HERO_FACES,portrait,source,tint)
+  h.draw_texture_rect_region(LeaderProfiles.SHEET if extended else HERO_FACES,portrait,source,tint)
  elif look.has("portrait") and tex.get(look.get("shared","shared")):
   var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
   h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),tint)

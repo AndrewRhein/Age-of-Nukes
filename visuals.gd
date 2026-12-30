@@ -1,4 +1,5 @@
 extends RefCounted
+const LeaderProfiles=preload("res://leader_profiles.gd")
 var db
 const Diagonal=preload("res://diagonal.gd")
 const Arrivals=preload("res://sky_arrivals.gd")
@@ -288,6 +289,7 @@ func save_models(cfg):
 func seat_hero(seat):
  if seat>=0 and roster and seat<roster.size():
   var number=int(roster[seat].get("heroModel",-1))
+  if LeaderProfiles.has_id(number):return LeaderProfiles.identity(number)
   for model in presidents:
    if int(model.get("heroModel",-2))==number:return model
  return db.catalog.president
@@ -299,6 +301,8 @@ func model_for(k,civ,seat=-1):
  if k=="president" and presidents:
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
   var hero=seat_hero(seat)
+  # The portrait is a commander. Its field representative is the existing security unit.
+  if LeaderProfiles.has_id(int(hero.get("heroModel",-1))):hero=db.catalog.special
   if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
   return hero
  if not studying and int(civ)<db.get("built_in",0) and universal(k):
