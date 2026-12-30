@@ -121,6 +121,7 @@ node tools/civilian_research_test.mjs
 node tools/economic_personality_test.mjs
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
+node tools/cargo_estimate_memo_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
 node tools/civilian_resource_mix_test.mjs
