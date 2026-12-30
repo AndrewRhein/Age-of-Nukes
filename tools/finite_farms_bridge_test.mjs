@@ -5,7 +5,7 @@ import {createServer} from 'node:net'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createInterface} from 'node:readline'
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {World} from '../engine/sim.mjs'
@@ -29,7 +29,12 @@ async function run(options,enabled=false,full=false){
   const read=async check=>{for(;;){const r=await it.next();if(r.done)throw Error('Field bridge timed out');const p=JSON.parse(r.value);if(p.error&&!p.scenario_result)throw Error(p.error);if(check(p))return p}}
   const send=p=>socket.write(JSON.stringify(p)+'\n')
   await read(p=>p.token==='farm-native-setup')
-  send({...local,...options});await read(p=>p.init)
+  send({...local,...options});const init=await read(p=>p.init)
+  if(options.localPlaytestRules?.heroChoice===true){
+   assert.deepEqual(init.localPlaytestRules,{version:1,heroChoice:true,finiteFarms:true,unifiedRoads:true})
+   assert.equal(init.players[0].heroModel,options.localPlaytestRules.startingHero)
+   assert.equal(init.unifiedRoads,true);assert(!Object.hasOwn(init,'civilianPlanner')&&!Object.hasOwn(init,'governmentCenters'))
+  }
   const first=await read(p=>ownedField(p)&&ownedField(p,1))
   const f=ownedField(first),other=ownedField(first,1)
   assert.equal(other[34],null,'no private enemy field remaining yield')
@@ -82,7 +87,15 @@ function directLifecycle(){
  return {depleted,waitingField,waiting,abandoned}
 }
 const legacy=await run({}),active=await run({localPlaytestRules:rules},true,true)
+// Same vector actually issued by the native Standard Start chooser. A
+// focused run may consume its captured launch packet; map/seat/resources
+// stay the known legal field fixture rather than changing gameplay setup.
+const defaults={version:1,heroChoice:true,finiteFarms:true,unifiedRoads:true,startingHero:225}
+const captured=process.env.AON_LOCAL_DEFAULT_PACKET
+const launch=captured?JSON.parse(readFileSync(captured,'utf8')).localPlaytestRules:defaults
+assert.deepEqual(launch,defaults)
+await run({localPlaytestRules:launch},true,true)
 for(const opts of [{localPlaytestRules:{version:2,finiteFarms:true}},{finiteFarmRules:1},{localPlaytestRules:{version:1,finiteFarms:'true'}},{watch:true,localPlaytestRules:rules}])await run(opts)
 const direct=directLifecycle()
 if(process.env.AON_FINITE_FARM_NATIVE_FIXTURE)writeFileSync(process.env.AON_FINITE_FARM_NATIVE_FIXTURE,JSON.stringify({...legacy,...active,...direct}))
-console.log('Pass: real Standard Solo TCP opt-in, paid legal field construction/completion, owner/enemy/default/Watch/unversioned/scenario isolation; direct actual partial crop deposit, waiting and abandoned plot UI state')
+console.log('Pass: real Standard Solo TCP opt-in and three-rule defaults with chosen hero, paid legal field construction/completion, owner/enemy/default/Watch/unversioned/scenario isolation; direct actual partial crop deposit, waiting and abandoned plot UI state')

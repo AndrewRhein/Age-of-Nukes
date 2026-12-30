@@ -1601,7 +1601,9 @@ func preset_load(i):
  if slot==null:return
  var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
  var reset_playtest=not local_playtest_rules.is_empty()
- reset_local_playtest_rules()
+ # Portable presets predate these match-only flags; loading one keeps its
+ # previous legacy semantics, without inheriting the current draft.
+ reset_local_playtest_rules(true)
  profile.merge(restored.settings,true)
  if profile.map_seed=="":randomize_map_seed()
  status=("Playtest rules reset • " if reset_playtest else "")+"Loaded "+slot.name
@@ -1838,7 +1840,8 @@ func apply_setup_share():
   share_feedback_update(checked.error)
   return
  var reset_playtest=not local_playtest_rules.is_empty()
- reset_local_playtest_rules()
+ # Imported portable setups keep the existing explicit legacy reset.
+ reset_local_playtest_rules(true)
  profile.merge(checked.settings,true)
  if profile.map_seed=="":randomize_map_seed()
  status="Playtest rules reset • Setup applied." if reset_playtest else "Shared setup applied."
@@ -2177,10 +2180,12 @@ const LOBBY_BOTTOM=74.
 func in_room():return page=="lobby" and lobby.has("room")
 func rules():return table if in_room() else profile
 func solo_ui():
+ reset_local_playtest_rules()
  randomize_map_seed()
  watching=false
  setup_ui()
 func watch_ui():
+ reset_local_playtest_rules()
  randomize_map_seed()
  watching=true
  setup_ui()
@@ -2189,6 +2194,7 @@ var guide
 const HeroChoice=preload("res://hero_choice.gd")
 var hero_choice_modal
 var starting_hero_choice=-1
+var starting_hero_confirmed=false
 var hero_choice_entry:Button
 var shared_hero_entry:Button
 var shared_hero_draft={}
@@ -2205,14 +2211,20 @@ var shared_rules_entry:Button
 # Match-local draft only. Never merged into profile, presets, room codes or
 # authored scenario files.
 var local_playtest_rules={}
+const LOCAL_STANDARD_DEFAULTS={"heroChoice":true,"finiteFarms":true,"unifiedRoads":true}
+# Seed once per eligible setup, not on redraw. An explicit Legacy choice
+# (including preset/share Apply) is a valid empty draft, not uninitialized.
+var local_playtest_draft_initialized=false
 
 func local_playtest_setup_allowed():
  return page=="setup" and not watching and match_mode()==0
 
-func reset_local_playtest_rules():
+func reset_local_playtest_rules(legacy=false):
  close_local_playtest_panel()
  local_playtest_rules={}
+ local_playtest_draft_initialized=legacy
  starting_hero_choice=-1
+ starting_hero_confirmed=false
 
 func open_local_playtest_panel():
  if not local_playtest_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
@@ -2235,10 +2247,13 @@ func close_local_playtest_panel():
 func apply_local_playtest_rules(draft:Dictionary):
  if not local_playtest_setup_allowed():return
  if status.begins_with("Playtest rules reset • "):status=status.trim_prefix("Playtest rules reset • ")
+ local_playtest_draft_initialized=true
  local_playtest_rules={}
  for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner","governmentCenters"]:
   if draft.get(key,false)==true:local_playtest_rules[key]=true
- if not local_playtest_rules.get("heroChoice",false):starting_hero_choice=-1
+ if not local_playtest_rules.get("heroChoice",false):
+  starting_hero_choice=-1
+  starting_hero_confirmed=false
  setup_ui()
  if is_instance_valid(local_playtest_entry):local_playtest_entry.grab_focus()
 
@@ -2298,6 +2313,8 @@ func hero_choice_active():
  return flag is bool and flag and local_rule_active("heroChoice")
 
 func hero_choice_model(id:int):
+ # Random/unselected is not a gallery identity. No lookup is needed.
+ if id<0:return {}
  for m in vis.presidents:
   if int(m.get("heroModel",-2))==id:return m
  return {}
@@ -2312,11 +2329,11 @@ func hero_choice_available(id:int):
   if int(session.players[i].get("heroModel",-2))==id:return false
  return true
 
-func open_hero_choice(replacement=false):
+func open_hero_choice(replacement=false,launch=false):
  if is_instance_valid(hero_choice_modal) or is_instance_valid(local_playtest_panel) or is_instance_valid(guide):return
  if replacement and (not hero_choice_active() or state.get("dead",false) or state.get("win",-1)!=-1) or not replacement and not hero_choice_setup_allowed():return
  if replacement:squad_drag={}
- hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else shared_hero_current_draft() if in_room() else starting_hero_choice)
+ hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else shared_hero_current_draft() if in_room() else starting_hero_choice,launch and not replacement and local_playtest_setup_allowed())
  add_child(hero_choice_modal)
 
 func close_hero_choice():
@@ -2327,7 +2344,7 @@ func close_hero_choice():
  if page=="setup" and is_instance_valid(hero_choice_entry) and hero_choice_entry.is_inside_tree():hero_choice_entry.grab_focus()
  if page=="lobby" and is_instance_valid(shared_hero_entry) and shared_hero_entry.is_visible_in_tree() and not shared_hero_entry.disabled:shared_hero_entry.grab_focus()
 
-func apply_starting_hero_choice(id:int):
+func apply_starting_hero_choice(id:int,launch=false):
  if not hero_choice_setup_allowed() or id!=-1 and hero_choice_model(id).is_empty():return
  if shared_hero_setup_allowed():
   shared_hero_pending=true
@@ -2335,6 +2352,10 @@ func apply_starting_hero_choice(id:int):
   send({"op":"shared_hero_choice","roomCode":shared_hero_pending_scope.roomCode,"seat":shared_hero_pending_scope.seat,"heroModel":id})
   refresh_lobby();return
  starting_hero_choice=id
+ starting_hero_confirmed=true
+ if launch:
+  start_setup()
+  return
  setup_ui()
  if is_instance_valid(hero_choice_entry):hero_choice_entry.grab_focus()
 
@@ -2372,13 +2393,16 @@ func setup_ui():
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  if local_playtest_setup_allowed():
+  if not local_playtest_draft_initialized:
+   local_playtest_rules=LOCAL_STANDARD_DEFAULTS.duplicate(true)
+   local_playtest_draft_initialized=true
   note.size.x=maxf(60,note.size.x-(350 if hero_choice_setup_allowed() else 184))
   note.text="Playtest rules: %d / 5"%local_playtest_rules.size()
   note.clip_text=true
-  note.tooltip_text="Optional local new-match rules. Legacy defaults if none selected."
+  note.tooltip_text="Standard Solo begins with hero choice, finite farms and unified roads. Rules apply to this match only."
   local_playtest_entry=button("Playtest rules"+(" (%d)"%local_playtest_rules.size() if not local_playtest_rules.is_empty() else ""),size.x-188,14,166,36,open_local_playtest_panel)
   local_playtest_entry.focus_mode=Control.FOCUS_ALL
-  local_playtest_entry.tooltip_text="Choose new local Standard Solo rules, or keep legacy defaults."
+  local_playtest_entry.tooltip_text="Review local match rules, or select Legacy defaults to disable all five."
   if hero_choice_setup_allowed():
    var selected_model=hero_choice_model(starting_hero_choice)
    hero_choice_entry=button("Choose hero",size.x-354,14,156,36,open_hero_choice)
@@ -2396,7 +2420,7 @@ func setup_ui():
  request_preview()
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
- var go=menu_button("Start Game",size.x-286,by,270,52,start_setup,"Watch the match with these settings." if viewer() else "Begin the match with these settings.")
+ var go=menu_button("Start Game",size.x-286,by,270,52,start_setup_from_menu,"Watch the match with these settings." if viewer() else "Choose a hero or Random and begin the match." if hero_choice_setup_allowed() and not starting_hero_confirmed else "Begin the match with these settings.")
  go.disabled=problem!=""
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
@@ -3105,6 +3129,15 @@ func handicaps_ui():
  button("Cancel",x+328,y+480,144,44,setup_ui)
  handicap_save=button("Save settings",x+484,y+480,170,44,save_handicaps,true)
  handicap_update_feedback()
+
+func start_setup_from_menu():
+ if not apply_map_seed():return
+ if local_playtest_setup_allowed() and hero_choice_setup_allowed() and not starting_hero_confirmed:
+  # Confirm an existing identity or Random directly in the chooser to start;
+  # closing the modal simply returns to setup without sending any order.
+  open_hero_choice(false,true)
+  return
+ start_setup()
 
 func start_setup():
  if not apply_map_seed():return

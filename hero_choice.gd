@@ -10,6 +10,7 @@ const NONE=-2
 
 var g
 var replacement=false
+var launch=false
 var picked=NONE
 var shell:ColorRect
 var panel:PanelContainer
@@ -23,9 +24,10 @@ var cancel_button:Button
 var rows:Array=[]
 var icons={}
 
-func _init(game,replace:bool,initial:int):
+func _init(game,replace:bool,initial:int,start_match=false):
  g=game
  replacement=replace
+ launch=start_match
  picked=initial
  layer=40
 
@@ -106,7 +108,7 @@ func _ready():
  cancel_button.pressed.connect(cancel)
  footer.add_child(cancel_button)
  apply_button=Button.new()
- apply_button.text="Recruit chosen hero" if replacement else "Use this hero"
+ apply_button.text="Recruit chosen hero" if replacement else "Start with this hero" if launch else "Use this hero"
  apply_button.custom_minimum_size=Vector2(192,40)
  apply_button.pressed.connect(confirm)
  footer.add_child(apply_button)
@@ -176,7 +178,7 @@ func confirm():
  var id=picked
  g.close_hero_choice()
  if replacement:g.recruit_chosen_hero(id)
- else:g.apply_starting_hero_choice(id)
+ else:g.apply_starting_hero_choice(id,launch)
 
 func cancel():
  g.close_hero_choice()

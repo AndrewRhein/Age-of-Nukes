@@ -1,17 +1,16 @@
 # Starting and replacement hero identity prototype
 
-**Explicitly available in the Standard Solo local playtest setup; not enabled
-by default and not a completed multiplayer feature.** Open **Playtest rules**
-and turn on **Choose hero identities**, then Apply. No environment variable,
+**Enabled by default in a fresh local Standard Solo setup; not a completed shared replacement feature.** Open **Playtest rules** to disable it for this match. No environment variable,
 developer switch, scenario format, saved setup/preset format or online
 protocol change is required. The capability is attached to the new local
 match, not stored as a user preference.
 
 ## Local Standard Solo
 
-* The setup screen exposes **Choose hero** only in the opted-in ordinary
-  Standard Solo setup. The native modal searches the existing 37 hero names
-  and shows their existing portrait crops. Random is the initial selection.
+* The setup screen exposes **Choose hero** in an enabled ordinary
+  Standard Solo setup. Start Game opens the same chooser unless a hero or
+  Random was already confirmed; confirm there to start directly. The native modal
+  searches the existing 37 hero names and shows their existing portrait crops. Random is the initial selection.
   No selection writes a preference or sends an order; cancel leaves the
   previous setup choice intact. The choice lasts only for the current
   setup visit and is not saved into presets, shared setup codes or profiles.
@@ -41,20 +40,17 @@ unchanged. The receipt and identity are normal plain saved world data.
 
 No hero mechanics, effects, prices, combat behaviors, powers, level, stats,
 or role definitions are changed. Older saves and ordinary rooms without the
-opt-in still use their original identity behavior. Watch, multiplayer, all
+versioned local flag still use their original identity behavior. Watch, all
 authored scenario versions, Conquest, City, Frontline, special modes and
-benchmarks cannot opt in.
+benchmarks cannot activate this local flag. Portable preset/share Apply
+uses Legacy defaults.
 
-## Multiplayer and eventual production
+## Multiplayer policy (unchanged by local default)
 
-An authoritative multiplayer choice cannot be a client-local preference:
-all clients must agree on the selected stable identities and receive confirmed
-replacement identity changes through the shared timeline. A future coordinated
-change needs agreed room/replay/save compatibility, validation against
-simultaneous duplicate choices, pre-start readiness semantics, and the
-appropriate new version/token only after the active protocol reservation is
-resolved. This playtest claims none of those shared-session changes. The local Standard
-Solo capability does not activate in online rooms.
+Shared Standard rooms already have a separate, explicitly selected starting-hero
+option and agreed readiness/identity semantics; see [shared ordinary rules](docs/shared-ordinary-rules.md).
+Shared replacement identity choices and default activation require separate
+coordination. The local Standard Solo capability does not activate in online rooms.
 
 ## Verification
 
@@ -68,6 +64,6 @@ Solo capability does not activate in online rooms.
 - `tools/hero_choice_ui_test.gd`: actual shared native modal and exact existing
   portrait sheet, 1024×600 / 1600×900 / 1920×1080, search/selection/cancel,
   exact start/recruit commands, stale selection and confirmed identity,
-  default-off and Watch/online/scenario isolation.
+  default-on Start/Random/Cancel, explicit legacy and Watch/online/scenario isolation.
 
 Full baked Windows integration and real multiplayer are not certified here.
