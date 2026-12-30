@@ -1,6 +1,6 @@
 # Derived civilian source-claim index (draft verification)
 
-Do not merge, publish, or advertise a timing improvement until the exact
+Do not merge, publish, or advertise a final timing improvement until the exact
 unchanged `88ba438327df648f58b1fb0012dfd6a609b2d52c` engine comparison and
 native package gates pass. This optimization has no new match setting,
 persistent entity field, protocol value, scenario version, visual, economy
@@ -19,6 +19,10 @@ seven existing statement locations. Same-tick appended rows enter on the
 next lookup; a new or shortened array or a new tick rebuilds. The weak
 array key does not retain rows removed from a replaced array.
 
+The first eight nonempty reassignment requests per tick and arrays under
+512 owned rows retain the original full scan. Only a sustained larger
+burst builds the source index. This threshold is intentionally conservative:
+a measured initial draft slowed 200-worker and quiet 1/8-query bursts.
 Count only a queried candidate source, live-filtering seat, worker kind,
 positive health, task, source and excluded worker exactly as before.
 Integer counts are never persisted, shared across requests or guessed.
@@ -60,7 +64,28 @@ battle capacity. Cargo is a regression control, not an optimization in
 this patch. Keep the ordinary civilian regression suite and existing
 private desktop/native acceptance for the combined release.
 
-Status: source-only draft; no paired runtime comparison or native
-package verification as of initial checkpoint. The cloud read-only /
-offline environment blocked executing the candidate. No performance
-claim is made here. The open measured optimization backlog is #357.
+## Initial actual runtime result and refinement (not final)
+
+Isolated no-publish GitHub Actions run
+[52775689874](https://github.com/AndrewRhein/Age-of-Nukes/actions/runs/52775689874)
+tested original exact draft `0055bf3f0d40e681e7fa0e9ae1976115f5dc9497`
+against exact parent `88ba438327df648f58b1fb0012dfd6a609b2d52c`. AMD
+EPYC 9V74, four virtual CPUs, Node 22.17.0, 6 warmup + 24 measured
+pairs each. Syntax, full graph/ordered civilian 2/4/12, old save,
+clone/replay, authored V1–V5, both benchmark graphs and all eight
+existing civilian regression suite sections passed.
+
+| Initial isolated workload | Baseline p50/p95 CPU ms | Initial draft p50/p95 CPU ms |
+| --- | ---: | ---: |
+| Reassign 200 staged workers | 3.957 / 7.854 | 6.205 / 11.685 |
+| Reassign 1,000 staged workers | 16.782 / 23.685 | 13.407 / 22.409 |
+| Reassign 2,000 staged workers | 53.279 / 57.916 | 22.407 / 30.587 |
+| Quiet one query, 1,000 owned | .038 / .325 | .150 / .524 |
+| Quiet eight queries, 1,000 owned | .137 / 1.145 | .199 / 1.202 |
+
+Large-burst improvement alone is insufficient: measured quiet and small
+workloads regressed. Thus this revision uses measured conservative size
+and warm-request guards, and explicitly stages active index in focused
+mutation fixtures. The exact refined source must rerun all the same
+controls; no final improvement claim is made until then. Native package
+verification and release remain separate. Open measured backlog #357.

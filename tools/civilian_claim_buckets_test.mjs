@@ -58,15 +58,20 @@ function prepare(e,n,concentrated=false){
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(o=>[o.id,o]))
  w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.layoutChanged()
  for(const p of w.players)p.stock.fill(5000)
+ // The candidate deliberately stays on the original scan for small
+ // or quiet waves. Stage enough irrelevant idle civilian rows that
+ // the same-tick invalidation cases exercise the activated index.
+ for(let j=0;j<520;j++)w.add(j%n,'worker',3.5+j%26*.3,5.5+Math.floor(j/26)*.3)
  const groups=w.players.map((p,i)=>{
   const x=35+i%4*37,y=35+Math.floor(i/4)*37
   const a=w.node(x,y,1),b=w.node(x-1,y+1,1),c=w.node(x+1,y+1,1),d=w.node(x+2,y,1)
   const depot=w.add(i,'lumber',x+6,y+4)
   const crew=Array.from({length:concentrated&&i===0?48:12},(_,j)=>w.add(i,'worker',x+.5+(j%5-2)*.2,y-2.5+(Math.floor(j/5)%3)*.2))
-  for(const u of crew)order(w,u,a)
+  const warm=Array.from({length:10},(_,j)=>w.add(i,'worker',x+.5+j%5*.2,y-4.5+Math.floor(j/5)*.2))
+  for(const u of [...crew,...warm])order(w,u,a)
   order(w,crew[1],b);order(w,crew[3],c)
   a.stock=0 // Staged finite resource, not a change in how it depletes.
-  return {a:a.id,b:b.id,c:c.id,d:d.id,depot:depot.id,crew:crew.map(u=>u.id),x,y}
+  return {a:a.id,b:b.id,c:c.id,d:d.id,depot:depot.id,crew:crew.map(u=>u.id),warm:warm.map(u=>u.id),x,y}
  })
  w.recount()
  return {w,groups}
@@ -83,6 +88,10 @@ function phase(e,w,groups,n){
   const u=i=>w.ids[g.crew[i]]
   const a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
   if(n===0){
+   // Before checking live source mutations, cross the measured quiet
+   // threshold in one actual blocked resource patch; both engines
+   // perform the same simulation calls in the same order.
+   for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
    const r=resume(e,w,g,0)
    assert.equal(r.job,'gather');assert.notEqual(r.source,a.id)
    // Actual direct order changes source after the first bucket read.

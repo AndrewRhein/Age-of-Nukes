@@ -166,6 +166,10 @@ function claimsFor(w,i,skip){
 // Key by the owned array, so a replaced list and its old rows are not kept
 // alive by a World that happens not to reassign again for many ticks.
 const claimBuckets=new WeakMap()
+// Measured quiet 1/8-query and 200-worker waves lost time to setup. Keep
+// ordinary small arrays and the first eight requests on the proven scan;
+// build the index only for sustained, larger same-tick work bursts.
+const MIN_CLAIM_ROWS=512,SCAN_FIRST=8
 function putClaimRow(index,row,source,count){
  if(!source)return
  let bucket=index.buckets.get(source)
@@ -181,7 +185,7 @@ function removeClaimRow(index,row,source){
 function currentClaimIndex(w){
  const owned=w.owned
  let index=claimBuckets.get(owned)
- if(!index||index.tick!==w.tick||index.length>owned.length){
+ if(!index||!index.rows||index.tick!==w.tick||index.length>owned.length){
   index={tick:w.tick,length:0,rows:new WeakMap(),buckets:new Map()}
   claimBuckets.set(owned,index)
  }
@@ -207,7 +211,7 @@ function currentClaimIndex(w){
 export function setGatherSource(w,u,source){
  u.source=source
  const index=claimBuckets.get(w.owned)
- if(!index||index.tick!==w.tick||index.length>w.owned.length)return
+ if(!index||!index.rows||index.tick!==w.tick||index.length>w.owned.length)return
  const rec=index.rows.get(u)
  if(!rec||rec.source===source)return
  removeClaimRow(index,u,rec.source)
@@ -215,7 +219,16 @@ export function setGatherSource(w,u,source){
  putClaimRow(index,u,source,rec.count)
 }
 function patchClaims(w,u){
- const index=currentClaimIndex(w),memo=new Map()
+ const owned=w.owned
+ if(owned.length<MIN_CLAIM_ROWS)return claimsFor(w,u.i,new Set([u]))
+ let index=claimBuckets.get(owned)
+ if(!index||index.tick!==w.tick||index.length>owned.length){
+  index={tick:w.tick,length:owned.length,queries:0}
+  claimBuckets.set(owned,index)
+ }
+ if(!index.rows&&++index.queries<=SCAN_FIRST)return claimsFor(w,u.i,new Set([u]))
+ index=currentClaimIndex(w)
+ const memo=new Map()
  return {get(id){
   if(memo.has(id))return memo.get(id)
   let count=0
