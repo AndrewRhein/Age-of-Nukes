@@ -803,3 +803,57 @@ for(const civ of [0,1]){
  assert.equal(ranks[1].x,39)
 }
 console.log('Pass: shared rifle fire, target loss, retaliation, stances and national range')
+
+// #284: only the last file can see a passive enemy at the edge of
+// sight. Previously it repeatedly broke off to rejoin fourteen idle men.
+function edgeContact(advance=false){
+ const {f,ranks,targets:[enemy,other]}=crossfire()
+ other.hp=0
+ Object.assign(enemy,{x:53.03,y:101.52})
+ // Exercise both phases of the alternating keepSquads update.
+ const sq=advance?f.newSquad():ranks[0].sq,ids=[-sq]
+ ranks.forEach((u,i)=>Object.assign(u,{sq,x:40+i%5*.76,y:100+Math.floor(i/5)*.76}))
+ f.recount()
+ assert.deepEqual(ranks.filter(u=>f.gap(u,enemy)<=types.rifle.vision),[ranks.at(-1)])
+ if(advance){
+  f.command(0,{kind:'go',ids,x:4100,y:14000,attack:true})
+  f.command(0,{kind:'go',ids,x:2200,y:13000,queue:true})
+ }
+ f.step()
+ return {f,ranks,enemy,ids}
+}
+for(const advance of [false,true]){
+ const {f,ranks,enemy}=edgeContact(advance)
+ const replay=decode(encode(f))
+ const state=w=>ranks.map(a=>{
+  const u=w.ids[a.id]
+  return [u.x,u.y,u.foe,u.fired,u.job,u.route.length]
+ })
+ for(let tick=2;tick<=60;tick++){
+  f.step();replay.step()
+  assert.deepEqual(state(f),state(replay))
+  if(tick===2)assert(ranks.every(u=>u.foe===enemy.id&&u.move),'rear ranks ignored the spotter')
+  for(const u of ranks){
+   if(u.fired===tick)assert(f.gap(u,enemy)<=types.rifle.range+.001,'shared sight extended weapon range')
+   if(advance)assert(u.job==='advance'&&u.route[0]?.squadLeg,'attack-move lost its queued turn')
+  }
+ }
+ assert(ranks.every(u=>u.fired>0),'some riflemen never joined the fight')
+ if(advance){
+  enemy.hp=0
+  run(f,350)
+  assert(ranks.every(u=>u.job==='idle'&&!u.route.length&&Math.hypot(u.x-22,u.y-130)<3))
+ }
+}
+for(const loss of ['casualty','retreat','stand','passive','defensive','move']){
+ const {f,ranks,enemy,ids}=edgeContact()
+ if(loss==='casualty')ranks.at(-1).hp=0
+ else if(loss==='retreat')enemy.x+=10
+ else if(loss==='move')f.command(0,{kind:'go',ids,x:4100,y:14000})
+ else f.command(0,{kind:'up',what:loss,ids})
+ run(f,12)
+ assert(ranks.every(u=>!u.fired&&u.x<45),loss+' allowed pursuit')
+ if(loss==='casualty'||loss==='retreat')assert(ranks.every(u=>u.hp<=0||!u.foe),'stale spotter lock')
+ if(loss==='move')assert(ranks.every(u=>u.job==='move'&&u.y>102))
+}
+console.log('Pass: one spotter, squad pursuit, sight loss, stance change, queued turn and replay')

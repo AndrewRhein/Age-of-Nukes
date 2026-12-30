@@ -96,6 +96,8 @@ export {SQUAD_LEASH}
 // Keep squads approaching a fixed footprint together for one more tile
 // before the front files break off and block the others' firing lanes.
 const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:u.march?.site?4:5)
+const sharesPursuit=u=>u.stance==='aggressive'&&!u.escort&&
+ (u.job==='advance'||u.job==='idle'&&!u.route.length)
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
@@ -646,6 +648,19 @@ export class World{
    u.march=next.march=march
   }
  }
+ // Rebuild from live locks before anyone moves. Even the last file in
+ // simulation order can spot for the whole block on the following tick.
+ // A borrowed lock cannot sustain itself after the last observer is lost.
+ squadContacts(){
+  const contacts=new Map()
+  for(const u of this.army){
+   if(!u.sq||!u.foe||contacts.has(u.sq)||u.hp<=0||u.inside||!sharesPursuit(u))continue
+   const t=this.ids[u.foe]
+   if(t&&!types[t.k]?.peaceful&&this.can(u,t)&&this.gap(u,t)<=sight(u,this.players[u.i]))
+    contacts.set(u.sq,{spotter:u,contact:t})
+  }
+  return contacts
+ }
  // Soldiers of a squad fight on their own but keep together: one that has
  // drifted or chased too far from the rest comes back to its place beside
  // them. Soldiers on an order of the player's keep to it.
@@ -759,6 +774,11 @@ export class World{
      const gap=this.gap(a,t)
      if(gap>spec(this.players[a.i],a.k).range&&gap+1>=this.gap({x:cx,y:cy},t))return
     }
+    // When the patrol turns to fight, a trailing file on a live path
+    // to that same enemy is already rejoining. Sending it to an old
+    // center instead can leave it chasing the patrol from behind.
+    if(t&&t===focus&&sharesPursuit(a)&&a.move&&a.routeId===t.id&&a.fallback!==this.layout&&
+       far<=2*SQUAD_FIGHT&&(a.x-cx)*(t.x-cx)+(a.y-cy)*(t.y-cy)<0)return
     // When chasing the same mobile contact, a trailing rifleman is
     // already closing on the squad. A fixed regroup order would send
     // him back to where his squad used to be on every other tick.
@@ -2041,13 +2061,20 @@ export class World{
   // Civilians never go looking for a fight: they only hit back at close range.
   const leash=d.civilian?DEFEND_RANGE:p.net&&!hold&&!moving?Math.max(scan,scorpion.REACH):scan
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
-  const focus=u.sq&&squadFire?.get(u.sq)
+  const squad=u.sq&&squadFire?.get(u.sq)
+  const focus=squad?.aim,spotter=squad?.spotter,contact=squad?.contact
   if(threat&&this.can(u,threat)&&this.gap(u,threat)<=leash){
    target=threat;u.foe=threat.id
-  }else if(focus&&focus!==target&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
+  }else if(focus&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
    target=focus;u.foe=focus.id
-  }
-  if(!target||!this.can(u,target)||this.gap(u,target)>leash+(d.civilian?1:0)){
+  }else if(spotter&&spotter!==u&&spotter.i===u.i&&sharesPursuit(u)&&
+           (!target||!this.can(u,target)||this.gap(u,target)>range)&&
+           spotter.hp>0&&!spotter.inside&&dist(u,spotter)<=2*SQUAD_FIGHT&&
+           this.can(u,contact)&&this.gap(spotter,contact)<=sight(spotter,p)){
+   // A nearby squadmate can guide the approach beyond personal sight.
+   // Retaliation and shots in reach still take priority over pursuit.
+   target=contact;u.foe=contact.id
+  }else if(!target||!this.can(u,target)||this.gap(u,target)>leash+(d.civilian?1:0)){
    target=d.civilian?null:this.enemy(u,scan)||(p.net&&!hold&&u.job==='idle'&&!u.b&&u.stance==='aggressive'?scorpion.called(this,p,u):null);u.foe=target?.id
   }
   // Dedicated air defense covers a passing drone before resuming its
@@ -2112,7 +2139,11 @@ export class World{
  if(target&&this.gap(u,target)<=range){
   // The first automatic firing solution in simulation order sets the
   // squad's aim this tick. Never extend another soldier's weapon range.
-  if(u.sq&&squadFire&&!manual&&!bombard&&!squadFire.has(u.sq))squadFire.set(u.sq,target)
+  if(u.sq&&squadFire&&!manual&&!bombard){
+   const squad=squadFire.get(u.sq)
+   if(squad)squad.aim??=target
+   else squadFire.set(u.sq,{aim:target})
+  }
   if(air.fixed(u.k)&&!air.attackRun(this,u,target,range))return
   if(bombard&&air.LOAD[u.k]){
    if(u.cd>0)return
@@ -2268,7 +2299,7 @@ export class World{
  frontier.wildlife(this)
  indexTraffic(this,N)
  prepareRanks(this,N)
- const squadFire=new Map()
+ const squadFire=this.squadContacts()
  for(let o of this.active)if(o.hp>0){
   if(!types[o.k].sea||types[o.k].buoy){
    const busy=o.busy
