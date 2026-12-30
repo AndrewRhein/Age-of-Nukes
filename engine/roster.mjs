@@ -56,8 +56,8 @@ site('armory','Armory',3,4,800,[0,120,65],12,'Research weapons, armor and detect
 site('repair','Repair depot',4,4,780,[0,120,75],12,'Restores 12 HP per second to nearby vehicles.',1,{repairs:12})
 site('hospital','Hospital',14,3,830,[0,110,70],12,'Restores 5 HP per second to nearby infantry and workers.',0,{heal:5})
 category=categories[7]
-site('guard','Guard tower',7,2,1300,[0,70,95],10,'Attacks land, sea and air units at long range.',0,{damage:23,delay:10,range:15,anti:true,vision:17})
-site('bunker','Machine gun bunker',7,2,1850,[0,100,75],11,'Fast suppression of infantry. Holds four soldiers.',0,{damage:10,delay:4,range:6,carry:4})
+site('guard','Guard tower',7,2,1300,[0,70,95],10,'Infantry/workers take +80% game damage; armored vehicles take 12% of normal. Also engages air and sea.',0,{damage:23,delay:10,range:15,anti:true,vision:17,against:'foot',armoredTargetMultiplier:.12})
+site('bunker','Machine gun bunker',7,2,1850,[0,100,75],11,'Infantry/workers take +80% game damage; armored vehicles take 12% of normal. Holds four soldiers.',0,{damage:10,delay:4,range:6,carry:4,against:'foot',armoredTargetMultiplier:.12})
 site('atGun','Anti-tank emplacement',7,2,1200,[0,80,115],10,'Strong against armor.',1,{damage:41,delay:18,range:8,against:'armor',vision:11})
 site('flak','Anti-aircraft emplacement',7,2,1150,[0,75,90],11,'Short-range defense against aircraft.',1,{damage:22,delay:5,range:8,anti:true,only:'air',vision:12})
 site('samSite','SAM battery',7,3,1300,[0,100,180,45],16,'Long-range air defense.',2,{damage:90,delay:44,range:16,anti:true,only:'air',vision:20})
