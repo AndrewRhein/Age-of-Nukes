@@ -2048,6 +2048,9 @@ func defense_tip(rig,k):
  return null
 
 # Also used by the camera before an offscreen plane has a rendered rig.
+# Cruise bands are deliberately separate. Fixed wings clear roofs and
+# helicopters, while rotorcraft and drones keep their lower maneuvering band.
+const HELICOPTER_HEIGHT=2.5
 const PLANE_HEIGHT=6.
 # Simulation packets use the old presentation height to identify a cruising
 # fixed-wing plane. Remap it only at the rendering boundary; leave lower
@@ -2064,8 +2067,13 @@ static func plane_approach(pose:float)->float:
 static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:
  return lerpf(cruise,.14,smoothstep(0.,1.,approach))
 
+static func flight_height_for(d):
+ # The airport facility is the fixed-wing band. Keep this keyed to both
+ # properties so a non-air airport record can never inherit flight altitude.
+ return PLANE_HEIGHT if d.get("air",false) and d.get("facility","")=="airport" else HELICOPTER_HEIGHT
+
 func flight_height(d):
- return PLANE_HEIGHT if d.get("facility","")=="airport" else 2.5
+ return flight_height_for(d)
 
 # Take one sample per tracer. Later rounds can leave a recoiling gun,
 # but an airborne round must never move with the gun after release.
