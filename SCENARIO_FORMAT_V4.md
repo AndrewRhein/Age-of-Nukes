@@ -50,6 +50,6 @@ It retains the V3 generic metadata and returns additional V4 fields: turnAllowed
 
 ## Compatibility and evidence
 
-V4 scenario rooms use a separate build token AoN2026123005 and full announcement !scenario-v4 <sha256>. V3 uses 3004, V2 3003, V1 3002. The whole canonical document includes orientation and berth rows, and identical-file preimport/full-digest confirmation still gates multiplayer; no automatic upload or transfer. Earlier files and ordinary normal rooms retain their existing rules.
+V4 scenario rooms use a separate build token AoN2026123011 and full announcement !scenario-v4 <sha256>. V3 uses 3010, V2 3009, V1 3008. The whole canonical document includes orientation and berth rows, and identical-file preimport/full-digest confirmation still gates multiplayer; no automatic upload or transfer. Earlier files and ordinary normal rooms retain their existing rules.
 
 Permanent tests use actual engine Worlds and bridge: rotated airport footprint, ready owner capacity and normal existing commission default, ordinary transport pad, generic depth/clearance, ownership/prerequisite/capacity failures, deterministic saved and peer-shaped opening states. They include all six sizes at twelve seats, and a real Colossal authored opening of 144 ready airport berths, 12 transport pads and 96 ordinary naval transports with legal population. The local bridge checks an actual ready transport airport report, never launches aircraft or tests attack behavior.

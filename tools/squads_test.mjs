@@ -330,12 +330,17 @@ for(const manual of [false,true]){
 
 // #72: a direct attack through a forest gap used to strand riflemen
 // behind the tanks or repeatedly send them back to a regroup point.
-for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0,4],[4,'camp',2,0,4.8],[4,'camp',3,0,5],[4,'camp',3,3,5.1],[4,'camp',2,-3,6],[4,'camp',4,4,5.2]]){
+// Also cover a broad line folding into multiple rows. One rifleman
+// used to stay outside weapon range even after 500 ticks in each case.
+for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0,4],[4,'camp',2,0,4.8],[4,'camp',3,0,5],[4,'camp',3,3,5.1],[4,'camp',2,-3,6],[4,'camp',4,4,5.2],
+ [6,'camp',null,0,4],[9,'camp',3,0,4.8]]){
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
  f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
  for(const o of f.objs)if(o.i<0)o.hp=0
- for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<100-gap||y>100+gap)f.node(x,y,x%7?1:2)
- for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ if(gap!==null){
+  for(let x=60;x<76;x++)for(let y=90;y<110;y++)if(y<100-gap||y>100+gap)f.node(x,y,x%7?1:2)
+  for(let i=0;i<2;i++)Object.assign(f.add(0,'tank',63.5+i*6,100.5-i),{braced:true,stance:'stand',angle:0})
+ }
  const squads=Array.from({length:count},(_,j)=>{
   const sq=f.newSquad(),y=98.5+(j-(count-1)/2)*4
   return Array.from({length:15},(_,i)=>{
@@ -347,7 +352,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
  const target=f.add(1,kind,kind==='tank'?99:98,100+offset)
  target.hp=target.max=1e6;target.stance='passive';target.braced=true
  f.recount()
- const ids=squads.map(m=>m[0].id)
+ const ids=squads.map(m=>count>4?-m[0].sq:m[0].id)
  f.command(0,{kind:'go',ids,x:target.x*100,y:target.y*100,target:target.id})
  let worst=0,replay
  for(let t=0;t<(count===4?600:500);t++){
@@ -360,7 +365,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
   if(target.b&&t===119)replay=decode(encode(f)) // Midway through the bottleneck.
   if(target.b&&t===349){
    assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
-   assert(worst<3.8,'assault formation stretched through the forest: '+worst)
+   assert(worst<(count>4?limit:3.8),'assault formation stretched on approach: '+worst)
   }
   for(const m of squads){
    const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
@@ -375,7 +380,7 @@ for(const [count,kind,gap=2,offset=0,limit] of [[1,'tank',2,0,2.5],[2,'tank',2,0
  }
  assert(worst<limit,'split at the forest gap: '+worst)
  assert(squads.flat().every(u=>u.fired>0),'rear ranks failed to engage')
- console.log('Pass: direct attack through forest and armor by',count,'squad(s), gap',gap,'offset',offset,'max radius',worst.toFixed(2))
+ console.log('Pass: direct attack',gap===null?'on open ground by':'through forest and armor by',count,'squad(s), gap',gap,'offset',offset,'max radius',worst.toFixed(2))
 }
 
 // A direct attack should keep ranks through a bend, then release all

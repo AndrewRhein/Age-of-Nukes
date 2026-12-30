@@ -705,7 +705,11 @@ export class World{
     a.closeRanks=0
     if(focus&&goal===focus){
      const forward=((a.x-cx)*(focus.x-cx)+(a.y-cy)*(focus.y-cy))/Math.max(.1,nearest)
-     a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,0,3)
+     // Leave a tile for the following squads to get into range. Even
+     // the last rank can otherwise hold the firing line at maximum
+     // range and screen soldiers from a different squad indefinitely.
+     const reserve=a.job==='attack'&&focus.b&&a.dest?.jointAssault?1:0
+     a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,reserve,3)
     }
     a.rankPace=1
     if(paceRanks(a)&&lag-dist(a,a.dest)>2)a.rankPace=.5
@@ -795,12 +799,12 @@ export class World{
  }
  // An order may name a formation (the AI does). The player's orders say
  // "unit": each unit keeps its own formation and the most common one wins.
- positions(group,c,x,y,facing){
+ positions(group,c,x,y,facing,assault=false){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
   // The first queued turn starts at the current leg's formation slots.
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
-  const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
+  const plan=this.squadSlots(group,x,y,shape,origin,facing,assault)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else{
    fit(plan,x,y,N)
@@ -811,7 +815,7 @@ export class World{
  // Each squad in an order stands as one tight block, and the group's
  // formation arranges the blocks (and any other units, as one more block)
  // side by side, so soldiers of different squads never mix.
- squadSlots(group,x,y,shape,origin,facing){
+ squadSlots(group,x,y,shape,origin,facing,assault){
   const bySq=new Map()
   for(const u of group)if(u.sq){let m=bySq.get(u.sq);if(!m)bySq.set(u.sq,m=[]);m.push(u)}
   // The last surviving actor still represents its own squad block.
@@ -837,6 +841,20 @@ export class World{
   const per=Math.min(parts.length,Math.ceil(Math.sqrt(parts.length)*(shape==='box'?1:1.9)))
   const rows=[]
   for(let i=0;i<parts.length;i+=per)rows.push(parts.slice(i,i+per).sort((a,b)=>a.side-b.side||a.m[0].id-b.m[0].id))
+  // When a broad line attacks a building, sorting by depth first
+  // can send a whole flank across the other squads to join a short
+  // back row. Match left to right across all rows, using the relative
+  // column in each row. Preserve established columns and mixed orders.
+  const jointAssault=assault&&!rest.length&&rows.length>1
+  if(jointAssault&&shape==='line'){
+   const depthSpan=parts[0].front-parts.at(-1).front
+   parts.sort((a,b)=>a.side-b.side||b.front-a.front)
+   if(parts.at(-1).side-parts[0].side>depthSpan){
+    const places=rows.flatMap((row,i)=>row.map((_,j)=>({i,j,side:(j+.5)/row.length})))
+    places.sort((a,b)=>a.side-b.side||a.i-b.i)
+    places.forEach(({i,j},k)=>rows[i][j]=parts[k])
+   }
+  }
   const GAP=.8,plan=[]
   const depth=rows.reduce((t,r)=>t+Math.max(...r.map(q=>q.deep)),0)+GAP*(rows.length-1)
   let front=depth/2
@@ -853,6 +871,7 @@ export class World{
    front-=rowDeep+GAP
   }
   plan.heading=heading
+  if(jointAssault)plan.jointAssault=true
   return plan
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
@@ -1048,7 +1067,7 @@ export class World{
    const together=!seats&&!fields&&!patch&&!mode&&!(tar&&tar.i!==i)?{land:convoy(group.filter(u=>!types[u.k].air&&!types[u.k].sea),this),sea:convoy(group.filter(u=>types[u.k].sea),this)}:null
    const cohorts=p.bot?new Map():queueCohorts(group,c.queue)
    if([...cohorts.values()].some(c=>c.full))this.note(i,'Squad order queue full')
-   const plan=this.positions(group,c,x,y)
+   const plan=this.positions(group,c,x,y,undefined,assault)
    if(march&&!assault&&plan.center){march.x=plan.center.x;march.y=plan.center.y}
    for(const slot of plan){
     let u=slot.unit
@@ -1071,6 +1090,7 @@ export class World{
     }
     if(pursuit&&u.sq){
      order.march=pursuit
+     if(plan.jointAssault)order.jointAssault=true
      order.offset={x:slot.x-x,y:slot.y-y}
     }
     if(cohort?.wait)order.squadLeg=cohort.leg
@@ -1216,6 +1236,7 @@ export class World{
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
    if(v.offset){
+    if(v.jointAssault&&u.job==='attack')u.dest.jointAssault=true
     if(u.job!=='attack'||this.gap(u,o)<=firingApproach(this.players[u.i],u))u.march=null
     else{
      u.dest.offset=v.offset
