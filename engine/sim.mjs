@@ -1,4 +1,5 @@
 import * as recruitment from './recruitment.mjs'
+import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
@@ -915,10 +916,10 @@ export class World{
   }
   return
  }
- if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
- if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
- if(kind==='up'&&annex.isOrder(k))return units.length===1&&annex.invoke(this,p,a,k)
- if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
+ if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civicReview()&&civic.invoke(this,p,a,k)
+ if(kind==='up'&&districts.isOrder(k))return civicReview()&&districts.invoke(this,p,a,k)
+ if(kind==='up'&&annex.isOrder(k))return civicReview()&&units.length===1&&annex.invoke(this,p,a,k)
+ if(kind==='up'&&k==='repeatWorkers'){if(civicReview()&&units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -1692,6 +1693,8 @@ export class World{
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
+ // A removed or changed depot must not accept an outdated delivery order.
+ if(u.job==='return'&&u.cargo&&!dropFor(u,o)){deliver(this,u,o);return}
  const building=u.job==='build'&&o.b
  const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
@@ -2229,7 +2232,7 @@ export class World{
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
-  civic.advance(this,p)
+  if(civicReview())civic.advance(this,p)
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
@@ -2237,10 +2240,10 @@ export class World{
   p.taxCarry-=earned*60*T
  }
  // Civic recovery is much less frequent than ordinary computer planning.
- for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
+ if(civicReview())for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
- recruitment.tick(this)
+ if(civicReview())recruitment.tick(this)
  this.indexTargets()
  resolve(this)
  arrive(this)
