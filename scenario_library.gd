@@ -12,12 +12,18 @@ const MAX_ROWS=128
 const FILE_PATTERN="^[a-z0-9-]{1,48}-([0-9a-f]{16}|[0-9a-f]{64})\\.json$"
 const TEST_FOLDER_PATTERN="^user://scenario-library-test-[0-9]+$"
 var folder=FOLDER
-var rows: Array=[]
+# The catalog is the existing bounded scan; rows is the currently displayed
+# index. Only explicit row inspection reads scenario contents.
+var catalog_rows:Array=[]
+var catalog_capped=false
+var catalog_notice=""
+var rows:Array=[]
 var selected={}
 var pending_delete={}
 var filename_pattern=RegEx.create_from_string(FILE_PATTERN)
 var panel: PanelContainer
 var list: ItemList
+var search:LineEdit
 var details: Label
 var status: Label
 var open_button: Button
@@ -38,8 +44,12 @@ func setup(target_folder=FOLDER):
   status.text="Invalid local library folder."
   return false
  folder=str(target_folder)
+ search.set_block_signals(true)
+ search.clear()
+ search.set_block_signals(false)
  show()
  refresh()
+ search.grab_focus()
  return true
 
 func _ensure_ui():
@@ -73,6 +83,15 @@ func _ensure_ui():
  subtitle.text="Saved scenarios · newest first. Rename or duplicate by editing the scenario name and saving again."
  subtitle.add_theme_font_size_override("font_size",13);subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  stack.add_child(subtitle)
+ search=LineEdit.new()
+ search.placeholder_text="Find saved name, filename or digest…"
+ search.max_length=128
+ search.clear_button_enabled=true
+ search.add_theme_font_size_override("font_size",13)
+ search.tooltip_text="Instantly filter this bounded saved-file list. Ctrl+F focuses search; Enter selects a match without opening it."
+ search.text_changed.connect(_filter_changed)
+ search.text_submitted.connect(_search_enter)
+ stack.add_child(search)
  var body=HBoxContainer.new()
  body.size_flags_vertical=Control.SIZE_EXPAND_FILL
  body.add_theme_constant_override("separation",12)
@@ -165,44 +184,87 @@ func refresh():
  confirmation.hide()
  pending_delete={}
  var keep=str(selected.get("name",""))
+ catalog_rows.clear()
+ catalog_capped=false
+ catalog_notice=""
  rows.clear()
  list.clear()
  _clear_selection()
  var directory=_dir()
  if directory==null:
-  status.text="No local scenario files yet. Save a validated scenario to create the library."
+  catalog_notice="No local scenario files yet. Save a validated scenario to create the library."
+  _filter_rows()
   return
  if directory.list_dir_begin()!=OK:
-  status.text="Unable to list the local scenario folder."
+  catalog_notice="Unable to list the local scenario folder."
+  _filter_rows()
   return
  var scan=0
- var capped=false
  while scan<MAX_SCAN:
   var name=directory.get_next()
   if name.is_empty():break
   scan+=1
   if directory.current_is_dir() or directory.is_link(name) or not _allowed(name):continue
-  rows.append({"name":name,"modified":FileAccess.get_modified_time(folder.path_join(name))})
- if scan==MAX_SCAN:capped=true
+  catalog_rows.append({"name":name,"modified":FileAccess.get_modified_time(folder.path_join(name))})
+ if scan==MAX_SCAN:catalog_capped=true
  directory.list_dir_end()
- rows.sort_custom(func(a,b):return a.modified>b.modified if a.modified!=b.modified else a.name<b.name)
- if rows.size()>MAX_ROWS:
-  rows.resize(MAX_ROWS)
-  capped=true
- var at=-1
- for i in rows.size():
-  var row=rows[i]
+ catalog_rows.sort_custom(func(a,b):return a.modified>b.modified if a.modified!=b.modified else a.name<b.name)
+ if catalog_rows.size()>MAX_ROWS:
+  catalog_rows.resize(MAX_ROWS)
+  catalog_capped=true
+ for row in catalog_rows:
   var suffix=filename_pattern.search(row.name).get_string(1)
-  var title=str(row.name).left(str(row.name).length()-suffix.length()-6).replace("-"," ").capitalize()
-  var timestamp=Time.get_datetime_string_from_unix_time(row.modified).replace("T"," ").left(16)
-  list.add_item("%s   ·   %s"%( [title,timestamp] ))
-  list.set_item_tooltip(i,str(row.name))
-  if row.name==keep:at=i
- if rows.is_empty():status.text="No saved scenarios. Save a validated scenario in the editor."
- else:status.text="%d saved file%s%s"%[rows.size(),"" if rows.size()==1 else "s"," (bounded list; additional files omitted)" if capped else ""]
- if at>=0:
-  list.select(at)
-  _select(at)
+  row.title=str(row.name).left(str(row.name).length()-suffix.length()-6).replace("-"," ").capitalize()
+  row.timestamp=Time.get_datetime_string_from_unix_time(row.modified).replace("T"," ").left(16)
+  row.display="%s   ·   %s"%[row.title,row.timestamp]
+  # Search only the existing filename-derived label, name, digest and date.
+  # No imported JSON is read merely because the query changed.
+  row.search=(row.display+" "+str(row.name)).to_lower()
+ _filter_rows(keep,true)
+
+func _filter_changed(_value):
+ # A delete confirmation belongs to the exact prior visible selection, not
+ # whatever a newly filtered row might occupy at the same displayed index.
+ if not pending_delete.is_empty():_cancel_delete()
+ _filter_rows(str(selected.get("name","")))
+
+func _filter_rows(keep="",reread=false):
+ var words=Array(search.text.strip_edges().to_lower().split(" ",false))
+ rows.clear()
+ list.clear()
+ var at=-1
+ for row in catalog_rows:
+  if not words.all(func(word):return word in row.search):continue
+  if row.name==keep:at=rows.size()
+  rows.append(row)
+  list.add_item(row.display)
+  list.set_item_tooltip(rows.size()-1,str(row.name))
+ var limit=" (bounded list; additional files omitted)" if catalog_capped else ""
+ if catalog_rows.is_empty():
+  status.text=(catalog_notice if not catalog_notice.is_empty() else "No saved scenarios. Save a validated scenario in the editor.")+limit
+ elif words.is_empty():
+  status.text="%d saved file%s%s"%[rows.size(),"" if rows.size()==1 else "s",limit]
+ elif rows.is_empty():
+  status.text="No saved files match this search."+limit
+ else:
+  status.text="%d of %d saved files match%s"%[rows.size(),catalog_rows.size(),limit]
+ if at<0:
+  _clear_selection()
+  return
+ list.select(at)
+ list.ensure_current_is_visible()
+ # Typing another character must not reread or retarget a still-visible
+ # selection. The existing open/delete paths revalidate its exact digest.
+ if reread or selected.is_empty() or selected.name!=keep:_select(at)
+
+func _search_enter(_value):
+ if not visible or not pending_delete.is_empty() or rows.is_empty():return
+ var marked=list.get_selected_items()
+ if marked.is_empty():
+  list.select(0)
+  _select(0)
+  list.ensure_current_is_visible()
+ list.grab_focus()
 
 func _clear_selection():
  selected={}
@@ -287,6 +349,11 @@ func close():
  closed.emit()
 
 func _unhandled_key_input(event: InputEvent):
+ if visible and event is InputEventKey and event.pressed and event.ctrl_pressed and not event.alt_pressed and event.keycode==KEY_F and pending_delete.is_empty():
+  search.grab_focus()
+  search.select_all()
+  get_viewport().set_input_as_handled()
+  return
  if visible and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   if not pending_delete.is_empty():_cancel_delete()
   else:close()

@@ -48,6 +48,10 @@ var roster
 var local_seat=-1
 var mini
 var forest
+# Use the optional area-filtered texture only for the current, explicitly
+# fully revealed map. The fogged chart keeps its existing texture path.
+var minimap_all_visible=false
+var minimap_source_current=false
 var wells={}
 var scouted_wells=null
 
@@ -58,6 +62,8 @@ class Forest:
  var texture: ImageTexture
  var trees={}
  var canopy_color: Color
+ var filtered: ImageTexture
+ var filter_dirty=true
 
  func _init(terrain,resources,desert):
   image=terrain
@@ -75,7 +81,27 @@ class Forest:
   var color=canopy_color if standing else entry[1]
   if image.get_pixelv(entry[0])==color:return false
   image.set_pixelv(entry[0],color)
+  filter_dirty=true
   return true
+
+ # Native trilinear minification before the diamond transform reduces
+ # fine tree/shore aliasing. Keep the source texture intact for fogged
+ # charts. Build lazily only after actual observed forest changes.
+ static func minified_image(source:Image)->Image:
+  var down=source.duplicate()
+  down.convert(Image.FORMAT_RGBA8)
+  var edge=mini(184,roundi(source.get_width()*.87))
+  down.resize(edge,edge,Image.INTERPOLATE_TRILINEAR)
+  return down
+
+ func prefiltered():
+  if not filter_dirty and filtered:return filtered
+  var down=minified_image(image)
+  # This small texture changes only with the observed source image.
+  # Retained chart draw commands keep the previous image until redrawn.
+  filtered=ImageTexture.create_from_image(down)
+  filter_dirty=false
+  return filtered
 
  func update(packet):
   var changed=false
@@ -349,6 +375,8 @@ var mapn=208
 func resize_map(n):
  mapn=n
  RenderingServer.global_shader_parameter_set("map_edge",float(n))
+ minimap_all_visible=false
+ minimap_source_current=false
  shade=null
  fog.set_image(clear_sky())
 func clear_sky():
@@ -373,9 +401,33 @@ func launcher_length(f):
  if rig and rig.has("length"):return float(rig.length)
  return 1.
 
+# Require both exact current sight and a completely transparent native
+# veil. A single remembered/unexplored cell, invalid/missing map, or
+# inconsistent packet fails closed. The byte count cheaply rejects
+# ordinary partial fog before scanning alpha, and no filtering is done.
+func classify_minimap_visibility(sight,overlay):
+ minimap_all_visible=false
+ if not minimap_source_current:return
+ var dimensions=Vector2i(mapn,mapn)
+ if not sight or not overlay or sight.get_size()!=dimensions or overlay.get_size()!=dimensions:return
+ if sight.get_format()!=Image.FORMAT_L8 or overlay.get_format()!=Image.FORMAT_LA8:return
+ if sight.get_data().count(255)!=mapn*mapn:return
+ minimap_all_visible=not overlay.get_used_rect().has_area()
+
+func minimap_prefilter():
+ if not minimap_source_current or not minimap_all_visible or not forest or forest.image.get_size()!=Vector2i(mapn,mapn):return null
+ return forest.prefiltered()
+
+func install_minimap(terrain_image,resources,dry):
+ minimap_all_visible=false
+ forest=Forest.new(terrain_image,resources,dry)
+ mini=forest.texture
+ minimap_source_current=forest.image.get_size()==Vector2i(mapn,mapn)
+
 # The same maps, already unpacked by intake.gd.
 func show_fog(sight,light,overlay):
  visibility=sight
+ classify_minimap_visibility(sight,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  fog.update(light)
@@ -385,6 +437,7 @@ func set_fog(b64,mask):
  var img=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
  visibility=img
  var overlay=Image.create_from_data(mapn,mapn,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
+ classify_minimap_visibility(img,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  img.generate_mipmaps()
@@ -441,6 +494,8 @@ func observe_surge(events:Array,reactions:Array,corrected=false):
  fx.surge.observe(events,corrected)
 
 func reset():
+ minimap_all_visible=false
+ minimap_source_current=false
  surge_reactions.clear()
  surge_tick=0.
 
@@ -515,8 +570,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  hills_usec=Time.get_ticks_usec()-t0
  var mi=Terrain.minimap(raw,mapn,paint,relief)
  Terrain.cliff_marks(mi,info.get("cliffs",[]))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
+ install_minimap(mi,info.nodes,desert)
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
