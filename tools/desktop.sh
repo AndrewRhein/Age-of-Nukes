@@ -173,8 +173,10 @@ node tools/check.mjs
 35 godot --headless --script tools/library_test.gd
 godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
+120 godot --headless --audio-driver Dummy --script tools/placement_native_tcp_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
+45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
