@@ -3,7 +3,8 @@
 The leader card is now next to the control-group and city-view hotkeys, just
 above the left command panel. It keeps the existing hero hotkey, health,
 leadership level and lifecycle status (ready, cooldown, aboard, training or
-lost). Clicking selects and centers the same private locator as the hotkey.
+lost). Single-click selects the private locator without moving the camera;
+double-click or the hero hotkey centers it.
 A deployed local-test Prophet receives a separate adjacent portrait. No
 portrait is shown for a rival or in spectator, modal, stress or ended play.
 
