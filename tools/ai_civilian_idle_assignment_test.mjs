@@ -52,10 +52,12 @@ const state=f=>f.crew.map(u=>[u.id,u.job,u.source,u.resource,u.cargo,u.route])
 for(const count of [2,4,12]){
  const legacy=fixture(count)
  const adaptive=fixture(count,opt)
+ const shared=fixture(count,{code:"SHARED",mode:0,sharedRulesVersion:1,sharedRules:4})
  const legacyDistance=walk(legacy.old,legacy.food)+walk(legacy.near,legacy.steel)
  const adaptiveDistance=walk(adaptive.near,adaptive.food)+walk(adaptive.old,adaptive.steel)
  assert(access(adaptive.w,adaptive.old,adaptive.food)&&access(adaptive.w,adaptive.near,adaptive.food))
- run(legacy);run(adaptive)
+ run(legacy);run(adaptive);run(shared)
+ assert.equal(shared.near.source,shared.food.id);assert.equal(shared.old.source,shared.steel.id)
  assert.equal(legacy.old.source,legacy.food.id,'Existing oldest-ID assignment remains the default')
  assert.equal(legacy.near.source,legacy.steel.id)
  assert.equal(adaptive.near.source,adaptive.food.id,'Scarce food goes to the closest eligible idle worker')
@@ -64,7 +66,7 @@ for(const count of [2,4,12]){
  console.log(JSON.stringify({seats:count,legacyInitialCenterTiles:legacyDistance,adaptiveInitialCenterTiles:adaptiveDistance,avoidedInitialCenterTiles:legacyDistance-adaptiveDistance}))
  // Raw markers, other versions, other modes and nonlocal/Watch/scripted
  // fixtures must use the same legacy order, never the optional planner.
- for(const extra of [{civilianPlanner:1},{...opt,localPlaytestRulesVersion:0},{...opt,localPlaytestRulesVersion:"1"},{...opt,civilianPlanner:true},{...opt,mode:1},{...opt,code:'legacy'},{...opt,watch:true},{...opt,scenario:{}},{...opt,city:true},{...opt,front:true},{...opt,stress:true},{...opt,deathMatch:true},{...opt,regicide:true},{...opt,conquest:true}]){
+ for(const extra of [{civilianPlanner:1},{...opt,localPlaytestRulesVersion:0},{...opt,localPlaytestRulesVersion:"1"},{...opt,civilianPlanner:true},{...opt,mode:1},{...opt,code:'legacy'},{...opt,watch:true},{...opt,scenario:{}},{...opt,city:true},{...opt,front:true},{...opt,stress:true},{...opt,deathMatch:true},{...opt,regicide:true},{...opt,conquest:true},{code:"SHARED",mode:0,sharedRules:4},{code:"SHARED",mode:0,sharedRulesVersion:1,sharedRules:3}]){
   const denied=fixture(count,extra);run(denied)
   assert.equal(denied.old.source,denied.food.id,JSON.stringify(extra))
   assert.equal(denied.near.source,denied.steel.id,JSON.stringify(extra))
