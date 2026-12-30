@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {World} from '../engine/sim.mjs'
+import {replenishSquad} from '../engine/squad_replenishment.mjs'
+import {World,types} from '../engine/sim.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {Timeline} from '../engine/timeline.mjs'
 import {common} from '../engine/formations.mjs'
@@ -155,4 +156,127 @@ const copy=(w)=>decode(encode(w))
   }
  }
  console.log('Pass: rotated squad fits map edges and friendly walls without previewing hidden walls')
+}
+
+// Replacements are an engine operation only. A normal heal still has no
+// permission to create units. Exercise every squad type in the loaded roster.
+for(const [k,d] of Object.entries(types))if(d.squad>1){
+ const {w}=fixture(),p=w.players[0],sq=w.newSquad()
+ const troops=Array.from({length:d.squad},(_,i)=>Object.assign(
+  w.add(0,k,88.5+i%5,95.5+Math.floor(i/5)),{sq,stance:'passive',formation:'box',rankFacing:1.2}))
+ w.recount()
+ const [a,...lost]=troops,used=p.used,stock=p.stock.slice(),worth=w.worth(p)
+ const last=w.last
+ a.hp/=2;a.battleShield=500
+ for(const u of lost)u.hp=0
+ w.recount()
+ assert.equal(p.used,used)
+ const replay=copy(w)
+ const fill=f=>replenishSquad(f,0,a.id,100)
+ const ids=fill(w)
+ assert.equal(ids.length,d.squad-1,k)
+ assert.deepEqual(fill(replay),ids)
+ assert.deepEqual(ids.map(id=>replay.ids[id]),ids.map(id=>w.ids[id]))
+ assert.equal(a.hp,a.max/2)
+ assert.equal(w.squads,sq)
+ assert.equal(p.used,used)
+ assert.deepEqual(p.stock,stock)
+ assert.equal(w.worth(p),worth)
+ assert.deepEqual(fill(w),[])
+ assert.deepEqual(w.selection(0,{kind:'go',ids:[-sq]}).map(u=>u.id),[a.id,...ids])
+ for(const id of ids){
+  const u=w.ids[id]
+  assert(id>last&&u.k===k&&u.sq===sq&&u.squadCapacity===d.squad)
+  assert(u.hp===u.max&&u.max===a.max&&!u.battleShield)
+  assert(u.stance==='passive'&&u.formation==='box'&&u.angle===1.2)
+  for(const v of w.army)if(v!==u&&v.sq===sq)assert(Math.hypot(v.x-u.x,v.y-u.y)>=.85)
+ }
+ for(const f of [w,replay]){
+  f.command(0,{...cmd(sq,112,95),what:'unit@90'})
+  f.command(0,cmd(sq,112,110,true))
+  assert(ids.every(id=>f.ids[id].job==='move'&&f.ids[id].route.length===1))
+  for(let i=0;i<30;i++)f.step()
+ }
+ for(const id of [a.id,...ids]){
+  const u=w.ids[id],v=replay.ids[id]
+  assert.deepEqual([u.x,u.y,u.hp,u.job,u.route.length],[v.x,v.y,v.hp,v.job,v.route.length])
+ }
+ console.log('Pass: '+k+' replacements retain squad, stats, population, selection and replay')
+}
+{
+ const {w,m,sq,unit,foreign}=fixture()
+ const a=m[0],apc=w.add(0,'apc',62,105)
+ for(const u of m.slice(2))u.hp=0
+ m[1].inside=apc.id;apc.passengers.push(m[1].id)
+ w.recount()
+ const used=w.players[0].used
+ const before=encode(w)
+ for(const id of [m[1].id,m[2].id,unit.id,foreign.id,-sq,999999])
+  assert.deepEqual(replenishSquad(w,0,id,1),[])
+ for(const n of [0,-1,1.5,NaN,Infinity,'2'])assert.deepEqual(replenishSquad(w,0,a.id,n),[])
+ assert.deepEqual(encode(w),before)
+ assert.equal(replenishSquad(w,0,a.id,2).length,2)
+ assert.equal(replenishSquad(w,0,a.id,99).length,11,'replaced a living passenger')
+ assert.equal(w.players[0].used,used)
+ assert.deepEqual(apc.passengers,[m[1].id])
+ assert.equal(w.selection(0,{kind:'go',ids:[-sq]}).length,14)
+ console.log('Pass: replacement budget, ownership, dead members and transported survivors')
+}
+{
+ const {w}=fixture()
+ const guards=w.army.filter(u=>u.i===0&&u.k==='rifle'&&u.squadCapacity===3)
+ assert.equal(guards.length,3)
+ const [a,b,c]=guards
+ b.hp=0;c.hp=0
+ a.x=90.5;a.y=90.5
+ w.recount()
+ const restore=()=>replenishSquad(w,0,a.id,15)
+ const site=w.add(0,'camp',120,105)
+ site.q.push({k:'rifle',sq:a.sq,made:1,left:0})
+ assert.deepEqual(restore(),[],'duplicated an unfinished paid order')
+ site.q=[]
+ w.land.fill(0)
+ const open=(x,y)=>{w.land[x+y*w.n]=1}
+ open(90,90);open(91,91);open(92,91)
+ const last=w.last
+ assert.deepEqual(restore(),[],'crossed a diagonal gap')
+ open(91,90)
+ const wall=w.add(0,'reinforced',91.5,90.5)
+ assert.deepEqual(restore(),[],'crossed a wall')
+ w.block[91+90*w.n]=0;wall.hp=0
+ const tank=w.add(1,'tank',91.5,90.5)
+ assert.deepEqual(restore(),[],'crossed an enemy vehicle')
+ tank.hp=0
+ assert.equal(w.last,last+2,'failed attempts consumed IDs')
+ const ids=restore()
+ assert.equal(ids.length,2,'inflated three opening guards to a full squad')
+ assert.deepEqual(restore(),[])
+ for(const id of ids)w.ids[id].hp=0
+ a.hp=0
+ assert.deepEqual(restore(),[],'revived an eliminated squad')
+ console.log('Pass: opening capacity, old paid queues, blocked approaches and final casualty')
+}
+{
+ // The center soldier can be surrounded on all four sides by braced
+ // squadmates. The formation still has space for a missing outside file.
+ const {w,m,sq}=fixture()
+ m[0].hp=0
+ w.step()
+ assert(!w.ids[m[0].id])
+ for(const [j,u] of m.entries()){
+  u.braced=true;u.stance='stand'
+  u.x=40.5+(j%3-1)*.76;u.y=100.5+((j/3|0)-2)*.76
+ }
+ const a=m[7]
+ const used=w.players[0].used
+ const [id]=replenishSquad(w,0,a.id,1)
+ assert(id&&w.ids[id].braced&&w.ids[id].stance==='stand')
+ assert.equal(w.players[0].used,used)
+ w.command(0,cmd(sq,80,100))
+ w.command(0,cmd(sq,80,120,true))
+ m[1].hp=0
+ const before=encode(w)
+ assert.deepEqual(replenishSquad(w,0,a.id,1),[])
+ assert.deepEqual(encode(w),before,'replenishment changed a pending march')
+ console.log('Pass: restore from inside held ranks and leave a moving squad and its queue alone')
 }
