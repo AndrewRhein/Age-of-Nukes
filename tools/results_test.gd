@@ -94,7 +94,7 @@ func check():
  game.refresh()
  if not button("Results"):return false
  button("Results").pressed.emit()
- for resolution in [Vector2(1280,720),Vector2(1920,1080)]:
+ for resolution in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   root.size=Vector2i(resolution)
   root.content_scale_size=Vector2i(resolution)
   game.size=resolution
@@ -116,6 +116,9 @@ func check():
      return false
    if not caption:return false
    if j<5:
+    if panel.row_step<34 or not panel.frame.encloses(panel.row_scroll.get_rect()):return false
+    for n in panel.row_body.get_children():
+     if n is Label and n.text in ["Build 0:13","Held 0:12","7 / 51"] and not fits(n):return false
     for title in panel.sort_headers:
      var header=panel.sort_headers[title]
      if not fits(header) or not header.tooltip_text.begins_with(title):return false
@@ -296,7 +299,7 @@ func check():
   if score.values(0)[5]!="—" or score.values(1)[5]!="20150" or score.values(2)[5]!="20149":return false
   if not score.score_note().contains("margin of 1 ") or not game.result_note().contains("margin of 1 "):return false
   var found=false
-  for n in game.ui.get_children():
+  for n in game.ui.get_children()+score.row_body.get_children():
    if not n is Label:continue
    if n.text=="20150" and n.tooltip_text.contains("10128 of 20150"):found=true
    if n.text==score.score_note() and n.get_line_count()*n.get_line_height()>n.size.y:return false
@@ -318,7 +321,7 @@ func check():
  score=game.ui.get_child(0)
  if score.row_order!=range(12):return false
  var fractional=false
- for n in game.ui.get_children():
+ for n in game.ui.get_children()+score.row_body.get_children():
   if n is Label and n.text=="20150.33" and n.tooltip_text.contains("20150.33 of 20150.33"):fractional=true
  if not fractional:return false
  game.state.results.rows[2].timeValue=20150
