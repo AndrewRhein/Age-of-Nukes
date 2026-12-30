@@ -9,6 +9,8 @@ import {observe} from './recon.mjs'
 export const isTargeted=k=>k==='airstrike'||prophet.isOrder(k)||Object.hasOwn(invoker.SPELLS,k)
 const validPoint=(w,x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=1&&y>=1&&x<w.n-1&&y<w.n-1
 const distance=(u,o)=>Math.hypot(u.x-o.x,u.y-o.y)
+// The range check and actual existing command use the same centitile point.
+const snapped=t=>({x:Math.round(t.x*100)/100,y:Math.round(t.y*100)/100})
 const range=(w,p,u,k)=>k==='airstrike'?sight(u,p):prophet.isOrder(k)?Math.min(prophet.RANGE,sight(u,p)):invoker.RANGE
 const readiness=(w,p,u,k)=>k==='airstrike'?strikeBlocked(w,p,u):prophet.isOrder(k)?prophet.blocked(w,p,u):invoker.abilityBlocked(w,p,u,k)
 const targetReason=(w,p,u,k,point,atRange)=>Object.hasOwn(invoker.SPELLS,k)?invoker.abilityPointBlocked(w,u,point,k,atRange):''
@@ -35,7 +37,7 @@ function request(w,p,u,k,c){
  const x=c.x/100,y=c.y/100
  if(!validPoint(w,x,y))return null
  const t=Number.isSafeInteger(c.target)&&c.target>0&&c.target!==u.id?c.target:0
- if(t){const unit=tracked(w,p,t);if(!unit||distance(unit,{x,y})>Math.max(3,unit.size||0))return null;return {k,x:unit.x,y:unit.y,target:t}}
+ if(t){const unit=tracked(w,p,t);if(!unit||distance(unit,{x,y})>Math.max(3,unit.size||0))return null;return {k,...snapped(unit),target:t}}
  return {k,x,y,target:0}
 }
 const queuedWork=u=>u.route.length||u.abilityOrder||u.invocation?.cast||u.surgeCast||['move','advance','attack','attackTo','board','hunt'].includes(u.job)
@@ -57,7 +59,7 @@ export const cancel=stop
 export function clear(u){delete u.abilityOrder}
 function begin(w,p,u,a,queued=false){
  const why=readiness(w,p,u,a.k);if(why)return fail(w,p,why)
- if(a.target){const t=tracked(w,p,a.target);if(!t)return fail(w,p,'Ability target no longer available.');a={...a,x:t.x,y:t.y}}
+ if(a.target){const t=tracked(w,p,a.target);if(!t)return fail(w,p,'Ability target no longer available.');a={...a,...snapped(t)}}
  const r=range(w,p,u,a.k),near=distance(u,a)<=r
  const bad=targetReason(w,p,u,a.k,a,near);if(bad)return fail(w,p,bad)
  // In-range hero/Prophet retain existing movement; a replacement stops a pending approach.
@@ -88,7 +90,7 @@ export function advance(w,u){
  const r=range(w,p,u,a.k)
  if(a.target&&(w.tick>=a.trackAt||distance(u,a)<=r)){
   const t=tracked(w,p,a.target,distance(u,a)>r);if(!t){stop(w,u,'Ability target no longer available.');return true}
-  a.x=t.x;a.y=t.y;a.trackAt=w.tick+5
+  const q=snapped(t);a.x=q.x;a.y=q.y;a.trackAt=w.tick+5
   if(Math.hypot(a.x-a.goalX,a.y-a.goalY)>.6||distance(u,a)<=r){a.goalX=a.x;a.goalY=a.y;destination(w,u,a)}
  }
  if(distance(u,a)<=r){

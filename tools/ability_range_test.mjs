@@ -44,6 +44,13 @@ const support=w=>w.owned.filter(u=>u.support&&u.i===0)
  const {w,add}=arena(),hero=add(0,'president',100,100),t=add(1,'rifle',126,100);assert(order(w,hero,'airstrike',t.x,t.y,{target:t.id}));w.command(1,cmd('go','line',t,138,100));until(w,()=>!!support(w).length,500);assert(!hero.abilityOrder&&Math.abs(support(w)[0].support.x-t.x)<.6)
 }
 {
+ // A moving actor's precise location may be between centitiles; compare the
+ // same snapped point that the underlying game cast will receive.
+ const {w,add}=arena(),u=add(0,'prophet',100.006,100),t=add(1,'rifle',112.005,100)
+ assert(order(w,u,'testVfx_fireball',112.01,100,{target:t.id}));until(w,()=>!!w.prophetEvents?.length)
+ assert(Math.hypot(u.x-w.prophetEvents[0].x,u.y-w.prophetEvents[0].y)<=12)
+}
+{
  const {w,add}=arena({reveal:0}),hero=add(0,'president',80,80),enemy=add(1,'rifle',125,80);assert(!order(w,hero,'airstrike',enemy.x,enemy.y,{target:enemy.id}));const scout=add(0,'worker',124,80);assert(order(w,hero,'airstrike',enemy.x,enemy.y,{target:enemy.id}));step(w,4);assert.equal(hero.abilityOrder.x,125);scout.hp=0;w.recount();enemy.x=140;step(w,8);assert(!hero.abilityOrder&&!support(w).length&&!hero.cd);assert(order(w,hero,'airstrike',125,80));assert(!hero.abilityOrder.target);until(w,()=>!!support(w).length,500);assert.equal(support(w)[0].support.x,125)
 }
 {
