@@ -314,43 +314,6 @@ func draw_tree(g,h,book,pulse):
  label(h,info+Vector2(0,-13),"%s  ·  %s  ·  %s"%[d.name,"Instant recharge" if book.get("unlimited",false) else "%ds cooldown"%int(d.cd*.1),message if message else hint],15,GOLD)
  label(h,info+Vector2(0,12),d.description,15)
 
-# World coordinates keep each footprint aligned with the terrain at every zoom.
-func fields(g):
- var h=g.hud
- var clock=g.visual_clock
- for e in g.state.get("battleEvents",[]):
-  if not e.has("until"):continue
-  var center_world=Vector2(e.x,e.y)
-  if not g.on_screen(center_world,600):continue
-  var age=maxf(0.,(g.state.tick-e.t)*.1)
-  var radius=float(e.radius)
-  if e.k=="firestorm":radius=minf(radius,1.+age*.5)
-  var tint=Color("9ae8ff")
-  if e.k=="nano":tint=Color("6dffaf")
-  if e.k in ["firestorm","quake"]:tint=Color("ffac52")
-  var edge=PackedVector2Array()
-  for j in 65:edge.append(g.screen(center_world+Vector2.from_angle(j*TAU/64.)*radius))
-  h.draw_polyline(edge,Color(tint,.46),1.6,true)
-  var origin=g.screen(center_world)
-  if e.k=="recon":
-   h.draw_line(origin,g.screen(center_world+Vector2.from_angle(clock*2.)*radius),Color(ICE,.78),2.,true)
-  if e.k=="tornado":
-   label(h,origin+Vector2(0,-106*g.zoom),"HURRICANE" if e.hurricane else "TORNADO",14)
-  for j in 44:
-   var f=(j+.5)/44.
-   var a=j*2.4+clock*(4. if e.k=="tornado" else .36)
-   var v=Vector2.from_angle(a)
-   var pos=g.screen(center_world+v*sqrt(f)*radius)
-   match e.k:
-    "smoke":halo(h,pos,65*g.zoom,Color(.69,.74,.79,.63))
-    "nano":h.draw_circle(pos,1.8,Color(tint,.68+.3*sin(clock*6+j)))
-    "firestorm":halo(h,pos-Vector2(0,fposmod(clock*29+j,20)),23*g.zoom,Color(1.,.29,.05,.82))
-    "tornado":
-     var spread=sqrt(f) if e.hurricane else .06+.56*f
-     var tip=g.screen(center_world+v*radius*spread)-Vector2(0,f*g.zoom*(22 if e.hurricane else 90))
-     halo(h,tip,29*g.zoom,Color(.75,.89,.97,.74))
-    "quake":h.draw_line(pos,pos+v*12,Color(tint,.45+.42*sin(clock*10+j)),2.,true)
-
 func status(g,u):
  var meta=u[34]
  if meta.has("covid"):
@@ -361,9 +324,5 @@ func status(g,u):
   var tint=Color("ff6550") if riot.open else Color("ffd061")
   g.hud.draw_circle(p,9,INK)
   label(g.hud,p,"M" if riot.molotov else "!",14,tint)
-  if riot.get("flame") and g.state.tick-riot.flame.t<8:
-   var dest=g.screen(Vector2(riot.flame.x,riot.flame.y))
-   var t=clampf((g.state.tick-riot.flame.t)/5.,0.,1.)
-   halo(g.hud,p.lerp(dest,t)-Vector2(0,92*t*(1.-t)),12 if t<1 else 39,Color("ff781f"))
  elif meta.get("emp",false) or meta.get("blitz",false):
   label(g.hud,g.screen(Vector2(u[3],u[4]))-Vector2(0,32*g.zoom),"EMP" if meta.emp else "»",13,ICE)

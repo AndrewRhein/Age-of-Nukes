@@ -1266,7 +1266,7 @@ func _process(dt):
   vis.wildlife(state.get("wild",[]),dt,visual_clock)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
-  battle_flights.advance(vis,state.get("battleEvents",[]))
+  battle_flights.advance(vis,state.get("battleEvents",[]),units)
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
@@ -5124,7 +5124,6 @@ func paint():
  if watch.clean():
   paint_clean_watch()
   return
- battle_book.fields(self)
  var team=int(session.seat)
  if survey and state.inspection and state.inspection[0]==survey:
   var info=state.inspection
