@@ -46,7 +46,7 @@ import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFiel
 import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
-import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle} from './economy.mjs'
+import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
@@ -1179,7 +1179,7 @@ export class World{
    if(o.plan&&!refundCivilianPlan(p,o))price(p,o.k).forEach((v,j)=>{p.stock[j]+=v;if(!p.god)p.record.spent-=v})
    o.hp=0
  }else if(kind==='stop')for(let u of units){
-   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;u.source=0;u.resource=undefined
+   u.rally=null;this.clearRoute(u);u.prev=null;u.follow=[];u.task=null;setGatherSource(this,u,0);u.resource=undefined
    if(u.job!=='fuel'){this.idle(u);u.braced=true}
  }
  }
@@ -1260,7 +1260,7 @@ export class World{
   const px=clamp(o.x+side[0]*reach,1,N-1),py=clamp(o.y+side[1]*reach,1,N-1)
   for(const slot of this.positions(group,{what:'box'},px,py)){
    const u=slot.unit
-   this.clearRoute(u);u.task=null;u.source=0;u.resource=undefined
+   this.clearRoute(u);u.task=null;setGatherSource(this,u,0);u.resource=undefined
    this.order(u,slot.x,slot.y,null)
    u.piled=o.id
   }
@@ -1268,7 +1268,7 @@ export class World{
  // A direct construction order replaces a player's gathering assignment.
  // Shift-queued sites and repairs return to the old patch afterwards.
  dropTask(u){
-  if(u.k==='worker'&&u.job==='build'&&this.ids[u.target]?.build&&!this.players[u.i].bot){u.task=null;u.source=0}
+  if(u.k==='worker'&&u.job==='build'&&this.ids[u.target]?.build&&!this.players[u.i].bot){u.task=null;setGatherSource(this,u,0)}
  }
  startSites(u,ids){
   this.idle(u);u.braced=false;u.follow=ids.slice()
@@ -1357,7 +1357,7 @@ export class World{
  else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
  else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
- else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';u.source=o.id;u.resource=o.r;u.task=assignment(o)}
+ else if(u.k==='worker'&&o.r!==undefined&&(o.i<0||o.i===u.i)){u.job='gather';setGatherSource(this,u,o.id);u.resource=o.r;u.task=assignment(o)}
  if(u.job==='build'&&o.build)u.project={x:o.x,y:o.y}
  if(!['move','advance'].includes(u.job))u.target=o.id;
  }
