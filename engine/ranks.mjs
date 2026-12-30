@@ -125,6 +125,24 @@ function aroundTraffic(w,m,n){
  return {x:dx,y:dy}
 }
 
+// On a clear march, use the displacement shared by the formed majority.
+// An outlier can pull the mean far enough back to reverse the front rank.
+// Keep mixed convoys, turns without a majority and assaults on normal pace.
+function formedBody(m){
+ const c=m[0].convoy
+ if(m.length<3||!c||!m.every(u=>u.convoy===c&&!u.foe))return
+ let live=0
+ for(const u of c.members){
+  if(u.sq!==m[0].sq||u.k!==m[0].k)return
+  if(u.hp>0&&!u.inside&&u.convoy===c)live++
+ }
+ const median=values=>values.sort((a,b)=>a-b)[m.length>>1]
+ const x=median(m.map(u=>u.dest.x-u.x)),y=median(m.map(u=>u.dest.y-u.y))
+ let formed=0
+ for(const u of m)if((u.dest.x-u.x-x)**2+(u.dest.y-u.y-y)**2<=.12**2)formed++
+ if(formed>live/2)return {x,y}
+}
+
 export function prepareRanks(w,n){
  const groups=new Map()
  for(const u of w.army){
@@ -153,19 +171,21 @@ export function prepareRanks(w,n){
   x/=m.length;y/=m.length
   let error=0
   for(const u of m)error=Math.max(error,Math.hypot(u.dest.x-u.x-x,u.dest.y-u.y-y))
+  const body=!leg&&(error>.005||m[0].convoy?.members.length>m.length)&&formedBody(m)
+  if(body){x=body.x;y=body.y;error=0}
   const tx=leg?.x??x,ty=leg?.y??y
-  const step={x,y,tx,ty,d:Math.hypot(tx,ty),pace:Math.max(.48,1-error*.65)}
+  const step={x,y,tx,ty,formed:!!body,d:Math.hypot(tx,ty),pace:Math.max(.48,1-error*.65)}
   for(const u of m)u.rankStep=step
  }
 }
 
-function walk(w,u,n,dx,dy,speed){
+function walk(w,u,n,dx,dy,speed,catching=false){
  const length=Math.hypot(dx,dy)
  if(length<.0001)return true
  const share=Math.min(1,speed/length)
  let vx=dx*share,vy=dy*share
  if(!clearStep(w,u,round(u.x+vx),round(u.y+vy),n))return false
- const side=steer(w,u,vx,vy,n)
+ const side=steer(w,u,vx,vy,n,false,catching)
  if(side<0)return false
  if(side){vx=u.shiftX;vy=u.shiftY}
  u.x=round(u.x+vx);u.y=round(u.y+vy)
@@ -177,13 +197,18 @@ function walk(w,u,n,dx,dy,speed){
 export function marchRank(w,u,n,speed){
  const step=u.rankStep
  const dx=u.dest.x-u.x,dy=u.dest.y-u.y
- // Slow the leading files while the rear catches up. Inside the final
- // stride aim at the exact slot, even if two slots share a map cell.
+ // Only distance behind the moving slot earns extra pace. Taper the
+ // boost as the file rejoins and never translate the formation faster.
  const advance=Math.min(step.d,speed*step.pace)
  const k=step.d>speed?advance/step.d:1
  const correction=step.d>speed?.48:1
  const vx=step.tx*k+(dx-step.x)*correction,vy=step.ty*k+(dy-step.y)*correction
- if(!walk(w,u,n,vx,vy,speed)){
+ let lag=0
+ if(step.formed&&step.d>speed){
+  lag=((dx-step.x)*step.tx+(dy-step.y)*step.ty)/step.d
+  if(lag>0)speed*=1+Math.min(.18,lag*.75)
+ }
+ if(!walk(w,u,n,vx,vy,speed,lag>.5)){
   u.laneCheck=null
   return false
  }

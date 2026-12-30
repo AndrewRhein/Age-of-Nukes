@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {Results} from '../engine/results.mjs'
-import {World,types} from '../engine/sim.mjs'
+import {spec} from '../engine/doctrine.mjs'
+import {marchRank} from '../engine/ranks.mjs'
+import {World,T,types} from '../engine/sim.mjs'
 import {indexTraffic,steer} from '../engine/traffic.mjs'
 import {installRidges} from '../engine/frontier.mjs'
 import {squadRoutes} from '../engine/unit_rows.mjs'
@@ -725,6 +727,67 @@ for(const mode of ['diagonal','crossing','breach','halt','occupied']){
   console.log('Pass: temporary formation gap closes after traffic clears, error',before.toFixed(2),'→',after.toFixed(3))
  }
 }
+// A deflected rear file used to make the entire formation brake, even
+// reverse. Measure against the nation's normal pace and replay mid-run.
+for(const [count,civ,back,lag,y] of [[15,1,1,3.5,100],[15,1,5,1.5,100],[9,0,1,1.5,145]]){
+ const f=new World({players:[{civ},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad(),ids=[-sq]
+ const m=Array.from({length:count},(_,i)=>Object.assign(
+  f.add(0,'rifle',40+(i%3-1)*.76,100+((i/3|0)-2)*.76),{sq,stance:'passive'}))
+ f.recount()
+ f.command(0,{kind:'go',ids,x:12000,y:y*100,attack:count===9})
+ run(f,45)
+ const speed=spec(f.players[0],'rifle').speed/T
+ const length=Math.hypot(80,y-100),dx=80/length,dy=(y-100)/length
+ const along=u=>u.x*dx+u.y*dy
+ m.sort((a,b)=>along(a)-along(b))
+ for(const u of m.slice(0,back)){u.x-=lag*dx;u.y-=lag*dy}
+ let replay
+ for(let tick=0;tick<95;tick++){
+  if(tick===10)replay=decode(encode(f))
+  const prev=m.map(u=>({x:u.x,y:u.y}))
+  f.step();replay?.step()
+  m.forEach((u,i)=>{
+   const step=Math.hypot(u.x-prev[i].x,u.y-prev[i].y)
+   assert(step<=speed*(i<back?1.18:1)+.0001,'excess catch-up speed')
+   if(i>=back)assert(along(u)-along(prev[i])>speed*.98,'front rank slowed down')
+   if(i<back&&tick===0)assert(step>speed,'rear did not accelerate')
+   if(replay){
+    const v=replay.ids[u.id]
+    assert.deepEqual([u.x,u.y,u.job],[v.x,v.y,v.job])
+   }
+  })
+ }
+ assert(slotError(m)<.015,'rear failed to rejoin')
+}
+console.log('Pass: bounded rifle catch-up, normal front pace, diagonal attack-move and reload')
+
+// Only a trailing file gets the narrower gap beside moving friendly
+// infantry. The same sweep must still respect a guard, tank or enemy.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.block.fill(0)
+ const rear=f.add(0,'rifle',70,80),front=f.add(0,'rifle',70.54,80)
+ const tank=f.add(0,'tank',70.54,80)
+ Object.assign(rear,{sq:f.newSquad(),job:'move',dest:{x:91,y:80}})
+ for(const b of [front,tank])Object.assign(b,{job:'move',dest:{x:92,y:80}})
+ const straight=(b,lag=1)=>{
+  f.army=[rear,b];rear.x=70;rear.y=80
+  rear.rankStep={x:21-lag,y:0,tx:21-lag,ty:0,d:21-lag,pace:1,formed:true}
+  indexTraffic(f,f.n)
+  return marchRank(f,rear,f.n,.27)&&rear.y===80
+ }
+ assert(straight(front),'narrow moving gap blocked')
+ assert(!straight(front,.4),'ordinary stride got the narrower gap')
+ assert(!straight(tank),'moving tank lost clearance')
+ front.i=1
+ assert(!straight(front),'enemy lost clearance')
+ Object.assign(front,{i:0,job:'idle',braced:true})
+ assert(!straight(front),'held file lost clearance')
+}
+
 // Squads meeting several enemies used to split every volley, even
 // when all fifteen soldiers could reach the same target.
 function crossfire(civ=1){

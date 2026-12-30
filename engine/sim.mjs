@@ -1540,7 +1540,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=pace(this,u,d.speed)/T*(road?.k==='road'&&!road.build?1.35:1)
+  const speed=(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
