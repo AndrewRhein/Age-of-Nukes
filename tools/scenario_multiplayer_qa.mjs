@@ -1119,6 +1119,64 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
  }finally{await dispose(p)}
 })
 
+// Two actual loopback desktop clients, only ordinary civilian freight orders.
+// Save at the pre-return mark, restart a process, then compare final receipts
+// and the public gameplay fingerprint against the uninterrupted client.
+if(only==='v2-freight-rejoin')await runCase('v2-freight-rejoin',async()=>{
+ const frozen=process.env.AON_FREIGHT_PEER_BASELINE,p=await pair({digestAt:700,...frozen?{guestBackend:resolve(frozen)}:{}})
+ try{
+  const s=scenarioV2();s.name='Freight accounting rejoin';s.template.map='heartland';s.template.seed=0
+  s.rules={...s.rules,era:2,speed:1};for(const seat of s.seats){seat.era=2;seat.stock=[5000,5000,5000,5000,5000]}
+  s.terrain=Array.from({length:17},(_,i)=>[70,100+i,38,'deep-water']);s.resources=[];s.removals=[];s.triggers=null
+  s.sites=[[0,'market',78,87],[0,'market',94,87],...Array.from({length:6},(_,i)=>[0,'road',80+i*2,86]),[0,'port',78,99],[0,'port',94,99]]
+  s.units=[[0,'trade',80,86],[0,'cargo',79,108]]
+  await prepareMatch(p,s);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)]);assert.equal(a.scenarioHash,b.scenarioHash)
+  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'freight initial civilian rows'),rows=expandedUnits(frame)
+  const truck=rows.find(u=>u[1]==='trade'&&u[2]===0),ship=rows.find(u=>u[1]==='cargo'&&u[2]===0)
+  const market=rows.filter(u=>u[1]==='market'&&u[2]===0).at(-1),port=rows.filter(u=>u[1]==='port'&&u[2]===0).at(-1)
+  assert(truck&&ship&&market&&port)
+  const send=async(client,seat,data)=>{
+   const from=r.orders.length;client.send({op:'command',data})
+   await waitFor(()=>r.orders.slice(from).some(o=>o.seat===seat&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual freight order on relay',15000)
+  }
+  const go=(u,b)=>({kind:'go',what:'',ids:[u[0]],x:Math.round(b[3]*100),y:Math.round(b[4]*100),target:b[0],queue:false})
+  await send(p.host,0,go(truck,market));await send(p.host,0,go(ship,port));p.relay.advance(r,90)
+  const paid=await first(p.host,v=>v.stock?.[2]>5000&&v.tick>=80,'first real truck credit')
+  assert(!paid.results&&!paid.report)
+  await send(p.host,0,{kind:'stop',ids:[truck[0]],what:'',x:0,y:0,target:0,queue:false})
+  // Let the asynchronous first checkpoint settle before advancing another
+  // 300 simulated ticks; the real bridge intentionally skips overlapping writes.
+  p.relay.advance(r,350);await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick===100),'first real checkpoint',30000)
+  await sleep(100)
+  p.relay.advance(r,650);await Promise.all([tickFor(p.host,620),tickFor(p.guest,620)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick>=400),'actual freight checkpoint',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest);assert.equal(x.meta.tick,y.meta.tick);assert.equal(x.meta.tick,400)
+  let wx=deserialize(Buffer.from(x.bytes)),wy=deserialize(Buffer.from(y.bytes))
+  const carried=wx.ids[ship[0]].trade?.load
+  assert(carried>0,'checkpoint must hold real undelivered cargo')
+  const recorded=wx.results.rows[0].freightDelivered
+  assert(recorded.truckTrips>0&&recorded.truckSteel>0);assert.equal(recorded.shipTrips,0);assert.equal(recorded.shipSteel,0)
+  if(frozen){for(const row of wx.results.rows)delete row.freightDelivered;assert(wy.results.rows.every(row=>row.freightDelivered===undefined))}
+  assert(isDeepStrictEqual(wx,wy),'saved gameplay graph differs before restart')
+  const rejoined=await restart(p.guest,r.code);assert.equal(rejoined.init.from,y.meta.tick)
+  p.relay.advance(r,730)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===700,'freight host digest'),first(p.guest,v=>v.digest&&v.at===700,'freight rejoined digest')]);assert.equal(da.digest,db.digest)
+  for(const c of [p.host,p.guest])assert(!c.messages.some(v=>v.tick!==undefined&&v.win===-1&&(v.results||v.report||Object.hasOwn(v,'freightDelivered'))),'premature freight results')
+  await send(p.guest,1,{kind:'giveup',ids:[],what:'',x:0,y:0,target:0,queue:false})
+  p.relay.advance(r,770)
+  const [fa,fb]=await Promise.all([first(p.host,v=>v.results&&v.win!==-1,'host final freight'),first(p.guest,v=>v.results&&v.win!==-1,'rejoined final freight')])
+  const totals=fa.results.rows[0].freightDelivered
+  assert.equal(totals.truckTrips,recorded.truckTrips);assert.equal(totals.truckSteel,recorded.truckSteel)
+  assert.equal(totals.shipTrips,1);assert.equal(totals.shipSteel,carried)
+  assert.equal(totals.truckSteel+totals.shipSteel,fa.results.rows[0].income[2]);assert.equal(fa.stock[2]-5000,fa.results.rows[0].income[2])
+  if(frozen){assert(fb.results.rows.every(row=>row.freightDelivered===undefined));for(const row of fa.results.rows)delete row.freightDelivered}
+  assert.deepEqual(fa.results,fb.results)
+  console.log('  actual freight save tick',x.meta.tick,'carried',carried,'credited',totals,'rejoin digest',da.digest)
+ }finally{await dispose(p)}
+})
+
 await Promise.all([...clients].map(c=>c.stop()))
 for(const relay of relays)relay.close()
 rmSync(temp,{recursive:true,force:true})
