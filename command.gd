@@ -153,6 +153,8 @@ var tip=[]
 var active_actions=[]
 var selection_tag=""
 var producers=[]
+var market_queue_site=0
+var market_cancels={}
 var structures=[]
 var chosen=[]
 var icon_cache={}
@@ -227,6 +229,8 @@ func reset():
  last_prod=0
  last_waiting_prod=0
  last_idle_prod=0
+ market_queue_site=0
+ market_cancels.clear()
  selection_tag=""
  until=0
 
@@ -715,6 +719,8 @@ func draw_lens():
 # Only collapse the displayed roster. Orders and formation votes still use
 # the actual soldiers. Never change a network row to show aggregate health.
 func selection_rows():
+ if market_queue_site and not selected_market_queue(market_queue_site):market_queue_site=0
+ prune_market_cancels()
  unit=g.one()
  group=[]
  producers=[]
@@ -1361,6 +1367,12 @@ func single(u):
  var friendly=g.own(u)
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
+ if market_queue_site==int(u[0]):
+  var live=selected_market_queue(market_queue_site)
+  if live:
+   queue_panel(live,x,y,room,true)
+   return
+  market_queue_site=0
  # At small resolutions the ordinary portrait/details split leaves too
  # little space for both standing policy columns. Use one compact card.
  if friendly and u[1]=="market" and not u[9] and not g.watch.on() and g.state.get("market",{}).has("restock") and width-9<310.:
@@ -1478,10 +1490,17 @@ func market_panel(u,x,y,w,compact=false):
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
-  txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
+  var text_width=w
+  if auto and selected_market_queue(int(u[0])):
+   var bounds=Rect2(x+w-81,y+141,81,23)
+   var over=pressable(bounds,["marketQueue",int(u[0])],["info","Paid production queue","Open the exact queued orders; click an entry to cancel and refund it."])
+   frame(bounds,over)
+   center("Queue %d"%q.size(),bounds.position.x,y+157,bounds.size.x,11,GOLD if over else IVORY)
+   text_width-=87
+  txt("%s   %d%%   ·   %d queued"%[queue_title(q[0]),int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,text_width,TEXT)
  else:txt("Sell keeps reserve · Buy fills target (100 / lot)" if buying else "Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
-func queue_panel(u,x,y,w):
+func queue_panel(u,x,y,w,market_mode=false):
  var q=u[18]
  var rate=10.
  if q:
@@ -1514,10 +1533,19 @@ func queue_panel(u,x,y,w):
   var note="Click to locate this facility (read-only Watch)." if g.watch.on() else "Click or right-click: cancel this queued order and refund its paid cost."
   if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Click or right-click: cancel, refund paid cost, and turn repeat off here."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
-  var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",queue_title(slot)+"   ·   "+eta,note],enabled)
+  var action=["jump",int(u[0])]
+  var cancelable=not g.watch.on()
+  if market_mode:
+   var serial=market_queue_serial(slot)
+   cancelable=serial>0 and market_serial_count(u,serial)==1 and not market_cancels.get(int(u[0]),{}).has(serial)
+   if cancelable:action=["marketCancel",int(u[0]),serial]
+   elif market_cancels.get(int(u[0]),{}).has(serial):note="Cancellation requested; waiting for the queue update."
+   else:note="This queue entry has no unique receipt to cancel."
+  elif not g.watch.on():action=["cancel",int(u[0]),int(slot[2])]
+  var over=pressable(r,action,["info",queue_title(slot)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
   icon(k,r.grow(-3))
-  if over and enabled and not g.watch.on():
+  if over and enabled and cancelable:
    box(r.grow(-2),Color("9527179e"))
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),queue_share(slot),BLACK,GOLD)
@@ -1556,7 +1584,14 @@ func queue_panel(u,x,y,w):
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
  if site_annex(u):info=annex_caption(u)
- txt(info,x,y+156,12,FAINT,w,TEXT)
+ var info_width=w
+ if market_mode:
+  var back=Rect2(x+w-111,y+141,111,23)
+  var over=pressable(back,["marketQueue",int(u[0])],["info","Market prices","Return to the existing prices and standing policies without an order."])
+  frame(back,over)
+  center("Market prices",back.position.x,y+157,back.size.x,11,GOLD if over else IVORY)
+  info_width-=117
+ txt(info,x,y+156,12,FAINT,info_width,TEXT)
 
 func waypoint_count(u):
  # A squad portrait represents everyone, including when the first
@@ -2602,7 +2637,7 @@ func press(e):
   if not item[0].has_point(p):continue
   if not item[3]:flash("Combat engineers build defenses and infrastructure.");return
   var cmd=item[1]
-  if e.button_index==MOUSE_BUTTON_RIGHT and cmd[0]!="cancel":
+  if e.button_index==MOUSE_BUTTON_RIGHT and cmd[0] not in ["cancel","marketCancel"]:
    g.set_place("")
    return
   if e.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return
@@ -2664,6 +2699,8 @@ func press(e):
    "reserve":market_policy_order(cmd[1],"reserve"+str(cmd[2]))
    "restock":market_policy_order(cmd[1],"restock"+str(cmd[2]))
    "marketFloor":market_policy_order(cmd[1],"marketFloor")
+   "marketQueue":toggle_market_queue(int(cmd[1]))
+   "marketCancel":market_cancel_order(int(cmd[1]),int(cmd[2]))
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
@@ -2837,6 +2874,51 @@ func activate(k,batch):
    if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
    g.refresh()
   "map":mode=(mode+1)%3
+
+# The queue view is only for the currently inspected, live own Market.
+# Cancellation uses the actual positive receipt serial, never target 0
+# (which the ordinary engine interprets as cancel the last pending entry).
+func live_market_queue(id):
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return []
+ var u=g.units.get(id)
+ if not u or u.size()<19 or not g.own(u) or u[1]!="market" or u[7]==null or u[7]<=0 or u[9] or u[18].is_empty():return []
+ return u
+func selected_market_queue(id):
+ if g.selected.size()!=1 or int(g.selected[0])!=id:return []
+ return live_market_queue(id)
+func market_queue_serial(slot):
+ if slot.size()<3:return 0
+ var serial=slot[2]
+ if not (serial is int or serial is float) or not is_finite(float(serial)) or int(serial)<=0 or float(serial)!=float(int(serial)):return 0
+ return int(serial)
+func market_serial_count(u,serial):
+ var count=0
+ if serial>0:
+  for slot in u[18]:
+   if market_queue_serial(slot)==serial:count+=1
+ return count
+func prune_market_cancels():
+ for id in market_cancels.keys():
+  var live=live_market_queue(id)
+  if not live:market_cancels.erase(id);continue
+  for serial in market_cancels[id].keys():
+   if market_serial_count(live,serial)!=1:market_cancels[id].erase(serial)
+  if market_cancels[id].is_empty():market_cancels.erase(id)
+func toggle_market_queue(id):
+ market_queue_site=0 if market_queue_site==id or not selected_market_queue(id) else id
+ g.dash_age=1.
+func market_cancel_order(id,serial):
+ var live=selected_market_queue(id)
+ if market_queue_site!=id or not live or market_serial_count(live,serial)!=1:
+  flash("This Market queue entry is no longer available.")
+  return
+ if market_cancels.get(id,{}).has(serial):
+  flash("Cancellation requested; waiting for the queue update.")
+  return
+ if not market_cancels.has(id):market_cancels[id]={}
+ market_cancels[id][serial]=true
+ order_for(id,"cancel","",serial)
+ g.dash_age=1.
 
 func market_policy_order(id,k):
  # A button can outlive a snapshot (defeat, sell a market or change
