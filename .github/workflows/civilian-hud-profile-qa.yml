@@ -1,0 +1,60 @@
+name: Native civilian HUD summary allocation profile (QA only)
+on:
+  push:
+    branches:
+      - 'dot/qa-civilian-hud-profile-20261230'
+permissions:
+  contents: read
+jobs:
+  native-summary-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CIVS: none
+      AON_QA_DELTA_FIXTURE: '1'
+    steps:
+      - name: Checkout exact QA-only harness branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Verify original product source unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object command.gd)" = "054d657388a9f0ff61d37f130656d482a1fe9e4a"
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)" = "88ba438327df648f58b1fb0012dfd6a609b2d52c"
+          git diff-tree --no-commit-id --name-only -r HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Install exact repository-pinned native engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Generate actual civilian local bridge data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v22.17.0"
+          node tools/civilian_hud_profile_fixture_qa.mjs "$RUNNER_TEMP/civilian-hud"
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/civilian-hud" >> "$GITHUB_ENV"
+      - name: Prepare existing project native dependencies only
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Profile actual native current summary vs in-memory type gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+          godot --headless --audio-driver Dummy --script tools/civilian_hud_profile_qa.gd
