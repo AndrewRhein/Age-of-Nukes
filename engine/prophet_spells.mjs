@@ -1,3 +1,4 @@
+import {healWithFeedback} from './unit_effect_feedback.mjs'
 // Original fictional RTS spellbook. All measures are game ticks, tiles and HP;
 // no physical simulation or real-world weapon parameters. The existing art
 // only renders accepted orders; gameplay and the shared clock live here.
@@ -82,7 +83,7 @@ function affect(w,e,d){
   if(!living(o)||!inArea(o,e,d))continue
   if(d.heal||d.shield){
    if(o.b||!w.allied(e.seat,o.i))continue
-   if(d.heal)o.hp=Math.min(o.max,o.hp+o.max*d.heal)
+   if(d.heal)healWithFeedback(w,o,o.max*d.heal)
    if(d.shield)o.battleShield=Math.max(o.battleShield||0,w.tick+d.shield)
   }else if(w.hostile(e.seat,o.i)&&(!types[o.k].air||o.landed)&&(!types[o.k].sea||e.kind==='tideSurge'&&!types[o.k].sub)){
    damage(w,o,d.amount*(o.b?.5:1),e.seat,e.caster,e.god)

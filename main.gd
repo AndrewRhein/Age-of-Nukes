@@ -4,6 +4,7 @@ const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
+var unit_effect_paint=preload("res://unit_effect_paint.gd").new()
 const InvokerPaint=preload("res://invoker_paint.gd")
 const ProphetPaint=preload("res://prophet_paint.gd")
 const FantasyVFX=preload("res://fantasy_vfx.gd")
@@ -1244,6 +1245,7 @@ func _process(dt):
     var u=steps[i]
     var id=int(u[0])
     if not vis.crowd.plot(u,motion.prev.get(id),motion.following.get(id),motion.from_tick,motion.to_tick,visual_clock):others_next.append(u)
+    elif unit_effect_paint.requested.has(id):unit_effect_paint.follow_crowd_pose(self,id)
    step_at=last
    if step_at>=steps.size():others=others_next
   for u in others:
@@ -1254,6 +1256,7 @@ func _process(dt):
    vis.crowd.present(pose,0. if state.pause else dt*pace,visual_clock)
   vis.crowd.choose(selected,int(session.seat))
   vis.crowd.advance(motion.cursor)
+  unit_effect_paint.sync_crowd(self,not watch.clean(),view_changed)
   vis.crowd.develop(zoom)
   if session.get("stress",false):benchmark_frame(dt)
   lap("units")
@@ -5198,6 +5201,7 @@ func paint():
   var radius=objective.radius*sqrt(2.)*20.*zoom
   draw_hill(hud,screen(Vector2(objective.x,objective.y)),radius,radius*.5,false)
  if state.has("commandTanks"):draw_command_tanks()
+ unit_effect_paint.draw(self)
  InvokerPaint.draw(self,over_field)
  ProphetPaint.draw(self,over_field)
  show_fx()
@@ -5289,6 +5293,7 @@ func paint():
 # Cinematic view still shows the battlefield's actual smoke, impact and
 # explosion effects; only the informational overlay and controls disappear.
 func paint_clean_watch():
+ unit_effect_paint.draw(self,false)
  for id in vis.objs:
   var u=units.get(id)
   if u==null or u[9] or u[7]>=u[8]*.65:continue

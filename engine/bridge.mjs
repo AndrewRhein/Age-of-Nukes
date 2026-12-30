@@ -1,4 +1,5 @@
 import * as frontier from './frontier.mjs'
+import {feedbackRows} from './unit_effect_feedback.mjs'
 import {report as battleReport} from './battle_powers.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
@@ -436,10 +437,12 @@ function snapshot(){
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
+ const unitEffects=stress?[]:feedbackRows(w,units,seat,watch,invocation.localInvoker(w,p),invocation.protectedAt)
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
  const news={...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
+  ...unitEffects.length?{unitEffects}:{},
   ...invocationMarkers.length?{invocationMarkers}:{},
   ...invocation.localInvoker(w,p)&&w.invocationEvents?{invocationEvents:w.invocationEvents.filter(e=>vis[cell(e.x,e.y)]===255)}:{},
   ...invocation.localInvoker(w,p)&&!watch&&w.surgeEvents?{surgeEvents:domeSurge.publicEvents(w,p),surgeReactions:domeSurge.visibleReactions(w,units)}:{},

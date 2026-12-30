@@ -1,3 +1,4 @@
+import {healWithFeedback} from './unit_effect_feedback.mjs'
 // Match ticks are tenths of a second. Costs apply once, at unlock.
 import {types} from './roster.mjs'
 import {observe} from './recon.mjs'
@@ -95,7 +96,7 @@ export function act(w,p,command,x,y){
   const group=w.active.filter(u=>ally(p,u,k)&&inRange(u,x,y,d.radius))
   if(!group.length)return fail(k==='heal'?'Choose wounded units.':k==='labor'?'Choose villagers.':'Choose eligible troops.')
   for(const u of group){
-   if(k==='heal'||k==='renew')u.hp=Math.min(u.max,u.hp+u.max*(k==='heal'?.4:1))
+   if(k==='heal'||k==='renew')healWithFeedback(w,u,u.max*(k==='heal'?.4:1))
    if(k==='fury')u.battleFury=w.tick+200
    if(k==='labor')u.battleLabor=w.tick+350
    if(k==='shield'||k==='renew')u.battleShield=Math.max(u.battleShield||0,w.tick+(k==='shield'?200:120))

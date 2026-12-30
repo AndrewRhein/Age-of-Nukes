@@ -1,3 +1,4 @@
+import {healWithFeedback} from './unit_effect_feedback.mjs'
 // Original fantasy RTS abilities. All effects concern abstract game-only
 // civilian entities; no weapons, real-world physical or biological model.
 import {housingPlanner as standardSolo} from './housing_planner.mjs'
@@ -130,7 +131,7 @@ function finish(w,u,cast){
   }else if(cast.kind==='invokerTide'&&['fishing','cargo'].includes(o.k)&&!w.land[Math.floor(o.x)+Math.floor(o.y)*w.n]){
    o.invocationTideUntil=Math.max(o.invocationTideUntil||0,w.tick+spell.duration);affected++
   }else if(cast.kind==='invokerMend'&&o.i===u.i&&CIVILIAN_SITES.has(o.k)&&!o.build&&!o.plan&&o.hp<o.max){
-   o.hp=Math.min(o.max,o.hp+o.max*spell.fraction);affected++
+   healWithFeedback(w,o,o.max*spell.fraction);affected++
   }
  }
  if(!affected){cancel(w,u,'No unprotected eligible civilian targets. Faith retained.');return}
