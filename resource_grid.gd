@@ -25,6 +25,58 @@ func _init(source):
   if not buckets.has(key):buckets[key]=[]
   buckets[key].append(id)
 
+# Dynamic neutral remains are not part of the generated map inventory.
+# Accept only a well-formed row that is in this seat's actual current sight.
+static func is_animal_food(node)->bool:
+ if not node is Array or node.size()!=8 or not node[7] is Dictionary:return false
+ if node[5]!=0 or node[7].get("animal","") not in ["horse","cow","wolf"]:return false
+ var source=node[7].get("origin",0)
+ var angle=node[7].get("angle",null)
+ if not (source is int or source is float) or not is_finite(float(source)) or source<=0 or int(source)!=source:return false
+ if not (angle is int or angle is float) or not is_finite(float(angle)):return false
+ if not (node[0] is int or node[0] is float) or not is_finite(float(node[0])) or node[0]<=0 or int(node[0])!=node[0]:return false
+ for i in [1,2,4,6]:
+  if not (node[i] is int or node[i] is float) or not is_finite(float(node[i])):return false
+ return node[4]>0 and node[6]>=0 and node[6]<=2 and int(node[6])==node[6]
+
+func add_animal_food(node,sight)->Array:
+ if not is_animal_food(node) or not sight is Image:return []
+ var x=int(floor(node[1]))
+ var y=int(floor(node[2]))
+ if x<0 or y<0 or x>=sight.get_width() or y>=sight.get_height() or sight.get_pixel(x,y).r<.9:return []
+ var id=int(node[0])
+ if original.has(id):return []
+ var anchor=node.duplicate(true)
+ # Restored nodes start at full visual state, matching ordinary resources.
+ # The actual discovery row below retains its observed depletion stage.
+ anchor[6]=0
+ original[id]=anchor
+ supplies[id]=anchor
+ var pos=Vector2((node[1]-node[2])*20.,(node[1]+node[2])*10.)
+ positions[id]=pos
+ var key=bucket(pos)
+ if not buckets.has(key):buckets[key]=[]
+ buckets[key].append(id)
+ refresh=true
+ return node.duplicate(true)
+
+func remove_animal_food(id:int)->bool:
+ if not is_animal_food(original.get(id)):return false
+ var key=bucket(positions[id])
+ buckets[key].erase(id)
+ if buckets[key].is_empty():buckets.erase(key)
+ positions.erase(id)
+ original.erase(id)
+ supplies.erase(id)
+ refresh=true
+ return true
+
+func animal_food_after(stable:int)->Array:
+ var ids=[]
+ for id in original:
+  if int(id)>stable and is_animal_food(original[id]):ids.append(int(id))
+ return ids
+
 func bucket(pos:Vector2)->Vector2i:
  return Vector2i((pos/CELL).floor())
 

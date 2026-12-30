@@ -642,6 +642,10 @@ func receive(p):
   # A newly placed pump also closes the survey of the bare pad.
   if survey<0 and not deposits.any(func(a):return Vector2(a[0],a[1])==pipe_point(-survey)):
    survey=0
+  # Dynamically discovered remains are not generated map anchors. The
+  # bridge may discard an unstable or cheat-only remembered identity.
+  for id in p.get("animalFoodForgotten",[]):forget_animal_food(int(id))
+  for row in p.get("animalFoodAdded",[]):discover_animal_food(row)
   for id in p.lost:
    if survey==int(id):survey=0
    forget_resource(int(id))
@@ -651,7 +655,7 @@ func receive(p):
    var nid=int(d[0])
    if not nodes.has(nid):continue
    var node=nodes[nid].duplicate()
-   node.resize(7)
+   if node.size()<7:node.resize(7)
    node[6]=int(d[1])
    nodes[nid]=node
    if vis.objs.has(nid):vis.plant(node)
@@ -707,6 +711,21 @@ func restore_resource(id):
   nodes[id]=node
   if node[5]!=1:resource_grid.supplies[id]=node
 
+func discover_animal_food(row):
+ if not resource_grid or not vis:return
+ var node=resource_grid.add_animal_food(row,vis.visibility)
+ if node.is_empty():return
+ nodes[int(node[0])]=node
+ update_scene=true
+
+func forget_animal_food(id:int):
+ if not resource_grid or not resource_grid.remove_animal_food(id):return
+ if survey==id:survey=0
+ if hover==id:hover=-1
+ nodes.erase(id)
+ if vis:vis.remove(id)
+ update_scene=true
+
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
@@ -719,6 +738,8 @@ func reconcile_replay(correction):
  # retain their IDs. Never attach an old selection or rig to a new unit.
  visible_squads=null
  var stable=int(correction.stable)
+ if resource_grid:
+  for id in resource_grid.animal_food_after(stable):forget_animal_food(id)
  for registry in [units,last_seen]:
   for id in registry.keys():
    if id>stable:

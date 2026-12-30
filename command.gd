@@ -1132,8 +1132,13 @@ static func resource_summary(info,state):
  var patch=state.surveyPatch
  var count=patch.ids.size()
  var kind=["bush","tree","deposit"][int(info[1])]
+ if int(info[1])==0 and patch.get("animalSources",0)>0:kind="food source"
  if count!=1:kind+="es" if kind=="bush" else "s"
  return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
+
+static func resource_title(info):
+ if info.size()>6 and info[6] in ["horse","cow","wolf"]:return str(info[6]).capitalize()+" remains"
+ return ["Food source","Timber","Steel deposit","Oil field"][int(info[1])]
 
 func resource_info(info):
  var x=x0+24
@@ -1144,7 +1149,7 @@ func resource_info(info):
  frame(portrait)
  symbol(r,portrait.grow(-6))
  x+=108
- txt(["Food source","Timber","Steel deposit","Oil field"][r],x,y+43,23,INK,w,TITLE)
+ txt(resource_title(info),x,y+43,23,INK,w,TITLE)
  txt("%s / %d remaining"%[resource_amount(info[2]),info[3]],x,y+74,17,INK,w)
  bar(Rect2(x,y+86,w,9),float(info[2])/info[3],Color("76603e"),Color("609151"))
  var tip=["Collect with workers. Build a barn nearby.","Assign workers and build a lumberyard nearby.","Assign workers and build a mining camp nearby.","Connect a pump to a refinery with a pipeline."][r]

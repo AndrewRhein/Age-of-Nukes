@@ -1,6 +1,7 @@
 // Neutral life is independent of player seats and of the resource generator's RNG.
 import {types,sight} from './roster.mjs'
 import {alpinePassClear} from './maps.mjs'
+import {preserveAnimalFood} from './animal_food.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
@@ -72,6 +73,8 @@ export function populate(w,alpine=null){
  }
 }
 export function wildlife(w){
+ // Preserve only rows that are ALREADY dead at the existing cleanup edge.
+ preserveAnimalFood(w,w.wild)
  if(!w.wild?.length)return
  const living=w.wild=w.wild.filter(v=>v.hp>0)
  for(const v of living){

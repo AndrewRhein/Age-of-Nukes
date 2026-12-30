@@ -679,6 +679,12 @@ func load_nature():
 
 func plant(o):
  var id=int(o[0])
+ # Source-only dormant animal-food prototype: never misrepresent a
+ # carcass as a berry bush, rock or crude primitive. The proper existing
+ # or Claude-authored ground-pose asset must land before activation.
+ if o.size()>7 and o[7] is Dictionary and o[7].has("animal"):
+  if objs.has(id):remove(id)
+  return
  var rig=objs.get(id)
  var tree=int(o[5])==1
  var kind=int(o[3])

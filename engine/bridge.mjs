@@ -15,6 +15,7 @@ import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers,localSeatEras,
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
+import {animalFoodRoom,initialResourceSources,preserveAnimalFood,observeAnimalFood} from './animal_food.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
 import {oilRate,capacity,gatheringPace} from './gathering.mjs'
@@ -216,6 +217,22 @@ function pick(seat,c){
 }
 const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
+// Staged already-dead neutral rows only. This does not run any live
+// animal, death or combat behavior. One visible and one distant resource
+// prove dynamic discoveries are not leaked in the initial terrain packet.
+function stageAnimalFoodQA(){
+ const find=p=>{
+  const cx=Math.floor(p.origin.x),cy=Math.floor(p.origin.y)
+  for(let y=cy-10;y<=cy+10;y++)for(let x=cx-10;x<=cx+10;x++){
+   const d=(x-cx)**2+(y-cy)**2
+   if(d>=36&&d<=100&&x>=1&&y>=1&&x<N-1&&y<N-1&&w.free(x,y))return {x:x+.5,y:y+.5}
+  }
+  throw Error('No legal local animal-food QA tile')
+ }
+ const mine=w.players[seat],other=w.players.find(p=>p.id!==seat)
+ preserveAnimalFood(w,[{id:++w.wildId,k:'cow',...find(mine),hp:0,angle:0},{id:++w.wildId,k:'horse',...find(other),hp:0,angle:0}])
+ w.recount()
+}
 function fixture(){
  for(const u of w.army)delete w.ids[u.id]
  w.owned=w.owned.filter(u=>u.b)
@@ -236,7 +253,7 @@ const validSeed=n=>Number.isInteger(n)&&n>=0&&n<0x7fffffff
 function terrain(){
  told.clear()
  lastFog=null
- const nodes=w.objs.filter(u=>u.i<0)
+ const nodes=initialResourceSources(w)
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
@@ -250,6 +267,9 @@ function terrain(){
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
 }
 function start(r,id=0,large=false,solo=false,resume=false){
+ // Isolated local TCP QA only, not a production/default rule activation.
+ const carcassQA=solo&&!large&&!r.scenario&&process.env.AON_QA_ANIMAL_FOOD==='fixture'
+ if(carcassQA)r={...r,animalFoodRules:1}
  replay=null
  // Only one match runs at a time; any older relay loop stops here.
  generation++
@@ -275,6 +295,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  // A returning player replays the match so far before seeing it.
  catchup=resume?1:0
  if(stress)fixture()
+ if(carcassQA&&animalFoodRoom(room))stageAnimalFoodQA()
  if(r.front)front(w)
  if(!restored)w.results=new Results(w)
  // A returning player first replays the match out of sight; the battlefield
@@ -406,6 +427,7 @@ function snapshot(){
    u.i===seat&&!u.b?u.formation||'line':'',u.sq||0])
   if(u.i===seat&&!watch&&!p.dead&&w.win===-1&&prioritySite(u))units.at(-1).push(u.buildPriority===true)
  }
+ const animalFood=observeAnimalFood(w,resources,vis,p.god,replay?.stable??Infinity)
  const {lost,restored,drain}=observeResources(w,resources,vis,p.god)
  const correction=replay||restored.length?{restored,stable:replay?.stable}:undefined
  replay=null
@@ -430,9 +452,13 @@ function snapshot(){
  const currentScores=playerScores[seat]
  const node=survey<0?w.reserves.get(-survey):w.ids[survey]
  const surveyPatch=visiblePatch(w,node,vis)
+ if(surveyPatch&&animalFoodRoom(room)){
+  const count=surveyPatch.ids.filter(id=>w.ids[id]?.animalRemains).length
+  if(count)surveyPatch.animalSources=count
+ }
  const bareField=survey<0&&node&&deposits.some(([x,y])=>cell(x,y)===-survey)
  const inspection=surveyPatch||bareField
-  ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
+  ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y,...animalFoodRoom(room)&&node.animalRemains?[node.animalRemains.kind]:[]]:[]
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
  const news={...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
@@ -442,6 +468,7 @@ function snapshot(){
   ...invocation.localInvoker(w,p)&&!watch&&w.surgeEvents?{surgeEvents:domeSurge.publicEvents(w,p),surgeReactions:domeSurge.visibleReactions(w,units)}:{},
   // A viewer only needs the news that concerns the whole match.
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
+  ...animalFood.added.length?{animalFoodAdded:animalFood.added}:{},...animalFood.forgotten.length?{animalFoodForgotten:animalFood.forgotten}:{},
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,
   ping:tl?Math.round(tl.rtt):0,lead:tl?tl.leadAt(tl.clock):0}
  if(queuedSquad)news.squadRoutes=squadRoutes(w.active,seat)
