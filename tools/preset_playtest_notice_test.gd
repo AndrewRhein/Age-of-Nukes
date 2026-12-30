@@ -42,7 +42,7 @@ func choose(g):
  g.starting_hero_choice=189
  g.setup_ui()
  var packet=g.local_playtest_packet()
- check(packet.size()==6 and packet.startingHero==189,"Existing four rules and chosen identity are not active")
+ check(packet.size()==7 and packet.startingHero==189 and packet.get("governmentCenters",false)==true,"Five local rules and chosen identity are not active")
  return packet
 func _init():run.call_deferred()
 func run():
