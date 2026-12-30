@@ -59,12 +59,28 @@ func run():
   var preview=g.sent.back()
   check(preview.op=="check" and preview.start==g.pipe_start,"Preview anchor missing")
   g.receive({"check":k,"request":preview.request,"start":0,"x":finish.x,"y":finish.y,"valid":true})
-  check(g.check.is_empty(),"Stale single site preview accepted")
-  g.receive({"check":k,"request":preview.request,"start":g.pipe_start,"x":finish.x,"y":finish.y,"valid":true,"reason":"","spots":[],"count":4,"cost":[0,220,0],"uncertain":true})
-  check(g.housing_caption(g.check).begins_with("Fog estimate · 4 sites"),"Fog quote not visible")
+  check(g.check.is_empty() and not g.preview_pending and g.checked_tick<0,"Stale geometry did not consume and clear its one outstanding request")
+  # The bridge has exactly one reply per serial. A second reply with the
+  # consumed serial must remain obsolete, even with the correct geometry.
+  var quote_cost=g.deck.prices(g.db.types[k]).map(func(v):return int(v)*lots.size())
+  var spots=lots.map(func(pt):return {"x":pt.x,"y":pt.y,"valid":true})
+  var duplicate={"check":k,"request":preview.request,"start":g.pipe_start,"x":finish.x,"y":finish.y,"valid":true,"reason":"","spots":spots,"count":lots.size(),"cost":quote_cost,"uncertain":true}
+  g.receive(duplicate)
+  check(g.check.is_empty() and not g.preview_pending,"Consumed serial accepted a duplicate quote")
+  g.preview_site(finish)
+  var fresh=g.sent.back()
+  check(fresh.op=="check" and fresh.request!=preview.request and int(g.preview_pending)==int(fresh.request) and fresh.start==preview.start,"Fresh housing preview did not issue a new outstanding serial")
+  g.receive(duplicate)
+  check(g.check.is_empty() and int(g.preview_pending)==int(fresh.request),"Late duplicate replaced the new outstanding quote")
+  var quote=duplicate.duplicate(true)
+  quote.request=fresh.request
+  g.receive(quote)
+  var quoted=not g.check.is_empty() and g.check.get("request",0)==fresh.request and not g.preview_pending and g.check.get("valid",false) and g.check.get("spots",[]).size()==4 and g.check.get("cost",[]).size()>1 and g.check.get("cost",[])==quote_cost
+  check(quoted,"Fresh housing quote or actual nonempty cost missing")
+  check(quoted and g.housing_caption(g.check).begins_with("Fog estimate · 4 sites"),"Fog quote not visible")
   click(g,finish,false,false,true)
   var cmd=g.sent.back().data
-  check(cmd.kind=="buildPlot" and cmd.what==k and cmd.target==preview.start and cmd.queue and cmd.x==roundi(finish.x*100),"Release failed to issue queued housing block after Ctrl released")
+  check(cmd.kind=="buildPlot" and cmd.what==k and cmd.target==fresh.start and cmd.queue and cmd.x==roundi(finish.x*100),"Release failed to issue queued housing block after Ctrl released")
   check(g.pipe_start==0 and g.place==k,"Shift repeat did not preserve placement")
   g.last_build=[];g.sent.clear()
   click(g,start,true,false,false)
