@@ -17,10 +17,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms))
 async function until(fn,label,ms=30000){const end=Date.now()+ms;do{const v=fn();if(v)return v;await wait(10)}while(Date.now()<end);throw Error('Timeout: '+label)}
 const options=(mask,map=12)=>({title:'Shared QA',map,size:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,sharedRules:mask,seats:[{civ:0,color:0,team:1,bot:false},{civ:1,color:1,team:2,bot:false},{civ:2,color:2,team:3,bot:true},{civ:3,color:3,team:4,bot:true}]})
 function makeRelay(){
- const rooms=new Map();let serial=0,mode='',joinCalls=0,gate=null
+ const rooms=new Map(),log=[];let serial=0,mode='',joinCalls=0,gate=null
  const view=r=>({name:r.title,code:r.code,cap:r.cap,players:r.members.map((p,i)=>({name:p.name,civ:p.civ,ready:i===0||p.ready})),chat:r.chat.slice(-30),...r.start?{start:r.start,seed:301}:{}})
  const add=(r,seat,c,stamp=r.clock)=>{const seq=r.orders.length+1;r.orders.push({seq,nonce:seq,seat,stamp,data:JSON.stringify(c)})}
  function reply(b){
+  log.push(structuredClone(b))
   if(b.op==='list')return {rooms:[...rooms.values()].filter(r=>!r.start).map(view)}
   if(b.op==='create'){
    assert(b.title.length<=48);const code='QA'+(++serial),r={code,title:b.title,cap:b.cap,members:[{key:b.key,name:b.name,civ:b.civ,ready:true}],chat:[],start:0,clock:Date.now(),orders:[],batches:new Set()}
@@ -49,6 +50,14 @@ function makeRelay(){
    if(b.q?.length&&!r.batches.has(batch)){
     r.batches.add(batch)
     for(const input of b.q){const c=structuredClone(input)
+     if(seat===1&&c.kind==='pick'&&Object.hasOwn(c,'readySetup')){
+      if(mode==='ready-missing')delete c.readySetup
+      if(mode==='ready-forged')c.readySeat=0
+      if(mode==='ready-civ')c.readyCiv=(c.readyCiv+1)%9
+      if(mode==='ready-hero')c.readyHero=c.readyHero===189?190:189
+      if(mode==='ready-conflict'){add(r,seat,c);c.readySetup=encode({...parse(c.readySetup),map:14});add(r,seat,c,r.start+1000);continue}
+      if(mode==='ready-duplicate'){add(r,seat,c);add(r,seat,c,r.start+1000);continue}
+     }
      if(seat===1&&c.kind==='pick'&&Object.hasOwn(c,'heroModel')){
       if(mode==='hero-missing')delete c.heroModel
       if(mode==='hero-wrong')c.heroModel=999
@@ -70,7 +79,7 @@ function makeRelay(){
   return {error:'Unexpected '+b.op}
  }
  const server=http(async(req,res)=>{let body='';for await(const c of req)body+=c;let data;try{const request=JSON.parse(body);data=reply(request);if(gate&&gate.op===request.op){const current=gate;gate=null;current.seen=true;await current.promise}}catch(e){data={error:e.message}};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}).listen(0,'127.0.0.1')
- const api={server,rooms,get scene(){return [...rooms.values()][0]},get joins(){return joinCalls},set mode(v){mode=v},defer(op){let release;const value={op,seen:false,promise:new Promise(r=>release=r),release:()=>release()};gate=value;return value},advance(ms){const r=this.scene;r.clock=Math.max(r.clock,r.start+ms)},close(){server.closeAllConnections();server.close();relays.delete(api)}}
+ const api={server,rooms,log,get scene(){return [...rooms.values()][0]},get joins(){return joinCalls},set mode(v){mode=v},defer(op){let release;const value={op,seen:false,promise:new Promise(r=>release=r),release:()=>release()};gate=value;return value},advance(ms){const r=this.scene;r.clock=Math.max(r.clock,r.start+ms)},close(){server.closeAllConnections();server.close();relays.delete(api)}}
  relays.add(api);return api
 }
 const scratch=mkdtempSync(join(tmpdir(),'shared-rules-peer-'))
@@ -123,7 +132,7 @@ async function opened(mask,map,mode='',digest=0,heroChoices=null){
 }
 async function cleanup(p){await Promise.all([p.host.stop(),p.guest.stop()]);p.relay.close()}
 const units=p=>p.units&&Array.isArray(p.units),field=(p,seat)=>p.units?.find(u=>u[1]==='field'&&u[2]===seat)
-export {opened,cleanup,Client,last,until,wait}
+export {opened,cleanup,Client,last,until,wait,makeRelay,options}
 export async function closeHarness(){await Promise.all(clients.map(c=>c.stop().catch(()=>{})));for(const relay of relays)relay.close();rmSync(scratch,{recursive:true,force:true})}
 if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
  const p=await opened(7,12,'',500)
@@ -183,7 +192,7 @@ if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
   // Save on the normal stable mark; reopen the same authenticated guest.
   p.relay.advance(23000)
   await until(()=>existsSync(join(p.guest.home,'match.json')),'ordinary persisted shared save',40000)
-  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2026123120')
+  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2026123121')
   const home=p.guest.home;await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
   p.guest.send({op:'rejoin',name:'Same'})
   const resumed=await p.guest.find(v=>v.init,'verified shared rejoin',0,35000)

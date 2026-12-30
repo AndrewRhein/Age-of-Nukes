@@ -48,7 +48,7 @@ try{
   try{
    p.relay.advance(16500)
    const [h,g]=await Promise.all([p.host.find(v=>v.sharedRoomError,'host refused'),p.guest.find(v=>v.sharedRoomError,'guest refused')])
-   assert.match(h.error,/identity|identities|confirm|conflicting/);assert.match(g.error,/identity|identities|confirm|conflicting/)
+   assert.match(h.error,/identity|identities|confirm|conflicting|Ready again/);assert.match(g.error,/identity|identities|confirm|conflicting|Ready again/)
    assert(!last(p.host,v=>v.init||v.units||v.digest)&&!last(p.guest,v=>v.init||v.units||v.digest),fault+' allowed world output')
    console.log('Pass: rejected',fault,'without world output')
   }finally{await cleanup(p)}
