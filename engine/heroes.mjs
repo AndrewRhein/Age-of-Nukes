@@ -11,3 +11,30 @@ export function dealHeroes(players,seed,rng){
     p.heroModel=deck.splice(i,1)[0]
   }
 }
+
+
+// Explicit local Standard identity choice only. The common new-match
+// rules validator alone supplies the versioned capability. No role, costs,
+// effects, training timing or power data are defined here.
+export const knownHero = id => Number.isInteger(id) && heroModels.includes(id)
+export const heroChoiceRoom = room => room?.localPlaytestRulesVersion===1 && room.mode===0 && room.heroChoice===true && !room.code && !room.scenario &&
+ !room.watch && !room.city && !room.conquest && !room.front && !room.stress
+
+export function openingHero(players,room){
+  if(!heroChoiceRoom(room)||!knownHero(room.startingHero)||players[0]?.bot)return
+  const own=players[0],other=players.find((p,i)=>i>0&&p.heroModel===room.startingHero)
+  // Swap only the deal's chosen identity; every other draw stays exact.
+  if(other)other.heroModel=own.heroModel
+  own.heroModel=room.startingHero
+}
+export function availableHero(players,seat,id){
+  return knownHero(id)&&players[seat]&&!players.some((p,i)=>i!==seat&&p.heroModel===id)
+}
+export function replacementHero(world,player,site,id){
+  return heroChoiceRoom(world.room)&&player.id===0&&!player.bot&&site?.k==='hq'&&
+   availableHero(world.players,player.id,id)
+}
+export function completedHeroIdentity(world,player,site,receipt){
+  if(receipt?.k==='president'&&replacementHero(world,player,site,receipt.heroModel))
+   player.heroModel=receipt.heroModel
+}
