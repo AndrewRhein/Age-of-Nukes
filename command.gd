@@ -2161,15 +2161,15 @@ func press_hero_strip(e):
  for item in hero_strip_rects():
   if not item[0].has_point(e.position):continue
   if e.button_index==MOUSE_BUTTON_LEFT and not e.alt_pressed:
-   if item[1]==0:focus_hero()
-   else:focus_prophet(int(item[1]))
+   if item[1]==0:focus_hero(e.double_click)
+   else:focus_prophet(int(item[1]),e.double_click)
   return true # all mouse buttons here are HUD, never ground orders/pings
  return false
 
-func focus_prophet(id):
+func focus_prophet(id,center=true):
  var u=deployed_prophet()
  if u and int(u[0])==id:
-  focus_id(id)
+  focus_id(id,center)
   return true
  return false
 
@@ -2194,7 +2194,7 @@ func card_face(portrait:Rect2,look:Dictionary,health:bool):
 
 func prophet_card(r,u):
  var id=int(u[0])
- var hint="%d / %d HP · Click to select and center on your Prophet."%[int(u[7]),int(u[8])]
+ var hint="%d / %d HP · Click to select; double-click to center on your Prophet."%[int(u[7]),int(u[8])]
  var hot=pressable(r,["prophet_portrait",id],["hero_info","Prophet",hint])
  frame(r,hot,id in g.selected)
  var portrait=Rect2(r.position+Vector2(4,3),Vector2(54,54))
@@ -2218,11 +2218,11 @@ func hero_card(rectangle):
   if status=="aboard":
    caption="Aboard"
    color=IVORY
-   hint=hp+"   ·   Locate the transport or garrison."
+   hint=hp+"   ·   Click to select the transport; double-click to center."
   else:
    caption="Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
    color=GREEN if int(info.cd)==0 else GOLD
-   hint=hp+"   ·   Click to select and center on your hero."
+   hint=hp+"   ·   Click to select; double-click to center on your hero."
  elif status=="training":
   caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
   color=GOLD
@@ -2248,7 +2248,7 @@ func hero_card(rectangle):
  if health:health_bar(Rect2(rectangle.position+Vector2(4,57),Vector2(54,4)),float(info.hp)/maxf(1.,info.max))
  center(caption,rectangle.position.x+3,rectangle.end.y-4,rectangle.size.x-6,10,color)
 
-func focus_hero():
+func focus_hero(center=true):
  if not hero_card_available():return false
  var info=g.state.hero
  var id=int(info.focus)
@@ -2256,7 +2256,7 @@ func focus_hero():
  # Rewinds and seat changes may invalidate the locator. Never select a
  # different seat's unit or issue an order as a side effect of this key.
  if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq")):
-  focus_id(id)
+  focus_id(id,center)
   match info.status:
    "aboard":flash("Your hero is aboard this unit. Unload to select them.")
    "training":flash("Your hero replacement is in this queue.")
@@ -2295,12 +2295,12 @@ func map_controls():
    rect(r.end.x-17,r.end.y-9,25,14,BLACK)
    center(str(entry[3]),r.end.x-17,r.end.y+2,25,10,GOLD)
 
-func focus_id(id):
+func focus_id(id,center=true):
  if not g.units.has(id):return
  g.set_place("")
  g.selected=[id]
  if g.units[id].size()>36 and g.units[id][36]:g.whole_squads()
- g.center_on(g.units[id])
+ if center:g.center_on(g.units[id])
  g.refresh()
 func choose_next(list,prev):
  # Snapshot order can change as units enter or leave sight. Use ID order
@@ -2441,8 +2441,10 @@ func press(e):
      var workers=staff.filter(func(a):return a[15] in ["gather","return"] and crew_resource(a)==cmd[1])
      if workers:g.selected=workers.map(func(a):return int(a[0]));g.refresh()
      else:flash("No workers gathering this resource.")
-   "do":activate(cmd[1],e.shift_pressed)
-   "prophet_portrait":focus_prophet(int(cmd[1]))
+   "do":
+    if cmd[1]=="hero":focus_hero(e.double_click)
+    else:activate(cmd[1],e.shift_pressed)
+   "prophet_portrait":focus_prophet(int(cmd[1]),e.double_click)
    "jump":focus_id(cmd[1])
    "page":roster_page+=cmd[1]
    "select":

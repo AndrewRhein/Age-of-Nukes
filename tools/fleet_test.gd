@@ -27,6 +27,13 @@ class Picker extends "res://main.gd":
   projections+=1
   return super.band(u)
 
+class PlaneMarkerInk:
+ var circles=[]
+ var lines=0
+ func draw_line(_a,_b,_c,_w,_aa=false):lines+=1
+ func draw_dashed_line(_a,_b,_c,_w,_dash):lines+=1
+ func draw_circle(pos,r,_color):circles.append([pos,r])
+
 class Tiles extends "res://visuals.gd":
  var updates=0
  func _init(parent):
@@ -184,6 +191,15 @@ func check_picking():
  check(field.has_point(sky) and field.has_point(foot),"Camera lost the aircraft or its ground point: "+str([sky,foot]))
  check(sky.lerp(foot,.5).is_equal_approx(mid),"Camera ignored the displayed flight position")
  check(game.pick(foot)!=10,"Ground indicator stole an aircraft click")
+ var actual_hud=game.hud
+ var ink=PlaneMarkerInk.new()
+ game.hud=ink
+ game.draw_plane_ground(sky,foot)
+ check(ink.lines==0 and ink.circles.size()==2 and ink.circles[0][0]==foot,"Aircraft selection drew a tether or lost its subtle contact point")
+ ink.circles.clear()
+ game.draw_plane_ground(foot,foot)
+ check(ink.lines==0 and ink.circles.is_empty(),"Landed plane still has a contact point")
+ game.hud=actual_hud
  game.groups[KEY_3]=[10,11]
  game.last_group_key=KEY_3
  game.last_group_at=Time.get_ticks_msec()

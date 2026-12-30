@@ -2,8 +2,15 @@ extends SceneTree
 # Real native LineEdit input, command-panel and modal CanvasItem draw, and
 # normal client placement events. A captured send is the actual bridge request.
 class Art:
+ # This test exercises input/placement and the catalogue, not the mesh
+ # turntable (tech_preview_test covers the fully baked national models).
+ # Supply actual checked-in sprite sheets for the guide fallback art.
  var textures={}
  var mapn=448
+ func _init():
+  for k in ["armor","defense","fighters","flags","fleet","icons","people","planes","poses-aviation","poses-layers","ships","tanks","town","warships"]:
+   textures[k]=load("res://art/"+k+".webp")
+ func model_for(_k,_civ,_seat=-1):return null
 
 class Game extends "res://main.gd":
  var sent=[]
@@ -94,7 +101,7 @@ func run():
  g.focus=Vector2(100,100)
  g.vis=Art.new()
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
- g.state={"win":-1,"dead":false,"tick":30,"era":2,"stock":[10000,10000,10000,10000,10000],"locks":{},"used":500,"cap":1000,"pending":0}
+ g.state={"win":-1,"dead":false,"tick":30,"era":2,"stock":[10000,10000,10000,10000,10000],"locks":{},"tech":{},"used":500,"cap":1000,"pending":0}
  var players=[]
  for seat in 12:players.append({"civ":seat%g.db.nations.size(),"name":"Commander "+str(seat)})
  g.session={"seat":0,"players":players,"online":true,"watch":false}

@@ -132,21 +132,30 @@ func run():
  rank.level=4;rank.xp=450;rank.from=450;rank.next=0;rank.rate=2.;rank.stewardship=15
  await redraw(g)
  check(Deck.hero_progress(rank)==1.,"Maximum leadership rank bar should be full")
+ var click=InputEventMouseButton.new()
+ click.button_index=MOUSE_BUTTON_LEFT
+ click.pressed=true
+ click.position=g.hud.bounds.get_center()
+ g.focus=99
+ check(deck.press_hero_strip(click) and g.selected==[7] and g.focus==99 and g.place=="","Single portrait click must select without moving camera")
+ click.double_click=true
+ check(deck.press_hero_strip(click) and g.selected==[7] and g.focus==7,"Double portrait click must center")
+ click.double_click=false
  var key=InputEventKey.new()
  key.keycode=KEY_F7
  key.pressed=true
+ g.focus=99
  check(deck.hotkey(key) and g.selected==[7] and g.focus==7 and g.place=="","F7 should select the owner’s hero and clear placement")
  g.state.hero={"status":"aboard","focus":9,"hp":262,"max":350,"cd":100}
  g.state.hero.leadership=rank
  check(not deck.hero_rank_for(g.units[7]),"Aboard hero should not draw support ring")
  await redraw(g)
  check("transport" in deck.buttons[0][2][2],"Aboard card lacks transport hint")
- var click=InputEventMouseButton.new()
- click.button_index=MOUSE_BUTTON_LEFT
- click.pressed=true
- click.position=g.hud.bounds.get_center()
  check(deck.press_hero_strip(click),"Portrait mouse input not consumed")
- check(g.selected==[9] and g.focus==9,"Card should locate the carrying transport")
+ check(g.selected==[9] and g.focus==7,"Single aboard portrait click must select transport without moving camera")
+ click.double_click=true
+ check(deck.press_hero_strip(click) and g.selected==[9] and g.focus==9,"Double aboard portrait click should locate carrying transport")
+ click.double_click=false
  g.state.hero={"status":"training","focus":10,"remaining":57}
  await redraw(g)
  check("training" in deck.buttons[0][2][2],"Training card lacks queue hint")
@@ -186,7 +195,11 @@ func run():
  var prophet_bounds=deck.buttons[1][0]
  check(prophet_bounds.position.x==g.hud.bounds.end.x+4 and not prophet_bounds.intersects(g.hud.bounds),"Prophet overlaps leader")
  click.position=prophet_bounds.get_center()
- check(deck.press_hero_strip(click) and g.selected==[13] and g.focus==13,"Prophet click must select and center")
+ g.focus=99
+ check(deck.press_hero_strip(click) and g.selected==[13] and g.focus==99,"Single Prophet click must select without centering")
+ click.double_click=true
+ check(deck.press_hero_strip(click) and g.selected==[13] and g.focus==13,"Double Prophet click must center")
+ click.double_click=false
  g.selected=[7]
  click.button_index=MOUSE_BUTTON_RIGHT
  check(deck.press_hero_strip(click) and g.selected==[7],"Right-click must be consumed without a field command")
@@ -209,5 +222,5 @@ func run():
  g.state.erase("hero")
  check(not deck.hotkey(key),"Old packet without a locator must remain valid")
  g.hud.free()
- if not failures:print("Pass: all 37 generated leader portraits, local Prophet, bottom-left HUD input, health, F7, leadership, transport, queue and isolation")
+ if not failures:print("Pass: all 37 generated leader portraits, local Prophet, single and double-click HUD input, health, F7, leadership, transport, queue and isolation")
  quit(int(failures>0))
