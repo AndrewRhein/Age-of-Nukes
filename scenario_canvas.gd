@@ -47,6 +47,7 @@ var dirty_overlay=true
 func _init(owner):
  editor=owner;model=editor.model
  mouse_filter=Control.MOUSE_FILTER_STOP
+ focus_mode=Control.FOCUS_CLICK
  clip_contents=true
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_default_cursor_shape=Control.CURSOR_CROSS
@@ -95,6 +96,20 @@ func clamp_pan():
  var side=rect_map().size.x
  var limit=Vector2(maxf(0.,(side+size.x)*.5-80.),maxf(0.,(side+size.y)*.5-80.))
  pan=pan.clamp(-limit,limit)
+# Camera-only input. Never finish or cancel a brush gesture to make room for
+# keyboard movement: the author controls when the current edit is released.
+func keyboard_pan(direction:Vector2,fast=false)->bool:
+ if direction==Vector2.ZERO or model.n<=0 or base_texture==null or dragging or shape_dragging or region_dragging or panning or model.painting:return false
+ var stride=maxf(28.,minf(size.x,size.y)*.12)*(3. if fast else 1.)
+ var old=pan
+ pan-=direction.normalized()*stride
+ clamp_pan()
+ if pan==old:return false
+ hover_tile=tile_at(cursor)
+ editor.cursor_feedback(hover_tile)
+ queue_redraw()
+ return true
+
 func zoom_by(factor,point):
  cancel_shape(true)
  var before=rect_map()
@@ -345,6 +360,10 @@ func draw_region_guides(r,pitch):
   if editor.region_pick_mode=="destination" and model.in_bounds(hover_tile):destination.position=hover_tile
   region_outline(destination,r,pitch,GOLD if map.encloses(destination) else Color("ff7768"),"TARGET %d×%d"%[destination.size.x,destination.size.y])
 func _gui_input(e):
+ if e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and not e.ctrl_pressed and not e.alt_pressed and not e.meta_pressed:
+  editor.keyboard_pan_key(e)
+  accept_event()
+  return
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
   if editor.has_method("navigation_blocks") and editor.navigation_blocks(global_position+cursor) and (dragging or shape_dragging or region_dragging or panning):
