@@ -27,7 +27,7 @@ func ink_hash(ink):
 func candidates_hash(g):
  return var_to_bytes([g.minimap_resources(),g.vis.visibility.get_data()]).hex_encode().sha256_text()
 func draw(g,ink):
- ink.lines.clear();ink.colors.clear()
+ ink.lines=PackedVector2Array();ink.colors=PackedColorArray();ink.width=0.
  var rebuild=g.deck.supply_center!=g.deck.map_center or g.deck.supply_edge!=g.vis.mapn
  var t=Time.get_ticks_usec()
  g.deck.draw_supplies()
