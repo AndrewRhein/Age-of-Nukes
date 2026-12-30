@@ -1100,10 +1100,10 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   vis.fx.advance()
   lap("effects")
-  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
+  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse) else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -4166,6 +4166,7 @@ func _unhandled_input(e):
  # Alt-click pings or ground commands. A drag released here still ends normally.
  if page=="game" and state and e.pressed and press_city_view_strip(e):return
  if page=="game" and state and e.pressed and press_group_strip(e):return
+ if page=="game" and state and e.pressed and deck.press_hero_strip(e):return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -4573,7 +4574,7 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "%d / s"%ceili(state.gathering.oil*.25),pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse) and not city_view_strip_contains(mouse)
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse)
  if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
  # Hover is sampled less often than drawing. Recheck sight before marking
@@ -4649,7 +4650,7 @@ func paint():
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
- if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
+ if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
@@ -4800,6 +4801,7 @@ func draw_lens():
 func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
  var y=size.y-panel_y-(77. if chatting and desk.channel else 55.)
+ if not chatting and deck.hero_strip_rects():y=minf(y,size.y-panel_y-120.)
  var font=ThemeDB.fallback_font
  var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
  for j in range(state.chat.size()-1,-1,-1):
