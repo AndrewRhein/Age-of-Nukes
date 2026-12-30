@@ -554,10 +554,15 @@ func receive(p):
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
-  if checked_tick<0:preview_pending=0;return
+  # A reply consumes its one outstanding request even if its geometry
+  # became obsolete. Never keep a stale quote until the timeout.
+  preview_pending=0
+  if checked_tick<0:return
   if p.check==place and p.get("start",0)==pipe_start and Vector2(p.x,p.y)==checked:
-   preview_pending=0
    check=p
+  else:
+   checked_tick=-1
+   check={}
  elif p.has("preview"):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
@@ -3653,7 +3658,7 @@ func open_chat(team_only=false):
  dragging=false
  minimoving=false
  pan=false
- if housing_planner(place) and pipe_start:reset_preview()
+ if place!="":cancel_placement_gesture()
  pipe_start=0
  desk.channel=team_only
  chatting=true
@@ -3696,6 +3701,7 @@ func rejoin():
  send({"op":"rejoin","name":profile.name,"civ":profile.civ})
 func menu():
  showing_menu=not showing_menu
+ if showing_menu and place!="":cancel_placement_gesture()
  if not session.online:
   if showing_menu:sampled=int(state.pause)
   speed(state.speed,showing_menu or sampled==1)
@@ -3706,13 +3712,19 @@ func menu():
 const EDGE=3.
 const EDGE_SPEED=1050.
 var pointer_inside=true
+# Focus loss revokes only the unfinished local placement gesture and quote.
+var field_placement_suspended=false
 func edge_push()->Vector2:
  if test!="" or pan or minimoving or not pointer_inside or not get_window().has_focus():return Vector2.ZERO
  var p=get_viewport().get_mouse_position()
  var push=Vector2(int(p.x>=size.x-1.-EDGE)-int(p.x<=EDGE),int(p.y>=size.y-1.-EDGE)-int(p.y<=EDGE))
  return push
 func _notification(what):
- if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:squad_drag={}
+ if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+  squad_drag={}
+  field_placement_suspended=true
+  if page=="game" and place!="":cancel_placement_gesture()
+ elif what in [NOTIFICATION_WM_WINDOW_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_IN]:field_placement_suspended=false
  if what==NOTIFICATION_WM_MOUSE_EXIT:pointer_inside=false
  elif what==NOTIFICATION_WM_MOUSE_ENTER:pointer_inside=true
 # Hold the pointer inside the window during a match, or it would slip past the
@@ -3727,7 +3739,14 @@ func reset_preview():
  preview_pending=0
  check={}
 
+# Only unfinished placement is canceled, never paid orders, selection or
+# intentional queued construction. The next click may start a fresh gesture.
+func cancel_placement_gesture():
+ pipe_start=0
+ reset_preview()
+
 func preview_site(s):
+ if field_placement_suspended:return
  # Allow one outstanding query. While the bridge is busy, remember only
  # the latest snapped tile. Never delay a real order on a preview.
  if s!=checked:
@@ -3768,6 +3787,7 @@ func housing_centers(site):
   for col in cols:spots.append(anchor+Vector2(signf(diff.x)*pitch*col,signf(diff.y)*pitch*row))
  return spots
 func place_build(site,queued):
+ if field_placement_suspended:return
  # The event's Shift state owns both repeat mode and the queued order.
  # An extra tap on the same snapped footprint cannot buy a second site.
  var target=place_turn if can_turn(place) else pipe_start
@@ -4807,6 +4827,7 @@ func _unhandled_input(e):
    control_group(digit,e.ctrl_pressed or e.meta_pressed,e.shift_pressed)
    return
  if page not in ["game","inspect"] or showing_menu or chatting or results_tab>=0:return
+ if page=="game" and place!="" and field_placement_suspended and e is InputEventMouse:return
  if e is InputEventMouseMotion:
   mouse=e.position
   if pan:
@@ -4894,9 +4915,8 @@ func watch_click(e):
 # The left button is up: lay the line or take the units in the box.
 func finish_drag(e):
  if pipe_start:
-  if housing_planner(place) and (showing_menu or chatting or deck.tree_open or desk.page!="" or results_tab>=0 or over()):
-   pipe_start=0
-   reset_preview()
+  if field_placement_suspended or showing_menu or chatting or deck.tree_open or desk.page!="" or is_instance_valid(guide) or results_tab>=0 or over():
+   cancel_placement_gesture()
    return
   # Over the panel at the edge of the screen the line ends at the last
   # ground in view, so a drag can go on for as long as the camera moves.
@@ -4923,6 +4943,7 @@ func facing_input(e)->bool:
  return false
 
 func _input(e):
+ if page=="game" and place!="" and field_placement_suspended and e is InputEventMouse:return
  if is_instance_valid(local_playtest_panel):
   if local_playtest_panel.key(e):get_viewport().set_input_as_handled()
   return
