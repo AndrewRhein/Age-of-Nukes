@@ -9,7 +9,8 @@ import {available} from './airfields.mjs'
 import {rating,worth,merge} from './counters.mjs'
 import {expected,foes,armed} from './intel.mjs'
 import {affordable} from './city.mjs'
-import {SCHOLAR,scholarCrew} from './economic_personality.mjs'
+import {SCHOLAR,scholarCrew,localEconomicProfile} from './economic_personality.mjs'
+import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
 const guns=['arty','mlrs','mortar','superArty']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
@@ -26,6 +27,7 @@ export function raiseForces(w,p,m,s){
  const queued=new Set(s.own.flatMap(u=>u.q.map(v=>v.k))),n=k=>s.count[k]||0
  const under=m.threats.length>2
  const hold=under?null:m.hold
+ const workerExitGuard=p.bot&&!p.dead&&!p.forfeit&&!p.god&&w.win===-1&&activeLocalPlaytestRoom(w.room)&&localEconomicProfile(w.room)&&w.room.civilianPlanner===1
  function train(a,k,reserve=hold,depth=0){
   if(!a||a.hp<=0||a.build||a.q.length>depth)return false
   const d=types[k]
@@ -35,6 +37,11 @@ export function raiseForces(w,p,m,s){
   // With a trade road planned, a few places wait for its trucks.
   const held=d.damage&&k!=='worker'&&!under?Math.min(10,Math.max(0,(m.crew||0)-n('worker')))*(s.age>6)+Math.max(m.trade&&!n('trade')?4:0,(m.haul||0)-n('trade')):0
   if(!d.tech&&(p.used+p.pending+(d.pop||1)+held>p.cap||p.used+p.pending+(d.pop||1)+held>m.limit))return false
+  // The opted-in civilian workforce may skip a hall that cannot
+  // currently produce a worker. Reuse the existing pure normal exit
+  // probe, only after ordinary target, queue, cost and population checks.
+  // Paid prior orders and every other training path remain unchanged.
+  if(k==='worker'&&workerExitGuard&&(!w.orders(a).includes(k)||w.limitReason(p,k)||!w.spawn(a,k,true)))return false
   const before=a.q.length
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
   if(a.q.length===before)return false
