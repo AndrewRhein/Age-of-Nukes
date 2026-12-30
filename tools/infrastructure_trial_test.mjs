@@ -12,7 +12,7 @@ import {linked,paved} from '../engine/trade.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode,decode} from '../engine/save.mjs'
 const seats=(n,civ=0)=>Array.from({length:n},(_,i)=>({name:'Seat '+i,civ:(i+civ)%9,color:i,team:0,bot:false}))
-const room=(n,size,seed,civ=0)=>({players:seats(n,civ),map:12,size,seed,peace:true,resources:3,handicaps:Array(n).fill(400),unifiedRoads:true})
+const room=(n,size,seed,civ=0)=>({players:seats(n,civ),map:12,size,seed,peace:true,resources:3,handicaps:Array(n).fill(400),mode:0,localPlaytestRulesVersion:1,unifiedRoads:true})
 const stock=p=>p.stock.slice(),delta=(before,after)=>before.map((v,r)=>v-after[r])
 const command=(w,p,workers,from,to,queue=false)=>w.command(p.id,{kind:'buildInfrastructure',what:'road',ids:workers.map(u=>u.id),target:cell(from.x,from.y),x:to.x*100,y:to.y*100,queue})
 const sectionPrice=(p,k)=>k==='road'?types.road.cost:price(p,'bridge')
@@ -41,10 +41,11 @@ function crossing(w){
  throw Error('No actual inland clear crossing on '+n+' seed '+w.room.seed)
 }
 function fingerprint(w,ids){return {stock:w.players[0].stock,room:w.room.unifiedRoads,sites:ids.map(id=>{const o=w.ids[id];return [id,o.k,o.x,o.y,o.build,o.plan,o.planPaid,o.roadCorridor]}),workers:w.owned.filter(o=>o.k==='worker'&&o.i===0).map(o=>[o.id,o.job,o.target,o.follow,o.route])}}
-assert(!unifiedRoads({})&&!unifiedRoads({unifiedRoads:'true'}))
-assert(unifiedRoads({unifiedRoads:true})&&unifiedRoads({mode:0,unifiedRoads:true}))
+assert(!unifiedRoads({})&&!unifiedRoads({unifiedRoads:'true'})&&!unifiedRoads({unifiedRoads:true})&&!unifiedRoads({mode:0,unifiedRoads:true}))
+assert(!unifiedRoads({mode:0,unifiedRoads:true,localPlaytestRulesVersion:'1'})&&!unifiedRoads({mode:0,unifiedRoads:true,localPlaytestRulesVersion:2}))
+assert(unifiedRoads({mode:0,localPlaytestRulesVersion:1,unifiedRoads:true}))
 for(const flags of [{code:'old'},{watch:true},{scenario:{version:5}},{authored:true},{city:true},{front:true},{stress:true},{conquest:true},{regicide:true},{deathMatch:true},{mode:1},{mode:4},{mode:'0'}]){
- assert(!unifiedRoads({unifiedRoads:true,...flags}), 'Excluded local infrastructure scope: '+JSON.stringify(flags))
+ assert(!unifiedRoads({mode:0,localPlaytestRulesVersion:1,unifiedRoads:true,...flags}), 'Excluded local infrastructure scope: '+JSON.stringify(flags))
 }
 let openings=0,roads=0,bridges=0,largest=0
 for(const seed of [194,731])for(const size of [0,2,5])for(const count of [2,4,12]){
@@ -74,7 +75,7 @@ console.log('Pass:',openings,'actual natural inland crossings across 2/4/12 and 
 // Controlled water stripe on an actual World; ordinary construction and
 // trade logic remain unchanged. No other unit occupies the corridor.
 function arena(flag=true){
- const w=new World({players:seats(2),map:11,size:0,seed:45,peace:true,resources:3,unifiedRoads:flag})
+ const w=new World({players:seats(2),map:11,size:0,seed:45,peace:true,resources:3,...flag?{mode:0,localPlaytestRulesVersion:1,unifiedRoads:true}:{}})
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(o=>[o.id,o]));w.land.fill(1);w.terrain.fill(4);w.block.fill(0);w.fields.fill(0);w.oilLand.fill(0);w.reserves.clear();w.wild=[];w.cliffs=[]
  for(const q of w.players)w.footprint(q.hq,j=>w.block[j]=q.hq.id)
  for(let y=0;y<w.n;y++)for(let x=84;x<88;x++){const j=x+y*w.n;w.land[j]=0;w.terrain[j]=-4}
@@ -166,7 +167,10 @@ const fog=observed(hidden,seen,o=>o.i===0||seen[cell(o.x,o.y)]===255).check({k:'
 for(const key of ['route','segments','cost','valid','uncertain'])assert.deepEqual(fog[key],predicted[key],'Hidden obstacle leaked '+key)
 const legacy=arena(false),lp=legacy.players[0],lu=legacy.add(0,'worker',81.5,87.5);legacy.recount()
 const legacyBefore=stock(lp),legacyCount=legacy.owned.length;command(legacy,lp,[lu],F,Z);assert.deepEqual(lp.stock,legacyBefore);assert.equal(legacy.owned.length,legacyCount)
-delete legacy.room.unifiedRoads;const old=decode(encode(legacy));assert(!unifiedRoads(old.room));assert(!Object.hasOwn(old.room,'unifiedRoads'))
+// Even a retired raw prototype room flag cannot authorize the new command.
+legacy.room.unifiedRoads=true;legacy.room.mode=0
+assert(!unifiedRoads(legacy.room));command(legacy,lp,[lu],F,Z);assert.deepEqual(lp.stock,legacyBefore);assert.equal(legacy.owned.length,legacyCount)
+delete legacy.room.unifiedRoads;delete legacy.room.mode;const old=decode(encode(legacy));assert(!unifiedRoads(old.room));assert(!Object.hasOwn(old.room,'unifiedRoads')&&!Object.hasOwn(old.room,'localPlaytestRulesVersion'))
 assert(!lineQuote(legacy,0,'road',cell(F.x,F.y),cell(Z.x,Z.y),legacy.n).valid,'Legacy road suddenly crossed full-width water')
 legacy.command(0,{kind:'build',what:'bridge',ids:[lu.id],target:0,x:8500,y:9100,queue:false})
 const oldBridge=legacy.owned.at(-1);assert.equal(oldBridge.k,'bridge');assert.deepEqual(oldBridge.planPaid,price(lp,'bridge'));assert.equal(oldBridge.roadCorridor,undefined)

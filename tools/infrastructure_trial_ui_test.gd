@@ -85,7 +85,7 @@ func update(g,p):
 func open(g,count,size_,seed,feature)->Dictionary:
  var players=[];var handicaps=[]
  for i in count:players.append({"civ":i%9,"color":i,"team":0});handicaps.append(400)
- var opts={"op":"solo","name":"Road Trial QA","civ":0,"map":12,"size":size_,"count":count,"seed":seed,"level":0,"resources":3,"handicaps":handicaps,"era":0,"speed":1,"reveal":2,"pop":200,"victory":"conquest","minutes":30,"seats":players}
+ var opts={"op":"solo","mode":0,"name":"Road Trial QA","civ":0,"map":12,"size":size_,"count":count,"seed":seed,"level":0,"resources":3,"handicaps":handicaps,"era":0,"speed":1,"reveal":2,"pop":200,"victory":"conquest","minutes":30,"seats":players}
  if feature=="enabled":opts.localPlaytestRules={"version":1,"unifiedRoads":true}
  elif feature=="legacy":opts.unifiedRoads=true
  request(opts)
@@ -173,7 +173,7 @@ func run():
   check(o.init.get("unifiedRoads",false) and g.unified_roads(),"Actual normal player local rule capability missing")
   # A malformed/stale or foreign client session cannot revive a local rule.
   var actual_session=g.session.duplicate(true)
-  var rejected=[{"init":false},{"unifiedRoads":"true"},{"seat":1},{"online":true},{"watch":true},{"scenarioHash":"old"},{"stress":true},{"front":true},{"conquest":true},{"deathMatch":true}]
+  var rejected=[{"init":false},{"localPlaytestRules":{}},{"localPlaytestRules":{"version":2,"unifiedRoads":true}},{"localPlaytestRules":{"version":"1","unifiedRoads":true}},{"localPlaytestRules":{"version":1,"unifiedRoads":"true"}},{"unifiedRoads":"true"},{"seat":1},{"online":true},{"watch":true},{"scenarioHash":"old"},{"stress":true},{"front":true},{"conquest":true},{"deathMatch":true}]
   for wrong in rejected:
    g.session=actual_session.merged(wrong,true);check(not g.unified_roads(),"Native capability escaped local init scope: "+str(wrong))
   g.session=actual_session
