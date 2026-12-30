@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
+const WallPreview=preload("res://wall_preview.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
@@ -87,6 +88,7 @@ var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
 const ScoreDisplay=preload("res://score_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 var high_contrast_health=false
 var player_scores_visible=true # Local HUD preference, never a match rule.
 var session={}
@@ -4349,6 +4351,7 @@ func _unhandled_input(e):
    if e.keycode==KEY_F5:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
+    elif deck.branch==deck.NATION:deck.nation_key(e)
     return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")
@@ -4897,7 +4900,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  var t=(p-Vector2(w*.5,elevation+2+height)).round()
  box(t.x-1,t.y-1,w+2,height+2,Color("131814"))
  box(t.x,t.y,w,height,HealthDisplay.field_empty(high_contrast_health))
- box(t.x,t.y,w*clampf(share,0.,1.),height,HealthDisplay.field_fill(high_contrast_health))
+ box(t.x,t.y,HealthDisplay.field_fill_width(w,share),height,HealthDisplay.field_fill(high_contrast_health))
  # Another seat's colour shows as a small tab at the bar's left end.
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
@@ -5044,7 +5047,10 @@ func paint():
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+  var wall_preview=WallPreview.applies(place)
+  var wall_route=WallPreview.route_for(check,place,s,pipe_start) if wall_preview else []
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
+  if wall_preview and not WallPreview.matches(check,place,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
@@ -5056,9 +5062,10 @@ func paint():
     var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
     diamond(spots[j],Vector2.ONE*d.size,color)
     deck.ghost(spots[j],answer,doubtful)
-  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  elif place!="gate" or wall_route.is_empty():diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
-  elif place in ["wall","reinforced","gate","pipe","road"]:
+  elif wall_preview:WallPreview.draw(self,place,wall_route,tint)
+  elif place in ["pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)
@@ -5110,6 +5117,25 @@ func paint():
   caption("TEAM ONLY",Vector2(21,size.y-panel_y-56),13,Color("88e2b9"))
  if state.get("chat",[]):draw_chat(105+extra)
  draw_strategic(not note.is_empty())
+ if over_field and repair_gap.is_empty():draw_neutral_wildlife_hint()
+
+# Informational only: no selection, input, order or pathing changes.
+func draw_neutral_wildlife_hint():
+ if chatting or desk.page!="" or results_tab>=0 or battle_book.opened or state.get("reconnecting",false):return
+ if dragging or place or intent or attack or choosing_rally:return
+ if units.has(hover) or visible_resource(hover):return
+ var row=WildlifeInfo.nearest(state.get("wild",[]),mouse,func(v):return screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36),vis.visibility,zoom)
+ if row.is_empty():return
+ var info=WildlifeInfo.describe(str(row.k))
+ var rect=WildlifeInfo.layout(mouse,size,size.y-panel_y,info.lines.size())
+ if rect.size.x<=0.:return
+ var p=rect.position
+ box(p.x,p.y,rect.size.x,rect.size.y,Color("0c1b27f7"))
+ hud.draw_rect(rect,Color("6d8069"),false,1.)
+ box(p.x,p.y,3.,rect.size.y,Color("9bb889"))
+ caption(info.title,p+Vector2(13,23),16,GOLD,rect.size.x-26.)
+ for i in info.lines.size():
+  caption(info.lines[i],p+Vector2(13,42+17*i),13,LIGHT,rect.size.x-26.)
 
 # Cinematic view still shows the battlefield's actual smoke, impact and
 # explosion effects; only the informational overlay and controls disappear.

@@ -295,6 +295,9 @@ func view():
  if u.is_empty():return
  if not u.key in g.inspect_keys:g.inspect_keys.append(u.key)
  g.inspect_idx=g.inspect_keys.find(u.key)
+ # A newly selected leader starts in its own standing figurine pose.
+ # Match the hero dropdown rather than inheriting the prior model's Run toggle.
+ if u.key=="president":g.president_walk=false
  g.vis.study_skin=maxi(0,int(u.skin))
  g.study_civ=1
  for i in g.db.nations.size():

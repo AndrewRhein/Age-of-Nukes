@@ -183,5 +183,15 @@ try{
  assert(final.results.rows.every(row=>row.civilian&&Array.isArray(row.civilian.stock)))
  assert.deepEqual(final.results.marketLots,{lot:100,bought:[0,1,0,0],sold:[1,0,0,0]})
  assert.deepEqual(final.results.rows[0].civilian.stock.map(Math.floor),final.stock)
- console.log('Pass: actual desktop bridge final-only exit balances, real market totals, and no early opponent reports')
+ // A spectator cannot read final report data while the match is live,
+ // even after following another seat or trying an unauthorized order.
+ send({...local,watch:true,count:3});await until(p=>p.init&&p.watch)
+ send({op:'speed',speed:1,pause:true})
+ state=await until(p=>'tick' in p&&p.pause)
+ assert(!state.results&&!state.report&&!state.marketLots)
+ send({op:'follow',seat:2})
+ giveup()
+ state=await until(p=>'tick' in p&&p.pause)
+ assert(!state.dead&&state.win===-1&&!state.results&&!state.report&&!state.marketLots)
+ console.log('Pass: actual desktop bridge final-only exit balances, real market totals, eliminated and Watch privacy, and no early opponent reports')
 }finally{socket.destroy();server.close();child.kill()}
