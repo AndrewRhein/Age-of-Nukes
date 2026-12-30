@@ -5,11 +5,11 @@ import {spec,label} from './doctrine.mjs'
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
 // Share of a tank round's power that reaches each soldier in its blast.
-const BLAST=.6
+export const BLAST=.6
 // A squad stands tighter than loose soldiers, so more of it is in each
 // blast. Each squad soldier takes less, which keeps a tank's toll on a
 // whole squad where it was when squads stood wider.
-const SQUAD_BLAST=.75
+export const SQUAD_BLAST=.75
 export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:3,flak:4}
 export function advantage(k,against){
  const d=types[k],v=types[against]
