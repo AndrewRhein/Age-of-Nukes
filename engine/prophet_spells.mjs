@@ -59,7 +59,7 @@ export function cast(w,p,u,k,c){
  const target=point(w,u,c)
  if(!target){w.note(p.id,'Choose visible ground within the Prophet’s sight.');return false}
  const kind=k.slice(8),spell=SPELLS[kind]
- ;(w.prophetEvents??=[]).push({id:eventId(w,u),caster:u.id,seat:p.id,kind,x:target.x,y:target.y,fromX:u.x,fromY:u.y,start:w.tick,end:w.tick+spell.duration+2})
+ ;(w.prophetEvents??=[]).push({id:eventId(w,u),caster:u.id,seat:p.id,kind,x:target.x,y:target.y,fromX:u.x,fromY:u.y,start:w.tick,end:w.tick+spell.duration+2,...p.god?{god:true}:{}})
  startCooldown(w,u)
  w.note(p.id,spell.name+' released.')
  return true
@@ -85,7 +85,7 @@ function affect(w,e,d){
    if(d.heal)o.hp=Math.min(o.max,o.hp+o.max*d.heal)
    if(d.shield)o.battleShield=Math.max(o.battleShield||0,w.tick+d.shield)
   }else if(w.hostile(e.seat,o.i)&&(!types[o.k].air||o.landed)&&(!types[o.k].sea||e.kind==='tideSurge'&&!types[o.k].sub)){
-   damage(w,o,d.amount*(o.b?.5:1),e.seat,e.caster)
+   damage(w,o,d.amount*(o.b?.5:1),e.seat,e.caster,e.god)
   }
  }
 }

@@ -179,6 +179,7 @@ func test():
    vis.fx.clear()
   vis.remove(0)
  game.inspect_firing=0
+ check(game.db.types.president.get("melee",false) and game.db.types.president.damage==8,"Baked native rules omitted the basic hero melee")
  var hero=actor(885,"president",21.,20.)
  vis.update(hero,.1,0.,true)
  var leader=vis.objs[885]
@@ -187,6 +188,9 @@ func test():
  hero[11]=0
  vis.update(hero,.1,.1,true)
  check(leader.pose==leader.model.clips.idle and not leader.model.tip,"Unarmed hero at rest")
+ hero[16]=10
+ vis.update(hero,.1,.2,true)
+ check(leader.pose==leader.model.clips.idle,"Leader contact must not use generic rifle recoil before authored punch art")
  vis.remove(885)
  # Study previews must not overwrite the saved match look. Select by stable
  # model source so reordering the list cannot silently change a profile.

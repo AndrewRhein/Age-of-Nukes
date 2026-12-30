@@ -2366,7 +2366,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction and training, full vision and maximum population. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction/training, full vision, maximum population, unlimited power points and instant power recharge. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -4333,12 +4333,30 @@ func draw_facing():
   hud.draw_line(start,tip,ink,width,true)
   hud.draw_polyline(head,ink,width,true)
 
+# Wildlife IDs have their own space, including depleted-health carcasses.
+# Ordinary terrain and unit picks continue to win over a neutral contact.
+func wildlife_at(point):
+ var best={}
+ var distance=INF
+ for v in state.get("wild",[]):
+  var dead=float(v.get("food",0))>0
+  var height=.13 if dead else .58 if v.k=="cave" else .36
+  var hit=screen(Vector2(v.x,v.y),height).distance_to(point)
+  if hit<distance and hit<(36 if v.k=="cave" else 20 if dead else 18)*zoom:
+   best=v
+   distance=hit
+ return best
+
 func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
  if selected and id<=0:
-  for v in state.get("wild",[]):
-   if screen(Vector2(v.x,v.y),.58 if v.k=="cave" else .36).distance_to(screen(pt))<(36 if v.k=="cave" else 18)*zoom:
-    give("up","hunt",Vector2(v.x,v.y),int(v.id))
-    return
+  var v=wildlife_at(screen(pt))
+  if v:
+   if float(v.get("food",0))>0:
+    if selected.any(func(i):return units.has(i) and own(units[i]) and units[i][1]=="worker"):
+     give("up","harvestWild",Vector2(v.x,v.y),int(v.id),0,false)
+    else:deck.flash("Select villagers to harvest Food.")
+   else:give("up","hunt",Vector2(v.x,v.y),int(v.id))
+   return
  if spread and selected.any(func(i):return units.has(i) and units[i][1]=="worker" and own(units[i])):
   # A worker standing on a plot normally wins picking over the field.
   for u in units.values():
@@ -4393,6 +4411,8 @@ func order(pt,id):
  if intent=="airstrike":
   var hero=one()
   if hero[1]!="president":intent="";return
+  var why=deck.strike_reason(hero)
+  if why:deck.flash(why);intent="";return
   if pt.distance_to(Vector2(hero[3],hero[4]))>hero[27]:
    deck.flash("Choose a point inside the hero’s sight.")
    return
@@ -5183,6 +5203,16 @@ func paint():
  show_fx()
  for mark in order_marks:draw_order_mark(mark)
  if squad_drag:draw_facing()
+ if over_field and hover<=0 and not (dragging or place or intent or attack or squad_drag):
+  var v=wildlife_at(mouse)
+  if v and float(v.get("food",0))>0:
+   var label_pos=Vector2(clampf(mouse.x+15,6.,size.x-175.),clampf(mouse.y-50,36.,size.y-panel_y-47.))
+   box(label_pos.x,label_pos.y,169,43,Color("101b22ed"))
+   deck.symbol(0,Rect2(label_pos+Vector2(5,2),Vector2(22,22)))
+   var amount=float(v.food)
+   var shown=str(int(amount)) if amount==floor(amount) else "%.1f"%amount
+   caption("%s  ·  %s Food"%[str(v.k).capitalize(),shown],label_pos+Vector2(29,17),12,GOLD)
+   caption("Right-click with villagers",label_pos+Vector2(7,35),12,LIGHT)
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)

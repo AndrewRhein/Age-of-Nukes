@@ -194,7 +194,7 @@ export function canonicalScenario(input){
     if(!grouped)return [i,kind,x,y]
     const d=types[kind],group=row[4]
     if(!d.squad){if(group!==null)fail('An individual '+kind+' must have a null squad group.')}
-    else{
+    else if(group!==null||!d.specialistSquad){
      const id=whole(group,1,MAX_UNITS,'Squad group ID'),key=i+':'+id
      const g=groups.get(key)||{kind,count:0}
      if(g.kind!==kind)fail('A squad group must use the same existing unit kind.')

@@ -1,3 +1,4 @@
+import * as frontier from './frontier.mjs'
 import {report as battleReport} from './battle_powers.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
@@ -6,6 +7,7 @@ import {municipalRoom} from './municipal.mjs'
 import * as invocation from './invocation.mjs'
 import * as domeSurge from './dome_surge.mjs'
 import * as prophetSpells from './prophet_spells.mjs'
+import {strikeRemaining} from './hero_power_status.mjs'
 import {prioritySite} from './construction.mjs'
 import * as recruitment from './recruitment.mjs'
 import {civicReview} from './civic_review.mjs'
@@ -35,7 +37,7 @@ import {join} from 'node:path'
 import {Timeline} from './timeline.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
-import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize} from './sim.mjs'
+import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize,T,queueMembers,queueDuration} from './sim.mjs'
 import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
@@ -84,13 +86,13 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026123071'
+const protocol='AoN2026123091'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2026123072'
-const scenarioProtocolV2='AoN2026123073'
-const scenarioProtocolV3='AoN2026123074'
-const scenarioProtocolV4='AoN2026123075'
-const scenarioProtocolV5='AoN2026123076'
+const scenarioProtocol='AoN2026123092'
+const scenarioProtocolV2='AoN2026123093'
+const scenarioProtocolV3='AoN2026123094'
+const scenarioProtocolV4='AoN2026123095'
+const scenarioProtocolV5='AoN2026123096'
 const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
@@ -402,7 +404,7 @@ function snapshot(){
   if(!watch&&u.i===seat&&u.sq&&u.route.length)queuedSquad=true
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),unitAction(u),!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
-   u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
+   u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>types[q.k].specialistSquad?[q.k,q.left,q.serial,queueDuration(p,q)*T,queueMembers(q)]:[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.k==='president'&&u.i===seat?strikeRemaining(w,p,u):u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
    sight(u,w.players[u.i]),u.stance,transport.load(w,u),u.i===seat?u.route.map(o=>[o.x,o.y]):[],u.i===seat&&u.retryAt>w.tick&&u.retryLayout===w.layout?'Route blocked':u.patrol?'Patrol':u.escort?(u.escort.guard?'Guard':'Follow'):'',u.tier??-1,u.attack??0,u.i===seat&&u.job==='trade'?(invocation.localInvoker(w,p)&&u.invocationTideUntil>w.tick?{...freightReport(u,seat,watch),tide:u.invocationTideUntil-w.tick}:freightReport(u,seat,watch)):u.i===seat&&u.k==='operator'?{active:!!u.drone}:u.k==='gate'&&w.allied(u.i,seat)?{locked:!!u.locked}:u.i===seat&&u.k==='silo'?{spent:!!u.spent,aim:u.aim}:types[u.k].sub?naval.report(w,u,seat):u.k==='pipe'||u.k==='oil'?{linked:u.linked,mask:u.mask,remaining:w.reserves.get(cell(u.x,u.y))?.stock}:u.i===seat&&(air.capacity(u.k)||air.fixed(u.k))?air.report(w,u):u.i===seat&&['hq','townCenter'].includes(u.k)?{...u.k==='townCenter'&&(civicReview()||u.district)?{district:districtReport(p,u)}:{},...civicReview()?{repeat:recruitment.report(u,civilianTotals)}:{}}:u.i===seat&&!watch&&!p.dead&&w.win===-1&&civicReview()&&annex.depotAnnex(room)&&annex.eligible(u.k)&&!u.build&&u.hp>0?{annex:annex.report(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='university'&&!u.build?{sanctuary:invocation.charterReport(p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='invoker'?{invocation:invocation.report(w,p,u)}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&u.k==='prophet'?{surge:domeSurge.report(w,p,u)}:u.i===seat&&invocation.localInvoker(w,p)&&u.k==='worker'&&u.invocationHushUntil>w.tick?{hush:u.invocationHushUntil-w.tick}:u.i===seat&&!watch&&invocation.localInvoker(w,p)&&['fishing','cargo'].includes(u.k)&&u.invocationTideUntil>w.tick?{tide:u.invocationTideUntil-w.tick}:null,
    u.i===seat&&!u.b?u.formation||'line':'',u.sq||0])
   if(u.i===seat&&!watch&&!p.dead&&w.win===-1&&prioritySite(u))units.at(-1).push(u.buildPriority===true)
@@ -435,7 +437,7 @@ function snapshot(){
  const inspection=surveyPatch||bareField
   ?[survey,node.r??3,node.stock,node.initialStock,node.x,node.y]:[]
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
- const news={...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:(w.wild||[]).filter(v=>v.hp>0&&vis[cell(v.x,v.y)]===255),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   ...invocationMarkers.length?{invocationMarkers}:{},
@@ -991,8 +993,10 @@ function digest(world){
   if(u.invocationTideUntil)mix(String(u.invocationTideUntil))
   if(u.invocation)mix(JSON.stringify(u.invocation))
   if(u.invocationHushUntil)mix(String(u.invocationHushUntil))
+  if(u.task?.carcass)mix(JSON.stringify(u.task))
   if(u.planPaid)mix(JSON.stringify(u.planPaid))
   if(u.buildPriority)mix('priority')
+  if(u.heroMeleeReady)mix(String(u.heroMeleeReady))
  }
  for(const p of world.players){
   mix(p.stock.map(n=>n.toFixed(3)).join())
@@ -1002,6 +1006,7 @@ function digest(world){
   // gameplay state even before a future recovery pulse changes hitpoints.
   mix(JSON.stringify([p.heroModel??null,p.heroXp??0,p.workday??null]))
  }
+ if(world.carcasses?.length)mix(JSON.stringify(world.carcasses))
  if(world.prosperity)mix(JSON.stringify(world.prosperity))
  return h.toString(16)
 }

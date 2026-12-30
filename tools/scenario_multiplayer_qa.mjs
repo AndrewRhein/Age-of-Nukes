@@ -793,7 +793,9 @@ if(only.startsWith('v3-')){
  await runCase('v3-grouped-rejoin',async()=>{
   const p=await pair({digestAt:350})
   try{
-   const s=scenarioV3(),expected=canonicalScenario(s)
+   const s=scenarioV3()
+   s.units.push(...Array.from({length:6},(_,i)=>[0,'flamer',58+i%3,54+(i/3|0),4]))
+   const expected=canonicalScenario(s)
    const reference=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'V3 actual grouped preview')
    assert.equal(reference.hash,expected.hash);assert.deepEqual(reference.bases,[[40,40],[140,140]])
    assert.equal(reference.authoredUnits.length,s.units.length)
@@ -821,13 +823,15 @@ if(only.startsWith('v3-')){
    const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
    assert(isDeepStrictEqual(left,right),'V3 independent saved World graphs differ')
    const groups=Map.groupBy(right.owned.filter(o=>o.sq),o=>o.sq)
-   assert.equal(groups.size,3);assert.deepEqual([...groups.values()].map(g=>g.length).sort((a,b)=>a-b),[3,15,15])
+   assert.equal(groups.size,4);assert.deepEqual([...groups.values()].map(g=>g.length).sort((a,b)=>a-b),[3,6,15,15])
+   const specialist=[...groups.values()].find(g=>g[0].k==='flamer')
+   assert(specialist?.length===6&&specialist.every(o=>o.squadCapacity===6))
    assert([...groups.values()].every(list=>list.every(u=>u.i===list[0].i)))
    assert.equal(right.owned.filter(o=>o.k==='worker'&&!o.sq).length,2)
    const valid=await restart(p.guest,r.code);assert.equal(valid.init.scenarioVersion,3);assert.equal(valid.init.scenarioHash,expected.hash);assert.equal(valid.init.from,y.meta.tick)
    p.relay.advance(r,370)
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'V3 host generic digest'),first(p.guest,v=>v.digest&&v.at===350,'V3 rejoined generic digest')])
-   assert.equal(da.digest,db.digest);console.log('  V3 groups 3/15/15 distinct saved tick',x.meta.tick,'matching rejoined peer digest tick350',da.digest)
+   assert.equal(da.digest,db.digest);console.log('  V3 groups 3/6/15/15 distinct saved tick',x.meta.tick,'matching rejoined peer digest tick350',da.digest)
   }finally{await dispose(p)}
  })
  await runCase('v3-version-mismatch',async()=>{

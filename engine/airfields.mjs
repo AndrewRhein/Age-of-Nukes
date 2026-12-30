@@ -173,7 +173,7 @@ export function bombStep(w,u){
  const s=u.stick
  if(!s||w.tick<s.next)return
  const edge=Math.sqrt(w.land.length)-1,x=Math.max(1,Math.min(edge,s.x)),y=Math.max(1,Math.min(edge,s.y))
- w.shells.push({x,y,from:u.id,i:u.i,k:u.k,power:s.power,splash:s.splash,bomb:true,due:w.tick+FALL})
+ w.shells.push({x,y,from:u.id,i:u.i,k:u.k,power:s.power,splash:s.splash,bomb:true,due:w.tick+FALL,...u.support?.god?{god:true}:{}})
  w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle:u.angle,seat:u.i,flight:FALL,bomb:true,sky:true})
  s.x+=s.dx;s.y+=s.dy;s.next=w.tick+1
  if(--s.left<=0)u.stick=null

@@ -7,27 +7,35 @@ const power=(name,icon,effect,cost,needs,seconds,radius,description)=>({
  name,icon,effect,cost,needs,cd:seconds*10,radius,description
 })
 export const common={
- heal:power('Field medicine','invokerMend','verdantMend',5,[],45,6,'Restore 40% of maximum health to your units.'),
- fury:power('Battle cry','invokerStone','dawnWave',5,[],55,7,'Your troops deal 35% more weapon damage for 20s.'),
- labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],65,8,'Your villagers gather and build 50% faster for 35s.'),
- shield:power('Aegis','renewal','frostNova',10,['heal','fury'],75,7,'Your units take 40% less damage for 20s.'),
- bolt:power('Thunderbolt','invokerHush','stormArc',10,['fury','labor'],60,4,'Lightning hits enemy ground forces for up to 145 damage.'),
- renew:power('Second wind','wayfarer','verdantMend',15,['shield'],95,10,'Fully restore your units and shield them for 12s.'),
- raid:power('Bomber wing','workshop','raid',15,['bolt'],100,3,'Two bombers drop six bombs across a 14-tile corridor.'),
- tempest:power('Skyfall','invokerTide','brimstoneRain',25,['renew','raid'],150,8,'Seven fiery impacts strike enemies over three seconds.')
+ heal:power('Field medicine','invokerMend','verdantMend',5,[],90,6,'Restore 40% of maximum health to your units.'),
+ fury:power('Battle cry','invokerStone','dawnWave',5,[],120,7,'Your troops deal 35% more weapon damage for 20s.'),
+ labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],135,8,'Your villagers gather and build 50% faster for 35s.'),
+ shield:power('Aegis','renewal','frostNova',10,['heal','fury'],150,7,'Your units take 40% less damage for 20s.'),
+ bolt:power('Thunderbolt','invokerHush','stormArc',10,['fury','labor'],120,4,'Lightning hits enemy ground forces for up to 145 damage.'),
+ renew:power('Second wind','wayfarer','verdantMend',15,['shield'],180,10,'Fully restore your units and shield them for 12s.'),
+ raid:power('Bomber wing','workshop','raid',15,['bolt'],210,3,'Two bombers drop six bombs across a 14-tile corridor.'),
+ tempest:power('Skyfall','invokerTide','brimstoneRain',25,['renew','raid'],300,8,'Seven fiery impacts strike enemies over three seconds.')
 }
 // Override individual entries by civilization index. Every nation starts identical.
 export const byCiv=new Map()
 export const tree=p=>byCiv.get(p.civ)??common
 const supported=w=>!w.room.scenario&&!w.room.stress
-const empty=()=>({spent:0,ready:{},cargo:0})
-export function delivery(w,p,amount){
- if(supported(w)&&amount>0)(p.battleBook??=empty()).cargo+=amount
-}
+const empty=()=>({spent:0,ready:{}})
+const MAX_EVENTS_PER_SEAT=12,MAX_GOD_EVENTS=24
+const eventRoom=(w,p)=>(w.battleEvents||[]).filter(e=>e.i===p.id).length<MAX_EVENTS_PER_SEAT&&(!p.god||(w.battleEvents||[]).filter(e=>e.god).length<MAX_GOD_EVENTS)
+// No points from elapsed time, economy, or match setup. Actual HP removed
+// from a hostile opponent is already capped against their remaining HP by
+// dispatch.damage; the separate God ledger excludes cheat-origin impacts.
+export const DAMAGE_PER_POINT=700
 function wallet(w,p){
  const s=p.battleBook??empty()
- const total=w.tick/300+p.record.damage/600+s.cargo/450
- return {points:5+Math.floor(total)-s.spent,progress:total%1}
+ const damage=Math.max(0,p.record.damage-(p.battleGodDamage||0))
+ const earned=Math.floor(damage/DAMAGE_PER_POINT),spent=s.spent||0
+ // Preserve learned powers in old saves without minting their old time and
+ // cargo points into this wallet. If old spending exceeds the new earned
+ // balance, the next spendable point requires paying off that earlier spend.
+ const nextAt=(Math.max(earned,spent)+1)*DAMAGE_PER_POINT
+ return {points:Math.max(0,earned-spent),progress:Math.max(0,1-(nextAt-damage)/DAMAGE_PER_POINT),damagePerPoint:DAMAGE_PER_POINT,damageToNext:Math.ceil(nextAt-damage)}
 }
 const knows=(s,k)=>Object.hasOwn(s.ready,k)
 const connected=(s,d)=>!d.needs.length||d.needs.some(k=>knows(s,k))
@@ -48,13 +56,13 @@ function strike(w,e){
  for(const u of w.active){
   if(!ground(u)||!w.hostile(e.i,u.i)||!inRange(u,e.x,e.y,e.r))continue
   const falloff=1-.55*Math.hypot(u.x-e.x,u.y-e.y)/e.r
-  damage(w,u,e.amount*falloff*(u.b?.55:1),e.i,0)
+  damage(w,u,e.amount*falloff*(u.b?.55:1),e.i,0,e.god)
  }
 }
 function attack(w,p,k,x,y){
  const hits=[]
  function push(dx,dy,delay,r,amount,lane=0){
-  hits.push({i:p.id,x:x+dx,y:y+dy,t:w.tick+delay,r,amount,lane})
+  hits.push({i:p.id,x:x+dx,y:y+dy,t:w.tick+delay,r,amount,lane,...p.god?{god:true}:{}})
  }
  if(k==='bolt')push(0,0,2,4,145)
  if(k==='raid'){
@@ -73,12 +81,14 @@ export function act(w,p,command,x,y){
  const d=book[k],s=p.battleBook??=empty()
  const fail=msg=>{if(!p.bot)w.note(p.id,msg)}
  if(command.startsWith('pp+')){
+  if(p.god){w.note(p.id,'Every power is temporarily unlocked in God mode.');return true}
   if(knows(s,k)||!connected(s,d)||wallet(w,p).points<d.cost)return fail('Check power points and prerequisites.')
   s.spent+=d.cost
   s.ready[k]=0
   return true
  }
- if(!command.startsWith('pp!')||!knows(s,k)||s.ready[k]>w.tick)return fail('Power unavailable or recharging.')
+ if(!command.startsWith('pp!')||!p.god&&(!knows(s,k)||s.ready[k]>w.tick))return fail('Power unavailable or recharging.')
+ if(!eventRoom(w,p))return fail('Power effect limit reached; wait for an earlier effect to finish.')
  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=w.n||y>=w.n||!visible(w,p,x,y))return fail('Choose visible ground.')
  const hits=attack(w,p,k,x,y)
  if(!attacks.has(k)){
@@ -91,8 +101,8 @@ export function act(w,p,command,x,y){
    if(k==='shield'||k==='renew')u.battleShield=Math.max(u.battleShield||0,w.tick+(k==='shield'?200:120))
   }
  }
- s.ready[k]=w.tick+d.cd
- ;(w.battleEvents??=[]).push({i:p.id,k,t:w.tick,x,y,effect:d.effect,hits})
+ if(knows(s,k))s.ready[k]=w.tick+d.cd
+ ;(w.battleEvents??=[]).push({id:'battle:'+(w.battleSerial=(w.battleSerial||0)+1),i:p.id,k,t:w.tick,x,y,effect:d.effect,hits,...p.god?{god:true}:{}})
  return true
 }
 export function step(w){
@@ -105,7 +115,8 @@ export function report(w,p,vis,watch){
  const events=(w.battleEvents||[]).filter(e=>watch||e.i===p.id||vis[Math.floor(e.x)+w.n*Math.floor(e.y)])
  if(watch)return {battleEvents:events}
  const s=p.battleBook??empty()
- return {battleEvents:events,battleBook:{...wallet(w,p),ready:s.ready,powers:tree(p)}}
+ const powers=tree(p),ready=p.god?Object.fromEntries(Object.keys(powers).map(k=>[k,0])):s.ready
+ return {battleEvents:events,battleBook:{...wallet(w,p),...p.god?{unlimited:true}:{},...eventRoom(w,p)?{}:{blocked:'Power effect limit reached; wait for an earlier effect to finish.'},ready,powers}}
 }
 export function bot(w,p){
  if(!eligible(w,p))return

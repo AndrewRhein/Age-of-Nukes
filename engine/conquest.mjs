@@ -1,4 +1,5 @@
 import {placeSquad} from './squad_production.mjs'
+import {types} from './roster.mjs'
 import {banned} from './doctrine.mjs'
 import {supplyBase} from './oil.mjs'
 import {setEpoch} from './rules.mjs'
@@ -41,6 +42,7 @@ export function deploy(w,p){
    if(assembled&&k==='rifle')return
    const u=w.spawn(producers[i%producers.length],k)
    if(u?.k==='rifle')u.sq=sq??=w.newSquad()
+   else if(u&&types[u.k].specialistSquad){u.sq=w.newSquad();u.squadCapacity=1}
   })
  }
 }
@@ -67,6 +69,7 @@ export function front(w){
    z+=Math.cos(1.32*offset+z+.79*i)*.39
    const x=104+dir*(-z+offset)*Math.SQRT1_2,y=104+dir*(-z-offset)*Math.SQRT1_2
    const u=w.add(i,k,x,y)
+   if(types[k].specialistSquad){u.sq=w.newSquad();u.squadCapacity=1}
    u.angle=i?-Math.PI*.75:Math.PI*.25
    u.turret=u.angle
    if(move)w.order(u,x+dir*6,y+dir*6,null,true)

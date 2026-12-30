@@ -84,7 +84,7 @@ function basic(p,u,key){
  if(key===CANCEL_CAST)return u.invocation.cast?'':'No concentration to cancel.'
  if(!Object.hasOwn(SPELLS,key))return 'Unknown invocation.'
  if(u.invocation.cast)return 'Concentrating. Cancel the current invocation first.'
- if(u.invocation.faith<SPELLS[key].cost)return 'Not enough Faith.'
+ if(!p.god&&u.invocation.faith<SPELLS[key].cost)return 'Not enough Faith.'
  return ''
 }
 function targetBlocked(w,u,point,key){
@@ -114,12 +114,12 @@ export function invoke(w,p,u,key,c){
  // All physical motion ceases while gathering Faith for the invocation.
  // No cost is charged yet; interruption or an invalid final area is free.
  w.clearRoute(u);w.idle(u)
- u.invocation.cast={kind:key,x:point.x,y:point.y,start:w.tick,end:w.tick+CHANNEL,hp:u.hp,fromX:u.x,fromY:u.y}
+ u.invocation.cast={kind:key,x:point.x,y:point.y,start:w.tick,end:w.tick+CHANNEL,hp:u.hp,fromX:u.x,fromY:u.y,...p.god?{god:true}:{}}
  w.note(p.id,SPELLS[key].name+' concentration started.');return true
 }
 function finish(w,u,cast){
  const p=w.players[u.i],spell=SPELLS[cast.kind],why=targetBlocked(w,u,cast,cast.kind)
- if(why||u.invocation.faith<spell.cost){cancel(w,u,(why||'Not enough Faith.')+' Faith retained.');return}
+ if(why||!cast.god&&u.invocation.faith<spell.cost){cancel(w,u,(why||'Not enough Faith.')+' Faith retained.');return}
  let affected=0
  for(const o of w.owned){
   if(o.hp<=0||o.inside||sq(o,cast)>spell.radius**2||protectedAt(w,o))continue
@@ -134,7 +134,8 @@ function finish(w,u,cast){
   }
  }
  if(!affected){cancel(w,u,'No unprotected eligible civilian targets. Faith retained.');return}
- u.invocation.faith-=spell.cost;u.invocation.cast=null
+ if(!cast.god)u.invocation.faith-=spell.cost
+ u.invocation.cast=null
  ;(w.invocationEvents??=[]).push({kind:cast.kind,x:cast.x,y:cast.y,radius:spell.radius,t:w.tick,end:w.tick+EVENT_TIME})
  w.note(p.id,spell.name+' affected '+affected+' civilian '+(cast.kind==='invokerHush'?'workers.':cast.kind==='invokerTide'?'vessels.':'sites.'))
 }
@@ -147,7 +148,7 @@ export function tickUnit(w,u){
   if(w.tick>=cast.end)finish(w,u,cast)
   return true
  }
- if(!u.inside)state.faith=Math.min(FAITH_CAP,state.faith+faithRate(w,u))
+ if(!u.inside&&!w.players[u.i].god)state.faith=Math.min(FAITH_CAP,state.faith+faithRate(w,u))
  return false
 }
 // Pauses half of labor ticks, not movement, loaded returns or delivery.
@@ -166,6 +167,6 @@ export function tideActive(w,u){
 export function report(w,p,u){
  if(!caster(p,u))return null
  const state=u.invocation,cast=state.cast
- return {faith:state.faith/10,cap:FAITH_CAP/10,recharge:faithRate(w,u),range:RANGE,channel:CHANNEL,cast:cast?{kind:cast.kind,x:cast.x,y:cast.y,start:cast.start,end:cast.end}:null,
+ return {faith:(p.god?FAITH_CAP:state.faith)/10,cap:FAITH_CAP/10,...p.god?{unlimited:true}:{},recharge:p.god?0:faithRate(w,u),range:RANGE,channel:CHANNEL,cast:cast?{kind:cast.kind,x:cast.x,y:cast.y,start:cast.start,end:cast.end}:null,
   options:Object.fromEntries(Object.entries(SPELLS).map(([k,d])=>[k,{cost:d.cost/10,radius:d.radius,duration:d.duration||0,water:!!d.water,blocked:basic(p,u,k)}])),cancel:basic(p,u,CANCEL_CAST)}
 }

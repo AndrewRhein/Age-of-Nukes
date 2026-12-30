@@ -349,7 +349,7 @@ console.log('Pass: workers attack on order, hit back when attacked, never pick f
 {
  const d=types.dog
  assert(d&&types.townCenter.train.includes('dog')&&!types.camp.train.includes('dog')&&!d.damage&&d.speed>types.scout.speed&&d.vision>=types.rifle.vision)
- assert(d.woods&&d.cost.reduce((a,b)=>a+b,0)<types.scout.cost.reduce((a,b)=>a+b,0))
+ assert(d.woods&&d.cost.reduce((a,b)=>a+b,0)<types.scout.cost.reduce((a,b)=>a+b,0)/types.scout.squad)
  // A solid band of forest: a rifleman cannot cross, a dog runs straight through.
  const w=arena()
  for(let y=1;y<N-1;y++)for(let x=104;x<108;x++)w.node(x,y,1)

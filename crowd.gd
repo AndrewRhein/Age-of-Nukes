@@ -536,7 +536,9 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if fresh:p.ground0=p.ground1
  elif deck_changed:p.ground0=vis.deck_height(x0,z0)
  # A deck change may regenerate the same step. Count a shot once for it.
- if b[16]!=a[16] and (not same_rows or p.fired!=t1):
+ # The existing leader atlases have no authored melee clip. Do not show
+ # rifle recoil as a punch; retain the genuine idle/run/fall poses.
+ if b[1]!="president" and b[16]!=a[16] and (not same_rows or p.fired!=t1):
   p.fired=t1
   rig.shots=rig.get("shots",0)+1
  var first:=Vector3(x0,z0,a[5])

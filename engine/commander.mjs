@@ -6,7 +6,7 @@
 //  forces.mjs    training and research, picked to counter what it has seen
 //  counters.mjs  what beats what, from the shared unit stats
 //  warfare.mjs   the main army, defense, raids, landings and air strikes
-import {types} from './roster.mjs'
+import {types,queueMembers} from './roster.mjs'
 import {aiTarget,localHandicaps} from './handicaps.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
@@ -140,7 +140,7 @@ export function commandBase(w,p){
  for(const a of own){
   count[a.k]=(count[a.k]||0)+1
   if(a.b&&!a.build)done[a.k]=(done[a.k]||0)+1
-  for(const q of a.q)count[q.k]=(count[q.k]||0)+1
+  for(const q of a.q)count[q.k]=(count[q.k]||0)+(types[q.k].specialistSquad?queueMembers(q):1)
  }
  // Anything armed that has come close to our people or our buildings.
  const homes=sites.filter(a=>!types[a.k].surface&&!a.plan)

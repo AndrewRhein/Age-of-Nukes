@@ -107,6 +107,28 @@ func run():
   await redraw(g);check(not read_button(g,["powerbook","harvest","cast"]).has_area(),"Cooldown offers repeated cast")
   n=g.writes.size();press(g,KEY_ESCAPE);check(g.desk.page=="" and g.writes.size()==n,"Esc did not close without commands")
   g.state.powerbook=fixture()
+ # God overlay casts even an active ability without spending permanent
+ # points, and a stale God-only button cannot send after God mode ends.
+ g.state.powerbook=fixture()
+ g.state.powerbook.unlimited=true
+ g.state.powerbook.points=0
+ for key in UI.KEYS:
+  g.state.powerbook.powers[key].unlocked=true
+  g.state.powerbook.powers[key].unlockBlocked="Temporarily unlocked in God mode."
+  g.state.powerbook.powers[key].castBlocked=""
+ g.state.powerbook.powers.harvest.active=250
+ await redraw(g)
+ check(click(g,["page","powerbook"]),"God mode Powerbook unavailable")
+ await redraw(g)
+ check(click(g,["powerbook","harvest","cast"]),"Active God power cannot refresh instantly")
+ check(g.writes[-1].data.what=="cast:harvest","Wrong God cast command")
+ await redraw(g);click(g,["page","powerbook"]);await redraw(g)
+ var stale_god=read_button(g,["powerbook","mason","cast"])
+ g.state.powerbook=fixture()
+ var before_exit=g.writes.size()
+ mouse(g,stale_god.get_center());mouse(g,stale_god.get_center(),false)
+ check(g.writes.size()==before_exit,"Stale temporary God power remained actionable")
+ press(g,KEY_ESCAPE)
  # Unsupported snapshot removes an open page; stale regions can't authorize.
  g.size=Vector2(1024,600);await redraw(g);click(g,["page","powerbook"]);await redraw(g)
  var previous=g.state.duplicate(true);g.state.erase("powerbook");g.desk.receive(g.state,previous)

@@ -567,7 +567,7 @@ func draw():
  button(Rect2(x+247,43,36,25),"F3",["page","teams"])
  if PowerbookUI.available(g):
   var data=g.state.powerbook
-  button(PowerbookUI.strip_rect(g),"Powerbook  •  %d Influence available"%data.points,["page","powerbook"],data.points>0,13)
+  button(PowerbookUI.strip_rect(g),"Powerbook  •  Unlimited Influence" if data.get("unlimited",false) else "Powerbook  •  %d Influence available"%data.points,["page","powerbook"],data.get("unlimited",false) or data.points>0,13)
  var y=alert_top()
  var events=g.state.get("dispatch",[])
  for j in range(events.size()-1,-1,-1):

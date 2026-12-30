@@ -94,7 +94,7 @@ types.university.train.pop()
 // production menu. The actual World supplies the conditional order.
 unit('prophet','Prophet','worker','townCenter',100,2.15,12,0,0,0,[80,0,0,0,50],8,'Standard Solo test caster. Seventeen fictional powers share a 15-second recharge per Prophet; God mode bypasses recharge.',{pop:1,civilian:true,magicLocal:true,visualTest:true,look:'worker',grow:1.13})
 types.townCenter.train.pop()
-unit('president','Donald Trump','president','hq',350,2.55,14,0,0,0,[180,0,0,0,250],25,'Unarmed hero. Orders two heavy bombers to strike within his own sight every 45 seconds.',{limit:1,hero:true,pop:1})
+unit('president','Donald Trump','president','hq',350,2.55,14,.8,8,12,[180,0,0,0,250],25,'Basic melee against ground personnel. Orders two heavy bombers to strike within his own sight every 120 seconds.',{limit:1,hero:true,pop:1,melee:true})
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','port',325,.8,14,0,0,0,[0,100,55],12,'Right-click another naval yard. Brings Steel home.',{sea:true,pop:2})
@@ -209,6 +209,16 @@ for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b){
  d.hp=Math.round(d.hp*.85)
  if(d.damage)d.damage=Math.round(d.damage*.85*10)/10
 }
+// The rifle squad remains the 15-member mainline unit. Specialists train
+// as smaller two-rank squads. Keep the former per-member price/statistics
+// and population, not the former one-person price for a multi-person order.
+// Retain old single-member quotes for paid legacy queues without receipts.
+for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,medic:2,engineer:3,scout:4,operator:2,special:6,flamer:6})){
+ const d=types[k]
+ d.specialistSquad=true;d.squad=count;d.singleCost=d.cost.slice();d.singleTime=d.time
+ d.cost=d.cost.map(v=>v*count);d.pop=count;d.time=Math.ceil(d.time*count*.65)
+ d.desc='Squad of '+count+'; listed combat statistics are per member. '+d.desc
+}
 for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
 addGathering(types)
 addMunicipal(types)
@@ -236,6 +246,12 @@ export const QUEUE_LIMIT=25
 // order's population and price.
 export const members=k=>types[k]?.squad||1
 export const share=k=>(types[k]?.pop||1)/members(k)
+// The old save queue contained one member of every specialist kind, but
+// an ordinary unmarked rifle order always meant its whole squad.
+export const queueMembers=q=>q.members??(q.k==='rifle'?members(q.k):1)
+export const queuePopulation=q=>Math.ceil(share(q.k)*queueMembers(q))
+export const queueDuration=(p,q)=>types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleTime:spec(p,q.k).time
+export const queuePrice=(p,q)=>q.paid||(types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.

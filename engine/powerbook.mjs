@@ -45,7 +45,6 @@ export function earnRaw(w,p,u){
 }
 function availability(w,p){
  if(!living(w,p))return expandedRoom(w.room)?'Powerbook is available only in an active Standard match.':'Powerbook is available only in active Standard Solo.'
- if(p.god)return 'Powerbook is disabled in God mode.'
  if(!(p.sites.hq||p.sites.townCenter))return 'Requires a completed headquarters or town center.'
  return ''
 }
@@ -53,12 +52,13 @@ function reason(w,p,k,s,unlock){
  const blocked=availability(w,p);if(blocked)return blocked
  const d=powers(w)[k];if(!d)return 'Unknown power.'
  if(unlock){
+  if(p.god)return 'Temporarily unlocked in God mode.'
   if(s.unlocked[k])return 'Already unlocked.'
   if(d.need&&!s.unlocked[d.need])return 'Unlock '+title[d.need]+' first.'
   if(balance(w,s)<d.cost)return 'Need '+d.cost+' Influence point'+(d.cost===1?'':'s')+'.'
  }else{
-  if(!s.unlocked[k])return 'Unlock this power first.'
-  const left=Math.max(0,(s.ready[k]||0)-w.tick)
+  if(!p.god&&!s.unlocked[k])return 'Unlock this power first.'
+  const left=p.god?0:Math.max(0,(s.ready[k]||0)-w.tick)
   if(left)return 'Ready in '+time(left)+'.'
   if(k==='renewal'&&!w.owned.some(u=>patient(u,p)))return 'No injured eligible civilian workers.'
   if(k==='wayfarer'){
@@ -68,12 +68,21 @@ function reason(w,p,k,s,unlock){
  }
  return ''
 }
+// God mode never spends/gives Influence or installs permanent unlocks.
+// Transient cheat buffs are separate from paid/earned spells and cease on exit.
+export function godTransition(p,on){
+ if(!on&&p.influence){
+  delete p.influence.godUntil
+  if(p.influence.event?.god)p.influence.event=null
+ }
+}
+const activeUntil=(p,s,k)=>Math.max(s.until[k]||0,p.god?s.godUntil?.[k]||0:0)
 export function report(w,p){
  if(!supported(w,p))return null
  const s=p.influence??empty(),n=earned(w,s),m=milestones(w),next=m[n]??0,from=m[n-1]??0
  const raw=s.rawMilli/1000
- return {...expandedRoom(w.room)?{expanded:true,readOnly:!!w.room.watch,seat:p.id}: {},points:balance(w,s),earned:n,max:m.length,raw,next,progress:next?Math.max(0,Math.min(1,(raw-from)/(next-from))):1,
-  powers:Object.fromEntries(Object.entries(powers(w)).map(([k,d])=>[k,{cost:d.cost,need:d.need,unlocked:!!s.unlocked[k],remaining:Math.max(0,(s.ready[k]||0)-w.tick),active:!p.god?Math.max(0,(s.until[k]||0)-w.tick):0,unlockBlocked:reason(w,p,k,s,true),castBlocked:reason(w,p,k,s,false)}])),
+ return {...expandedRoom(w.room)?{expanded:true,readOnly:!!w.room.watch,seat:p.id}: {},points:balance(w,s),...p.god?{unlimited:true}:{},earned:n,max:m.length,raw,next,progress:next?Math.max(0,Math.min(1,(raw-from)/(next-from))):1,
+  powers:Object.fromEntries(Object.entries(powers(w)).map(([k,d])=>[k,{cost:d.cost,need:d.need,unlocked:!!p.god||!!s.unlocked[k],remaining:p.god?0:Math.max(0,(s.ready[k]||0)-w.tick),active:Math.max(0,activeUntil(p,s,k)-w.tick),unlockBlocked:reason(w,p,k,s,true),castBlocked:reason(w,p,k,s,false)}])),
   ...s.event&&w.tick-s.event.tick<24?{event:s.event}:{}}
 }
 export function act(w,p,what){
@@ -113,15 +122,18 @@ export function act(w,p,what){
   w.recount()
  }
  const s=state(p)
- s.ready[k]=w.tick+d.cooldown
- if(d.duration)s.until[k]=w.tick+d.duration
- s.event={key:k,tick:w.tick,markers}
+ if(s.unlocked[k])s.ready[k]=w.tick+d.cooldown
+ if(d.duration){
+  if(p.god)(s.godUntil??={})[k]=w.tick+d.duration
+  else s.until[k]=w.tick+d.duration
+ }
+ s.event={key:k,tick:w.tick,markers,...p.god?{god:true}:{}}
  w.note(p.id,title[k]+(k==='renewal'?`: restored ${markers.length} civilian worker${markers.length===1?'':'s'}.`:k==='wayfarer'?`: welcomed ${markers.length} civilian worker${markers.length===1?'':'s'}.`:' activated.'))
  return true
 }
 // Keep normal rates identical when inactive. Relative +25% (time ÷1.25)
 // uses the existing selected pace/technology before rounding to game ticks.
-const active=(w,p,key)=>p.influence?.until?.[key]>w.tick&&!p.god&&living(w,p)
+const active=(w,p,key)=>!!p.influence&&activeUntil(p,p.influence,key)>w.tick&&living(w,p)
 export function gatheringRate(w,p,r,u){
  return [0,1,2].includes(r)&&u.k==='worker'&&u.i===p.id&&u.hp>0&&!u.inside&&!u.defending&&active(w,p,'harvest')?1.25:1
 }

@@ -59,9 +59,9 @@ hero.hit=w.tick-50
  assert.deepEqual(corrected.players[0].workday,rejoined.players[0].workday)
  assert.deepEqual(status(0,corrected),status(0,rejoined))
  assert.equal(status(0,corrected).remaining,184)
- assert.equal(status(0,corrected).cooldown,884)
+ assert.equal(status(0,corrected).cooldown,1484)
 }
-assert(invoke());assert.equal(status().remaining,200);assert.equal(status().cooldown,900);assert(status().active)
+assert(invoke());assert.equal(status().remaining,200);assert.equal(status().cooldown,1500);assert(status().active)
 assert.equal(status(1).remaining,0);assert.equal(q.workday,undefined)
 const stamp={...p.workday}
 assert(!invoke());assert.deepEqual(p.workday,stamp)

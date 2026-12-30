@@ -132,7 +132,7 @@ export function resolve(w){
    // Artillery does 20% less to buildings than it did.
    if((s.k==='arty'||s.k==='mlrs'||s.k==='superArty')&&v.b)amount*=.8
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
-   damage(w,v,amount,s.i,s.from)
+   damage(w,v,amount,s.i,s.from,s.god)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
     p.lastNote=w.tick;w.note(v.i,label(p.civ,v.k)+' under bombardment')
    }

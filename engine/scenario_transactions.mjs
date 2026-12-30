@@ -130,7 +130,7 @@ export function applyScenario(input,expectedHash,rawOps){
   if(!extra)return [i,k,x,y]
   if(site){const turn=int(r[4],0,3,'Quarter turn');if(k!=='airport'&&turn!==0)fail('Only airports support quarter-turn rotation.');return [i,k,x,y,turn]}
   const group=r[4]
-  if(types[k].squad)int(group,1,MAX_UNITS,'Squad group ID')
+  if(types[k].squad){if(group!==null||!types[k].specialistSquad)int(group,1,MAX_UNITS,'Squad group ID')}
   else if(group!==null)fail('An individual unit must have a null group.')
   return [i,k,x,y,group]
  }
