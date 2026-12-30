@@ -45,6 +45,17 @@ var row_order=[]
 var sort_headers={}
 var sort_column=""
 var sort_descending=false
+const MIN_ROW=34.
+const GUTTER=22.
+var row_scroll:ScrollContainer
+var row_body:Control
+var row_origin=Vector2.ZERO
+var row_step=MIN_ROW
+var legend_scroll:ScrollContainer
+var legend_body:Control
+var legend_origin=Vector2.ZERO
+var legend_step=MIN_ROW
+var scroll_hint:Label
 
 static func clock(t):
  if t<0:return "—"
@@ -264,7 +275,9 @@ func build(game):
  score_column=OBJECTIVE_COLUMNS.get(victory,"")
  if deadline_note(g):score_column="Side value"
  var objective=g.result_objective()
- cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
+ var caption=cell("%s    /    %s    /    %s"%[objective,g.db.maps[int(g.session.map)],clock(g.state.tick)],x+width-470,y+12,470,38,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT)
+ caption.mouse_filter=Control.MOUSE_FILTER_STOP
+ caption.tooltip_text=caption.text
  var span=(width+6)/TABS.size()
  for j in TABS.size():
   g.button(TABS[j],x+j*span,y+64,span-6,39,g.show_results.bind(j),j==tab)
@@ -274,6 +287,9 @@ func build(game):
  var bottom=frame.end.y-66
  var note=cell(score_note() if tab==0 else economy_note() if tab==2 else NOTES[tab],x,bottom-7,width-330,56,g.FADE,HORIZONTAL_ALIGNMENT_LEFT,14)
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ if extent.x<1100:note.add_theme_font_size_override("font_size",12)
+ note.mouse_filter=Control.MOUSE_FILTER_STOP
+ note.tooltip_text=note.text
  g.button("Battlefield",x+width-310,bottom,146,40,g.show_results.bind(-1)).tooltip_text="Return to the map   ·   Esc"
  g.button("Return to editor" if g.has_method("can_return_to_scenario_editor") and g.can_return_to_scenario_editor() else "Leave match",x+width-154,bottom,154,40,g.end_match,true)
 
@@ -378,7 +394,7 @@ func sort_header(text,x,y,w,h,align=HORIZONTAL_ALIGNMENT_RIGHT):
  var b=g.button(display,x,y,w,h,choose_sort.bind(text))
  # Leave focus on the results overlay so Left/Right still switch tabs.
  b.alignment=align
- b.add_theme_font_size_override("font_size",14 if w>=100 else 12)
+ b.add_theme_font_size_override("font_size",14 if w>=112 else 12)
  b.add_theme_color_override("font_color",g.GOLD if active else g.FADE)
  var styles={"normal":g.skin(Color("293d46") if active else Color("132630"),Color("b49b68") if active else Color("344957")),
   "hover":g.skin(Color("385468"),g.GOLD),"pressed":g.skin(Color("142535"),g.GOLD)}
@@ -399,53 +415,113 @@ func sort_header(text,x,y,w,h,align=HORIZONTAL_ALIGNMENT_RIGHT):
  elif tab==2 and economy_view==2 and text in COMMODITIES:b.tooltip_text+=" · actual balance at own exit"
  sort_headers[text]=b
 
+# Native clipping keeps the table and timeline legend independently usable
+# with twelve seats on short windows. Headers and the graph never scroll.
+func scroll_body(rect,height):
+ var pane=g.mount(ScrollContainer.new(),rect.position.x,rect.position.y,rect.size.x,rect.size.y)
+ pane.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ pane.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+ pane.mouse_filter=Control.MOUSE_FILTER_STOP
+ var body=Control.new()
+ body.mouse_filter=Control.MOUSE_FILTER_PASS
+ body.custom_minimum_size=Vector2(maxf(1.,rect.size.x-GUTTER),maxf(rect.size.y,height))
+ pane.add_child(body)
+ return [pane,body]
+
+func in_body(n,body,origin):
+ var pos=n.position-origin
+ n.reparent(body,false)
+ n.position=pos
+ return n
+
+func draw_rows():
+ for i in stripes.size():
+  var r=Rect2(stripes[i].position-row_origin,stripes[i].size)
+  row_body.draw_rect(r,Color("1e3440") if i%2==0 else Color("152835"))
+  row_body.draw_rect(Rect2(r.position,Vector2(5,r.size.y)),g.vis.palette[stripe_seats[i]])
+ for i in bars.size():
+  row_body.draw_rect(Rect2(bars[i].position-row_origin,bars[i].size),g.vis.palette[bar_seats[i]])
+
+func update_scroll_hint(_value=0.):
+ if not is_instance_valid(scroll_hint):return
+ var pane=legend_scroll if tab==5 else row_scroll
+ if not is_instance_valid(pane):return
+ var bar=pane.get_v_scroll_bar()
+ var step=legend_step if tab==5 else row_step
+ if bar.max_value<=bar.page:
+  scroll_hint.text="%d commanders"%rows.size()
+ else:
+  var first=clampi(floori(bar.value/step)+1,1,rows.size())
+  var last=clampi(ceili((bar.value+bar.page)/step),first,rows.size())
+  scroll_hint.text="%d–%d / %d commanders  ·  PgUp/PgDn"%[first,last,rows.size()]
+
+func attach_scroll_hint(pane,rect):
+ scroll_hint=cell("",rect.position.x,rect.position.y,rect.size.x,rect.size.y,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,12)
+ pane.get_v_scroll_bar().value_changed.connect(update_scroll_hint)
+ pane.get_v_scroll_bar().changed.connect(update_scroll_hint)
+ update_scroll_hint.call_deferred()
+
 func table(area):
  var x=area.position.x
  var y=area.position.y
- var step=minf(48.,floor((area.size.y-34.)/rows.size()))
  var columns=data_columns()
  if tab==0 and score_column:columns=columns+[score_column]
- var span=(area.size.x-392.)/columns.size()
+ # Reserve the same scrollbar gutter in the header and the body and
+ # favour the numerical comparison on compact widths.
+ var available=area.size.x-GUTTER
+ var commander_width=clampf(available*.205,146.,226.)
+ var nation_width=clampf(available*.135,104.,144.)
+ var first_value=x+commander_width+nation_width+12
+ var span=(x+available-first_value)/columns.size()
  order_rows()
- sort_header("Commander",x+10,y,226,28,HORIZONTAL_ALIGNMENT_LEFT)
- sort_header("Nation",x+238,y,144,28,HORIZONTAL_ALIGNMENT_LEFT)
+ sort_header("Commander",x+10,y,commander_width-4,28,HORIZONTAL_ALIGNMENT_LEFT)
+ sort_header("Nation",x+commander_width+12,y,nation_width-4,28,HORIZONTAL_ALIGNMENT_LEFT)
  for j in columns.size():
-  sort_header(columns[j],x+384+j*span,y,span-8,28)
+  sort_header(columns[j],first_value+j*span,y,span-6,28)
+ var body_rect=Rect2(x,y+34,area.size.x,area.size.y-54)
+ row_origin=body_rect.position
+ row_step=clampf(floor(body_rect.size.y/maxi(1,rows.size())),MIN_ROW,48.)
+ var parts=scroll_body(body_rect,row_step*rows.size())
+ row_scroll=parts[0]
+ row_body=parts[1]
+ row_body.draw.connect(draw_rows)
+ attach_scroll_hint(row_scroll,Rect2(x,area.end.y-19,area.size.x-GUTTER,19))
  var top=1.
  for r in rows:top=maxf(top,r.total)
  for display_index in row_order.size():
   var i=row_order[display_index]
   var player=g.session.players[i]
-  var pos=y+34+display_index*step
-  var stripe=Rect2(x,pos,area.size.x,step-2)
+  var pos=row_origin.y+display_index*row_step
+  var stripe=Rect2(x,pos,available,row_step-2)
   stripes.append(stripe)
   stripe_seats.append(i)
-  var name_label=cell(commander(i),x+18,pos,218,step-2,g.GOLD if won(i) else g.LIGHT)
+  var name_label=in_body(cell(commander(i),x+18,pos,commander_width-12,row_step-2,g.GOLD if won(i) else g.LIGHT),row_body,row_origin)
   name_label.mouse_filter=Control.MOUSE_FILTER_STOP
   name_label.tooltip_text=commander(i)+("   ·   "+rows[i].reason if rows[i].reason else "")
-  cell(g.db.nations[int(player.civ)][0],x+244,pos,142,step-2,g.FADE)
+  var nation_name=g.db.nations[int(player.civ)][0]
+  var nation_label=in_body(cell(nation_name,x+commander_width+14,pos,nation_width-6,row_step-2,g.FADE),row_body,row_origin)
+  nation_label.mouse_filter=Control.MOUSE_FILTER_STOP
+  nation_label.tooltip_text=nation_name
   var entries=values(i)
   for j in entries.size():
    var entry=entries[j]
-   var left=x+384+j*span
+   var left=first_value+j*span
    var value="—" if entry==null else entry if entry is String else side_value(entry) if tab==2 else str(int(entry))
    var timed=tab==0 and j==5 and score_column=="Side value"
    var race=tab==0 and j==5 and score_column=="Race %"
    var key=timed or race or (tab==0 and j in [0,3])
-   var label=cell(value,left,pos,span-8,step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
-   if tab==2:
-    label.mouse_filter=Control.MOUSE_FILTER_STOP
-    label.tooltip_text=economy_tooltip(i,j,entry)
+   var label=in_body(cell(value,left,pos,span-6,row_step-2,g.GOLD if key and won(i) else g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT),row_body,row_origin)
+   label.mouse_filter=Control.MOUSE_FILTER_STOP
+   label.tooltip_text=columns[j]+": "+value
+   if tab==2:label.tooltip_text=economy_tooltip(i,j,entry)
    if timed:
-    label.mouse_filter=Control.MOUSE_FILTER_STOP
     label.tooltip_text="Out before scoring at the time limit."
     if rows[i].has("investment"):
      label.tooltip_text="This commander contributed %s of %s at the deadline. Unspent resources are excluded."%[side_value(rows[i].investment),value]
    if race and rows[i].has("prosperityEarned"):
-    label.mouse_filter=Control.MOUSE_FILTER_STOP
     label.tooltip_text="This commander earned %s. Team earned %s of %s."%[side_value(rows[i].prosperityEarned),side_value(rows[i].prosperitySide),side_value(rows[i].prosperityGoal)]
    if tab==0 and j==3:
-    bars.append(Rect2(left+6,pos+step-6,(span-14)*rows[i].total/top,2))
+    bars.append(Rect2(left+6,pos+row_step-6,(span-14)*rows[i].total/top,2))
     bar_seats.append(i)
 
 func select_line(i):
@@ -495,6 +571,8 @@ func inspect_sample(index):
  var tick=ticks[index]
  stamp.text="Population   ·   %s.%d"%[clock(tick),tick%10]+("   ·   Pinned" if pinned else "")
  objective_label.text=sample_objective(sample)
+ objective_label.tooltip_text=objective_label.text
+ stamp.tooltip_text=stamp.text
  for i in rows.size():
   var row=rows[i]
   counts[i].text="Out" if tick>row.end else str(int(row.pop if tick==row.end else sample[i+1]))
@@ -505,7 +583,15 @@ func pin_sample(index):
  inspect_sample(clampi(index,0,ticks.size()-1))
 
 func _unhandled_key_input(event):
- if tab!=5 or ticks.is_empty() or not event.pressed:return
+ if not event.pressed:return
+ if event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+  var pane=legend_scroll if tab==5 else row_scroll
+  if is_instance_valid(pane):
+   var bar=pane.get_v_scroll_bar()
+   bar.value+=(-1 if event.keycode==KEY_PAGEUP else 1)*maxf(1.,bar.page-MIN_ROW)
+   get_viewport().set_input_as_handled()
+  return
+ if tab!=5 or ticks.is_empty():return
  match event.keycode:
   KEY_UP:pin_sample(sample_index-1)
   KEY_DOWN:pin_sample(sample_index+1)
@@ -533,22 +619,36 @@ func _gui_input(event):
  if index>0 and at-ticks[index-1]<=ticks[index]-at:index-=1
  if click or index!=sample_index:inspect_sample(index)
 
+func draw_legend():
+ for i in legend.size():
+  var colour=g.vis.palette[i].lightened(.12)
+  legend_body.draw_rect(Rect2(legend[i].position-Vector2(14,0),Vector2(7,legend[i].size.y)),colour)
+
 func timeline(area):
- var step=minf(46.,floor(area.size.y/rows.size()))
  var peak=1
+ var legend_rect=Rect2(area.position,Vector2(270,area.size.y-20))
+ legend_origin=legend_rect.position
+ legend_step=clampf(floor(legend_rect.size.y/maxi(1,rows.size())),MIN_ROW,46.)
+ var parts=scroll_body(legend_rect,legend_step*rows.size())
+ legend_scroll=parts[0]
+ legend_body=parts[1]
+ legend_body.draw.connect(draw_legend)
+ attach_scroll_hint(legend_scroll,Rect2(area.position+Vector2(0,area.size.y-19),Vector2(270,19)))
  for i in rows.size():
   peak=maxi(peak,int(rows[i].peak))
-  var pos=area.position+Vector2(16,step*i)
-  var b=g.button(commander(i),pos.x,pos.y,188,step-4,select_line.bind(i))
+  var pos=legend_origin+Vector2(16,legend_step*i)
+  var b=in_body(g.button(commander(i),pos.x,pos.y,175,legend_step-4,select_line.bind(i)),legend_body,legend_origin)
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.toggle_mode=true
+  b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
   b.tooltip_text="%s   ·   Peak %d   ·   Last active %s"%[commander(i),rows[i].peak,clock(rows[i].end)]
   if rows[i].reason:b.tooltip_text+="   ·   "+rows[i].reason
   legend.append(b)
-  counts.append(cell("",pos.x+190,pos.y,46,step-4,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14))
+  counts.append(in_body(cell("",pos.x+177,pos.y,46,legend_step-4,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14),legend_body,legend_origin))
  graph=Rect2(area.position+Vector2(316,40),area.size-Vector2(352,82))
  stamp=cell("",graph.position.x,area.position.y,232,26,g.GOLD,HORIZONTAL_ALIGNMENT_LEFT,14)
  objective_label=cell("",graph.position.x+236,area.position.y,graph.size.x-236,26,g.LIGHT,HORIZONTAL_ALIGNMENT_RIGHT,14)
+ for heading in [stamp,objective_label]:heading.mouse_filter=Control.MOUSE_FILTER_STOP
  for sample in g.state.results.history:ticks.append(int(sample[0]))
  var ceiling=maxi(4,ceili(peak/4.)*4)
  var duration=maxf(1.,g.state.tick)
@@ -581,11 +681,6 @@ func _draw():
  draw_rect(frame,Color("0c1b27"))
  draw_rect(frame,g.GOLD,false,1.5)
  draw_line(frame.position+Vector2(26,frame.size.y-80),frame.end-Vector2(26,80),Color("344957"))
- for i in stripes.size():
-  var r=stripes[i]
-  draw_rect(r,Color("1e3440") if i%2==0 else Color("152835"))
-  draw_rect(Rect2(r.position,Vector2(5,r.size.y)),g.vis.palette[stripe_seats[i]])
- for i in bars.size():draw_rect(bars[i],g.vis.palette[bar_seats[i]])
  if tab!=5:return
  draw_rect(graph,Color("091621"))
  for j in 5:
@@ -593,7 +688,6 @@ func _draw():
   draw_line(Vector2(graph.position.x,y),Vector2(graph.end.x,y),Color("334854"))
  for i in paths.size():
   var colour=g.vis.palette[i].lightened(.12)
-  draw_rect(Rect2(legend[i].position-Vector2(14,0),Vector2(7,legend[i].size.y)),colour)
   if i!=highlight:plot(i,Color(colour,.2 if highlight>=0 else 1.))
  if highlight>=0:plot(highlight,g.vis.palette[highlight].lightened(.25))
  if sample_index<0:return

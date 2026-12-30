@@ -133,7 +133,7 @@ func run():
  if b:
   key(g,KEY_ESCAPE);await process_frame
   check(not g.deck.tree_open and not is_instance_valid(g.deck.research_browser),"Escape must close guide")
- g.session.watch=true;g.session.seat=1;g.state.tech={};g.state.locks={};g.state.researchPrices={};g.state.stock=[1000,1000,1000,1000,1000]
+ g.session.watch=true;g.session.seat=1;g.state.researchSeat=1;g.state.tech={};g.state.locks={};g.state.researchPrices={};g.state.stock=[1000,1000,1000,1000,1000]
  b=await open_browser(g)
  if b:
   check(b.entries.miningII.status=="Available" and b.entries.agricultureII.status=="Needs building" and b.locate.disabled,"Followed observer seat uses wrong data / permits locate")
@@ -172,7 +172,7 @@ func run():
     root.size=Vector2i(display);g.size=display;b.arrange();await process_frame;await process_frame;bounds(g,b)
    check(g.sent.is_empty(),"Read-only Municipal guide issued game order")
    key(g,KEY_ESCAPE);await process_frame
-  g.session.watch=true;g.session.seat=11;g.units[12][2]=11
+  g.session.watch=true;g.session.seat=11;g.state.researchSeat=11;g.units[12][2]=11
   b=await open_browser(g)
   if b:
    check(b.entries.size()==14 and b.locate.disabled,"Watch Municipal guide wrong scope")
