@@ -1336,7 +1336,9 @@ func damaged_material(base,tile,slot,seat,level,tiles):
 
 func advance_fire(rig,u,model,angle,dt):
  if u[16]!=rig.last:
-  rig.fire=0.
+  # Native leader sheets have no authored melee clip yet. Preserve their
+  # real idle/run poses instead of using the generic rifle recoil pose.
+  if u[1]!="president":rig.fire=0.
   rig.last=u[16]
   rig.shots=rig.get("shots",0)+1
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle

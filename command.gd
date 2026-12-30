@@ -970,6 +970,7 @@ func actions():
    title="Hero abilities"
    slots=["airstrike","stop","vision"]
    if group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
+   slots.append("attack")
    suffix="Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
@@ -1492,9 +1493,9 @@ func stats(u,x,y,w,civ,friendly):
  var d=spec(k,civ)
  var list=[]
  if d.get("damage",0)>0:
-  var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
+  var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and k!="president" and g.state.tech.get("guns",false) else 1.)
   list.append([9,"Attack",str(snappedf(dmg,.01))])
-  list.append([22,"Range",str(snappedf(d.range,.01))])
+  list.append([22,"Range","Contact" if k=="president" else str(snappedf(d.range,.01))])
   list.append(["attackRate","Reload","%.1fs"%(d.delay*.1)])
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
@@ -1548,7 +1549,9 @@ func stats(u,x,y,w,civ,friendly):
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
- if not d.get("b",false) and d.get("damage",0):
+ if k=="president" and d.get("melee",false):
+  tail="Basic melee · Right-click hostile ground personnel"
+ elif not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
  if d.get("sub",false) and friendly and u.size()>34 and u[34]:
   var sub=u[34]

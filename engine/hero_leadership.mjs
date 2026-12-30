@@ -16,7 +16,7 @@ export function leadership(p){
 }
 
 export function mentoring(w,hero){
- return !!hero&&hero.k==='president'&&hero.hp>0&&!hero.inside&&!w.players[hero.i].dead&&hero.job==='idle'&&rested(w,hero)
+ return !!hero&&hero.k==='president'&&hero.hp>0&&!hero.inside&&!w.players[hero.i].dead&&hero.job==='idle'&&!hero.move&&w.tick-(hero.fired??-Infinity)>=QUIET_TICKS&&rested(w,hero)
 }
 
 // Called immediately before a genuine delivery empties the worker's cargo.

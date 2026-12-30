@@ -37,7 +37,7 @@ hero.hit=w.tick-50;worker.cargo=35;mentorDelivery(w,worker);assert.equal(p.heroX
 worker.cargo=150;mentorDelivery(w,worker);assert.equal(leadership(p).level,3);assert.equal(leadership(p).stewardship,10)
 worker.cargo=1000;mentorDelivery(w,worker);assert.equal(p.heroXp,450);assert.equal(leadership(p).level,4);assert.equal(leadership(p).stewardship,15);assert.equal(leadership(p).next,0)
 assert.equal(leadership(q).level,1)
-assert.equal(types.president.damage,0)
+assert(types.president.melee&&types.president.damage>0)
 
 // At rank four a pulse recovers at most six own workers of lowest health.
 // Allies, soldiers, healthy, distant, aboard, defending, freshly treated,

@@ -62,6 +62,11 @@ func run():
  check(button[2][2]=="" and deck.shortcuts.get("Q")=="airstrike" and deck.shortcuts.get("W")=="stop" and deck.shortcuts.get("E")=="vision","Existing keyboard shortcuts changed")
  check(Rect2(0,430,290,170).encloses(button[0]),"Button outside 1024x600 command pane")
  check(game.hud.texts.has("Leadership level 2 required."),"Visible locked state missing")
+ var attacks=deck.buttons.filter(func(b):return b[1]==["do","attack"])
+ check(attacks.size()==1 and deck.shortcuts.get("X")=="attack","Own hero lacks ordinary Attack-move button/hotkey")
+ if attacks:
+  click(deck,attacks[0]);check(game.attack and game.sent.is_empty(),"Attack button did not enter ordinary field intent")
+  game.attack=false
  click(deck,button)
  check(game.sent.is_empty() and deck.local_notice=="Leadership level 2 required.","Locked click sent an order")
  game.state.hero.leadership.level=2

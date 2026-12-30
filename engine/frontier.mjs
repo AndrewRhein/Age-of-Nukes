@@ -1,5 +1,6 @@
 // Neutral life is independent of player seats and of the resource generator's RNG.
 import {types,sight} from './roster.mjs'
+import {attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
@@ -103,7 +104,7 @@ export function wildlife(w){
    // Defenders can shoot back, without abandoning a march or work order.
    for(const a of w.nearby(v,6)){
     const d=types[a.k]
-    if(a.hp<=0||a.inside||a.build||a.job!=='idle'||a.stance==='passive'||a.foe||a.cd||!d.damage||d.only||d.air||d.sea||d.oneWay||a.k==='operator')continue
+    if(a.hp<=0||a.inside||a.build||a.job!=='idle'||a.stance==='passive'||a.foe||attackCooldown(w,a)||!d.damage||d.only||d.air||d.sea||d.oneWay||a.k==='operator')continue
     if(distance(a,v)>(d.melee?w.meleeReach(a,v,a.radius+.47):d.range))continue
     strike(w,a,d,v)
     if(v.hp<=0)break
@@ -138,8 +139,8 @@ export function hunt(w,u,d){
  strike(w,u,d,v)
 }
 function strike(w,u,d,v){
- if(u.cd)return
- u.cd=d.delay
+ if(attackCooldown(w,u))return
+ startAttackCooldown(w,u,d.delay)
  const angle=Math.atan2(v.y-u.y,v.x-u.x)
  if(u.turret!=null)u.turret=angle
  else u.angle=angle

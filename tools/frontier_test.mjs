@@ -38,7 +38,7 @@ const w=match(),a=w.owned.find(u=>u.i===0&&u.k==='president')
 a.x=a.y=75
 w.recount()
 const strike=x=>w.command(0,{kind:'up',what:'airstrike',ids:[a.id],x:x*100,y:7500})
-assert.equal(types.president.damage,0)
+assert(types.president.melee&&types.president.damage>0)
 strike(93)
 assert.equal(a.cd,0)
 strike(84)

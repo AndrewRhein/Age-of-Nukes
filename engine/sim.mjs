@@ -3,6 +3,7 @@ import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
+import {heroMeleeTarget,attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
 import * as frontier from './frontier.mjs'
@@ -461,7 +462,7 @@ export class World{
  }
  add(i,k,x,y,unfinished=false,shape=null){
  let p=this.players[i],d=(p?spec(p,k):types[k])||{hp:1,size:1},max=d.hp;
- let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:hullRadius(k),ext:d.b||i<0?0:hullLength(k),build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:'aggressive',route:[],passengers:[]};
+ let o={id:++this.last,k,i,x,y,max,hp:unfinished?max*.12:max,size:d.size,span:d.span,b:!!d.b,radius:d.b||i<0?d.size/2:hullRadius(k),ext:d.b||i<0?0:hullLength(k),build:unfinished?d.time*T:0,q:[],cd:0,angle:.7,walk:0,fuel:360,job:'idle',stance:k==='president'?'defensive':'aggressive',route:[],passengers:[]};
  if(['pipe','oil','refinery'].includes(k))this.oilDirty=true
  if(p&&k==='pipe')p.cuts.delete(cell(x,y))
  if(shape){
@@ -1465,6 +1466,9 @@ export class World{
  can(u,t){
    const d=types[u.k],v=types[t.k]
    if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
+   // A hero's basic unarmed attack is a contact action against personnel,
+   // never a way to target vehicles, structures or aircraft.
+   if(u.k==='president')return u.hp>0&&!u.inside&&heroMeleeTarget(t.k)
    if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.buoy)return mines.spotted(u,t)
    if(v.air&&t.landed)return !d.only
@@ -1925,18 +1929,19 @@ export class World{
  }
  fire(u,t){
   const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
+  if(u.k==='president'&&!this.can(u,t))return
   if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
   if(!air.fixed(u.k)&&!swivels(u,p)){
    const aim=d.melee?meleePoint(u,t):t
    u.angle=Math.atan2(aim.y-u.y,aim.x-u.x);u.turnTo=null
   }
   if(d.sub&&!naval.engage(u,this))return
- if(u.cd>0)return;
+ if(attackCooldown(this,u)>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
  // Fixed wings fire short bursts on each pass at a ground target.
- u.cd=air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay;
+ startAttackCooldown(this,u,air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay);
  if(d.sub)naval.ping(this,u)
- let dmg=(u.attack??d.damage)*(p.tech.guns?1.25:1)*(u.battleFury>this.tick?1.35:1);
+ let dmg=(u.attack??d.damage)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(air.LOAD[u.k])return air.drop(this,u,t,dmg)
  // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.

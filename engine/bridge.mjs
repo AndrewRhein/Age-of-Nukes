@@ -993,6 +993,7 @@ function digest(world){
   if(u.invocationHushUntil)mix(String(u.invocationHushUntil))
   if(u.planPaid)mix(JSON.stringify(u.planPaid))
   if(u.buildPriority)mix('priority')
+  if(u.heroMeleeReady)mix(String(u.heroMeleeReady))
  }
  for(const p of world.players){
   mix(p.stock.map(n=>n.toFixed(3)).join())
