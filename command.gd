@@ -931,7 +931,7 @@ func actions():
    title="Market"
    suffix="Shift  ×5"
   elif producers:
-   slots=producers[0][17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+   slots=CommandCard.research_slots(producers[0][17],producers[0][1],db.types,g.state.tech).filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
    if producers[0][1]=="airport":
@@ -1763,6 +1763,10 @@ func tooltip(fields):
   var timing="Base work: %ds"%roundi(spec(k).time)
   if not d.get("b",false) and not d.get("tech",false):timing+=" · Population: %d"%int(d.get("pop",1))
   sections.append({"text":timing,"tone":"body"})
+  var pair=CommandCard.research_pair(d.get("facility",""),db.types)
+  if k in pair and not annex_available(unit):
+   var stage=pair.find(k)+1
+   sections.append({"text":"Research step %d of %d. "%[stage,pair.size()]+("The next step replaces this button after completion." if stage==1 else "Previous step: "+name_for(pair[0])+" (completed). Final step."),"tone":"body"})
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
