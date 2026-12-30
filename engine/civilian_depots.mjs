@@ -35,6 +35,10 @@ export function depotDemand(w,p,s,r,allowed){
  }
  // Stable finite list with no extra calls to the random generator.
  const anchors=rows.map(v=>({a:v.a,score:rows.reduce((n,o)=>{
+  // Outside either axis of the 9-tile circle the old contribution is
+  // exactly zero. A tiny conservative margin retains every fractional
+  // boundary in the original hypot test and preserves the reduction order.
+  if(Math.abs(v.a.x-o.a.x)>9.000001||Math.abs(v.a.y-o.a.y)>9.000001)return n
   const d=gap(v.a,o.a)
   return n+(d<=9?Math.max(0,o.haul-d-2)*o.weight:0)
  },0)})).filter(v=>v.score>=9).sort((a,b)=>b.score-a.score||a.a.id-b.a.id).slice(0,4)
