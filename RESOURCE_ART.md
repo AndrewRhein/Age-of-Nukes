@@ -43,3 +43,37 @@ TODO. The distant sprite sheet still comes from the contributor's original
 rebake and visual comparison at the near/far transition require a real render
 capture and verified click anchors; do not mark that part complete prematurely.
 No native GPU/frame-rate claim is made by this draft.
+
+## Reproducible distant art candidate (review only)
+
+The optional offline workflow is paired with this near-mesh renderer. It exports
+the actual Godot `ArrayMesh` arrays, material swatches and established sprite
+metadata; then a Python/Pillow/NumPy rasterizer approximates the same isometric
+projection, vertex illumination, texture filtering, contact shading, UV layers,
+depth ordering and alpha coverage. The result is source-backed CPU artwork,
+not a GPU rendering or live gameplay screenshot.
+
+Use a fresh temporary review directory after the Godot import:
+
+```sh
+godot --headless --script tools/nature_bake_export.gd -- --output-dir=/tmp/nature-mesh-review
+python3 tools/nature_bake_preview.py --self-test
+python3 tools/nature_bake_preview.py \
+  --input-dir /tmp/nature-mesh-review --output-dir /tmp/nature-art-review \
+  --reference art/nature.png
+```
+
+The tool writes `nature-candidate.png`, `nature-candidate.json` (including
+actual source hashes, exact preserved slots/span/anchor, per-sprite alpha
+bounds, and optional existing/candidate alpha overlap), and a labelled
+`nature-contact-sheet.png`. It fails on malformed/overflowing/empty cells.
+It **does not overwrite** the existing art or metadata.
+
+If the candidate is better, inspect the actual contact sheet, verify the
+candidate at close and distant camera levels with occupied/felled/depleted
+resources, and run the native picking/LOD gate against the candidate. The
+distant generated artwork currently has tests referring to its exact old alpha
+silhouette, so any changed silhouette must be checked against actual opaque
+pixels and actual resource hit regions before adopting a replacement. Commit
+only the verified actual candidate art and its accurate provenance; contributor
+models and original generator are retained.
