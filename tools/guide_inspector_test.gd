@@ -162,6 +162,13 @@ func run():
   check(guide.selected_key=="agricultureIII" and guide.pinned and not guide.search.has_focus(),"Enter must pin first matching entry, never send an order")
   check(guide.detail_fields.requires.text.contains(guide.title("agricultureII")) and guide.detail_fields.desc.text.contains(str(g.db.types.agricultureIII.desc)),"Prerequisite or exact study description missing")
   bounds(guide,Rect2(Vector2.ZERO,Vector2(res)))
+  # Same actual source catalogue and model role for the ordinary lobby
+  # and matching live nation; only the quote/status and seat may differ.
+  guide.show_nation(0)
+  await first_result(guide,"precision farming")
+  var static_details=[guide.title("agricultureIII"),guide.detail_fields.stats.text,guide.detail_fields.requires.text,guide.detail_fields.desc.text]
+  var static_meshes=guide.stage.turn.get_child_count()
+  check(guide.stage.active and guide.stage.last_key==str(["farm",0,-1]),"Lobby catalogue used a live seat model")
   guide.reset_filters()
   await settle()
   guide.next.pressed.emit()
@@ -182,6 +189,7 @@ func run():
   check(is_instance_valid(guide) and guide.match_tree and g.deck.tree_open,"Actual F2 match entry did not open shared atlas")
   await first_result(guide,"precision farming")
   check(guide.detail_fields.context.text.contains("Queued") and guide.detail_fields.cost.text.contains("1 "+g.db.res[0]) and guide.active_id==10 and guide.locate.visible,"Live quote, queue or locate did not reflect current own site")
+  check(static_details==[guide.title("agricultureIII"),guide.detail_fields.stats.text,guide.detail_fields.requires.text,guide.detail_fields.desc.text] and guide.stage.active and guide.stage.turn.get_child_count()==static_meshes and guide.stage.last_key==str(["farm",0,0]),"Ordinary lobby/match catalogue facts or model role changed")
   bounds(guide,Rect2(Vector2.ZERO,Vector2(res)))
   # A correction can remove a site without advancing the simulation tick.
   g.units.erase(10)
@@ -200,17 +208,55 @@ func run():
   guide.show_nation(1)
   await first_result(guide,"precision farming")
   g.session.watch=true
+  g.state.researchSeat=1
+  g.state.researchPrices={"agricultureIII":[913,827,0,0,0]}
   guide._process(0.)
-  check(guide.active_id==11 and not guide.locate.visible,"Watch should inspect but never locate")
+  check(guide.active_id==11 and not guide.locate.visible and guide.detail_fields.cost.text.contains("913") and guide.stage.last_key==str(["farm",1,1]),"Watch should inspect its exact current report but never locate")
+  # Both commanders now use the SAME nation. Auto-follow of an eliminated
+  # commander can happen during the modal; nation equality is not a scope tag.
+  g.session.players[0].civ=1
+  g.state.board=[[0,false],[1,true]]
+  var tick=g.state.tick
+  g.watch.advance(.1)
+  g.deck.layout()
+  check(g.session.seat==0 and g.state.researchSeat==1,"Actual Watch auto-follow did not leave previous tagged report in flight")
+  hover(guide.detail_scroll.get_global_rect().get_center()) # real input before next frame
+  check(guide.pinned and guide.selected_key=="agricultureIII" and guide.tags.is_empty() and guide.active_id==0 and not guide.locate.visible and not guide.detail_fields.cost.text.contains("913") and guide.detail_fields.context.text.contains("Waiting for the followed player's report") and guide.stage.active and guide.stage.last_key==str(["farm",1,-1]),"Pending atlas leaked old status/quote/site or live preview before next frame")
+  g.state.erase("researchSeat")
+  guide._process(0.)
+  check(not guide.live() and guide.tags.is_empty(),"Old untagged Watch report shown as live")
+  g.state.researchSeat="0"
+  guide._process(0.)
+  check(not guide.live(),"Unverified string seat tag accepted")
+  g.state.researchSeat=0
+  g.state.researchPrices={"agricultureIII":[614,0,0,0,0]}
+  g.state.tech={"agricultureIII":true}
+  g.units[10][18]=[]
+  guide._process(0.)
+  check(g.state.tick==tick and guide.pinned and guide.active_id==10 and guide.detail_fields.context.text.contains("Researched") and guide.detail_fields.cost.text.contains("614") and not guide.locate.visible and guide.stage.last_key==str(["farm",1,0]),"Matching same-tick report did not restore selected scope and preview")
+  guide.locate_site()
+  g.state.board=[[0,true],[1,false]]
+  g.watch.advance(.1)
+  g.deck.layout()
+  g.state.researchSeat=1
+  g.state.researchPrices={"agricultureIII":[426,0,0,0,0]}
+  g.state.tech={}
+  hover(guide.detail_scroll.get_global_rect().get_center())
+  check(g.state.tick==tick and guide.active_id==11 and guide.detail_fields.cost.text.contains("426") and not guide.detail_fields.context.text.contains("Researched") and guide.stage.last_key==str(["farm",1,1]),"Fast matching report left the previous atlas status/preview")
+  check(g.sent==[{"op":"follow","seat":0},{"op":"follow","seat":1}] and g.selected.is_empty(),"Watch allowed locate/order beyond auto-follow")
   key(KEY_ESCAPE)
   await settle()
-  check(not g.deck.tree_open and not is_instance_valid(g.guide) and g.sent.is_empty(),"Match close leaked orders or opened chat")
+  check(not g.deck.tree_open and not is_instance_valid(g.guide) and g.sent==[{"op":"follow","seat":0},{"op":"follow","seat":1}],"Match close leaked orders or opened chat")
+  g.sent.clear()
   g.session.watch=false
   g.session.seat=0
+  g.session.players[0].civ=0
+  g.selected=[2]
   g.deck.layout()
   g.units[10]=row(10,"farm",0,[["agricultureIII",130]])
-  g.state.erase("researchPrices")
- print("Pass: lobby and F2 shared technology atlas, native hover/pin/rotate, compact full scrollable details, nation/filter/scroll navigation, same-tick correction and read-only Watch across 1024/1600/1920") if not failures else printerr(failures," guide inspector failures")
+  for k in ["researchPrices","researchSeat","board"]:g.state.erase(k)
+  g.state.tech={}
+ print("Pass: lobby and F2 shared technology atlas, native hover/pin/rotate, compact full scrollable details, nation/filter/scroll navigation, same-tick correction, ordinary catalogue model parity and fail-closed auto-follow Watch across 1024/1600/1920") if not failures else printerr(failures," guide inspector failures")
  g.queue_free()
  await process_frame
  quit(1 if failures else 0)

@@ -145,11 +145,56 @@ func run():
   await query(b,"road freight");b.reset.grab_focus();await joy(JOY_BUTTON_A);check(b.query=="" and b.row_keys.size()==16,"Native controller reset activation failed")
  # Current followed seat only; Watch never locates or orders. B dismisses
  # the entire modal, independent of which control currently has focus.
- g.session.watch=true;g.session.seat=1;g.state.tech={};b.sync();await query(b,"steel");check(b.locate.disabled,"Watch allowed locate")
+ g.session.watch=true;g.session.seat=1;g.state.researchSeat=1;g.state.tech={};b.sync();await query(b,"steel");check(b.locate.disabled,"Watch allowed locate")
  b.locate_site();check(g.sent.is_empty() and g.selected==[22],"Watch navigation issued a command")
+ # The real Watch director changes seat when the observed commander is
+ # eliminated, even while this native overlay is mounted. The next
+ # bridge packet can carry the previous commander's research and quotes.
+ for res in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
+  g.size=res;root.size=Vector2i(res);b.arrange()
+  g.session.seat=0;g.session.players[1].civ=g.session.players[0].civ
+  g.state.researchSeat=0;g.state.pause=true;g.state.era=2
+  g.state.tech={"sitePlanning":true};g.state.locks={}
+  g.state.researchPrices={"buildingCare":[777,0,0,0,0]};g.state.stock=[10000,10000,10000,10000,10000]
+  g.units[22][18]=[["buildingCare",19]];g.units[23][18]=[]
+  b.reset_filters();await query(b,"building care");await pick(b,"buildingCare")
+  check(b.entries.buildingCare.id==22 and "Queued" in b.fields.status.text and "777" in b.fields.price.text and b.progress_bar.visible and b.related_buttons.has("sitePlanning"),"Matching initial Watch report not visible")
+  await key_native(KEY_F,0,true);b.search.caret_column=4
+  var previous_link=b.related_buttons.get("sitePlanning")
+  var retained=b.selected
+  var tick=g.state.tick
+  g.state.board=[[0,true],[1,false]]
+  g.watch.advance(.1)
+  check(g.session.seat==1 and g.state.researchSeat==0,"Actual director did not leave a stale in-flight report")
+  if previous_link:previous_link.pressed.emit() # old native signal before redraw
+  check(b.scope_waiting and b.row_keys.is_empty() and b.entries.is_empty() and b.rows.item_count==0 and b.related_buttons.is_empty() and b.locate.disabled and not b.progress_bar.visible and b.fields.price.text=="" and b.fields.price.tooltip_text=="" and b.fields.progress.tooltip_text=="" and b.context.text.contains("Waiting"),"Old live details, price, tooltip, progress or related link remained during transition")
+  check(b.selected==retained and b.query=="building care" and root.gui_get_focus_owner()==b.search and b.search.caret_column==4,"Pending Watch report discarded selected research, query or active search caret")
+  g.state.erase("researchSeat");b._process(0.)
+  check(b.scope_waiting and b.entries.is_empty(),"Old untagged Watch report exposed research")
+  g.state.researchSeat="1";b._process(0.)
+  check(b.scope_waiting and b.entries.is_empty(),"String/nonmatching tag accepted")
+  # Search and filter controls remain navigable while no report exists.
+  await query(b,"building care")
+  bounds(g,b)
+  g.state.researchSeat=1;g.state.researchPrices={"buildingCare":[333,0,0,0,0]}
+  g.state.tech={"sitePlanning":true};g.state.locks={}
+  b._process(0.)
+  await process_frame
+  check(g.state.tick==tick and not b.scope_waiting and b.selected==retained and b.query=="building care" and b.entries.buildingCare.id==23 and "333" in b.fields.price.text and "Available" in b.fields.status.text and b.locate.disabled and not b.progress_bar.visible,"Exact same-tick followed report did not restore current choice and price")
+  b.locate_site()
+  # A matching report can arrive before a frame ever painted the waiting
+  # state. Do not inspect the old list index or status after that switch.
+  g.state.board=[[0,false],[1,true]]
+  g.watch.advance(.1)
+  g.state.researchSeat=0;g.state.researchPrices={"buildingCare":[444,0,0,0,0]}
+  g.state.tech={"sitePlanning":true,"buildingCare":true};g.units[22][18]=[]
+  b.on_row(0)
+  check(g.state.tick==tick and b.entries.buildingCare.id==22 and "444" in b.fields.price.text and "Researched" in b.fields.status.text and b.progress_bar.visible and b.locate.disabled,"Fast matching report left the previous seat's cached research active")
+  check(g.sent==[{"op":"follow","seat":1},{"op":"follow","seat":0}] and g.selected.is_empty(),"Watch overlay sent anything except the actual auto-follow packets")
+  g.sent.clear();g.state.erase("board")
  await joy(JOY_BUTTON_B);check(not g.deck.tree_open and not is_instance_valid(g.deck.research_browser),"Controller B did not dismiss guide")
  check(not g.chatting and g.sent.is_empty(),"Native keyboard/controller guide sent gameplay")
  g.free()
  if failures:quit(1)
- else:print("Pass: actual F2 multiword input, live filters/checklists/affordability/progress, related navigation and no focus churn, least-busy own site, keyboard/controller modal isolation, 1024/1600/1920");quit()
+ else:print("Pass: actual F2 multiword input, live filters/checklists/affordability/progress, related navigation and no focus churn, least-busy own site, keyboard/controller modal isolation, fail-closed auto-follow and same-tick recovery, 1024/1600/1920");quit()
 func _init():run.call_deferred()

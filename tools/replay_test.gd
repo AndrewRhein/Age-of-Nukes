@@ -307,7 +307,13 @@ func check_preview(game):
  var reply={"request":game.preview_pending,"check":"road","start":310,"x":8.5,"y":7.5,"valid":true,"uncertain":true}
  for changed in [{"x":9.5},{"start":311},{"check":"pipe"}]:
   game.receive(reply.merged(changed,true))
-  if game.check:return false
+  if game.check or game.preview_pending:return false
+  game.preview_site(site)
+  var fresh=game.preview_pending
+  if not fresh or fresh==reply.request:return false
+  game.receive(reply)
+  if game.check or game.preview_pending!=fresh:return false
+  reply.request=fresh
  game.receive(reply)
  if game.check!=reply:return false
  game.state.tick=tick+3
