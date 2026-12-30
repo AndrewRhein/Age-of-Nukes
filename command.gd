@@ -1299,7 +1299,7 @@ func market_panel(u,x,y,w,compact=false):
  if buying:
   var cash=int(m.get("cashFloor",1000))
   var bounds=Rect2(x+w-122,y+9,122,24)
-  var over=pressable(bounds,["marketFloor",int(u[0])],["info","Auto-buy Money floor","Click: 0 / 500 / 1k / 2k / 5k. Automatic purchases leave this much Money. Manual trades are unchanged."])
+  var over=pressable(bounds,["marketFloor",int(u[0])],["info","Auto-buy Money floor","Click: 0 / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Automatic purchases leave this much Money. Manual trades are unchanged."])
   frame(bounds,over)
   center("Keep %d Money"%cash,bounds.position.x,y+25,bounds.size.x,11,GOLD)
  else:right("per %d   ·   Money"%int(m.lot),x+w*.5,y+26,w*.5,12,FAINT)
@@ -1323,7 +1323,7 @@ func market_panel(u,x,y,w,compact=false):
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
    var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
-   var hint="Click: Off / 500 / 1k / 2k / 5k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1,000 / 2,000 / 5,000. Sell one lot every five seconds above this reserve."
+   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
    var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
@@ -1335,7 +1335,7 @@ func market_panel(u,x,y,w,compact=false):
     if g.state.get("god",false):caption+=" · Paused in God mode"
     elif g.state.get("stock",[0,0,0,0,0])[r]>=target:caption+=" · Target met"
     elif g.state.get("stock",[0,0,0,0,0])[4]-m.buy[r]<m.cashFloor:caption+=" · Money floor"
-   var over=pressable(bounds,["restock",int(u[0]),r],["info",caption,"Click: Off / 500 / 1k / 2k / 5k. Buy 100 every 5s below target, keeping Money floor. Replaces auto sell."])
+   var over=pressable(bounds,["restock",int(u[0]),r],["info",caption,"Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Buy 100 every 5s below target, keeping Money floor. Replaces auto sell."])
    frame(bounds,over,target>0)
    center(str(target) if target else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if target else IVORY)
  line(x,y+139,x+w,y+139,Color("93764288"))

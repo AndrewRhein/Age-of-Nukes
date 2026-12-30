@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {World} from '../engine/sim.mjs'
+import {World,T} from '../engine/sim.mjs'
+import {clone} from '../engine/clone.mjs'
 import {brief,heroStatus} from '../engine/dispatch.mjs'
 import {encode,decode} from '../engine/save.mjs'
 
@@ -52,3 +53,39 @@ assert.deepEqual(core(heroStatus(w,0)),{status:'lost',focus:0})
 assert.equal(heroStatus(w,1).focus,other.id)
 assert.notEqual(heroStatus(w,0).focus,q.hq.id)
 console.log('Pass: own hero health and readiness, transport chains, save/rejoin, queued replacements and lost HQ')
+
+// Real simulated-time regeneration, across nations and a live transport.
+// Use separate distant openings to avoid unrelated combat or medic effects.
+{
+ const game=new World({players:[{civ:0},{civ:5}],map:0,seed:194},true)
+ const [a,b]=game.players
+ const blue=game.owned.find(u=>u.i===0&&u.k==='president')
+ const red=game.owned.find(u=>u.i===1&&u.k==='president')
+ const prophet=game.add(0,'prophet',a.hq.x+5,a.hq.y+3)
+ const ordinary=game.add(0,'rifle',a.hq.x+6,a.hq.y+3)
+ const apc=game.add(1,'apc',b.hq.x+5,b.hq.y+3)
+ const dead=game.add(0,'president',a.hq.x+7,a.hq.y+3)
+ blue.hp=blue.max*.4;red.hp=red.max-.5;prophet.hp=20;ordinary.hp=10;dead.hp=0
+ red.inside=apc.id;apc.passengers.push(red.id)
+ game.recount()
+ const advance=(g,n)=>{while(n--)g.step()}
+ advance(game,T-1)
+ assert.equal(blue.hp,blue.max*.4,'No fractional wall-clock or premature game-second healing')
+ assert.equal(prophet.hp,20)
+ advance(game,1)
+ assert.equal(blue.hp,blue.max*.41)
+ assert.equal(red.hp,red.max,'Aboard hero heals, capped at full')
+ assert.equal(prophet.hp,20+prophet.max*.01)
+ assert.equal(ordinary.hp,10,'Ordinary infantry do not receive hero regeneration')
+ assert.equal(game.ids[dead.id],undefined,'Dead hero cannot revive')
+ assert.equal(heroStatus(game,0).hp,Math.ceil(blue.hp))
+ advance(game,3)
+ const copies=[game,clone(game),decode(encode(game))]
+ for(const g of copies){
+  advance(g,2*T-3)
+  assert.equal(g.ids[blue.id].hp,blue.max*.43)
+  assert.equal(g.ids[red.id].hp,red.max)
+  assert.equal(g.ids[prophet.id].hp,20+3*prophet.max*.01)
+ }
+ console.log('Pass: 1% maximum hero HP per simulated second, transport, Prophet, cap, no resurrection or infantry buff, clone and save continuation')
+}

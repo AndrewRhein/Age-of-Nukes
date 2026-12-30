@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {World} from '../engine/sim.mjs'
 import {Results} from '../engine/results.mjs'
 import {report as race} from '../engine/prosperity.mjs'
-import {quote,view,trade,recover,RESERVE_INTERVAL,DEFAULT_CASH_FLOOR} from '../engine/market.mjs'
+import {quote,view,trade,recover,RESERVE_INTERVAL,DEFAULT_CASH_FLOOR,RESERVE_LEVELS} from '../engine/market.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {Timeline} from '../engine/timeline.mjs'
@@ -63,11 +63,11 @@ const earnings=w=>w.players.map(p=>p.record.income)
  run(w,50);assert.equal(w.market.bought[0],2);assert.equal(w.market.bought[1],0)
  assert.equal(p.stock[4],1000);assert.equal(p.stock[0],550)
  // Changing the buy floor does not change market quotes or stock.
- for(const cash of [2000,5000,0,500,1000]){
+ for(const cash of [2000,5000,10000,15000,20000,0,500,1000]){
   const s=p.stock.slice();command(w,0,a,'marketFloor')
   assert.equal(policy(w,0).cashFloor,cash);assert.deepEqual(p.stock,s)
  }
- command(w,0,a,'marketFloor');command(w,0,a,'marketFloor');command(w,0,a,'marketFloor')
+ for(let i=0;i<RESERVE_LEVELS.length-2;i++)command(w,0,a,'marketFloor')
  assert.equal(policy(w,0).cashFloor,0)
  // Switching a good to auto-sell clears buy; switching back clears sale.
  command(w,0,a,'reserve0');assert.equal(policy(w,0).reserve[0],500);assert.equal(policy(w,0).restock[0],0)
@@ -107,7 +107,7 @@ const earnings=w=>w.players.map(p=>p.record.income)
  const replacement=w.add(0,'market',84,84)
  w.recount();run(w,50);assert.equal(w.market.bought[0],count+1)
  // Turn off the standing policy, then manually buy below the cash floor.
- for(let j=0;j<4;j++)command(w,0,replacement,'restock0')
+ for(let j=0;j<RESERVE_LEVELS.length-1;j++)command(w,0,replacement,'restock0')
  assert.equal(policy(w,0).restock[0],0)
  command(w,0,replacement,'marketFloor');assert.equal(policy(w,0).cashFloor,500)
  p.stock[4]=quote(w.market,0).buy
@@ -192,6 +192,39 @@ const earnings=w=>w.players.map(p=>p.record.income)
 }
 console.log('Pass: private standing buys, actual shared market prices, exact cash floor, 5-second cadence, mutual exclusion, no race/results earnings, save/replay, legacy sanitation, lost markets and God/forfeit restrictions')
 
+// Every control reaches the requested late-game limits through real orders.
+// Preserve one-lot cadence, private state, exact cash protection and old saves.
+{
+ const w=arena(),p=w.players[0],m=w.add(0,'market',80,80)
+ w.recount()
+ assert.deepEqual(RESERVE_LEVELS,[0,500,1000,2000,5000,10000,15000,20000])
+ for(const level of RESERVE_LEVELS.slice(1)){
+  command(w,0,m,'reserve0');command(w,0,m,'restock1')
+  assert.equal(policy(w,0).reserve[0],level);assert.equal(policy(w,0).restock[1],level)
+ }
+ for(const level of RESERVE_LEVELS.slice(3)){
+  command(w,0,m,'marketFloor');assert.equal(policy(w,0).cashFloor,level)
+ }
+ assert.equal(policy(w,0).cashFloor,20000)
+ const saved=decode(encode(w)),copied=clone(w)
+ for(const g of [w,saved,copied]){
+  const player=g.players[0]
+  assert.equal(policy(g,0).reserve[0],20000)
+  assert.equal(policy(g,0).restock[1],20000)
+  assert.equal(policy(g,0).cashFloor,20000)
+  player.stock=[20100,19900,0,0,20200]
+  run(g,RESERVE_INTERVAL)
+  assert.equal(player.stock[0],20000);assert.equal(player.stock[1],20000)
+  assert(player.stock[4]>=20000)
+  const sold=g.market.sold[0],bought=g.market.bought[1]
+  run(g,RESERVE_INTERVAL)
+  assert.equal(g.market.sold[0],sold);assert.equal(g.market.bought[1],bought)
+ }
+ command(w,0,m,'reserve0');command(w,0,m,'restock1');command(w,0,m,'marketFloor')
+ assert.equal(policy(w,0).reserve[0],0);assert.equal(policy(w,0).restock[1],0);assert.equal(policy(w,0).cashFloor,0)
+ console.log('Pass: 20,000 sell/buy/floor policy cycles, actual late-game trade, cap and save/clone')
+}
+
 // Actual desktop TCP bridge: a real finished market, local settings packet,
 // pause below the floor, then a paid standing purchase and observer privacy.
 const {createServer}=await import('node:net')
@@ -238,7 +271,7 @@ try{
  assert.equal(waiting.market.buy[0],normal.market.buy[0])
  assert.equal(waiting.stock[0],normal.stock[0])
  send({op:'speed',speed:2,pause:true});await read(p=>p.pause)
- for(const floor of [2000,5000,0]){
+ for(const floor of [2000,5000,10000,15000,20000,0]){
   order('up','marketFloor',[id])
   await read(p=>p.market?.cashFloor===floor)
  }

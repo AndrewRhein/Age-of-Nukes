@@ -1,7 +1,7 @@
 // The live market: one order book per match, shared by every player.
 import assert from 'node:assert/strict'
 import {World,types,N,cell} from '../engine/sim.mjs'
-import {BASE,LOT,quote,view,createMarket,trade,recover,RESERVE_INTERVAL} from '../engine/market.mjs'
+import {BASE,LOT,quote,view,createMarket,trade,recover,RESERVE_INTERVAL,RESERVE_LEVELS} from '../engine/market.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode,decode} from '../engine/save.mjs'
 
@@ -213,7 +213,7 @@ console.log('Pass: markets sell trade trucks and receive them, with small loads'
  run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],850)
  const replacement=w.add(0,'market',84,84)
  w.recount();run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],750)
- for(let i=0;i<4;i++)swap(w,0,replacement,'reserve0')
+ for(let i=0;i<RESERVE_LEVELS.length-1;i++)swap(w,0,replacement,'reserve0')
  assert.equal(p.marketReserve[0],0)
  run(w,RESERVE_INTERVAL);assert.equal(p.stock[0],750)
  // Each good has an independent threshold; exact reserves are protected.

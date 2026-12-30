@@ -6,7 +6,7 @@ import {MONEY} from './rules.mjs'
 import {trait} from './doctrine.mjs'
 
 export const LOT=100
-export const RESERVE_LEVELS=[0,500,1000,2000,5000]
+export const RESERVE_LEVELS=[0,500,1000,2000,5000,10000,15000,20000]
 export const DEFAULT_CASH_FLOOR=1000
 export const RESERVE_INTERVAL=50 // one lot per good per five simulated seconds
 export const GOODS=[0,1,2,3] // Food, Timber, Steel, Oil

@@ -93,6 +93,15 @@ func run():
  buttons=draw_market(deck,g,u)
  buy=buttons.filter(func(b):return b[1]==["restock",25,1])[0]
  check("Paused" in buy[2][1],"God-mode pause status missing")
+ # Verify all expanded maximum labels and real font bounds in compact HUD.
+ g.state.god=false
+ g.state.market.cashFloor=20000
+ g.state.market.restock=[0,15000,0,20000]
+ g.state.market.reserve=[10000,0,20000,0]
+ buttons=draw_market(deck,g,u)
+ check(has_text(g,"10000") and has_text(g,"15000") and has_text(g,"20000") and has_text(g,"Keep 20000 Money"),"Expanded policy settings not displayed")
+ check(g.hud.clipped.is_empty(),"Expanded policy labels clipped in compact panel")
+ check(buttons.size()==9,"Expanded policy settings changed button layout")
  # Price-only view never displays private controls, even if a stale
  # snapshot retains the policies from the previous seat.
  deck.buttons.clear();u[2]=1
