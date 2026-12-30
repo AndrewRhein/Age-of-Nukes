@@ -102,6 +102,10 @@ export function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ // Only reuse the exact geometric distance within this synchronous employ
+ // call. Worker orders can change claims/renewals, not these field/drop
+ // footprints; each candidate still runs the original live eligibility.
+ let fieldHauls
  // Finite plots remain real buildings after harvest, but sourceFor must
  // not advertise them as ordinary food. Only a bot's idle allocation may
  // reclaim an orphaned plot. Budget for already committed farmers before
@@ -127,7 +131,10 @@ export function employ(w,p,m,s){
    if(rank<score&&(renewing||sourceFor(u,a,r))&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
-  if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
+  if(r===0&&!rawOnly&&fields.length){
+   fieldHauls??=fields.map(f=>Math.min(...drops[0].map(d=>gap(d,f))))
+   for(let j=0;j<fields.length;j++)consider(fields[j],fieldHauls[j])
+  }
   return best?{a:best,rank:score}:null
  }
  function send(u,r,best=workSite(u,r)?.a){

@@ -25,6 +25,7 @@ node tools/civilians_test.mjs
 120 node tools/finite_farms_ai_test.mjs | ^Pass: | no errors
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
+node tools/civilian_field_haul_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
