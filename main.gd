@@ -412,12 +412,12 @@ func network():
    if test in ["desert","oasis","dunes"]:
     profile.map=["desert","oasis","dunes"].find(test)+3
     play(false,false)
-   if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market","roads"]:
+   if test in ["city","solo","stress","renderbench","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market","roads"]:
     if test=="strategy":profile.civ=1
     if test=="market" or test=="roads":profile.god=true
     if test=="foreign":profile.civ=2
     if test_civ>=0:profile.civ=test_civ
-    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market","roads"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market","roads"],test in ["stress","renderbench","orders"],test in ["conquest","tree"],test=="front")
    if test=="inspect":inspect()
   elif packet is Dictionary:receive(packet)
 
@@ -503,6 +503,11 @@ func receive(p):
   for mark in order_marks:
    if mark.serial==int(p.mark):
     for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
+    for squad in p.get("squads",[]):
+     var hull=squad_destination_hull(squad)
+     if hull.size()>2:
+      if not mark.has("squads"):mark.squads=[]
+      mark.squads.append(hull)
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
@@ -517,6 +522,8 @@ func receive(p):
   surge_packet_active=false
   park_scenario_playtest(p)
   session=p
+  render_benchmark.reset()
+  benchmark_last_frame_usec=0
   desk.reset()
   rejoining=false
   deck.reset()
@@ -536,6 +543,7 @@ func receive(p):
   page="game"
   clear()
   state={}
+  visible_squads=null
   units.clear()
   units_in_view.clear()
   others=[]
@@ -647,6 +655,7 @@ func receive(p):
    if vis.objs.has(nid):vis.plant(node)
   var previous_units=units
   units=fresh
+  visible_squads=null
   view_dirty=true
   lap("  scenery")
   deck.track_launches(p.get("strikes",[]),fresh,p.tick)
@@ -706,6 +715,7 @@ func reconcile_replay(correction):
  if not correction.has("stable"):return
  # Only entities allocated before the changed order are guaranteed to
  # retain their IDs. Never attach an old selection or rig to a new unit.
+ visible_squads=null
  var stable=int(correction.stable)
  for registry in [units,last_seen]:
   for id in registry.keys():
@@ -932,6 +942,118 @@ func lap(name):
 # The frame monitor shows the frame rate on screen and writes every slow
 # frame to frame-log.txt in the game's user folder, with the parts of the
 # game that took the time, so a stutter on a player's own PC can be traced.
+const RenderBenchmark=preload("res://render_benchmark.gd")
+var render_benchmark=RenderBenchmark.new()
+var benchmark_live:Label
+var benchmark_result:Label
+var benchmark_mode_button:Button
+var benchmark_compare_button:Button
+var benchmark_fit_button:Button
+var benchmark_controls:Array[Control]=[]
+var benchmark_update_age=1.
+var benchmark_last_frame_usec=0
+
+func benchmark_available():
+ return page=="game" and session.get("stress",false) and not session.get("online",false) and vis and vis.crowd and vis.crowd.benchmark
+
+func benchmark_signature():
+ return [state.get("tick",-1),focus,zoom,size,get_window().size,selected.duplicate()]
+
+func benchmark_set_mode(enabled:bool)->bool:
+ if not benchmark_available():return false
+ var ok=vis.crowd.set_full_geometry(enabled)
+ if not ok:
+  render_benchmark.message=vis.crowd.stress_geometry.error if vis.crowd.stress_geometry else "Full geometry unavailable."
+ benchmark_update_age=1.
+ return ok
+
+func benchmark_toggle():
+ if not benchmark_available() or render_benchmark.active():return
+ render_benchmark.reset()
+ benchmark_set_mode(not vis.crowd.full_geometry)
+
+func benchmark_compare():
+ if not benchmark_available():return
+ if render_benchmark.active():
+  render_benchmark.stop("Comparison cancelled.")
+  benchmark_set_mode(render_benchmark.original_mode)
+  return
+ if not state.get("pause",false):
+  render_benchmark.message="Pause the match first (Space)."
+  return
+ var before=vis.crowd.full_geometry
+ # Decode once, outside both measured windows. Both modes hold the same
+ # asset cache; neither result includes initial asset loading.
+ if not benchmark_set_mode(true):return
+ benchmark_set_mode(false)
+ render_benchmark.start(before,benchmark_signature())
+ benchmark_last_frame_usec=Time.get_ticks_usec()
+ benchmark_update_age=1.
+
+func benchmark_fit():
+ if not benchmark_available() or render_benchmark.active():return
+ if not is_equal_approx(zoom,FIELD_ZOOM):
+  zoom=FIELD_ZOOM
+  move_camera()
+  return
+ var rows=units.values().filter(func(u):return not db.types[u[1]].get("b",false) and u[7]>0)
+ var fit=RenderBenchmark.fit(rows,size,panel_y)
+ if fit:
+  zoom=fit.zoom
+  center_at(fit.focus)
+
+func benchmark_ui():
+ if not benchmark_available():return
+ var x=14.
+ var y=97.
+ var panel=mount(Panel.new(),x,y,480,102)
+ panel.add_theme_stylebox_override("panel",skin(Color("111e27ee"),Color("9a845c")))
+ panel.mouse_filter=Control.MOUSE_FILTER_STOP
+ benchmark_mode_button=button("Full 3D" if not vis.crowd.full_geometry else "Optimized",x+8,y+7,134,32,benchmark_toggle,true)
+ benchmark_compare_button=button("Compare A/B",x+150,y+7,149,32,benchmark_compare)
+ benchmark_fit_button=button("Fit all armies",x+307,y+7,165,32,benchmark_fit)
+ benchmark_live=label("",x+11,y+42,458,25,13,GOLD)
+ benchmark_result=label("",x+11,y+68,458,25,12,LIGHT)
+ benchmark_controls.assign([panel,benchmark_mode_button,benchmark_compare_button,benchmark_fit_button,benchmark_live,benchmark_result])
+ benchmark_update_age=1.
+ for control in benchmark_controls:control.visible=not deck.tree_open and desk.page==""
+ benchmark_display()
+
+func benchmark_display():
+ if not benchmark_available() or not is_instance_valid(benchmark_live):return
+ var crowd=vis.crowd
+ var counts=crowd.geometry_counts()
+ var mode="FULL 3D" if crowd.full_geometry else "OPTIMIZED"
+ benchmark_live.text="%s  ·  %d FPS  ·  %d view actors  ·  %d 3D infantry"%[mode,Engine.get_frames_per_second(),units_in_view.size(),counts.infantry]
+ benchmark_result.text=render_benchmark.report()
+ benchmark_mode_button.text="Optimized" if crowd.full_geometry else "Full 3D"
+ benchmark_mode_button.disabled=render_benchmark.active()
+ benchmark_fit_button.disabled=render_benchmark.active()
+ benchmark_fit_button.text="Restore field zoom" if not is_equal_approx(zoom,FIELD_ZOOM) else "Fit all armies"
+ benchmark_compare_button.text="Cancel comparison" if render_benchmark.active() else "Compare A/B"
+ benchmark_compare_button.disabled=not render_benchmark.active() and not state.get("pause",false)
+
+func benchmark_frame(dt:float,clock_usec:int=-1):
+ if not benchmark_available():return
+ var now=Time.get_ticks_usec() if clock_usec<0 else clock_usec
+ # Engine delta can be clamped on a slow machine. Measure the actual
+ # interval between rendered frames, including severe stalls.
+ var wall=float(now-benchmark_last_frame_usec)/1000000. if benchmark_last_frame_usec>0 and now>benchmark_last_frame_usec else dt
+ benchmark_last_frame_usec=now
+ for control in benchmark_controls:
+  if is_instance_valid(control):control.visible=not showing_menu and not chatting and not deck.tree_open and desk.page=="" and not over()
+ if render_benchmark.active():
+  var action=render_benchmark.step(wall,benchmark_signature(),state.get("pause",false) and not showing_menu and not chatting and not deck.tree_open and desk.page=="",not vis.crowd.full_geometry and (vis.crowd.pictures.busy() or not vis.crowd.posing.is_empty()))
+  if action=="geometry":
+   if not benchmark_set_mode(true):
+    render_benchmark.stop("Geometry unavailable; comparison cancelled.")
+    benchmark_set_mode(render_benchmark.original_mode)
+  elif action=="restore":benchmark_set_mode(render_benchmark.original_mode)
+ benchmark_update_age+=wall
+ if benchmark_update_age>=.25:
+  benchmark_update_age=0.
+  benchmark_display()
+
 const SLOW_FRAME_MS=25.
 var monitor:Label=null
 var frame_laps={}
@@ -1096,6 +1218,7 @@ func _process(dt):
   vis.crowd.choose(selected,int(session.seat))
   vis.crowd.advance(motion.cursor)
   vis.crowd.develop(zoom)
+  if session.get("stress",false):benchmark_frame(dt)
   lap("units")
   dispatch_effects()
   desk.cue.finish_frame(self,dt)
@@ -1105,10 +1228,10 @@ func _process(dt):
   battle_flights.advance(vis,state.get("battleEvents",[]))
   vis.fx.advance()
   lap("effects")
-  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
+  if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))
   if timer>.058:
-   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) else -1
+   hover=pick(mouse) if not watch.clean() and mouse.y>=32 and mouse.y<size.y-panel_y and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse) else -1
    timer=0.
   hud.queue_redraw()
  refresh_canvases(dt)
@@ -1141,6 +1264,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
   node.queue_free()
@@ -1209,7 +1333,7 @@ const DEFEND_WONDER=9
 const OBJECTIVE_MODES={"regicide":REGICIDE,"hill":HILL,"wonder":WONDER_RACE,"defend":DEFEND_WONDER}
 const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
 const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
-const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused 2,000-unit benchmark with optimized/full 3D rendering and an FPS comparison.",
  "Keep your crowned command tank alive. Ctrl+H finds it. Lose it or your last producer and you are out.",
  "Start with a Conquest base, all available technology and 50,000 of each resource.",
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
@@ -1728,10 +1852,10 @@ func home():
  var items=[]
  heading("Model Library" if menu_mode=="models" else "Main Menu",x,y-62,w,24,HORIZONTAL_ALIGNMENT_CENTER)
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Trial (3000 models)",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
-  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
+  items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["3D Trial (3000 models)",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
  var step=minf(70. if items.size()<6 else 59.,(size.y-y-42.)/maxf(1.,items.size()))
  for item in items:
   menu_button(item[0],x,y,w,step-9.,item[1],item[2])
@@ -1741,6 +1865,10 @@ func home():
  keys.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  civ_note=label(civ_files.note,cx-300,size.y-34,600,24,14,GOLD)
  civ_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+func open_trial3d():
+ if page!="home":return
+ get_tree().change_scene_to_file("res://trial3d.tscn")
+
 func title_x():
  return (banner_x()+banner_w()+size.x)*.5
 func banner_x():
@@ -3011,6 +3139,9 @@ func request(action,args={}):
  if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ squad_edges.clear()
+ squad_reach.clear()
+ visible_squads=null
  var return_to_editor=can_return_to_scenario_editor()
  results_tab=-1
  send({"op":"reset"})
@@ -3171,8 +3302,23 @@ func unit_name(u):
  return db.types[u[1]].names[int(session.players[int(u[2])].civ)]
 func one():
  return units.get(selected[0]) if selected else null
+# The command stream carries a whole squad as one stable negative token.
+# Deployed member IDs remain in the render selection, not in network orders.
+func command_ids(ids):
+ var tokens=[]
+ var have={}
+ for id in ids:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var sq=squad_of(u)
+  var token=-sq if sq else int(id)
+  if not have.has(token):
+   have[token]=true
+   tokens.append(token)
+ return tokens
+
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
- send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":selected,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":command_ids(selected),"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
@@ -3457,7 +3603,7 @@ func group_storage_allowed():
  return session.has("seat") and not state.is_empty() and not watch.on() and not state.get("dead",false) and int(state.get("win",-1))==-1
 
 func group_controls_allowed():
- return group_storage_allowed() and not showing_menu and not chatting and results_tab<0 and desk.page=="" and deck!=null and not deck.tree_open
+ return group_storage_allowed() and not showing_menu and not chatting and not battle_book.opened and results_tab<0 and desk.page=="" and deck!=null and not deck.tree_open
 
 # Ten local control group slots (keyboard order). Keep their footprint in
 # the left action column, below the chat, clear of notices and score area.
@@ -3595,6 +3741,43 @@ func live_group_member(id):
  var u=units.get(id)
  return u is Array and u.size()>7 and own(u) and u[7]>0
 
+# Index only a displayed snapshot, on first use. The bridge can replace
+# visibility at the same tick. Never carry membership across packets.
+var visible_squads=null
+func displayed_squads():
+ if visible_squads!=null:return visible_squads
+ var roster={}
+ for id in units:
+  var u=units[id]
+  var sq=squad_of(u)
+  if not sq:continue
+  var key=Vector2i(int(u[2]),sq)
+  if not roster.has(key):roster[key]=[]
+  roster[key].append(id)
+ # Outside the packet receiver a preview may edit its rows in place.
+ if motion.frames and is_same(motion.frames.back()[1],units):visible_squads=roster
+ return roster
+
+# Count just one deployed soldier per anchored squad on the HUD. A
+# replacement can still represent a group whose assigned IDs all left.
+# Actual recall below keeps all soldiers and the original command order.
+func group_strip_members(key):
+ if not session.has("seat") or watch.on():return []
+ var members=groups.get(key,[]).filter(live_group_member)
+ var anchors=group_squads.get(key,{})
+ if anchors.is_empty():return members
+ var missing=anchors.duplicate()
+ for id in members:
+  missing.erase(squad_of(units[id]))
+  if missing.is_empty():return members
+ var roster=displayed_squads()
+ for sq in missing:
+  for id in roster.get(Vector2i(session.seat,sq),[]):
+   if live_group_member(id):
+    members.append(id)
+    break
+ return members
+
 func group_members(key):
  if not session.has("seat") or watch.on():return []
  var members=groups.get(key,[]).filter(live_group_member)
@@ -3692,6 +3875,13 @@ func camera_target(u):
  return at(shape[0]+Vector2.DOWN*minf(room,(ground.y-shape[0].y)*.5))
 
 func center_on(u):
+ if squad_of(u) and selected.has(int(u[0])):
+  var points:=selected_squad_points()
+  if not points.is_empty():
+   var center:=Vector2.ZERO
+   for pt in points:center+=pt
+   center_at(center/points.size())
+   return
  center_at(camera_target(u))
 func center_at(pt):
  watch.manual()
@@ -3814,6 +4004,7 @@ func refresh():
    chat.accept_event()
    submit_chat.call_deferred())
   chat.grab_focus()
+ else:benchmark_ui()
 
 func mini_click(p):
  return deck.mini_click(p)
@@ -3923,8 +4114,24 @@ func pick(p):
    depth=base.y
    best=id
  return best
+# The narrow spaces between soldiers belong to their squad. Use displayed
+# feet, and only when the ordinary model/resource picking found nothing.
+func squad_ground_pick(p):
+ var best=-1
+ var distance=.64*20.*sqrt(2.)*zoom
+ for id in units:
+  var u=units[id]
+  if not squad_of(u) or not own(u):continue
+  var foot=band(u)[0]
+  var d=((p-foot)*Vector2(1,2)).length()
+  if d<distance:
+   best=id
+   distance=d
+ return best
+
 func choose(p,double=false):
  var id=pick(p)
+ if id==-1:id=squad_ground_pick(p)
  var add=Input.is_key_pressed(KEY_SHIFT)
  if not add:selected=[]
  survey=0
@@ -4051,7 +4258,7 @@ func order(pt,id):
  if not Input.is_key_pressed(KEY_SHIFT):order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
+  "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
  give("go",formation+" "+intent,pt,id,order_serial if id<=0 else 0)
  intent=""
  attack=false
@@ -4175,6 +4382,7 @@ func _unhandled_input(e):
  # Alt-click pings or ground commands. A drag released here still ends normally.
  if page=="game" and state and e.pressed and press_city_view_strip(e):return
  if page=="game" and state and e.pressed and press_group_strip(e):return
+ if page=="game" and state and e.pressed and deck.press_hero_strip(e):return
  if page=="game" and state and not deck.tree_open and desk.mouse(e):return
  if page=="game" and deck.tree_open:
   if e.pressed:deck.press(e)
@@ -4187,8 +4395,8 @@ func _unhandled_input(e):
   watch_click(e)
   return
  if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
-  if page=="inspect":
-   zoom=clampf(zoom*(1.135 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .881),.45,32.)
+  if page=="inspect" or benchmark_available():
+   zoom=clampf(zoom*(1.135 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .881),.12 if benchmark_available() else .45,FIELD_ZOOM*2. if benchmark_available() else 32.)
    move_camera()
   return
  if page!="game" or not state:return
@@ -4368,6 +4576,15 @@ func diamond(a,dim,color):
  hud.draw_polyline(corners,color,1.25,true)
 # World anchors survive camera pans. Use the rendered pose for a moving
 # target. Drop the tracking flash immediately if it leaves visibility.
+# Cache one world-space footprint per squad at the confirmed destination.
+# Eight rounded offsets per slot are enough for a clean, compact contour.
+func squad_destination_hull(squad):
+ var corners=PackedVector2Array()
+ for slot in squad:
+  var pt=Vector2(float(slot[0]),float(slot[1]))
+  for j in 8:corners.append(pt+Vector2.from_angle(j*TAU/8.)*.38)
+ return Geometry2D.convex_hull(corners)
+
 func draw_order_mark(mark):
  var t=mark.age/.66
  var alpha=smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
@@ -4411,6 +4628,16 @@ func draw_order_mark(mark):
    q.y*=2.
    hud.draw_circle(q,dot+1.6,rim,true,-1.,true)
    hud.draw_circle(q,dot,tint,true,-1.,true)
+  # Squad order feedback is one outlined formation footprint, not fifteen
+  # individual command dots. Individual actors keep their normal markers.
+  for hull in mark.get("squads",[]):
+   var edge=PackedVector2Array()
+   for pt in hull:edge.append(screen(pt)*Vector2(1,2))
+   var fill=edge.duplicate()
+   if fill.size()>3 and fill[0]==fill[-1]:fill.remove_at(fill.size()-1)
+   if fill.size()>=3:hud.draw_colored_polygon(fill,Color(light,alpha*.10))
+   hud.draw_polyline(edge,rim,4.,true)
+   hud.draw_polyline(edge,tint,1.8,true)
   hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
 
@@ -4418,10 +4645,28 @@ func draw_order_mark(mark):
 # while the camera pans, even when soldiers stand on different bridge tiles.
 var squad_rim=PackedVector2Array()
 var rim_zoom=0.
+var squad_edges={}
+
+# Camera pans and a rigid march translate every foot by the same amount.
+# Compare against the original sample so subpixel changes never accumulate.
+func translated_squad_edge(saved,points:PackedVector2Array)->PackedVector2Array:
+ var feet:PackedVector2Array=saved.feet
+ if feet==points:return saved.edge
+ if feet.size()!=points.size():return PackedVector2Array()
+ var shift:=points[0]-feet[0]
+ for i in range(1,feet.size()):
+  # Allow a thousandth of a pixel for screen projection rounding.
+  if (feet[i]+shift).distance_squared_to(points[i])>.000001:return PackedVector2Array()
+ return Transform2D(0.,shift)*saved.edge
+
 # Hover and inspection outline a squad without changing selection, orders
 # or health bars. Only use members in the current visibility snapshot.
 func squad_rings():
  var rings=[]
+ # Keep just the last frame's visible groups. A new zoom changes both
+ # the foot ellipse and whether the small-scale contour uses insets.
+ var previous=squad_edges if rim_zoom==zoom else {}
+ squad_edges={}
  # A queued CanvasItem draw can run after leave() clears the match.
  if not session.has("seat"):return rings
  var extra={}
@@ -4440,9 +4685,10 @@ func squad_rings():
  var ids=selected
  if extra:
   ids=selected.duplicate()
-  for id in units:
-   var row=units[id]
-   if squad_of(row) and extra.has(Vector2i(int(row[2]),squad_of(row))) and id not in selected:ids.append(id)
+  var roster=displayed_squads()
+  for sq in extra:
+   for id in roster.get(sq,[]):
+    if id not in selected:ids.append(id)
  for id in ids:
   var u=units.get(id)
   if not u or not squad_of(u):continue
@@ -4465,10 +4711,18 @@ func squad_rings():
  # Cull only whole groups. Even if no foot is onscreen the perimeter
  # can still cross the view. Allow for the radius and the outer stroke.
  var view=Rect2(Vector2.ZERO,size).grow(radius+3.)
- for points in groups_by_id.values():
+ for sq in groups_by_id:
+  var points:PackedVector2Array=groups_by_id[sq]
   var bounds=Rect2(points[0],Vector2.ZERO)
   for pt in points:bounds=bounds.expand(pt)
   if not view.intersects(bounds,true):continue
+  var saved=previous.get(sq)
+  if saved:
+   var translated:=translated_squad_edge(saved,points)
+   if not translated.is_empty():
+    squad_edges[sq]=saved
+    rings.append(translated)
+    continue
   # Only the outermost centers can contribute to the rounded envelope.
   var outer=Geometry2D.convex_hull(points) if points.size()>2 else points
   var edge=PackedVector2Array()
@@ -4476,33 +4730,140 @@ func squad_rings():
   if count>1 and outer[0]==outer[-1]:count-=1
   for i in count:
    for offset in squad_rim:edge.append(outer[i]+offset)
-  rings.append(squad_outline(Geometry2D.convex_hull(edge),points,radius))
+  var outline=squad_outline(Geometry2D.convex_hull(edge),points,radius)
+  squad_edges[sq]={"feet":points,"edge":outline}
+  rings.append(outline)
  return rings
 
 # Follow the outside arcs of adjacent feet. Pull the long tangents inward
 # slightly between boots, never farther than the nearest foot allows.
 # Even when the squad opens up, this stays a single closed outline.
-func squad_outline(hull,feet,radius):
+func squad_outline(hull:PackedVector2Array,feet:PackedVector2Array,radius:float)->PackedVector2Array:
  if feet.size()<2 or radius<6.:return hull
  var edge=PackedVector2Array()
- var stretch=Vector2(1.,2.)
+ var stretch:=Vector2(1.,2.)
+ var centers:=Transform2D(Vector2.RIGHT,Vector2.DOWN*2.,Vector2.ZERO)*feet
  for i in range(1,hull.size()):
   edge.append(hull[i-1])
-  var a=hull[i-1]*stretch
-  var line=hull[i]*stretch-a
-  var length=line.length()
+  var a:=hull[i-1]*stretch
+  var line:=hull[i]*stretch-a
+  var length:=line.length()
   if length<radius*.7:continue
-  var normal=line.orthogonal()/length
-  if normal.dot(feet[0]*stretch-a)<0:normal=-normal
-  var steps=mini(64,ceili(length/(radius*.32)))
+  var normal:=line.orthogonal()/length
+  if normal.dot(centers[0]-a)<0:normal=-normal
+  var steps:=mini(64,ceili(length/(radius*.32)))
   for j in range(1,steps):
-   var p=a+line*(float(j)/steps)
-   var nearest=radius*radius*1.5
-   for foot in feet:nearest=minf(nearest,p.distance_squared_to(foot*stretch))
-   var inset=clampf(sqrt(nearest)-radius,0.,radius*.21)
+   var p:=a+line*(float(j)/steps)
+   var nearest:=radius*radius*1.5
+   for foot:Vector2 in centers:nearest=minf(nearest,p.distance_squared_to(foot))
+   var inset:=clampf(sqrt(nearest)-radius,0.,radius*.21)
    edge.append((p+normal*inset)/stretch)
  edge.append(hull[-1])
  return edge
+
+# Match the single card in the panel. Never combine a mixed selection
+# or let an inspected enemy contribute sight or attack information.
+func selected_squad_points()->PackedVector2Array:
+ var points:=PackedVector2Array()
+ if selected.size()<2 or not session.has("seat"):return points
+ var first=one()
+ if not first or not own(first) or not squad_of(first):return points
+ var sq=squad_of(first)
+ for id in selected:
+  var u=units.get(id)
+  if not u or squad_of(u)!=sq or not own(u):return PackedVector2Array()
+  points.append(Vector2(u[3],u[4]))
+ return points
+
+# A nearby soldier covers an interval of this soldier's range circle.
+# Draw just the gaps between covered intervals, including across angle 0.
+# This leaves genuine gaps open when a formation splits around a barrier.
+func squad_range_arcs(points:PackedVector2Array,radius:float)->Array[Vector4]:
+ var arcs:Array[Vector4]=[]
+ if radius<=0.:return arcs
+ for i in points.size():
+  var p:=points[i]
+  var covered:Array[Vector2]=[]
+  var duplicate:=false
+  for j in points.size():
+   if i==j:continue
+   var delta:=points[j]-p
+   if delta==Vector2.ZERO:
+    if j<i:
+     duplicate=true
+     break
+    continue
+   var distance:=delta.length()
+   if distance>=2.*radius:continue
+   var half_angle:=acos(distance/(2.*radius))
+   var start:=fposmod(delta.angle()-half_angle,TAU)
+   var end:=start+2.*half_angle
+   covered.append(Vector2(start,minf(end,TAU)))
+   if end>TAU:covered.append(Vector2(0.,end-TAU))
+  if duplicate:continue
+  covered.sort_custom(func(a,b):return a.x<b.x)
+  var cursor:=0.
+  for span in covered:
+   if span.x>cursor+.00001:arcs.append(Vector4(p.x,p.y,cursor,span.x))
+   cursor=maxf(cursor,span.y)
+  if cursor<TAU-.00001:arcs.append(Vector4(p.x,p.y,cursor,TAU))
+ return arcs
+
+# Cache world angles so panning and zooming only reproject the arcs.
+var squad_reach={}
+func squad_range_overlay():
+ if not show_vision:return {}
+ var points:=selected_squad_points()
+ if points.is_empty():return {}
+ var u=one()
+ var sight=float(u[27])
+ var reach=float(deck.spec(u[1],int(session.players[int(u[2])].civ)).range)
+ if not squad_reach or squad_reach.points!=points or squad_reach.sight!=sight or squad_reach.reach!=reach:
+  squad_reach={"points":points,"sight":sight,"reach":reach,
+   "white":squad_range_arcs(points,sight),"gold":squad_range_arcs(points,reach)}
+ return squad_reach
+
+func draw_squad_arcs(arcs,radius,tint,width):
+ for arc in arcs:
+  # screen() rotates the ground by 45 degrees before halving Y.
+  var center=screen(Vector2(arc.x,arc.y))*Vector2(1,2)
+  var samples=1+ceili((arc.w-arc.z)*128./TAU)
+  hud.draw_arc(center,28.284*zoom*radius,arc.z+PI/4.,arc.w+PI/4.,samples,tint,width,true)
+
+func squad_route(u):
+ return state.get("squadRoutes",{}).get(str(squad_of(u))) if own(u) else null
+
+func draw_squad_ranges():
+ var overlay=squad_range_overlay()
+ if not overlay:return
+ hud.draw_set_transform(Vector2.ZERO,0,Vector2(1,.5))
+ draw_squad_arcs(overlay.white,overlay.sight,Color("ecf4e696"),1.35)
+ draw_squad_arcs(overlay.gold,overlay.reach,Color("ffcf7396"),1.45)
+ hud.draw_set_transform(Vector2.ZERO)
+ var route=squad_route(one())
+ if not route:return
+ # A split formation can still agree on future turns. Leave the first
+ # dot disconnected until everyone shares the same active leg again.
+ var anchor=null
+ if route.via!=null:
+  var center:=Vector2.ZERO
+  for point in overlay.points:center+=point
+  anchor=screen(Vector2(route.via[0],route.via[1]))
+  waypoint_line(screen(center/overlay.points.size()),anchor)
+  hud.draw_circle(anchor,5,GOLD,false,1.8,true)
+ draw_waypoints(anchor,route.turns)
+
+func waypoint_line(start,finish):
+ if start.is_equal_approx(finish):return
+ if not Rect2(Vector2.ZERO,size).grow(2).intersects(Rect2(start,finish-start).abs(),true):return
+ hud.draw_dashed_line(start,finish,GOLD,1.2,7.)
+
+func draw_waypoints(anchor,turns):
+ for v in turns:
+  var to=screen(Vector2(v[0],v[1]))
+  if anchor!=null:waypoint_line(anchor,to)
+  hud.draw_circle(to,4,GOLD)
+  anchor=to
 
 func draw_squad_floor():
  for edge in squad_rings():
@@ -4585,7 +4946,7 @@ func paint():
   deck.symbol(3,Rect2(pt.x-32,pt.y-10,20,20))
   caption(str(int(a[2])) if a[2]>0 else "%d / s"%ceili(state.gathering.oil*.25),pt+Vector2(-9,5),13,GOLD if a[2]>0 else Color("ff9675"))
  var repair_gap=[]
- var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse) and not city_view_strip_contains(mouse)
+ var over_field=mouse.y>=32 and mouse.y<size.y-panel_y and not showing_menu and not deck.tree_open and not group_strip_contains(mouse) and not city_view_strip_contains(mouse) and not deck.hero_strip_contains(mouse)
  if state.breaks and over_field:
   if not units.has(hover) or own(units[hover]):repair_gap=pipe_gap(at(mouse))
  # Hover is sampled less often than drawing. Recheck sight before marking
@@ -4600,6 +4961,7 @@ func paint():
    if on_screen(v,30):
     diamond(v,Vector2.ONE,tint)
     caption("×",screen(v)+Vector2(-7,6),21,tint)
+ draw_squad_ranges()
  # Avoid scanning the entire army once per visible rig. Small selections
  # and nearly empty views are cheaper to check directly.
  var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
@@ -4627,11 +4989,7 @@ func paint():
    if d.get("range",0)>0:hud.draw_arc(Vector2.ZERO,28.284*zoom*deck.spec(u[1],int(session.players[int(u[2])].civ)).range,0,TAU,100,Color("ffcf7396"),1.45,true)
    if show_vision and intent!="airstrike":deck.hero_support_ring(u,zoom)
    hud.draw_set_transform(Vector2.ZERO)
-   for v in u[30]:
-    var to=screen(Vector2(v[0],v[1]))
-    hud.draw_dashed_line(anchor,to,GOLD,1.2,7.)
-    hud.draw_circle(to,4,GOLD)
-    anchor=to
+   if u[30]:draw_waypoints(anchor,u[30])
   if (sel or id==hover) and not batched and not squad_of(u):
    if b:
     if Diagonal.slope(u):
@@ -4661,7 +5019,7 @@ func paint():
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
- if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y):
+ if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
@@ -4776,7 +5134,7 @@ func refresh_canvases(dt):
   chart_dirty=true
  dash_age+=dt
  chart_age=minf(1.,chart_age+dt)
- var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey]
+ var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey,battle_book.opened]
  if now!=dash_view:
   dash_view=now
   dash_age=1.
@@ -4813,6 +5171,7 @@ func draw_lens():
 func draw_chat(top=105):
  # Newest messages stay closest to the editor. Reopen it to recall older lines.
  var y=size.y-panel_y-(77. if chatting and desk.channel else 55.)
+ if not chatting and deck.hero_strip_rects():y=minf(y,size.y-panel_y-120.)
  var font=ThemeDB.fallback_font
  var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
  for j in range(state.chat.size()-1,-1,-1):
@@ -4863,6 +5222,40 @@ func burst(pt,s,i,opacity=1.):
 
 func qa():
  if page=="loading":return
+ if test=="renderbench":
+  if not state or page!="game":return
+  if test_stage==0:
+   if not benchmark_available() or not state.pause or int(state.army)!=2000 or not is_instance_valid(benchmark_mode_button):
+    printerr("Benchmark did not open with its real paused four-army fixture and controls")
+    get_tree().quit(81)
+    return
+   benchmark_fit()
+   test_stage=1
+  elif test_stage==1 and not view_dirty and step_at>=steps.size():
+   var army=units.values().filter(func(u):return u[1] in Visuals.BENCHMARK_MODELS)
+   var visible=units_in_view.filter(func(u):return u[1] in Visuals.BENCHMARK_MODELS)
+   var infantry=army.filter(func(u):return u[1] in ["rifle","rocket"])
+   benchmark_toggle()
+   var counts=vis.crowd.geometry_counts()
+   if army.size()!=2000 or visible.size()!=army.size() or not vis.crowd.full_geometry or counts.infantry!=infantry.size() or counts.impostor_parts!=0:
+    printerr("Full 3D coverage failed: ",army.size()," total, ",visible.size()," in view, ",counts)
+    get_tree().quit(82)
+    return
+   flip()
+   test_stage=2
+  elif test_stage==2 and not state.pause and state.tick>=2:
+   if not vis.crowd.full_geometry or vis.crowd.geometry_counts().infantry==0:
+    printerr("Full mesh rendering did not stay active during play")
+    get_tree().quit(83)
+    return
+   benchmark_toggle()
+   if vis.crowd.full_geometry or vis.crowd.geometry_counts().infantry!=0:
+    printerr("Optimized renderer did not restore while playing")
+    get_tree().quit(84)
+    return
+   print("Pass: actual 2,000-unit benchmark, all armies fitted and full mesh coverage, continued play and optimized restore")
+   get_tree().quit()
+  return
  if test=="lobby":
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)

@@ -1,5 +1,5 @@
 import {report as battleReport} from './battle_powers.mjs'
-import {packUnits} from './unit_rows.mjs'
+import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
 import * as annex from './depot_annex.mjs'
 import {municipalRoom} from './municipal.mjs'
@@ -82,13 +82,13 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026122938'
+const protocol='AoN2026123001'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2026122939'
-const scenarioProtocolV2='AoN2026122940'
-const scenarioProtocolV3='AoN2026122941'
-const scenarioProtocolV4='AoN2026122942'
-const scenarioProtocolV5='AoN2026122943'
+const scenarioProtocol='AoN2026123002'
+const scenarioProtocolV2='AoN2026123003'
+const scenarioProtocolV3='AoN2026123004'
+const scenarioProtocolV4='AoN2026123005'
+const scenarioProtocolV5='AoN2026123006'
 const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
@@ -377,6 +377,7 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
+ let queuedSquad=false
  const civilianTotals=recruitment.count(w,seat)
  const researchPrices=copiedPrices(p)
  const seeMine=mines.visibility(w,seat)
@@ -396,6 +397,7 @@ function snapshot(){
   if(u.i===seat&&u.q.length)for(const q of u.q){
    if(q.paid&&researchPrices[q.k])researchPrices[q.k]=q.paid
   }
+  if(!watch&&u.i===seat&&u.sq&&u.route.length)queuedSquad=true
   units.push([u.id,u.k,u.i,round(u.x),round(u.y),round(u.angle||0),round(u.turret??u.angle??0),
    Math.ceil(u.hp),u.max,u.build||0,round(u.walk||0),unitAction(u),!!u.cargo,!!u.landed,u.k==='silo'&&u.started!=null?w.tick-u.started+1:u.k==='fpv'?round(u.height):u.k==='airport'?round(air.doors(u)):u.b?tileFrame(w,u,cell(u.x,u.y),N):air.fixed(u.k)?round(transport.pose(w,u)):u.settled?round(u.settled/transport.SETTLE):0,u.job||'',u.fired??-100,
    u.b&&u.i===seat?w.orders(u):[],u.i===seat?u.q.map(q=>[q.k,q.left,q.serial]):[],u.i===seat&&u.rally?[u.rally.x,u.rally.y]:[],u.fuel??0,u.cargo||0,u.carry??-1,u.cd||0,u.i===seat?u.follow||[]:[],u.i===seat?u.target||0:0,u.resource??-1,
@@ -441,6 +443,7 @@ function snapshot(){
   note:w.notes.filter(n=>w.tick-n.t<48&&(n.i===-1||n.i===seat&&!watch)).at(-1)?.text||'',lost,drain,...changes?{}:{units},fx,correction,
   surveyPatch,shade:!stress||w.tick===0?b64(shade):'',fog:!stress||w.tick===0?b64(vis):'',reconnecting:online&&Date.now()-lastNet>2500?Math.floor((Date.now()-lastNet)/1000):0,
   ping:tl?Math.round(tl.rtt):0,lead:tl?tl.leadAt(tl.clock):0}
+ if(queuedSquad)news.squadRoutes=squadRoutes(w.active,seat)
  report(news,units)
 }
 async function api(op,extra={},timeout=8000){
@@ -949,7 +952,7 @@ async function handle(m){
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
    if(watch||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
-   if(m.mark)send({mark:m.mark,slots:view.markers(seat,m.data)})
+   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
    // A demolished building stays on the field until the next step reports its

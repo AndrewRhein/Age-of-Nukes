@@ -104,6 +104,9 @@ func zoom_by(factor,point):
  pan+=point-(after.position+uv*after.size)
  clamp_pan();queue_redraw()
 func fit():cancel_shape();zoom=1.;pan=Vector2.ZERO;queue_redraw()
+func center_on_tile(tile:Vector2i):
+ if not model.in_bounds(tile):return
+ cancel_shape();pan=Vector2.ZERO;pan=size*.5-point_at(tile);clamp_pan();queue_redraw()
 func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
@@ -344,6 +347,8 @@ func draw_region_guides(r,pitch):
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
+  if editor.has_method("navigation_blocks") and editor.navigation_blocks(global_position+cursor) and (dragging or shape_dragging or region_dragging or panning):
+   finish_gesture();queue_redraw();accept_event();return
   if panning:pan+=e.relative;clamp_pan()
   elif shape_dragging:update_shape(hover_tile)
   elif dragging and model.in_bounds(hover_tile):
@@ -353,6 +358,9 @@ func _gui_input(e):
   queue_redraw();accept_event();return
  if not e is InputEventMouseButton:return
  cursor=e.position;hover_tile=tile_at(cursor)
+ if editor.has_method("navigation_blocks") and editor.navigation_blocks(global_position+cursor):
+  if dragging or shape_dragging or region_dragging or panning:finish_gesture()
+  accept_event();return
  if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
   zoom_by(1.25 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .8,cursor)
  elif e.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:

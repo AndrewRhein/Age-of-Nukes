@@ -74,6 +74,28 @@ try{
  const legacy=await next()
  assert(receivedFog&&legacy.fog===original.fog&&legacy.shade===original.shade)
  assert.equal(legacy.unitWidth,undefined)
+ // Paused frames must replace the shared route even on the same tick.
+ {
+  const guards=original.units.filter(u=>u[2]===0&&u[36])
+  const ids=[guards[0][0]],sq=guards[0][36]
+  let queued=0
+  for(const [x,y,queue] of [[40,40,false],[50,70,true],[74,45,true]]){
+   send({op:'command',data:{kind:'go',what:'line',ids,x:x*100,y:y*100,queue}})
+   const frame=await next(v=>v.pause)
+   if(!queue){assert.equal(frame.squadRoutes,undefined);continue}
+   const rows=frame.units.filter(u=>u[2]===0&&u[36]===sq)
+   assert(rows.length>1)
+   assert.deepEqual(Object.keys(frame.squadRoutes),[String(sq)])
+   const route=frame.squadRoutes[sq]
+   queued++
+   assert(route.via&&route.turns.length===queued)
+   for(const [i,turn] of route.turns.entries()){
+    assert.deepEqual(turn,[0,1].map(axis=>rows.reduce((sum,u)=>sum+u[30][i][axis],0)/rows.length))
+   }
+  }
+  command('stop','',ids)
+  assert.equal((await next(v=>v.pause)).squadRoutes,undefined)
+ }
  // Send the same diagonal drag through the desktop preview and command
  // paths. Require actual oriented rows for both wall joints and gate posts.
  const worker=original.units.find(u=>u[2]===0&&u[1]==='worker')

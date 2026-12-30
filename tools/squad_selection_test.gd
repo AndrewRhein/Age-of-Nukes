@@ -10,12 +10,19 @@ class Art:
 
 class Field extends "res://main.gd":
  var sent
+ var drawn_routes=[]
+ func draw_waypoints(anchor,turns):
+  drawn_routes.append([anchor,turns])
+  super(anchor,turns)
+ var outline_builds=0
+ func squad_outline(hull,feet,radius):
+  outline_builds+=1
+  return super(hull,feet,radius)
  func send(data):sent=data.duplicate(true)
  func refresh():pass
  func pick(p):return int(p.x)
  func band(u):return [Vector2(u[3],u[4]),0.]
  func center_at(pt):focus=pt
- func center_on(u):focus=Vector2(u[3],u[4])
  func soldier(id,sq,x,seat=0):
   var u=[id,"rifle",seat,x,10.,0.,0.,80,86,0,0.,0,false,false,0,"idle",-1,[],[]]
   u.resize(37)
@@ -66,6 +73,93 @@ func check_outline(g,feet):
    check(false,"Perimeter misses a foot at zoom "+str(g.zoom)+" by "+str(absf(expected-actual))+" pixels")
    return
 
+# Compare exposed angles against the actual union of all weapon circles.
+# Sample between arc endpoints to avoid tangent-point ambiguity.
+func check_arcs(g,points:PackedVector2Array,radius:float):
+ var arcs=g.squad_range_arcs(points,radius)
+ for i in points.size():
+  var p=points[i]
+  for j in 96:
+   var angle=(j+.37)*TAU/96.
+   var sample=p+Vector2.from_angle(angle)*radius
+   var exposed=true
+   for other in points:
+    if sample.distance_to(other)<radius-.00001:exposed=false
+   var strokes=0
+   for arc in arcs:
+    if Vector2(arc.x,arc.y)==p and angle>arc.z and angle<arc.w:strokes+=1
+   if strokes!=int(exposed):
+    check(false,"Incorrect squad range boundary at "+str(sample))
+    return
+
+func check_reach(g):
+ var overlay=g.squad_range_overlay()
+ check(overlay.sight==12 and overlay.reach==g.deck.spec("rifle",0).range,"Squad ignored snapshot sight or weapon range")
+ check(overlay.white and overlay.gold,"Missing squad sight or range arcs")
+ var original=g.focus
+ g.focus+=Vector2(.5,-1.)
+ g.zoom=2.
+ check(is_same(overlay,g.squad_range_overlay()),"Camera change rebuilt world arcs")
+ g.zoom=1.
+ g.focus=original
+ g.deck.activate("vision",false)
+ check(g.squad_range_overlay().is_empty(),"Sight toggle left squad ranges visible")
+ g.deck.activate("vision",false)
+ for id in g.selected:g.units[id][27]=14
+ var upgraded=g.squad_range_overlay()
+ check(upgraded.sight==14 and upgraded.white!=overlay.white and upgraded.gold==overlay.gold,"Sight update did not preserve weapon reach")
+ for id in g.selected:g.units[id][27]=12
+ var saved=g.selected
+ for ids in [[1],[1,3],[1,6],[1,7]]:
+  g.selected=ids
+  check(g.squad_range_overlay().is_empty(),"Squad overlay shown for individual, mixed or rival selection")
+ g.selected=saved
+ var line=PackedVector2Array([Vector2.ZERO,Vector2(2,0),Vector2(14,0)])
+ check_arcs(g,line,4.3)
+ line.append(Vector2.ZERO)
+ check(g.squad_range_arcs(line,4.3)==g.squad_range_arcs(line.slice(0,3),4.3),"Coincident riflemen doubled the overlay")
+ var block=PackedVector2Array()
+ for i in 15:block.append(Vector2(i%5,floori(i/5.))*.76)
+ check_arcs(g,block,4.3)
+ check_arcs(g,block,12.)
+
+func check_waypoints(g):
+ var turns=[[14,12],[16,14]]
+ g.state.squadRoutes={"7":{"via":[12,11],"turns":turns}}
+ var original=g.selected
+ g.deck.selection_rows()
+ g.one()[30]=[[9,10],[14,12],[16,14]]
+ check(g.deck.waypoint_count(g.one())==2,"Squad card counted the first soldier's regroup order")
+ check(g.squad_route(g.units[6])==null,"Shared squad number exposed our route on a rival")
+ for ids in [original,[1,3],[1,6],original]:
+  g.selected=ids
+  g.hud.queue_redraw()
+  await process_frame
+  await process_frame
+  var expected=[[g.screen(Vector2(12,11)),turns]] if ids==original else []
+  check(g.drawn_routes==expected,"Expected one shared route only for a single friendly squad")
+ g.state.squadRoutes["7"].via=null
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(g.drawn_routes==[[null,turns]],"Drew an invented active leg while regrouping")
+ g.deck.activate("vision",false)
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(not g.drawn_routes,"Sight toggle left waypoints visible")
+ g.deck.activate("vision",false)
+ g.state.erase("squadRoutes")
+ check(g.deck.waypoint_count(g.one())==0,"Missing shared route fell back to individual orders")
+ g.selected=[1]
+ check(g.deck.waypoint_count(g.one())==3,"Single soldier lost individual orders")
+ g.one()[30]=[]
+ g.selected=original
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ check(not g.drawn_routes,"Clearing orders left stale waypoints")
+
 func check_crossing(g):
  var saved=g.selected
  var original=g.units[1]
@@ -110,6 +204,33 @@ func check_crossing(g):
  var center=g.screen(Vector2(10,10))
  for v in g.squad_rings()[0]:
   check(((v-center)*Vector2(1,2)).length()>24.,"Interior circle crossed the center file")
+ # Reuse the actual contour across redraws, pans and a rigid advance.
+ # The extremities must still follow the displayed positions each time.
+ var builds=g.outline_builds
+ var focus=g.focus
+ check_outline(g,feet)
+ g.focus+=Vector2(.43,-.18)
+ check_outline(g,feet)
+ for i in 15:
+  feet[i].x+=.25
+  g.units[300+i][3]+=.25
+ check_outline(g,feet)
+ check(g.outline_builds==builds,"Rebuilt an unchanged formation perimeter")
+ g.focus=focus
+ # One foot moving relative to the rest, a casualty and a zoom change
+ # each require a fresh perimeter even with the same owner and squad.
+ feet[0].x-=.4
+ g.units[300][3]-=.4
+ check_outline(g,feet)
+ g.units.erase(300)
+ feet.pop_front()
+ check_outline(g,feet)
+ g.zoom=.45
+ check_outline(g,feet)
+ check(g.outline_builds==builds+3,"Reused a stale formation perimeter")
+ g.zoom=1.
+ g.selected=[]
+ check(g.squad_rings().is_empty() and g.squad_edges.is_empty(),"Kept a deselected perimeter")
  for i in 15:g.units.erase(300+i)
  g.selected=saved
 
@@ -125,13 +246,13 @@ func check_inspection(g):
  check(g.selected==[1,2],"Shift-drag kept the inspected enemy")
  g.sent=null
  g.order(Vector2(21,20),0)
- check(g.sent and g.sent.data.ids==[1,2],"Shift-drag did not send a friendly squad order")
+ check(g.sent and g.sent.data.ids==[-7],"Shift-drag did not send a friendly squad order")
  g.choose(Vector2(6,0))
  g.control_group(KEY_1,false,true)
  check(g.selected==[1,2],"Shift recall kept the inspected enemy")
  g.sent=null
  g.order(Vector2(21,20),0)
- check(g.sent and g.sent.data.ids==[1,2],"Shift recall did not send a friendly squad order")
+ check(g.sent and g.sent.data.ids==[-7],"Shift recall did not send a friendly squad order")
  g.choose(Vector2(6,0))
  var shift=InputEventKey.new()
  shift.keycode=KEY_SHIFT
@@ -165,6 +286,8 @@ func run():
  g.zoom=1.
  g.deck.x1=680.
  g.hud.draw.connect(func():
+  g.drawn_routes.clear()
+  g.draw_squad_ranges()
   g.deck.buttons.clear()
   if g.deck.group.size()==1:g.deck.single(g.deck.unit)
   elif g.deck.group:g.deck.formation())
@@ -190,13 +313,20 @@ func run():
  g.hover=-1
  g.choose(Vector2(2,0))
  check(g.selected==[2,1],"Click should preserve the first pick and expand only friendly members")
+ check(g.command_ids([2,1,3,4,5,6])==[-7,-8,5],"Mixed selection did not use one stable token per owned squad")
+ check(g.squad_ground_pick(Vector2(11,10)) in [1,2],"Ground gap inside a squad was not selectable")
+ var footprint=g.squad_destination_hull([[5.,5.],[5.76,5.],[5.76,5.76]])
+ check(footprint.size()>4 and footprint[0]==footprint[-1],"Squad destination does not have one closed perimeter")
+ for pt in [Vector2(5,5),Vector2(5.76,5),Vector2(5.76,5.76)]:
+  check(Geometry2D.is_point_in_polygon(pt,footprint),"Squad destination perimeter misses a member's slot")
+
  g.deck.selection_rows()
  g.hud.queue_redraw()
  await process_frame
  await process_frame
  check(g.deck.buttons.size()==1 and g.deck.buttons[0][2][1]=="Rifle squad","Single squad card missing")
  g.order(Vector2(21,20),0)
- check(g.sent.data.ids==[2,1] and g.sent.data.kind=="go","Incomplete move order")
+ check(g.sent.data.ids==[-7] and g.sent.data.kind=="go","Incomplete move order")
  g.select_box(Rect2(10,10,1,1),false)
  check(g.selected==[1,2],"Box clipped the squad")
  g.control_group(KEY_1,true,false)
@@ -205,6 +335,14 @@ func run():
  g.select_box(Rect2(14,10,2,1),true)
  check(g.selected==[1,2,3,5,4] and g.selection_count(g.selected)==3,"Shift-box duplicated a soldier or lost an off-screen member")
  g.deck.selection_rows()
+ g.units[1][35]="box"
+ g.units[2][35]="box"
+ g.units[3][35]="line"
+ g.units[4][35]="line"
+ g.units[5][35]="line"
+ check(g.deck.common_shape([g.units[1],g.units[2],g.units[5]])=="line","Formation vote counted squad members instead of entities")
+ g.units[1][35]="line"
+ g.units[2][35]="line"
  check(g.deck.group.size()==3 and g.deck.squad_totals[7]=={"count":2,"hp":160.,"max":172.} and first[7]==80,"Roster did not collapse squads or changed snapshot health")
  g.hud.queue_redraw()
  await process_frame
@@ -219,6 +357,9 @@ func run():
  check(g.selected==[3,4],"Portrait selected a lone soldier")
  g.deck.focus_id(1)
  check(g.selected==[1,2],"Centering broke the squad")
+ check(g.focus.is_equal_approx(Vector2(11,10)),"Squad portrait centered an individual soldier")
+ check_reach(g)
+ await check_waypoints(g)
  g.choose(Vector2(1,0),true)
  check(g.selected==[1,2,3,5,4],"Double-click left an off-screen soldier behind")
  g.selected.append(7)
@@ -231,6 +372,7 @@ func run():
  var late=g.soldier(9,7,13.)
  g.whole_squads({9:late})
  check(g.selected==[2,8,9],"A late arrival missed the selection")
+ check(g.squad_range_overlay().points==PackedVector2Array([Vector2(12,10),Vector2(12.5,10),Vector2(13,10)]),"Range retained a casualty or missed a replacement")
  # A double tap centers on everyone deployed, including late arrivals.
  g.last_group_key=KEY_1
  g.last_group_at=Time.get_ticks_msec()
@@ -242,7 +384,7 @@ func run():
  g.control_group(KEY_1,false,false)
  check(g.selected==[7,8,9],"Ctrl+Shift lost a squad after its original members fell")
  g.order(Vector2(21,20),0)
- check(g.sent.data.ids==[7,8,9],"Group order omitted surviving soldiers")
+ check(g.sent.data.ids==[7,-7],"Group order omitted surviving soldiers")
  g.selected=[7,8]
  g.control_group(KEY_1,false,true)
  check(g.selected==[7,8,9],"Shift recall duplicated a late soldier")
@@ -286,5 +428,5 @@ func run():
  check(not g.intent,"Hero power rearmed while cooling down")
  g.hud.free()
  g.free()
- if not failures:print("Pass: squad clicks, box, orders, roster, bridge contours, groups, casualties and arrivals")
+ if not failures:print("Pass: squad clicks, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")
  quit(int(failures>0))

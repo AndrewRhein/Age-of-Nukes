@@ -36,6 +36,9 @@ const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrik
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
 const ILLUSTRATED=preload("res://art/illustrated.webp")
+const HERO_FACES=preload("res://art/hero_portraits.webp")
+const FACE_SIZE=96
+const FACE_COLUMNS=8
 const CELL=96
 const ICON_ROWS=[
  # "depot" keeps the slot of the warehouse, which is now part of the market.
@@ -81,6 +84,9 @@ var buttons=[]
 var hover=[]
 var shortcuts={}
 var own=[]
+var hero_snapshot=null
+var hero_seat=-1
+var prophet_id=0
 var production=[]
 var construction=[]
 var installations=[]
@@ -616,8 +622,12 @@ func blocked(k):
 # (Line for units never told otherwise; ties go to the earlier button).
 func common_shape(list):
  var count={}
+ var squads={}
  for u in list:
   if not g.own(u) or db.types[u[1]].get("b",false):continue
+  var sq=g.squad_of(u)
+  if sq and squads.has(sq):continue
+  if sq:squads[sq]=true
   var k=u[35] if u.size()>35 and u[35] in SHAPES else "line"
   count[k]=int(count.get(k,0))+1
  var best="line"
@@ -679,7 +689,8 @@ func selection_rows():
 func draw_panel():
  layout()
  selection_rows()
- var marker=str([group.size(),g.selected.front() if g.selected else 0])
+ var picked=g.command_ids(g.selected)
+ var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0)])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -699,10 +710,12 @@ func draw_panel():
  if g.watch.on():g.watch.draw()
  draw_group_strip()
  if g.has_method("city_view_strip_rects"):draw_city_view_strip()
+ draw_hero_strip()
  if hover and not g.dragging and not g.showing_menu:tooltip(hover[2])
  if until>Time.get_ticks_msec():
-  rect(x0+14,top-43,356,33,Color("101a1bed"))
-  txt(local_notice,x0+25,top-21,14,OUT,332)
+  var notice_y=top-117 if hero_strip_rects() else top-43
+  rect(x0+14,notice_y,356,33,Color("101a1bed"))
+  txt(local_notice,x0+25,notice_y+22,14,OUT,332)
 
 func group_summary(members):
  var seen={}
@@ -738,7 +751,7 @@ func draw_group_strip():
    frame(r,hot)
    center("‹" if g.group_strip_open else "Groups ›",r.position.x,r.position.y+21,r.size.x,13,GOLD)
    continue
-  var summary=group_summary(g.group_members(key))
+  var summary=group_summary(g.group_strip_members(key))
   var count=summary.count
   var saved=g.groups.has(key) or g.group_squads.has(key)
   var title="Group %d · %d deployed"%[key-KEY_0,count]
@@ -1409,6 +1422,14 @@ func queue_panel(u,x,y,w):
  if site_annex(u):info=annex_caption(u)
  txt(info,x,y+156,12,FAINT,w,TEXT)
 
+func waypoint_count(u):
+ # A squad portrait represents everyone, including when the first
+ # soldier has an extra order to rejoin the formation.
+ if u[1]=="rifle" and g.selected.size()>1 and g.squad_of(u):
+  var route=g.squad_route(u)
+  return route.turns.size() if route else 0
+ return u[30].size() if u[30] else 0
+
 func stats(u,x,y,w,civ,friendly):
  var k=u[1]
  var d=spec(k,civ)
@@ -1486,7 +1507,9 @@ func stats(u,x,y,w,civ,friendly):
  if d.get("oneWay",false) and friendly:tail="One flight   ·   Right-click a target, or attack-move into the enemy"
  if k in ["runway","carrier"] and friendly and u.size()>34 and u[34]:tail="Aircraft   %d / %d    ·    Runway %s"%[u[34].planes.size(),u[34].limit,u[34].strip]
  if d.get("carry",0):tail=("Cargo   %d / %d slots   ·   Tank 6   ·   Soldier 1   ·   Lands on open ground" if d.get("vehicles",false) else "Passengers   %d / %d   ·   Right-click this unit to board")%[u[29],d.carry]
- if u[30] and k not in ["worker","engineer"]:tail="%d queued waypoints"%u[30].size()
+ if friendly and k not in ["worker","engineer"]:
+  var pending=waypoint_count(u)
+  if pending:tail="1 queued waypoint" if pending==1 else "%d queued waypoints"%pending
  if k in ["worker","engineer"] and (u[30] or u[24]):
   tail="%s   ·   %d sites left   ·   %d queued orders"%[job(u),u[24].size()+int(u[15]=="build"),u[30].size()]
  if friendly and site_annex(u):tail=annex_caption(u)
@@ -1601,10 +1624,17 @@ func cost_row(k,x,y,col):
   symbol(4,Rect2(x+69,y,23,23))
   txt(int(d.get("pop",1)),x+95,y+17,14,col)
 func tooltip(fields):
+ if fields[0]=="hero_info":
+  var card=CommandCard.layout(g.size,top-80.,g.mouse,fields[1],[{"text":fields[2],"tone":"body"}],TITLE,TEXT,BOLD)
+  var r=card.rect
+  box(r,Color("101c1df9"))
+  border(r,GOLD)
+  for row in card.rows:txt(row.text,r.position.x+16,r.position.y+row.baseline,row.size,GOLD if row.tone=="title" else IVORY,card.width,row.font)
+  return
  if fields[0]=="city_view":
   var width=420.
   var x=8.
-  var y=top-150.
+  var y=top-(190. if hero_strip_rects() else 150.)
   var r=Rect2(x,y,width,106.)
   box(r,Color("101c1df9"))
   border(r,GOLD)
@@ -1617,7 +1647,7 @@ func tooltip(fields):
   var width=420.
   var x=8.
   var height=106. if fields[0]=="group_slot" else 58.
-  var y=top-height-44.
+  var y=top-height-(84. if hero_strip_rects() else 44.)
   var r=Rect2(x,y,width,height)
   box(r,Color("101c1df9"))
   border(r,GOLD)
@@ -2040,9 +2070,9 @@ func draw_scores():
   right(str(int(rows[i][1])),x+241,baseline,78,13,ink)
   y+=row_height
 
-# A miniature portrait sits in the unused space beside the idle-worker
-# shortcut, outside the clickable map. The packet describes only our hero,
-# including the outer transport when the hero is not a visible field unit.
+# The leader locator in the private snapshot also describes the outer
+# transport or HQ for a boarded, lost or training hero.
+# Keep the keyboard shortcut available independently of the visible strip.
 func hero_card_available():
  return g.state.has("hero") and not g.watch.on() and not g.session.get("stress",false) and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
@@ -2085,10 +2115,92 @@ func hero_leadership(rank,x,y,w,speed,sight):
  txt("Nearby deliveries earn XP; rank survives replacement.",x,y+137,13,FAINT,w,TEXT)
  txt("Speed %.2f   ·   Sight %d"%[speed,int(sight)],x,y+155,12,FAINT,w,TEXT)
 
-# The catalog portrait is the whole model. Use its upper middle for the
-# tiny minimap card so hair, hat and face stay recognizable at 23 pixels.
+# Known hero IDs are stable across civilizations, selected skins, and saves.
+# An unfamiliar custom hero can still use the pre-existing model portrait.
 static func hero_portrait_crop(tile):
  return Rect2(tile.position+Vector2(64,0),Vector2(128,128))
+
+static func hero_face_region(number:int)->Rect2:
+ var index=number-189
+ if index<0 or index>37:return Rect2()
+ return Rect2((index%FACE_COLUMNS)*FACE_SIZE,floori(float(index)/FACE_COLUMNS)*FACE_SIZE,FACE_SIZE,FACE_SIZE)
+
+# Match the current immutable snapshot only once, rather than searching the
+# unit table during every hover/paint. Recheck the row at the instant of use.
+func deployed_prophet():
+ if not g.session.get("invoker",false) or g.session.get("online",false):return null
+ var seat=int(g.session.get("seat",-1))
+ if not is_same(hero_snapshot,g.units) or hero_seat!=seat:
+  hero_snapshot=g.units
+  hero_seat=seat
+  prophet_id=0
+  for u in g.units.values():
+   if u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9]:
+    prophet_id=int(u[0])
+    break
+ var u=g.units.get(prophet_id)
+ return u if u and u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9] else null
+
+# Align the bottom of the larger portraits with the numbered group and
+# camera hotkeys. Reserve no battlefield area if the strip is hidden.
+func hero_strip_rects():
+ if not g.has_method("group_controls_allowed") or g.page!="game" or not g.group_controls_allowed() or g.session.get("stress",false):return []
+ var y=g.size.y-g.panel_y-80.
+ var cards=[]
+ if hero_card_available():cards.append([Rect2(300,y,62,74),0])
+ var prophet=deployed_prophet()
+ if prophet:cards.append([Rect2(300+cards.size()*66,y,62,74),int(prophet[0])])
+ return cards
+
+func hero_strip_contains(at):
+ for item in hero_strip_rects():
+  if item[0].has_point(at):return true
+ return false
+
+func press_hero_strip(e):
+ for item in hero_strip_rects():
+  if not item[0].has_point(e.position):continue
+  if e.button_index==MOUSE_BUTTON_LEFT and not e.alt_pressed:
+   if item[1]==0:focus_hero()
+   else:focus_prophet(int(item[1]))
+  return true # all mouse buttons here are HUD, never ground orders/pings
+ return false
+
+func focus_prophet(id):
+ var u=deployed_prophet()
+ if u and int(u[0])==id:
+  focus_id(id)
+  return true
+ return false
+
+func draw_hero_strip():
+ for item in hero_strip_rects():
+  if item[1]==0:hero_card(item[0])
+  else:
+   var u=g.units.get(item[1])
+   if u:prophet_card(item[0],u)
+
+func card_face(portrait:Rect2,look:Dictionary,health:bool):
+ var crop=hero_face_region(int(look.get("heroModel",-1)))
+ var tint=Color.WHITE if health else Color(.6,.6,.6,.65)
+ if crop.has_area():
+  var trim=(crop.size.y-crop.size.x*portrait.size.y/portrait.size.x)*.5
+  var source=Rect2(crop.position+Vector2(0,trim),crop.size-Vector2(0,trim*2.))
+  h.draw_texture_rect_region(HERO_FACES,portrait,source,tint)
+ elif look.has("portrait") and tex.get(look.get("shared","shared")):
+  var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
+  h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),tint)
+ else:symbol("elite",portrait,.9 if health else .45)
+
+func prophet_card(r,u):
+ var id=int(u[0])
+ var hint="%d / %d HP · Click to select and center on your Prophet."%[int(u[7]),int(u[8])]
+ var hot=pressable(r,["prophet_portrait",id],["hero_info","Prophet",hint])
+ frame(r,hot,id in g.selected)
+ var portrait=Rect2(r.position+Vector2(4,3),Vector2(54,54))
+ card_face(portrait,{"heroModel":226},true)
+ health_bar(Rect2(r.position+Vector2(4,57),Vector2(54,4)),float(u[7])/maxf(1.,u[8]))
+ center("Prophet",r.position.x+3,r.end.y-4,r.size.x-6,10,IVORY)
 
 func hero_card(rectangle):
  if not hero_card_available():return
@@ -2120,22 +2232,21 @@ func hero_card(rectangle):
  if status=="field" and rank:
   hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
  var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   "+Hotkeys.label(g,"hero")
- var hot=pressable(rectangle,["do","hero"],["info",heading,hint])
+ var hot=pressable(rectangle,["do","hero"],["hero_info",heading,hint])
  frame(rectangle,hot,status=="field" and int(info.focus) in g.selected)
- var portrait=Rect2(rectangle.position+Vector2(3,2),Vector2(23,23))
- if look and look.has("portrait") and tex.get(look.get("shared","shared")):
-  var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
-  h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),Color.WHITE if health else Color(1,1,1,.48))
- else:
-  symbol("elite",portrait,.9 if health else .45)
+ var portrait=Rect2(rectangle.position+Vector2(4,3),Vector2(54,54))
+ card_face(portrait,look if look else {},health)
  if rank:
-  rect(portrait.position.x,portrait.position.y+12,15,10,Color("10181aed"))
-  center("L%d"%int(rank.level),portrait.position.x,portrait.position.y+21,15,9,GOLD)
- var text_x=rectangle.position.x+27
- var width=rectangle.size.x-30
- center(Hotkeys.label(g,"hero"),text_x,rectangle.position.y+12,width,10,IVORY)
- center(caption,text_x,rectangle.position.y+23,width,10,color)
- if health:health_bar(Rect2(rectangle.position+Vector2(3,25),Vector2(rectangle.size.x-6,4)),float(info.hp)/maxf(1.,info.max))
+  rect(portrait.position.x,portrait.position.y+42,19,12,Color("10181aed"))
+  center("L%d"%int(rank.level),portrait.position.x,portrait.position.y+52,19,10,GOLD)
+ # The key remains visible on top of the portrait; status and health below.
+ var key=Hotkeys.label(g,"hero")
+ if key:
+  var key_width=minf(portrait.size.x,BOLD.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+6)
+  rect(portrait.end.x-key_width,portrait.position.y,key_width,13,Color("10181aed"))
+  center(key,portrait.end.x-key_width,portrait.position.y+10,key_width,10,IVORY)
+ if health:health_bar(Rect2(rectangle.position+Vector2(4,57),Vector2(54,4)),float(info.hp)/maxf(1.,info.max))
+ center(caption,rectangle.position.x+3,rectangle.end.y-4,rectangle.size.x-6,10,color)
 
 func focus_hero():
  if not hero_card_available():return false
@@ -2183,7 +2294,6 @@ func map_controls():
   if entry[3]>=0:
    rect(r.end.x-17,r.end.y-9,25,14,BLACK)
    center(str(entry[3]),r.end.x-17,r.end.y+2,25,10,GOLD)
- hero_card(Rect2(x1+53,y+13,68,30))
 
 func focus_id(id):
  if not g.units.has(id):return
@@ -2332,6 +2442,7 @@ func press(e):
      if workers:g.selected=workers.map(func(a):return int(a[0]));g.refresh()
      else:flash("No workers gathering this resource.")
    "do":activate(cmd[1],e.shift_pressed)
+   "prophet_portrait":focus_prophet(int(cmd[1]))
    "jump":focus_id(cmd[1])
    "page":roster_page+=cmd[1]
    "select":
