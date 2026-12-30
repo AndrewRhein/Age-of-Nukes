@@ -120,6 +120,11 @@ func check_crossing(game):
 # At high zoom the aircraft can be in view while its ground position
 # is below the window. Keep launches, incoming missiles and losses.
 func check_airborne(game):
+ var plane_height=game.vis.flight_height_for({"air":true,"facility":"airport"})
+ var rotor_height=game.vis.flight_height_for({"air":true,"facility":"heliport"})
+ check(is_equal_approx(plane_height,game.vis.PLANE_HEIGHT),"Fixed-wing cruise band changed")
+ check(is_equal_approx(rotor_height,game.vis.HELICOPTER_HEIGHT),"Helicopter cruise band changed")
+ check(plane_height>rotor_height,"Fixed wings must clear helicopter and roof height")
  game.zoom=3.
  game.focus=Vector2(287.,287.)
  game.db={"types":game.vis.unit_defs}
