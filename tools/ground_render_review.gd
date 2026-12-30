@@ -28,7 +28,7 @@ func run():
   quit(1)
   return
  var bank=Ground.load_ground()
- var grain=load("res://art/grass.png")
+ var grain=load("res://art/grass.webp")
  if not bank or not grain:
   printerr("Missing actual ground source or detail texture")
   quit(1)
