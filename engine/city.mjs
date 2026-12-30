@@ -2,6 +2,8 @@
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
 import {types,price} from './roster.mjs'
+import {spec} from './doctrine.mjs'
+import {T} from './sim.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
@@ -242,15 +244,38 @@ export function raise(w,p,m,s,k,spot,critical=false){
  return true
 }
 
+// Lift one almost-finished elective, already paid facility into the
+// first free elective slot. Essential construction keeps its actual
+// positions; old default, covered tasks and repair order stay unchanged.
+function electiveUpkeep(w,p,m,s,covered){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return s.sites
+ const slots=[]
+ let best=-1,remaining=Infinity
+ for(let i=0;i<s.sites.length;i++){
+  const a=s.sites[i]
+  if(!['office','market','university'].includes(a.k)||a.i!==p.id||a.hp<=0||!a.build||a.ghost||covered.has(a.id)||risky(m,a))continue
+  slots.push(i)
+  const total=spec(p,a.k).time*T
+  if(a.plan||!Number.isFinite(a.build)||a.build<0||a.build>total*.25||a.build>=remaining)continue
+  if(!s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)&&access(w,u,a,buildDistance)))continue
+  best=slots.length-1;remaining=a.build
+ }
+ if(best<=0)return s.sites
+ const ordered=s.sites.slice(),chosen=s.sites[slots[best]]
+ for(let j=best;j>0;j--)ordered[slots[j]]=s.sites[slots[j-1]]
+ ordered[slots[0]]=chosen
+ return ordered
+}
 // Finish what was started and mend what was hit before anything new.
-function upkeep(w,p,m,s){
+export function upkeep(w,p,m,s){
  const local=localContinuity(w,p)
  const covered=new Set(s.workers.flatMap(u=>[
   ...u.job==='build'?[u.target,...u.follow||[],...u.route.flatMap(r=>r.id?[r.id]:r.sites||[])]:[],
   ...local?queuedCivilianSites(w,u):[]
  ]))
  let jobs=0
- for(const started of [true,false])for(const a of s.sites){
+ for(const started of [true,false])for(const a of started?electiveUpkeep(w,p,m,s,covered):s.sites){
   if(jobs>=3||covered.has(a.id)||a.ghost||Boolean(a.build)!==started||risky(m,a))continue
   if(!started&&(a.hp>=a.max*.72||['pipe','field','road'].includes(a.k)))continue
   const [u]=builders(w,s,a)

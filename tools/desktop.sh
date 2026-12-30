@@ -126,6 +126,7 @@ node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
 node tools/economic_personality_test.mjs
 node tools/civilian_continuity_test.mjs
+180 node --max-old-space-size=1024 tools/ai_civilian_elective_upkeep_test.mjs | ^Pass: | no errors
 node tools/civilian_depots_test.mjs
 node tools/civilian_housing_test.mjs
 node tools/civilian_recovery_test.mjs
