@@ -238,6 +238,8 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/fantasy_vfx_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/dome_surge_native_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/crowd_slots_test.gd | ^Pass:
+90 godot --headless --audio-driver Dummy --script tools/render_benchmark_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy -- --test=renderbench | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors

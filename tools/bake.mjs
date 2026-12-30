@@ -14,7 +14,7 @@ fs.mkdirSync('data',{recursive:true})
 // (tools/bake_cache.mjs; BAKE_FRESH=1 bakes everything).
 const nationArt=fs.readdirSync('vehicle-models').filter(f=>fs.existsSync('vehicle-models/'+f+'/nation.mjs'))
 // NATIONS=none leaves the nations' own art as it was last baked.
-const queue=[['tools/bake_shared.mjs'],...process.env.NATIONS==='none'?[]:nationArt.map(key=>['tools/bake_nation.mjs',key]),...civs.map(c=>['tools/bake_civ.mjs',c.key])]
+const queue=[['tools/bake_shared.mjs'],...process.env.NATIONS==='none'?[]:nationArt.map(key=>['tools/bake_nation.mjs',key]),...civs.map(c=>['tools/bake_civ.mjs',c.key]),['tools/bake_stress_geometry.mjs']]
 const bakeOne=args=>new Promise((ok,fail)=>spawn(process.execPath,args,{stdio:'inherit'}).on('exit',code=>code?fail(Error('Bake failed: '+args.join(' '))):ok()))
 // The shared bake produces an engine module imported by every national
 // and custom bake, including when the shared files are restored from cache.

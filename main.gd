@@ -410,12 +410,12 @@ func network():
    if test in ["desert","oasis","dunes"]:
     profile.map=["desert","oasis","dunes"].find(test)+3
     play(false,false)
-   if test in ["city","solo","stress","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market","roads"]:
+   if test in ["city","solo","stress","renderbench","foreign","controls","panel","wide","roster","conquest","tree","branches","front","runway","dive","mines","mines","orders","strategy","commands","lineup","crowd","groups","board","market","roads"]:
     if test=="strategy":profile.civ=1
     if test=="market" or test=="roads":profile.god=true
     if test=="foreign":profile.civ=2
     if test_civ>=0:profile.civ=test_civ
-    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market","roads"],test in ["stress","orders"],test in ["conquest","tree"],test=="front")
+    play(test in ["strategy","city","panel","wide","runway","dive","commands","crowd","groups","board","market","roads"],test in ["stress","renderbench","orders"],test in ["conquest","tree"],test=="front")
    if test=="inspect":inspect()
   elif packet is Dictionary:receive(packet)
 
@@ -515,6 +515,8 @@ func receive(p):
   surge_packet_active=false
   park_scenario_playtest(p)
   session=p
+  render_benchmark.reset()
+  benchmark_last_frame_usec=0
   desk.reset()
   rejoining=false
   deck.reset()
@@ -928,6 +930,118 @@ func lap(name):
 # The frame monitor shows the frame rate on screen and writes every slow
 # frame to frame-log.txt in the game's user folder, with the parts of the
 # game that took the time, so a stutter on a player's own PC can be traced.
+const RenderBenchmark=preload("res://render_benchmark.gd")
+var render_benchmark=RenderBenchmark.new()
+var benchmark_live:Label
+var benchmark_result:Label
+var benchmark_mode_button:Button
+var benchmark_compare_button:Button
+var benchmark_fit_button:Button
+var benchmark_controls:Array[Control]=[]
+var benchmark_update_age=1.
+var benchmark_last_frame_usec=0
+
+func benchmark_available():
+ return page=="game" and session.get("stress",false) and not session.get("online",false) and vis and vis.crowd and vis.crowd.benchmark
+
+func benchmark_signature():
+ return [state.get("tick",-1),focus,zoom,size,get_window().size,selected.duplicate()]
+
+func benchmark_set_mode(enabled:bool)->bool:
+ if not benchmark_available():return false
+ var ok=vis.crowd.set_full_geometry(enabled)
+ if not ok:
+  render_benchmark.message=vis.crowd.stress_geometry.error if vis.crowd.stress_geometry else "Full geometry unavailable."
+ benchmark_update_age=1.
+ return ok
+
+func benchmark_toggle():
+ if not benchmark_available() or render_benchmark.active():return
+ render_benchmark.reset()
+ benchmark_set_mode(not vis.crowd.full_geometry)
+
+func benchmark_compare():
+ if not benchmark_available():return
+ if render_benchmark.active():
+  render_benchmark.stop("Comparison cancelled.")
+  benchmark_set_mode(render_benchmark.original_mode)
+  return
+ if not state.get("pause",false):
+  render_benchmark.message="Pause the match first (Space)."
+  return
+ var before=vis.crowd.full_geometry
+ # Decode once, outside both measured windows. Both modes hold the same
+ # asset cache; neither result includes initial asset loading.
+ if not benchmark_set_mode(true):return
+ benchmark_set_mode(false)
+ render_benchmark.start(before,benchmark_signature())
+ benchmark_last_frame_usec=Time.get_ticks_usec()
+ benchmark_update_age=1.
+
+func benchmark_fit():
+ if not benchmark_available() or render_benchmark.active():return
+ if not is_equal_approx(zoom,FIELD_ZOOM):
+  zoom=FIELD_ZOOM
+  move_camera()
+  return
+ var rows=units.values().filter(func(u):return not db.types[u[1]].get("b",false) and u[7]>0)
+ var fit=RenderBenchmark.fit(rows,size,panel_y)
+ if fit:
+  zoom=fit.zoom
+  center_at(fit.focus)
+
+func benchmark_ui():
+ if not benchmark_available():return
+ var x=14.
+ var y=97.
+ var panel=mount(Panel.new(),x,y,480,102)
+ panel.add_theme_stylebox_override("panel",skin(Color("111e27ee"),Color("9a845c")))
+ panel.mouse_filter=Control.MOUSE_FILTER_STOP
+ benchmark_mode_button=button("Full 3D" if not vis.crowd.full_geometry else "Optimized",x+8,y+7,134,32,benchmark_toggle,true)
+ benchmark_compare_button=button("Compare A/B",x+150,y+7,149,32,benchmark_compare)
+ benchmark_fit_button=button("Fit all armies",x+307,y+7,165,32,benchmark_fit)
+ benchmark_live=label("",x+11,y+42,458,25,13,GOLD)
+ benchmark_result=label("",x+11,y+68,458,25,12,LIGHT)
+ benchmark_controls.assign([panel,benchmark_mode_button,benchmark_compare_button,benchmark_fit_button,benchmark_live,benchmark_result])
+ benchmark_update_age=1.
+ for control in benchmark_controls:control.visible=not deck.tree_open and desk.page==""
+ benchmark_display()
+
+func benchmark_display():
+ if not benchmark_available() or not is_instance_valid(benchmark_live):return
+ var crowd=vis.crowd
+ var counts=crowd.geometry_counts()
+ var mode="FULL 3D" if crowd.full_geometry else "OPTIMIZED"
+ benchmark_live.text="%s  ·  %d FPS  ·  %d view actors  ·  %d 3D infantry"%[mode,Engine.get_frames_per_second(),units_in_view.size(),counts.infantry]
+ benchmark_result.text=render_benchmark.report()
+ benchmark_mode_button.text="Optimized" if crowd.full_geometry else "Full 3D"
+ benchmark_mode_button.disabled=render_benchmark.active()
+ benchmark_fit_button.disabled=render_benchmark.active()
+ benchmark_fit_button.text="Restore field zoom" if not is_equal_approx(zoom,FIELD_ZOOM) else "Fit all armies"
+ benchmark_compare_button.text="Cancel comparison" if render_benchmark.active() else "Compare A/B"
+ benchmark_compare_button.disabled=not render_benchmark.active() and not state.get("pause",false)
+
+func benchmark_frame(dt:float,clock_usec:int=-1):
+ if not benchmark_available():return
+ var now=Time.get_ticks_usec() if clock_usec<0 else clock_usec
+ # Engine delta can be clamped on a slow machine. Measure the actual
+ # interval between rendered frames, including severe stalls.
+ var wall=float(now-benchmark_last_frame_usec)/1000000. if benchmark_last_frame_usec>0 and now>benchmark_last_frame_usec else dt
+ benchmark_last_frame_usec=now
+ for control in benchmark_controls:
+  if is_instance_valid(control):control.visible=not showing_menu and not chatting and not deck.tree_open and desk.page=="" and not over()
+ if render_benchmark.active():
+  var action=render_benchmark.step(wall,benchmark_signature(),state.get("pause",false) and not showing_menu and not chatting and not deck.tree_open and desk.page=="",not vis.crowd.full_geometry and (vis.crowd.pictures.busy() or not vis.crowd.posing.is_empty()))
+  if action=="geometry":
+   if not benchmark_set_mode(true):
+    render_benchmark.stop("Geometry unavailable; comparison cancelled.")
+    benchmark_set_mode(render_benchmark.original_mode)
+  elif action=="restore":benchmark_set_mode(render_benchmark.original_mode)
+ benchmark_update_age+=wall
+ if benchmark_update_age>=.25:
+  benchmark_update_age=0.
+  benchmark_display()
+
 const SLOW_FRAME_MS=25.
 var monitor:Label=null
 var frame_laps={}
@@ -1092,6 +1206,7 @@ func _process(dt):
   vis.crowd.choose(selected,int(session.seat))
   vis.crowd.advance(motion.cursor)
   vis.crowd.develop(zoom)
+  if session.get("stress",false):benchmark_frame(dt)
   lap("units")
   dispatch_effects()
   desk.cue.finish_frame(self,dt)
@@ -1136,6 +1251,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
   node.queue_free()
@@ -1204,7 +1320,7 @@ const DEFEND_WONDER=9
 const OBJECTIVE_MODES={"regicide":REGICIDE,"hill":HILL,"wonder":WONDER_RACE,"defend":DEFEND_WONDER}
 const SPECIAL_MODES=[REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
 const MODES=["Standard game","Conquest","City start","Frontline","Benchmark","Regicide","Death Match","King of the Hill","Wonder Race","Defend the Wonder"]
-const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused four-army combat benchmark of 2,000 units.",
+const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a small guard.","Start in the 2000s with an established base, an army and large stockpiles.","Explore a developed base with Modern Day forces. Rivals start normally.","Two Conquest armies meet on Sapphire Coast. Press H for your base.","A paused 2,000-unit benchmark with optimized/full 3D rendering and an FPS comparison.",
  "Keep your crowned command tank alive. Ctrl+H finds it. Lose it or your last producer and you are out.",
  "Start with a Conquest base, all available technology and 50,000 of each resource.",
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
@@ -3805,6 +3921,7 @@ func refresh():
    chat.accept_event()
    submit_chat.call_deferred())
   chat.grab_focus()
+ else:benchmark_ui()
 
 func mini_click(p):
  return deck.mini_click(p)
@@ -4178,8 +4295,8 @@ func _unhandled_input(e):
   watch_click(e)
   return
  if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
-  if page=="inspect":
-   zoom=clampf(zoom*(1.135 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .881),.45,32.)
+  if page=="inspect" or benchmark_available():
+   zoom=clampf(zoom*(1.135 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .881),.12 if benchmark_available() else .45,FIELD_ZOOM*2. if benchmark_available() else 32.)
    move_camera()
   return
  if page!="game" or not state:return
@@ -4850,6 +4967,40 @@ func burst(pt,s,i,opacity=1.):
 
 func qa():
  if page=="loading":return
+ if test=="renderbench":
+  if not state or page!="game":return
+  if test_stage==0:
+   if not benchmark_available() or not state.pause or int(state.army)!=2000 or not is_instance_valid(benchmark_mode_button):
+    printerr("Benchmark did not open with its real paused four-army fixture and controls")
+    get_tree().quit(81)
+    return
+   benchmark_fit()
+   test_stage=1
+  elif test_stage==1 and not view_dirty and step_at>=steps.size():
+   var army=units.values().filter(func(u):return u[1] in Visuals.BENCHMARK_MODELS)
+   var visible=units_in_view.filter(func(u):return u[1] in Visuals.BENCHMARK_MODELS)
+   var infantry=army.filter(func(u):return u[1] in ["rifle","rocket"])
+   benchmark_toggle()
+   var counts=vis.crowd.geometry_counts()
+   if army.size()!=2000 or visible.size()!=army.size() or not vis.crowd.full_geometry or counts.infantry!=infantry.size() or counts.impostor_parts!=0:
+    printerr("Full 3D coverage failed: ",army.size()," total, ",visible.size()," in view, ",counts)
+    get_tree().quit(82)
+    return
+   flip()
+   test_stage=2
+  elif test_stage==2 and not state.pause and state.tick>=2:
+   if not vis.crowd.full_geometry or vis.crowd.geometry_counts().infantry==0:
+    printerr("Full mesh rendering did not stay active during play")
+    get_tree().quit(83)
+    return
+   benchmark_toggle()
+   if vis.crowd.full_geometry or vis.crowd.geometry_counts().infantry!=0:
+    printerr("Optimized renderer did not restore while playing")
+    get_tree().quit(84)
+    return
+   print("Pass: actual 2,000-unit benchmark, all armies fitted and full mesh coverage, continued play and optimized restore")
+   get_tree().quit()
+  return
  if test=="lobby":
   if busy:return
   print("Lobby read: ",lobby.has("rooms")," ",status)
