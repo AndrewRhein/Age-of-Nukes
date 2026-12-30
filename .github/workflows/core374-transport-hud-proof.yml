@@ -1,0 +1,104 @@
+name: Exact core transport and native civilian data summary proof
+on:
+  push:
+    branches:
+      - 'dot/qa-core374-transport-hud-20261230'
+permissions:
+  contents: read
+jobs:
+  current-core-transport-native-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CIVS: none
+    steps:
+      - name: Checkout original exact core374 transport baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact verified transport native baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '9c7209d8b736339dd72fef17761fa2c3e21c3ccb'
+          path: native-baseline
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact combined current candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '6b71a2a9d1d8681b0e490565fed27a6e767bc51c'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify unchanged newest core and transport, exact native source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C native-baseline rev-parse HEAD)" = "9c7209d8b736339dd72fef17761fa2c3e21c3ccb"
+          test "$(git -C native-baseline rev-parse HEAD^{tree})" = "16dca6b5ddcd7e77ccf910088d9e164705935632"
+          test "$(git -C candidate rev-parse HEAD)" = "6b71a2a9d1d8681b0e490565fed27a6e767bc51c"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "c610cd75ebca045c0a9051362f91ba3c8d82deff"
+          test "$(git -C candidate cat-file -p HEAD | sed -n 's/^parent //p' | paste -sd ' ' -)" = "9c7209d8b736339dd72fef17761fa2c3e21c3ccb 934a7a55321636e3efbf9528be36ceba976a1f1b"
+          test "$(git hash-object native-baseline/command.gd)" = "9d1805c56e07408467421790f4d6f37219f7fd58"
+          test "$(git hash-object candidate/command.gd)" = "6c58fd313e5c1287991ec99a6f7ac8f754117575"
+          for f in engine/bridge.mjs engine/fog_transport.mjs engine/civilian_row_cache.mjs engine/sim.mjs; do
+            test "$(git hash-object native-baseline/$f)" = "$(git hash-object candidate/$f)"
+          done
+          test "$(git hash-object core/engine/sim.mjs)" = "$(git hash-object candidate/engine/sim.mjs)"
+          test "$(node --version)" = "v22.17.0"
+          node --check candidate/engine/bridge.mjs
+          node --check candidate/tools/fog_transport_test.mjs
+          node --check candidate/tools/civilian_row_cache_test.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Existing exact fog byte/TCP/current core paired proof
+        working-directory: candidate
+        run: node tools/fog_transport_test.mjs "$GITHUB_WORKSPACE/core"
+      - name: Existing exact worker row TCP and current core paired CPU/heap
+        working-directory: candidate
+        run: node --expose-gc tools/civilian_row_cache_test.mjs "$GITHUB_WORKSPACE/core"
+      - name: Existing actual local authored V5 TCP and Watch privacy
+        working-directory: candidate
+        run: node tools/scenario_v5_local_bridge_test.mjs
+      - name: Existing actual local civilian V5 saved and peer replay
+        working-directory: candidate
+        run: node tools/scenario_v5_peer_gate.mjs
+      - name: Install exact repository-pinned native engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Generate actual latest core civilian bridge native data
+        working-directory: candidate
+        env:
+          AON_QA_DELTA_FIXTURE: '1'
+          AON_QA_HUD_SUMMARY: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/civilian-hud"
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/civilian-hud" >> "$GITHUB_ENV"
+          echo "AON_HUD_BASELINE_COMMAND=$GITHUB_WORKSPACE/native-baseline/command.gd" >> "$GITHUB_ENV"
+      - name: Prepare existing native dependencies only (no export)
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Actual latest native civilian summary 2 4 12 parity and paired timings
+        working-directory: candidate
+        run: godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd
