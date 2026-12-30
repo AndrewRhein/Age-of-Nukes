@@ -107,6 +107,8 @@ var rendered_decks=-1
 var view_dirty=true
 var nodes={}
 var resource_grid
+# Derived minimap resource geometry only; no game/fog state is changed.
+var supply_geometry_revision=0
 var survey=0:
  set(value):
   if survey and not value and state:send({"op":"inspect","id":0})
@@ -668,6 +670,7 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
+   invalidate_minimap_supplies()
   state=p
   if state.get("note","")=="" and not shared_hero_notice.is_empty() and Time.get_ticks_msec()<shared_hero_notice_until:state.note=shared_hero_notice
   if p.has("surgeEvents") or p.has("surgeReactions") or surge_packet_active:
@@ -743,32 +746,44 @@ func receive(p):
   refresh()
   lap("  panel")
 
-# A coalesced panel rebuild invalidates its marker caches after a packet may
-# already have queued a chart repaint. Keep that later change dirty too.
+# A coalesced panel rebuild invalidates its unit marker cache after a packet
+# may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():
  deck.update_data()
  chart_dirty=true
+
+func invalidate_minimap_supplies():
+ supply_geometry_revision+=1
+
+func minimap_supply_revision()->int:
+ return supply_geometry_revision
 
 func index_resources(source):
  resource_grid=preload("res://resource_grid.gd").new(source)
  # Stage changes replace node arrays, leaving the starting records intact.
  nodes=resource_grid.original.duplicate()
+ invalidate_minimap_supplies()
 
 # Keep the resource minimap's ordered subset in lockstep with the actual
-# resource registry. Ownership, current fog and cache invalidation remain
-# the command panel's responsibility; drain updates change only row[6].
+# resource registry. The command panel keeps the existing sight test;
+# drain updates change only row[6], not marker positions or resource class.
 func minimap_resources():
  return resource_grid.supplies.values() if resource_grid else nodes.values()
 
 func forget_resource(id):
+ var old=nodes.get(id)
  nodes.erase(id)
- if resource_grid:resource_grid.supplies.erase(id)
+ if resource_grid:
+  if resource_grid.supplies.erase(id):invalidate_minimap_supplies()
+ elif old and old[5]!=1:invalidate_minimap_supplies()
 
 func restore_resource(id):
  var node=resource_grid.original.get(id)
  if node:
   nodes[id]=node
-  if node[5]!=1:resource_grid.supplies[id]=node
+  if node[5]!=1:
+   if not resource_grid.supplies.has(id):invalidate_minimap_supplies()
+   resource_grid.supplies[id]=node
 
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.

@@ -44,7 +44,7 @@ func old_draw(deck,g,ink):
  if not deck.supply_lines.is_empty():ink.draw_multiline_colors(deck.supply_lines,deck.supply_colors,width)
 
 func equal(deck,g,ink,why):
- deck.update_data();ink.lines.clear();ink.colors.clear();deck.draw_supplies()
+ deck.update_data();ink.lines=PackedVector2Array();ink.colors=PackedColorArray();ink.width=0.;deck.draw_supplies()
  var old=reference(deck,g)
  check(ink.lines==old[0] and ink.colors==old[1] and (ink.width==old[2] or ink.lines.is_empty()),why)
  return hash_ink(ink)
@@ -82,6 +82,9 @@ func sample(file):
  var target=info.nodes.filter(func(n):return n[5]!=1)[0]
  var first=int(target[0]);var pt=Vector2i(int(target[1]),int(target[2]))
  partial.set_pixelv(pt,Color.WHITE)
+ # Direct QA mutation uses the same explicit source invalidation contract
+ # as an observed fog update; the reference still recomputes independently.
+ g.invalidate_minimap_supplies()
  equal(deck,g,ink,"in-place explored change")
  var removed=g.nodes[first]
  if g.has_method("forget_resource"):g.forget_resource(first)
@@ -120,6 +123,9 @@ func sample(file):
   for kind in ([0,1] if r%2==0 else [1,0]):
    var begin=Time.get_ticks_usec()
    deck.update_data()
+   # This historical pair measures prefilter rebuild geometry, not the
+   # event cache. Force both native paths to rebuild on identical data.
+   deck.supply_center=null
    var mid=Time.get_ticks_usec()
    if kind==0:old_draw(deck,g,ink)
    else:deck.draw_supplies()

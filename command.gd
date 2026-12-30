@@ -140,6 +140,8 @@ var marker_mode=-1
 var marker_edge=0
 var supply_center=null
 var supply_edge=0
+var supply_revision=-1
+var supply_sight_id=0
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -198,6 +200,8 @@ func reset():
  marker_batches.clear()
  marker_center=null
  supply_center=null
+ supply_revision=-1
+ supply_sight_id=0
  supply_lines.clear()
  supply_colors.clear()
  close_research_browser()
@@ -466,10 +470,11 @@ func name_for(k,civ=-1):
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
- # A snapshot can change sight, remove a node or restore one during
- # replay, even at the same tick. Rebuild each layer only when drawn.
+ # Unit markers can change on every snapshot. Resource geometry is
+ # invalidated by the actual source changes, not a worker-only update.
+ # Other callers without a source revision retain the legacy behavior.
  marker_center=null
- supply_center=null
+ if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
  troops=[]
@@ -2030,13 +2035,17 @@ func marker_scale():
 
 func draw_supplies():
  var width=1.8*marker_scale()
- if supply_center!=map_center or supply_edge!=g.vis.mapn:
+ var sight=g.vis.visibility
+ var sight_id=sight.get_instance_id() if sight else 0
+ var revision=g.minimap_supply_revision() if g.has_method("minimap_supply_revision") else -1
+ if supply_center!=map_center or supply_edge!=g.vis.mapn or supply_revision!=revision or supply_sight_id!=sight_id:
   supply_edge=g.vis.mapn
+  supply_revision=revision
+  supply_sight_id=sight_id
   var half_line=Vector2(width*.5,0.)
   supply_center=map_center
   supply_lines.clear()
   supply_colors.clear()
-  var sight=g.vis.visibility
   var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
   for n in candidates:
    # Trees are part of the terrain texture. Keep remembered bushes and
