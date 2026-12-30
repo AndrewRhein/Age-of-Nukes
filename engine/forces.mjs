@@ -9,6 +9,7 @@ import {available} from './airfields.mjs'
 import {rating,worth,merge} from './counters.mjs'
 import {expected,foes,armed} from './intel.mjs'
 import {affordable} from './city.mjs'
+import {governmentEraSite} from './government_centers.mjs'
 import {SCHOLAR,scholarCrew,localEconomicProfile} from './economic_personality.mjs'
 import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
@@ -54,8 +55,8 @@ export function raiseForces(w,p,m,s){
  const crew=m.crew=Math.min(m.keen?84:58,Math.floor(m.limit*(m.keen?.4:.36)))
  // A full treasury needs soldiers more than another farmhand.
  const glut=p.used>m.limit*.8&&[0,1,2].every(r=>p.stock[r]>m.want[r]*3)
- if(m.hold===types.ind.cost)train(p.hq,'ind',null,1)
- else if(m.hold===types.avi.cost)train(p.hq,'avi',null,1)
+ if(m.hold===types.ind.cost)train(governmentEraSite(w,p),'ind',null,1)
+ else if(m.hold===types.avi.cost)train(governmentEraSite(w,p),'avi',null,1)
  for(const a of halls)if(n('worker')<(glut?crew*.7:crew)&&!(under&&s.workers.length>16))
   train(a,'worker',n('worker')<(m.economy===SCHOLAR&&m.studyGoal?scholarCrew(m):p.era?26:14)?null:m.hold,m.keen&&p.stock[0]>200?1:0)
  // ---- Research, one purchase at a time, once the basics are covered

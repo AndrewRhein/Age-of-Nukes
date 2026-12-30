@@ -17,6 +17,7 @@ const BLACK=Color("0e1517")
 const IVORY=Color("f4ecda")
 const Hotkeys=preload("res://hotkeys.gd")
 const HealthDisplay=preload("res://health_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 const GREEN=Color("6dbf52")
 const RED=Color("a33023")
 const OUT=Color("ffc080")
@@ -24,6 +25,8 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
+const CIVILIAN_PRODUCTION=["worker","trade","cargo","fishing"]
+const CIVILIAN_PRODUCER_MISSING="Select a completed own producer that offers this order."
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
@@ -140,6 +143,8 @@ var marker_mode=-1
 var marker_edge=0
 var supply_center=null
 var supply_edge=0
+var supply_revision=-1
+var supply_sight_id=0
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -198,6 +203,8 @@ func reset():
  marker_batches.clear()
  marker_center=null
  supply_center=null
+ supply_revision=-1
+ supply_sight_id=0
  supply_lines.clear()
  supply_colors.clear()
  close_research_browser()
@@ -466,10 +473,11 @@ func name_for(k,civ=-1):
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
- # A snapshot can change sight, remove a node or restore one during
- # replay, even at the same tick. Rebuild each layer only when drawn.
+ # Unit markers can change on every snapshot. Resource geometry is
+ # invalidated by the actual source changes, not a worker-only update.
+ # Other callers without a source revision retain the legacy behavior.
  marker_center=null
- supply_center=null
+ if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
  troops=[]
@@ -623,6 +631,20 @@ func squad_title(k):
 func queue_title(slot):
  var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
  return squad_title(slot[0]) if count>1 else name_for(slot[0])
+# The painted card can survive a selection or snapshot update until the
+# next native draw. Civilian training must use only the currently selected
+# live own completed rows that also offered this action in that card.
+func civilian_producers(k):
+ var eligible=[]
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return eligible
+ for old in producers:
+  var id=int(old[0])
+  if not id in g.selected or not old[17].has(k):continue
+  var u=g.units.get(id)
+  if not u or u.size()<19 or not g.own(u) or u[7]==null or u[7]<=0 or u[9] or not u[17].has(k):continue
+  eligible.append(u)
+ return eligible
+
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -637,8 +659,10 @@ func blocked(k):
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
+  var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
-  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
+  if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
  var cost=prices(d)
  var missing=[]
  for i in cost.size():
@@ -717,7 +741,8 @@ func draw_panel():
  layout()
  selection_rows()
  var picked=g.command_ids(g.selected)
- var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0)])
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
+ var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -728,7 +753,8 @@ func draw_panel():
  map_layout()
  top_strip()
  actions()
- if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
+ if not group and not neutral.is_empty():neutral_info(neutral)
+ elif not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
  elif not group:overview()
  elif g.place:blueprint()
  elif group.size()>1:formation()
@@ -901,7 +927,11 @@ func actions():
  var slots=["homebase","idle","workers","army","production"]
  var suffix=""
  var building=false
- if g.watch.on():
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
+ if not group and not neutral.is_empty():
+  slots=["clear"]
+  title="Gaia"
+ elif g.watch.on():
   title="Watching"
   if unit or g.survey:slots[1]="clear"
  elif unit and not g.own(unit):
@@ -1110,6 +1140,11 @@ func actions():
    center(badge,bx,r.position.y+13,20,11,OUT)
  if slots.size()<=5 and not building:
   var s="Right-click to issue orders."
+  if not neutral.is_empty():
+   line(21,top+99,277,top+99,Color("91866983"))
+   txt("Read-only neutral inspection.",20,top+121,13,IVORY,258,TEXT)
+   txt("Esc or Clear to close.",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
   if g.watch.on():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
@@ -1212,6 +1247,21 @@ static func resource_summary(info,state):
  var kind=["bush","tree","deposit"][int(info[1])]
  if count!=1:kind+="es" if kind=="bush" else "s"
  return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
+
+func neutral_info(row):
+ var info=WildlifeInfo.describe(str(row.k))
+ var bounds=WildlifeInfo.panel_layout(x0,x1,top)
+ if info.is_empty() or bounds.is_empty():return
+ var w=bounds.bounds.size.x
+ txt(info.title,bounds.title.x,bounds.title.y,23,INK,w,TITLE)
+ txt("GAIA · Neutral wildlife",bounds.owner.x,bounds.owner.y,15,Color("476447"),w,TITLE)
+ var hp=WildlifeInfo.health(row)
+ if not hp.is_empty():
+  txt(WildlifeInfo.health_label(hp),bounds.health.x,bounds.health.y,16,INK,w)
+  health_bar(bounds.bar,hp.share,Color("76603e"),Color("609151"))
+ else:txt("Health not supplied in this report",bounds.health.x,bounds.health.y,14,FAINT,w)
+ txt("Neutral wildlife habitat" if row.k=="cave" else "Moving" if row.get("move",false) else "Still",bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
+ txt("Read-only · current sight only",bounds.line2.x,bounds.line2.y,13,FAINT,w,TEXT)
 
 func resource_info(info):
  var x=x0+24
@@ -1847,6 +1897,7 @@ func tooltip(fields):
   if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
+ if detailed and k in CIVILIAN_PRODUCTION:note=blocked(k)
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="Shared market prices move after each lot. A five-lot trade uses the changing quote and stops if supplies run out."
  # An unavailable order gives its reason under the description.
@@ -1876,7 +1927,7 @@ func tooltip(fields):
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
-   eligible=producers.filter(func(u):return u[17].has(k))
+   eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers.filter(func(u):return u[17].has(k))
    if eligible:
     var used=0
     for u in eligible:used+=u[18].size()
@@ -2030,13 +2081,17 @@ func marker_scale():
 
 func draw_supplies():
  var width=1.8*marker_scale()
- if supply_center!=map_center or supply_edge!=g.vis.mapn:
+ var sight=g.vis.visibility
+ var sight_id=sight.get_instance_id() if sight else 0
+ var revision=g.minimap_supply_revision() if g.has_method("minimap_supply_revision") else -1
+ if supply_center!=map_center or supply_edge!=g.vis.mapn or supply_revision!=revision or supply_sight_id!=sight_id:
   supply_edge=g.vis.mapn
+  supply_revision=revision
+  supply_sight_id=sight_id
   var half_line=Vector2(width*.5,0.)
   supply_center=map_center
   supply_lines.clear()
   supply_colors.clear()
-  var sight=g.vis.visibility
   var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
   for n in candidates:
    # Trees are part of the terrain texture. Keep remembered bushes and
@@ -2777,7 +2832,10 @@ func activate(k,batch):
   "attack":g.attack=true
   "stop":g.give("stop")
   "demolition":g.delete_one()
-  "clear":g.selected=[];g.survey=0;g.refresh()
+  "clear":
+   g.selected=[];g.survey=0
+   if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
+   g.refresh()
   "map":mode=(mode+1)%3
 
 func market_policy_order(id,k):
@@ -2804,7 +2862,9 @@ func train(k,count,hero_identity=-2):
  var times={}
  var slots={}
  var space={}
- for old_unit in producers:
+ var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
+ for old_unit in eligible:
   var u=old_unit
   if choosing and hero_identity>=0:
    u=g.units.get(int(old_unit[0]))

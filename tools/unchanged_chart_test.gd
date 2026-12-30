@@ -77,12 +77,12 @@ class NativeChart extends Game:
  func reference_chart():
   # Rebuild independently so comparing to a stale retained cache cannot
   # mask missed invalidation. Restore the production cache afterwards.
-  var prior=[deck.marker_batches,deck.marker_center,deck.marker_mode,deck.marker_edge,deck.supply_lines,deck.supply_colors,deck.supply_center,deck.supply_edge]
+  var prior=[deck.marker_batches,deck.marker_center,deck.marker_mode,deck.marker_edge,deck.supply_lines,deck.supply_colors,deck.supply_center,deck.supply_edge,deck.supply_revision,deck.supply_sight_id]
   deck.marker_batches=[];deck.marker_center=null
   deck.supply_lines=PackedVector2Array();deck.supply_colors=PackedColorArray();deck.supply_center=null
   var result=record_chart()
   deck.marker_batches=prior[0];deck.marker_center=prior[1];deck.marker_mode=prior[2];deck.marker_edge=prior[3]
-  deck.supply_lines=prior[4];deck.supply_colors=prior[5];deck.supply_center=prior[6];deck.supply_edge=prior[7]
+  deck.supply_lines=prior[4];deck.supply_colors=prior[5];deck.supply_center=prior[6];deck.supply_edge=prior[7];deck.supply_revision=prior[8];deck.supply_sight_id=prior[9]
   return result
  func record_lens():
   var ink=Ink.new()
