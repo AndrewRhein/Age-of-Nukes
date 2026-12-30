@@ -647,6 +647,63 @@ function slotError(m){
  const dy=m.reduce((s,u)=>s+u.dest.y-u.y,0)/m.length
  return Math.max(...m.map(u=>Math.hypot(u.dest.x-u.x-dx,u.dest.y-u.y-dy)))
 }
+// The outer file used to split around a parked tank. Approach from
+// either side, keep the queued turn and reload during the first leg.
+function parkedLane(offset,owner=0){
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
+ for(const o of f.objs)if(o.i<0)o.hp=0
+ const sq=f.newSquad(),ids=[-sq]
+ const m=Array.from({length:15},(_,i)=>Object.assign(
+  f.add(0,'rifle',40+(i%3-1)*.76,100+((i/3|0)-2)*.76),{sq,stance:'passive'}))
+ const tank=Object.assign(f.add(owner,'tank',58,100+offset),{braced:true,stance:'passive'})
+ f.recount()
+ f.command(0,{kind:'go',ids,x:9500,y:10000})
+ f.command(0,{kind:'go',ids,x:11500,y:10000,queue:true})
+ return {f,m,tank}
+}
+for(const offset of [-1.5,0,1.5]){
+ const {f,m,tank}=parkedLane(offset)
+ let replay,peak=0
+ for(let tick=0;tick<320;tick++){
+  if(tick===50)replay=decode(encode(f))
+  const before=m.map(u=>u.x)
+  f.step();replay?.step()
+  if(tick>=30&&tick<110){
+   peak=Math.max(peak,slotError(m))
+   assert(m.every((u,i)=>u.x>=before[i]),'file doubled back')
+   assert(m.every(u=>Math.hypot(u.x-tank.x,u.y-tank.y)>=tank.radius+tank.ext+u.radius),'clipped tank')
+  }
+  if(replay)for(const u of m){
+   const v=replay.ids[u.id]
+   assert.deepEqual([u.x,u.y,u.job,u.route.length],[v.x,v.y,v.job,v.route.length])
+  }
+ }
+ assert(peak<.05,'formation split around parked tank: '+peak)
+ assert.deepEqual([tank.x,tank.y],[58,100+offset])
+ assert(m.every(u=>u.job==='idle'&&!u.route.length&&u.x>113),'lost queued leg')
+}
+
+// Leave ordinary steering in charge if the free flank disappears,
+// a parked hull gets a new order, or the hull belongs to an opponent.
+for(const mode of ['wall','closing','moving','enemy','pair']){
+ const {f,m,tank}=parkedLane(1.5,mode==='enemy'?1:0)
+ const center=()=>m.reduce((s,u)=>s+u.y,0)/m.length
+ if(mode==='pair')Object.assign(f.add(0,'tank',62,98.5),{braced:true})
+ f.recount()
+ if(mode==='wall')for(let x=54;x<62;x++)f.add(0,'reinforced',x+.5,97.5)
+ run(f,50)
+ if(mode==='moving'||mode==='closing'){
+  const y=center()
+  assert(y<99.7,'expected squad to start turning')
+  if(mode==='closing')f.add(0,'reinforced',58.5,97.5)
+  else f.command(0,{kind:'go',ids:[tank.id],x:5800,y:12000})
+  run(f,6)
+  assert(center()>y,'squad kept turning toward a stale waypoint')
+ }else assert(Math.abs(center()-100)<.01,'unexpected early turn: '+mode)
+}
+console.log('Pass: parked tank flank clearance, blocked flank, enemy, moving hull, queued order and reload')
+
 for(const mode of ['diagonal','crossing','breach','halt','occupied']){
  const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
  f.land.fill(1);f.fields.fill(0);f.block.fill(0);f.wild=[]
