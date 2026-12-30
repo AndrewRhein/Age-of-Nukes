@@ -1,0 +1,67 @@
+name: Exact civilian worker nearest product independent differential
+on:
+  push:
+    branches: [dot/qa-civilian-worker-nearest-product-20261230]
+permissions:
+  contents: read
+jobs:
+  civilian-nearest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d90562af8b452b8d01ab6f257f2ef2cce22fe5a6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9d0188d3972ed42bc949028bf39c0e66700062b5
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and only worker call-site change
+        run: |
+          set -eu
+          test "$(git -C baseline rev-parse HEAD)" = 'd90562af8b452b8d01ab6f257f2ef2cce22fe5a6'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = '2552a700f1af60968240a204c55d553ad691e1ad'
+          test "$(git -C candidate rev-parse HEAD)" = '9d0188d3972ed42bc949028bf39c0e66700062b5'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = '064d60d4e96149203b52cb5b8d56287c88c505b7'
+          test "$(node --version)" = 'v22.17.0'
+          test "$(git -C baseline hash-object engine/sim.mjs)" = '2f416c3beeb260a40e3f909be5027cd65c032c14'
+          test "$(git -C baseline hash-object engine/regions.mjs)" = 'ef8f16d2d49ec106b817ba0ee03c51263b6c8715'
+          test "$(git -C candidate hash-object engine/sim.mjs)" = '3c77f47fc6ee4ed19932a70b7c9e0f20ef331035'
+          test "$(git -C candidate hash-object engine/regions.mjs)" = '9e5a0ad0eda9bfa671b47a20f333ec268afd1fbe'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          const prior=readFileSync('baseline/engine/sim.mjs','utf8'),now=readFileSync('candidate/engine/sim.mjs','utf8')
+          const a="import {regions,regionKey,nearest} from './regions.mjs'"
+          const b='const j=nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5'
+          assert.equal(prior.split(a).length,2);assert.equal(prior.split(b).length,2)
+          assert.equal(now,prior.replace(a,"import {regions,regionKey,nearest,workerNearest} from './regions.mjs'").replace(b,"const j=u.k==='worker'?workerNearest(map,id,N,o,wide,half,u.i,this.layout):nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5"))
+          const old=readFileSync('baseline/engine/regions.mjs','utf8'),current=readFileSync('candidate/engine/regions.mjs','utf8')
+          assert(current.startsWith(old),'original region and nearest functions byte-identical')
+          assert(!readFileSync('candidate/engine/save.mjs','utf8').includes('workerNearest'),'no save schema addition')
+          console.log('Pass: exact original region/nearest and ordinary route source except worker-only choice')
+          JS
+          # Region components are built in regions.mjs and consumers read
+          # their labels/ordered edges; source audit captures references.
+          git -C candidate grep -nE '(map\.labels|map\.edges|\.regions\[)' -- engine/regions.mjs engine/economy.mjs engine/sim.mjs || true
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Actual independent World, actual old save replay, captured pure product pairs
+        env:
+          CIVS: none
+        run: |
+          node candidate/tools/civilian_worker_nearest_test.mjs candidate baseline
+      - name: Existing actual civilian claim, paid depot and legacy saved graph regressions
+        working-directory: candidate
+        env:
+          CIVS: none
+        run: |
+          node tools/civilian_claim_buckets_test.mjs "$GITHUB_WORKSPACE/baseline/engine"
+          node tools/civilian_depots_test.mjs
+          node tools/finite_farms_legacy_test.mjs "$GITHUB_WORKSPACE/baseline/engine"
+          test -z "$(git status --porcelain)"
