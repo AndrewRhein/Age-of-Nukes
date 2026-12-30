@@ -27,7 +27,7 @@ const NATIONS=Math.max(12,nations.length),COLORS=12,HEAD=7,PAINT=5
 // Each option and how many values it can take, in order.
 const FIELDS=[['map',biomes.length],['size',sizes.length],['mode',MODES.length],['level',3],['resources',4],['era',4],
  ['pop',POPS.length],['victory',VICTORIES.length],['minutes',MINUTES.length],['reveal',3],['speed',2],['cheats',2],['humans',MAX_SEATS]]
-// The bridge version identifies the full underlying build. Rule 8 includes Alpine Pass and retains
+// The bridge version identifies the full underlying build. Rule 8 appends Willow Marsh and retains
 // six base62 option digits after the explicit leading format digit.
 // Older decoders reject the leading rule digit even if the code length fits.
 const FORMAT=0n

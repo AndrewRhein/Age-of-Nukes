@@ -33,7 +33,7 @@ func run():
  # The real source roster has exactly these names; the desktop build
  # regenerates the atlas from that roster. This UI fixture tests the new
  # entry without needing a full art bake locally.
- var maps=["Sapphire Coast","Pine Inlet","Sunset Basin","Great Desert","Desert Oasis","Dune Sea","Islands","Team Islands","Four Lakes","Ring Basin","Crossroads","Heartland","River Valley","Alpine Pass"]
+ var maps=["Sapphire Coast","Pine Inlet","Sunset Basin","Great Desert","Desert Oasis","Dune Sea","Islands","Team Islands","Four Lakes","Ring Basin","Crossroads","Heartland","River Valley","Alpine Pass","Willow Marsh"]
  g.db={"maps":maps,"nations":[["A"],["B"],["C"]],"doctrines":[{"title":"A","text":[]},{"title":"B","text":[]},{"title":"C","text":[]}]}
  g.vis=Art.new()
  g.profile=g.DEFAULTS.duplicate(true)

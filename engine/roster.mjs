@@ -9,7 +9,7 @@ import {civs} from './civs.mjs'
 export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan',...civs.map(c=>c.name)].map(name=>[name,'Standard forces','Shared technology tree','star'])
 // How many of them are built in. Custom civs (engine/civs.mjs) follow.
 export const builtIn=nations.length-civs.length
-export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland','River Valley','Alpine Pass'],ages=epochs,res=resources
+export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland','River Valley','Alpine Pass','Willow Marsh'],ages=epochs,res=resources
 export const types={}
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
 let category

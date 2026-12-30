@@ -21,9 +21,9 @@ assert.equal(roomCodeInfo.headerDigits,7)
 assert.equal(roomCodeInfo.ruleDigit,8)
 assert.equal(roomCodeInfo.optionCapacity,62**6)
 assert(roomCodeInfo.optionCount<=roomCodeInfo.optionCapacity)
-assert(roomCodeInfo.maxMapsWithCurrentRules>=15)
-assert.equal(biomes.length,14)
-assert.equal(roomCodeInfo.optionCount,975421440)
+assert(roomCodeInfo.maxMapsWithCurrentRules>=16)
+assert.equal(biomes.length,15)
+assert.equal(roomCodeInfo.optionCount,1045094400)
 assert.equal(roomToken(fixture),'AoNx2D7P81')
 assert.equal(roomToken(fixture,'cafe'),'AoNx2D7P81cafe')
 assert.notEqual(roomToken(otherBuild),roomToken(BUILD))
@@ -54,7 +54,7 @@ assert.equal(parse('5'+small.slice(2)),null)
 const allHumans=encode({...full,seats:full.seats.map(s=>({...s,bot:false}))})
 assert.equal(parse(allHumans.slice(0,-1)),null)
 
-// Test the actual codec with a 15th map in an isolated schema-only copy.
+// Test the actual codec with a 16th map in an isolated schema-only copy.
 // No game terrain is invented: just extend the option array in this fixture.
 const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'room-header-'))
 try{
@@ -62,19 +62,19 @@ try{
  fs.mkdirSync(future)
  fs.cpSync(path.join(root,'engine'),path.join(future,'engine'),{recursive:true,filter:f=>!/node\.exe$/.test(f)})
  const maps=path.join(future,'engine/maps.mjs')
- fs.writeFileSync(maps,fs.readFileSync(maps,'utf8')+'\nbiomes.push(...Array(Math.max(0,15-biomes.length)).fill("temperate"))\n')
+ fs.writeFileSync(maps,fs.readFileSync(maps,'utf8')+'\nbiomes.push(...Array(Math.max(0,16-biomes.length)).fill("temperate"))\n')
  const probe=path.join(future,'probe.mjs')
  fs.writeFileSync(probe,`import assert from 'node:assert/strict'
 import {encode,parse,decode,roomCodeInfo} from './engine/lobby.mjs'
 import {biomes,sizes} from './engine/maps.mjs'
-const o={map:14,size:sizes.length-1,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:12},(_,i)=>({civ:i%9,team:6,color:11-i,bot:false}))}
-assert(biomes.length>=15)
+const o={map:15,size:sizes.length-1,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:12},(_,i)=>({civ:i%9,team:6,color:11-i,bot:false}))}
+assert(biomes.length>=16)
 const code=encode(o)
 assert(roomCodeInfo.optionCount>62**5)
 assert.equal(code[0],'8')
 assert.deepEqual(parse(code),o)
 assert.equal(decode(code).victory,'defend')
-assert.equal(decode(code).map,14)
+assert.equal(decode(code).map,15)
 console.log('expanded map fits')`)
  const futureRun=spawnSync(process.execPath,[probe],{encoding:'utf8',env:{...process.env,CIVS:'none',AGE_OF_NUKES_CIVS:''}})
  assert.equal(futureRun.status,0,futureRun.stderr)
@@ -92,10 +92,11 @@ console.log('expanded map fits')`)
  const pack=path.join(scratch,'custom'),mark=makePack(pack,25)
  const huge=path.join(scratch,'too-many');makePack(huge,120)
  const mock=`
- const {parse,encode}=await import(${JSON.stringify(pathToFileURL(path.join(root,'engine/lobby.mjs')).href)})
+ const {parse,encode,roomToken}=await import(${JSON.stringify(pathToFileURL(path.join(root,'engine/lobby.mjs')).href)})
  let title,chat=[],serial=0
  function bad(which){
   const [version,code]=title.split(' '),digest=version.slice(10)
+  if(which==='legacy-main')return roomToken('AoN2026123011',digest)+' '+encode({...parse(code),map:13})+' Legacy'
   if(which==='old')return 'AoN2026122925'+digest+' '+code+' Old'
   if(which==='version')return 'AoNx000000'+digest+' '+code+' Old'
   if(which==='digest')return version.slice(0,10)+(digest==='0000'?'ffff':'0000')+' '+code+' Other'
@@ -119,7 +120,7 @@ console.log('expanded map fits')`)
    }
    v={room:room(),seat:0}
   }else if(op==='list'){
-   v={rooms:[room(),...['old','version','digest','rule','short','long','paint'].map(k=>room(bad(k)))]}
+   v={rooms:[room(),...['old','legacy-main','version','digest','rule','short','long','paint'].map(k=>room(bad(k)))]}
   }else if(op==='peek')v={room:room(bad(code))}
   else if(op==='join'){
    if(code!=='current')throw Error('Attempted join to incompatible room')
@@ -150,11 +151,11 @@ console.log('expanded map fits')`)
  const actualOptions=options(28,9)
  actualOptions.seats[11].civ=27
  await relay(actualCountPack,async request=>{
-  const opened=await request('create',{...actualOptions,title:'Alpine Pass'})
+  const opened=await request('create',{...actualOptions,title:'Willow Marsh'})
   assert(!opened.error,opened.error)
   const room=opened.lobby.room
   assert.equal(room.setup[0],'8')
-  assert.equal(room.options.map,13)
+  assert.equal(room.options.map,14)
   assert.equal(room.wireTitle.split(' ')[0],roomToken(BUILD,actualMark))
   assert(room.wireTitle.length<=48)
   assert.deepEqual(room.options,actualOptions)
@@ -179,7 +180,7 @@ console.log('expanded map fits')`)
   assert.equal(room.victory,'prosperity')
   const listed=await request('list')
   assert.equal(listed.lobby.rooms.length,1,'Old, damaged or different-pack rooms were listed')
-  for(const code of ['old','version','digest','rule','short','long','paint'])assert.match((await request('join',{code})).error,/version/)
+  for(const code of ['old','legacy-main','version','digest','rule','short','long','paint'])assert.match((await request('join',{code})).error,/version/)
   const joined=await request('join',{code:'current'})
   assert.deepEqual(joined.lobby.room.options,packOptions)
   const changed=structuredClone(packOptions)
@@ -198,5 +199,5 @@ console.log('expanded map fits')`)
   const reply=await request('create',{...options(129,9),title:'Overlarge pack'})
   assert.match(reply.error,/too large for the 48-character lobby title/)
  },'globalThis.fetch=async()=>{throw Error("The overlarge pack must fail before relay access")}')
- console.log('Pass: expanded option header (15th-map fixture), canonical format/paint/nation validation, strict old build and civ token rejection, Unicode-safe 48-char local relay title with 19/25 custom nations (28/34 total) and twelve seats, live changes, oversized pack rejected before relay access')
+ console.log('Pass: expanded option header (16th-map fixture), canonical format/paint/nation validation, strict old build and civ token rejection, Unicode-safe 48-char local relay title with 19/25 custom nations (28/34 total) and twelve seats, live changes, oversized pack rejected before relay access')
 }finally{fs.rmSync(scratch,{recursive:true,force:true})}
