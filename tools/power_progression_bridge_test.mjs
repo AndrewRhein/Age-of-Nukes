@@ -28,25 +28,30 @@ try{
  cmd('up','pp+heal');f=await read(p=>p.pause&&p.units&&p.note?.includes('power points and prerequisites'));assert.deepEqual(Object.keys(f.battleBook.ready),[])
  const home=f.units.find(u=>u[2]===0&&u[1]==='hq'),enemy=f.units.find(u=>u[2]===1&&u[1]==='hq'),hero=f.units.find(u=>u[2]===0&&u[1]==='president')
  const troops=f.units.filter(u=>u[2]===0&&u[1]==='rifle');assert(home&&enemy&&hero&&troops.length)
- // Approach the opposing base using normal commands. Keep the hero just
- // outside defensive fire range; the starting infantry can screen it.
+ // Start ordinary combat through the real army order. The test has two
+ // independent assertions: damage earns progress, and a support power
+ // recharges normally. Keep the now-melee-capable hero at its own base;
+ // using the same actor to approach the enemy made the test lose its hero
+ // in otherwise healthy matches after the infantry roster changes.
  phase='normal combat'
+ cmd('up','passive',[hero[0]])
+ cmd('stop','',[hero[0]])
  cmd('go','line',troops.map(u=>u[0]),enemy[3],enemy[4],enemy[0],true)
- const dx=home[3]-enemy[3],dy=home[4]-enemy[4],len=Math.hypot(dx,dy)
- cmd('go','line',[hero[0]],enemy[3]+dx/len*12,enemy[4]+dy/len*12)
  send({op:'speed',speed:2,pause:false})
- f=await read(p=>p.units?.some(u=>u[0]===hero[0]&&Math.hypot(u[3]-enemy[3],u[4]-enemy[4])<13.5))
+ f=await read(p=>p.units&&(p.battleBook?.progress>0||p.battleBook?.points>0))
+ const damageBook=f.battleBook;assert(damageBook.damageToNext<DAMAGE_PER_POINT||damageBook.points>0)
+ assert(!damageBook.unlimited)
  phase='hero use and actual damage'
- cmd('up','airstrike',[hero[0]],enemy[3],enemy[4]);f=await read(p=>p.hero?.cd>0&&p.units)
+ send({op:'speed',speed:2,pause:true});f=await read(p=>p.pause&&p.units)
+ const safeHero=f.units.find(u=>u[0]===hero[0]);assert(safeHero,'Hero lost despite passive home stance')
+ const sx=safeHero[3],sy=safeHero[4]
+ cmd('up','airstrike',[hero[0]],sx,sy);f=await read(p=>p.hero?.cd>0&&p.units)
  assert(f.hero.cd<=STRIKE_COOLDOWN&&f.hero.cd>=STRIKE_COOLDOWN-15)
  assert(f.units.find(u=>u[0]===hero[0])[23]>1100)
  const before=f.hero.cd
- cmd('up','airstrike',[hero[0]],enemy[3],enemy[4])
+ cmd('up','airstrike',[hero[0]],sx,sy)
  f=await read(p=>p.hero?.cd>0&&p.hero.cd<=before&&p.units&&p.note?.includes('Ready in'))
  assert(f.units.filter(u=>u[2]===0&&u[1]==='heavyBomber').length<=2,'Ordinary hero cooldown accepted repeated action')
- f=await read(p=>p.battleBook?.progress>0||p.battleBook?.points>0)
- const damageBook=f.battleBook;assert(damageBook.damageToNext<DAMAGE_PER_POINT||damageBook.points>0)
- assert(!damageBook.unlimited)
  console.log(JSON.stringify({damageOnlyPoints:damageBook.points,damageToNext:damageBook.damageToNext,heroRemaining:f.hero.cd,pointSize:damageBook.damagePerPoint}))
  phase='God toggle'
  send({op:'speed',speed:2,pause:true});f=await read(p=>p.pause&&p.units);const paid=f.battleBook.points,progress=f.battleBook.progress
