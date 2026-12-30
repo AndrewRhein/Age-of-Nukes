@@ -1987,8 +1987,12 @@ func tactical_map():
  h.draw_polyline(map_shape,BLACK,7.,true)
  h.draw_polyline(map_shape,BRASS,3.5,true)
  h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),map_shape[0]))
- h.draw_texture(g.vis.mini,Vector2.ZERO)
- if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
+ var filtered=g.vis.minimap_prefilter() if g.vis is Object and g.vis.has_method("minimap_prefilter") else null
+ if filtered:
+  h.draw_texture_rect(filtered,Rect2(Vector2.ZERO,Vector2.ONE*float(g.vis.mapn)),false)
+ else:
+  h.draw_texture(g.vis.mini,Vector2.ZERO)
+  if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
  h.draw_set_transform(Vector2.ZERO)
  if g.state.has("hill"):
   var radius=g.state.hill.radius*sqrt(2.)

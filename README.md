@@ -180,7 +180,7 @@ With workers, headquarters or nothing selected, hover over a branch to see a gol
 
 On unoccupied oil fields, the amber gauge shows how much oil remains in thirds. A red cross on a sealed cap marks a dry field. It keeps seeping a quarter of the normal flow, rounded up, for good: 1, 2 or 2 oil/s as pumps improve. Existing pumps keep working and new pumps can be built there. Under fog, the gauge keeps its last observed reading until you or an ally return. Exact amounts require current sight.
 
-The minimap shades hills and water depth. Unit, building and resource markers shrink on larger battlefields.
+The minimap shades hills and water depth. Unit, building and resource markers shrink on larger battlefields. On an explicitly fully revealed battlefield (including Watch), the chart gently prefilters terrain and forest detail for cleaner small-scale rendering. Ordinary fog and remembered/unexplored terrain keep their original chart texture and shading; the filtered image is cached and replaced only after observed forest changes.
 
 Enemy buildings remain where you last saw them under fog. A dim outline on the minimap marks an old sighting. The building is a frozen image. You cannot select it, target it or see new damage until you scout its center again. Use attack-ground to shell a suspected location. Enemy troops still disappear when you lose sight of them.
 
