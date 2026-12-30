@@ -1,31 +1,68 @@
-name: Windows game update
+name: Coherent shared civilian focused verification (no publish)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/coherent-shared-focused-validation-20261230]
 permissions:
   contents: read
-
+concurrency:
+  group: coherent-shared-focused-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  package:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Checkout exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          path: candidate
+          fetch-depth: 1
+          sparse-checkout: |
+            /*
+            !/civs/
+            !/vehicle-models/
+            !/references/
+            !/art/buildings/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Checkout actual previous ordinary build
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: prior-main
+          ref: de57e3185e5bedd2b79b50eafeeda23d603752bf
+          sparse-checkout: |
+            /*
+            !/civs/
+            !/vehicle-models/
+            !/references/
+            !/art/buildings/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Checkout exact common core
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: prior-core
+          ref: 2ca172fd1630a647cd0104fd5174fbded3ff55c8
+          sparse-checkout: |
+            /*
+            !/civs/
+            !/vehicle-models/
+            !/references/
+            !/art/buildings/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Checkout exact verified civilian parent
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: worker-parent
+          ref: 4da7d9b52d41bdfdd67fc28e1e7cacdcc2786a02
+          sparse-checkout: |
+            /*
+            !/civs/
+            !/vehicle-models/
+            !/references/
+            !/art/buildings/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Install pinned build tools
         shell: bash
@@ -42,58 +79,100 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
+
+      - name: Verify exact representative shared, civilian and native gates
+        working-directory: candidate
         env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          CIVS: none
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/aon-native-data" XDG_CACHE_HOME="$RUNNER_TEMP/aon-native-cache" XDG_CONFIG_HOME="$RUNNER_TEMP/aon-native-config"
+          G="$RUNNER_TEMP/coherent-proof"
+          mkdir -p "$G" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+          echo "Node $(node --version); Godot $(godot --version)"
+          echo "candidate $(git rev-parse HEAD) tree $(git rev-parse HEAD^{tree})"
+          echo "prior ordinary $(git -C ../prior-main rev-parse HEAD)"
+          echo "common core $(git -C ../prior-core rev-parse HEAD)"
+          echo "civilian parent $(git -C ../worker-parent rev-parse HEAD)"
+          run() {
+            local name="$1"; shift
+            local result=0
+            timeout 360 "$@" > "$G/$name.log" 2>&1 || result=$?
+            echo "$name:$result" | tee -a "$G/results"
+            tail -n 20 "$G/$name.log"
+          }
+          run import godot --headless --editor --import --quit
+          for t in shared_rules_test shared_opening_hero_test shared_ready_peer_test shared_rules_peer_test shared_opening_hero_peer_test; do
+            run "$t" node "tools/$t.mjs"
+          done
+          export AON_ORDINARY_OLD_BACKEND="$PWD/../prior-main"
+          run ordinary-previous env AON_SCENARIO_CASE=ordinary-willow-previous-build node tools/scenario_multiplayer_qa.mjs
+          run authored-legacy env AON_SCENARIO_CASE=willow-legacy-scenarios node tools/scenario_multiplayer_qa.mjs
+          for t in ai_mixed_freight_test civilian_worker_exit_test civilian_cargo_pair_test scenario_bulk_resources_test; do
+            run "$t" node "tools/$t.mjs"
+          done
+          run civilian_coherent_interaction_test node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs "$PWD/../worker-parent/engine"
+          cat > "$G/default-parity.mjs" <<'JS'
+          import assert from 'node:assert/strict'
+          import {isDeepStrictEqual} from 'node:util'
+          import {deserialize} from 'node:v8'
+          import {pathToFileURL} from 'node:url'
+          import {resolve} from 'node:path'
+          async function api(root){const load=n=>import(pathToFileURL(resolve(root,'engine',n+'.mjs')).href);return {...await load('sim'),...await load('save')}}
+          const old=await api('../prior-core'),next=await api('.')
+          for(const [label,flags] of [['default',{}],['Watch',{watch:true}],['raw',{civilianPlanner:1,finiteFarmRules:1,unifiedRoads:true}],['ordinary network',{code:'legacy-room'}],['network raw local flags',{code:'legacy-room',localPlaytestRulesVersion:1,civilianPlanner:1}]]){
+            const room={players:[0,1].map(i=>({civ:i,bot:true,color:i,team:0})),mode:0,map:0,size:0,seed:73,peace:true,resources:1,...flags}
+            const a=new old.World(structuredClone(room),!room.code),b=new next.World(structuredClone(room),!room.code)
+            const same=()=>assert(isDeepStrictEqual(deserialize(old.encode(a)),deserialize(next.encode(b))),label+' complete saved World graph')
+            same();for(let t=0;t<260;t++){a.step();b.step()}same()
+            const restored=next.decode(old.encode(a));assert(isDeepStrictEqual(deserialize(old.encode(a)),deserialize(next.encode(restored))))
+            console.log('Pass: exact previous common-core default/raw/Watch/network graph and old save',label)
+          }
+          JS
+          run default-parity node "$G/default-parity.mjs"
+          cat > "$G/transport-parity.mjs" <<'JS'
+          import assert from 'node:assert/strict'
+          import {pathToFileURL} from 'node:url'
+          import {resolve} from 'node:path'
+          const {encodeCivilianDelta}=await import(pathToFileURL(resolve('engine/civilian_row_cache.mjs')).href)
+          const {mergeExplored}=await import(pathToFileURL(resolve('engine/fog_transport.mjs')).href)
+          let told=new Map(),old=new Map()
+          for(let frame=0;frame<7;frame++){
+            const units=Array.from({length:600},(_,i)=>[i,'worker',i%2,i%7,4,frame===4&&i===0?'Field waiting':'idle',[],null])
+            units.push([601,'field',0,3,4,frame===5?{field:{remaining:0,capacity:300,assigned:true,waiting:true}}:{field:{remaining:300,capacity:300,assigned:true,waiting:false}}])
+            if(frame===6)units.splice(0,3)
+            const news={},next=new Map(units.map(u=>[u[0],JSON.stringify(u)]))
+            const rows=units.map(u=>JSON.stringify(u)).filter((s,i)=>old.get(units[i][0])!==s),gone=[...old.keys()].filter(k=>!next.has(k))
+            const result=encodeCivilianDelta(told,news,units)
+            assert.deepEqual(result.rows,rows);assert.deepEqual(result.gone,gone);assert.equal(news.full,!old.size);told=result.told;old=next
+            if(frame===5){told.clear();old.clear()}
+          }
+          for(const god of [false,true])for(const n of [184*184,448*448]){
+            const v=Uint8Array.from({length:n},(_,i)=>i%7===0?255:0),e=Uint8Array.from({length:n},(_,i)=>i%3===0?108:0),a=v.slice(),b=e.slice()
+            for(let i=0;i<a.length;i++){if(a[i]){if(!god)b[i]=108}else a[i]=b[i]}
+            mergeExplored(v,e,god);assert.deepEqual(v,a);assert.deepEqual(e,b)
+          }
+          console.log('Pass: exact 600-row text/gone/clear parity including finite field object, primitive wait transition and fog byte transport (no timing claims)')
+          JS
+          run transport-parity node "$G/transport-parity.mjs"
+          run finite_farms_gate node tools/finite_farms_gate.mjs
+          for t in shared_ready_native_test shared_rules_native_test shared_opening_hero_native_test placement_native_tcp_test infrastructure_trial_ui_test scenario_bulk_resources_native_tcp_qa scenario_export_durable_native_tcp_qa scenario_move_region_native_tcp_qa; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/aon-native-data/$t" XDG_CACHE_HOME="$RUNNER_TEMP/aon-native-cache/$t" XDG_CONFIG_HOME="$RUNNER_TEMP/aon-native-config/$t"
+            mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+            run "$t" godot --headless --audio-driver Dummy --script "tools/$t.gd"
+          done
+          run room_test node tools/room_test.mjs
+          cat "$G/results"
+          if grep -v ':0$' "$G/results"; then exit 1; fi
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$G"/*.log; then exit 1; fi
+          echo "All representative focused gates passed."
+      - name: Preserve focused gate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coherent-focused-proof
+          path: ${{ runner.temp }}/coherent-proof/
+          if-no-files-found: warn
+          retention-days: 2
