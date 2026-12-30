@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
+const WallPreview=preload("res://wall_preview.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
@@ -5023,7 +5024,10 @@ func paint():
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+  var wall_preview=WallPreview.applies(place)
+  var wall_route=WallPreview.route_for(check,place,s,pipe_start) if wall_preview else []
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
+  if wall_preview and not WallPreview.matches(check,place,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
@@ -5035,9 +5039,10 @@ func paint():
     var color=Color("c4d2dc") if answer==null else (Color("ff6550") if not answer else GOLD if doubtful else Color("71f890"))
     diamond(spots[j],Vector2.ONE*d.size,color)
     deck.ghost(spots[j],answer,doubtful)
-  elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
+  elif place!="gate" or wall_route.is_empty():diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
-  elif place in ["wall","reinforced","gate","pipe","road"]:
+  elif wall_preview:WallPreview.draw(self,place,wall_route,tint)
+  elif place in ["pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
     var wide=int(d.size)

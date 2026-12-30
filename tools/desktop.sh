@@ -55,6 +55,7 @@ node tools/tree_test.mjs
 node tools/trade_test.mjs
 node tools/freight_report_test.mjs
 node tools/roads_test.mjs
+45 node tools/wall_preview_quote_test.mjs | ^Pass: | no errors
 node tools/market_test.mjs
 node tools/market_restock_test.mjs
 node tools/units_test.mjs
@@ -231,6 +232,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/repair_test.gd | no errors
 godot --headless --script tools/kit_test.gd
+45 godot --headless --audio-driver Dummy --script tools/wall_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/nations_test.gd | no errors
 godot --headless --script tools/fx_test.gd
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
