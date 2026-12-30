@@ -62,6 +62,7 @@ node tools/plan_refund_test.mjs
 node tools/field_repair_retirement_test.mjs
 node tools/build_priority_test.mjs
 300 node --max-old-space-size=1024 tools/civilian_queued_field_harvest_test.mjs | ^Pass: | no errors
+300 node tools/civilian_queued_field_isolated_test.mjs | ^Pass: | no errors
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
