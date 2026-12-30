@@ -946,8 +946,18 @@ static func air_size(k):
  var scale=1. if k in ["apache","lift","drone","strikeDrone"] else .85
  return 2.05*scale*pow(AIR_LENGTH[k]/19.,.55)
 
-# 30% smaller than before (was 1.5).
-const CARGO_SCALE=1.05
+# Display-only multipliers relative to the previous live rig (not collision).
+# Fishing vessels grow more than the military fleet; cargo remains restrained.
+const CARGO_SCALE=1.05*1.10
+static func naval_scale(k):
+ if k=="seaMine":return 1.
+ if k=="cargo":return CARGO_SCALE
+ return 1.30 if k=="fishing" else 1.20
+
+# The selection circle is at least half the displayed hull's length in diameter.
+# Never shrink the previous circle for a smaller model/fallback.
+static func naval_ring_radius(length):
+ return maxf(23.,28.284*float(length)*.25)
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
@@ -973,9 +983,9 @@ func make(u):
  if model and u[1]!=k:
   model=model.duplicate()
   model.s*={"lightTank":.84,"heavyTank":1.17,"drone":.52,"strikeDrone":.63,"lav":.88,"carrier":1.28,"battleship":1.22}.get(u[1],1.)
- if model and u[1]=="cargo":
+ if model and def.get("sea",false) and not def.get("buoy",false):
   model=model.duplicate()
-  model.s*=CARGO_SCALE
+  model.s*=naval_scale(u[1])
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  if model:
@@ -1186,7 +1196,7 @@ func update(u,dt,time,instant=false):
   if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
-  b.position.y=-model.dive*rig.prog
+  b.position.y=-model.dive*model.s*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
  if rig.has("shadow"):
   if Diagonal.slope(u):rig.shadow.rotation.y=Diagonal.slope(u)*PI*.25

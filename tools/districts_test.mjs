@@ -1,3 +1,5 @@
+// Exercise retired civic systems in the developer-only regression harness.
+process.env.AON_TEST_CIVIC_REVIEW='1'
 import assert from 'node:assert/strict'
 import {World,cell,nations} from '../engine/sim.mjs'
 import {finances} from '../engine/rules.mjs'

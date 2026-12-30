@@ -513,7 +513,12 @@ func wonder_price():
 func site_district(u):
  return u[34].get("district",{}) if u and u[1]=="townCenter" and u.size()>34 and u[34] is Dictionary else {}
 
+func civic_review():
+ var session=g.get("session")
+ return session is Dictionary and session.get("civicReview",false)
+
 func site_annex(u):
+ if not civic_review():return {}
  var data=u[34].get("annex",{}) if u and u[1] in ["farm","lumber","mine"] and u.size()>34 and u[34] is Dictionary else {}
  return data if data is Dictionary else {}
 func site_installation(u):
@@ -530,12 +535,14 @@ func annex_caption(u):
  return "Accepts %s + %s"%[db.res[int(a.base)],resource]
 
 func site_recruitment(u):
+ if not civic_review():return {}
  return u[34].get("repeat",{}) if u and u[1] in ["hq","townCenter"] and u.size()>34 and u[34] is Dictionary else {}
 
 func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
 func order_blocked(k):
+ if not civic_review() and (k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k=="repeatWorkers"):return "This civic option is disabled pending review."
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
   return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
@@ -938,12 +945,12 @@ func actions():
    var research_only=not producers[0][17].is_empty() and producers[0][17].all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
-   if group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+   if civic_review() and group.size()==1 and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
     slots.append_array(CIVIC_POWERS)
     var civics=g.state.civic
     suffix="Civic ◇ %d/%d"%[civics.credits,civics.cap]
    if group.size()==1 and unit[1] in ["hq","townCenter"] and site_recruitment(unit):slots.append("repeatWorkers")
-   if group.size()==1 and unit[1]=="townCenter":
+   if civic_review() and group.size()==1 and unit[1]=="townCenter":
     var district=site_district(unit)
     if district:
      if district.kind=="":slots.append_array(DISTRICT_CHOICES)
@@ -1102,7 +1109,7 @@ func actions():
    txt("Choose an upgrade for your nation.",20,top+120,13,IVORY,260,TEXT)
    txt("F2   ·   View the technology tree",20,top+145,12,Color("c0cdc8"),258,TEXT)
    return
-  elif producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
+  elif civic_review() and producers and unit[1] in ["hq","townCenter"] and g.state.has("civic"):
    var civics=g.state.civic
    txt("Civic credits: +%d per game minute"%civics.rate,20,top+120,13,GOLD,260,TEXT)
    txt("Grow housing and offices to earn more.",20,top+145,12,IVORY,260,TEXT)

@@ -1,3 +1,5 @@
+// Exercise retired civic systems in the developer-only regression harness.
+process.env.AON_TEST_CIVIC_REVIEW='1'
 // Cross-feature regression for the independently merged civilian systems.
 // Only abstract game resource delivery, civilian construction/HP and magic.
 import assert from 'node:assert/strict'

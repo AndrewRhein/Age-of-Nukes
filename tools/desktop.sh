@@ -35,6 +35,7 @@ node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
+node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
@@ -168,6 +169,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/recruitment_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/ground_layers_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors

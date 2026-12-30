@@ -4113,6 +4113,11 @@ func footprint(u):
 const PICK_MIN=11.
 const PICK_WIDE=21.
 
+func pick_radius(u,d,rig):
+ if d.get("sea",false) and rig and rig.has("length") and not d.get("buoy",false):
+  return Visuals.naval_ring_radius(rig.length)
+ return PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.
+
 func hit(p,u,ground=null):
  var d=db.types[u[1]]
  if d.get("b",false):
@@ -4128,7 +4133,7 @@ func hit(p,u,ground=null):
   return (499. if u[1]=="gate" else 500.)+rel.length()
  var shape=band(u)
  var r=(p-shape[0]+Vector2(0,shape[1]*.4)).length()
- return r if r<maxf(PICK_MIN,zoom*(PICK_WIDE if vis.lengths.has(u[1]) or d.get("armor",false) else 12.)) else INF
+ return r if r<maxf(PICK_MIN,zoom*pick_radius(u,d,vis.objs.get(int(u[0])))) else INF
 func visible_resource(id):
  if not nodes.has(id) or not vis.objs.has(id):return false
  var n=nodes[id]
@@ -4142,13 +4147,15 @@ func pick(p):
  # Leave a small margin for projection rounding at the map edges.
  var tile=at(p)
  var column=tile.x-tile.y
- var reach=maxf(PICK_MIN/zoom,PICK_WIDE)/20.+.001
+ var default_reach=maxf(PICK_MIN/zoom,PICK_WIDE)/20.+.001
  for id in units:
   var rig=vis.objs.get(id)
   if rig==null:continue
   var u=units[id]
   if u[1]=="fpv" and own(u):continue
-  if not db.types[u[1]].get("b",false):
+  var d=db.types[u[1]]
+  if not d.get("b",false):
+   var reach=maxf(default_reach,pick_radius(u,d,rig)/20.+.001) if d.get("sea",false) else default_reach
    # Crowd rigs only sync their root in band(). For those units test
    # the entire interpolated column range, including extrapolation.
    var moving=rig.get("place")
@@ -5091,7 +5098,9 @@ func paint():
     else:diamond(Vector2(u[3],u[4]),footprint(u),Color("f5efd995"))
    else:
     hud.draw_set_transform(p,0,Vector2(1,.5))
-    hud.draw_arc(Vector2.ZERO,zoom*(23 if d.get("armor",false) or d.get("sea",false) else 10),0,TAU,32,Color("fffff3e0"),1.32,true)
+    var radius=23. if d.get("armor",false) or d.get("sea",false) else 10.
+    if d.get("sea",false) and not d.get("buoy",false):radius=Visuals.naval_ring_radius(vis.objs[id].get("length",0.))
+    hud.draw_arc(Vector2.ZERO,zoom*radius,0,TAU,48 if d.get("sea",false) else 32,Color("fffff3e0"),1.32,true)
     hud.draw_set_transform(Vector2.ZERO)
   if sel and not batched:
    var w=clampf((23 if not b else d.size*14)*zoom,19,97)
