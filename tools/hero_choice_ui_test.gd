@@ -232,5 +232,5 @@ func run():
  if layout_path!="":
   var file=FileAccess.open(layout_path,FileAccess.WRITE);file.store_string(JSON.stringify(layouts))
  g.free()
- if not failures:print("Pass: actual native four-rule setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 37-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
+ if not failures:print("Pass: actual native five-rule local setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 37-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
  quit(1 if failures else 0)

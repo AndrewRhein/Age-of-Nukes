@@ -43,12 +43,12 @@ try{
  command('train','ind',[town[0]])
  let queued=await read(p=>owned(p,'townCenter')?.[18].some(q=>q[0]==='ind')&&p.pause)
  assert.deepEqual(queued.stock,before.map((v,r)=>v-(eraCost[r]||0)));assert.equal(queued.era,0)
- const once=queued.stock.slice()
+ const paidStock=queued.stock.slice()
  command('train','ind',[h[0]])
  // Query another ordinary snapshot to show no duplicate paid HQ research.
  send({op:'speed',speed:2,pause:true})
  queued=await read(p=>p.pause&&p.stock&&owned(p,'townCenter')?.[18].some(q=>q[0]==='ind'))
- assert.deepEqual(queued.stock,once);assert(!owned(queued,'hq')[18].some(q=>q[0]==='ind'))
+ assert.deepEqual(queued.stock,paidStock);assert(!owned(queued,'hq')[18].some(q=>q[0]==='ind'))
  const serial=owned(queued,'townCenter')[18].find(q=>q[0]==='ind')[2]
  command('cancel','',[town[0]],0,0,serial)
  const refunded=await read(p=>p.pause&&owned(p,'townCenter')&&owned(p,'townCenter')[18].every(q=>q[0]!=='ind'))
