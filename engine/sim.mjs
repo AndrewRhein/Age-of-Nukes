@@ -741,6 +741,14 @@ export class World{
     // A soldier already shooting at a foot soldier's range may stand a
     // little wider, so the rear ranks can get their shots in.
     if(far<=SQUAD_FIGHT&&t?.hp>0&&t.i!==a.i&&this.gap(a,t)<=types[a.k].range+.5)return
+    // A rear or side file closing on the same building is already
+    // catching up. A fixed regroup point can send it backwards as the
+    // front advances. Compare footprint distances, allowing one tile
+    // of lead, and still regroup a soldier with no accessible approach.
+    if(a.job==='attack'&&t===focus&&t?.b&&a.fallback!==this.layout){
+     const gap=this.gap(a,t)
+     if(gap>spec(this.players[a.i],a.k).range&&gap+1>=this.gap({x:cx,y:cy},t))return
+    }
     // When chasing the same mobile contact, a trailing rifleman is
     // already closing on the squad. A fixed regroup order would send
     // him back to where his squad used to be on every other tick.

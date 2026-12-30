@@ -112,6 +112,7 @@ export function marchPath(world,u,goal,n,sea,range){
  const cost=group.cost??=new Uint16Array(n*n)
  extendField(open,n,id,center,cost,i)
  const path=[]
+ const jointAssault=!!order.site&&!order.ranked
  // Riflemen share a route past obstacles. The first soldier traces a
  // downhill path to its slot. Index it by remaining steps so the other
  // ranks can look around the next bend without a search of their own.
@@ -128,18 +129,21 @@ export function marchPath(world,u,goal,n,sea,range){
  while(cost[i]>handoff&&(trace||path.length<8)){
   const x=i%n,y=Math.floor(i/n),tx=goal.x-x-.5,ty=goal.y-y-.5
   if(!shared&&tx*tx+ty*ty<12*12)break
-  // Leave unobstructed formations alone. A bend is needed only when
-  // stepping straight towards the slot would leave the downhill path.
+  // Detect when a straight approach would leave the downhill path.
   if(trace&&!trace.bend){
    const dx=Math.abs(tx)>.5?Math.sign(tx):0,dy=Math.abs(ty)>.5?Math.sign(ty):0
    trace.bend=cost[i+dx+dy*n]!==cost[i]-1||!canStep(open,n,i,dx,dy)
   }
-  const ahead=guide?.bend?guide.steps[cost[i]-8]:null
+  // A clear path to one flank of a building can still put the other
+  // files on opposite sides of a forest. Each squad in a joint assault
+  // follows its own guide, even if the first soldier had a straight run.
+  const ahead=guide&&(guide.bend||jointAssault)?guide.steps[cost[i]-8]:null
   let ax=tx,ay=ty
   if(ahead!=null){
-   // Narrow ranks at bends, without funneling every soldier onto one tile.
-   ax=ahead%n-x+(goal.x-guide.x)*.6
-   ay=Math.floor(ahead/n)-y+(goal.y-guide.y)*.6
+   // Tuck in behind a straight guide. Leave extra room to turn at bends.
+   const spacing=guide.bend ? .6 : .4
+   ax=ahead%n-x+(goal.x-guide.x)*spacing
+   ay=Math.floor(ahead/n)-y+(goal.y-guide.y)*spacing
   }
   let next=i,best=Infinity
   for(let k=0;k<8;k++){
@@ -153,6 +157,10 @@ export function marchPath(world,u,goal,n,sea,range){
   if(path.length<8)path.push(next)
   i=next
  }
+ // The soldier who discovered the bend took the unguided path. Give
+ // that soldier the same lookahead as the others. The trail is already
+ // stored, so this second pass reads it and stops after eight steps.
+ if(trace?.bend&&jointAssault&&path.length)return marchPath(world,u,goal,n,sea,range)
  if(!path.length)return null
  return path.reverse()
 }

@@ -262,6 +262,34 @@ for(const manual of [false,true]){
  console.log('Pass: all fifteen riflemen fired on',manual?'direct attack':'attack-move','with max radius',max.toFixed(2))
 }
 
+// Once formation movement hands off to the final approach, don't pull
+// a trailing file backwards or insert a new order ahead of a queued turn.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const camp=f.add(1,'camp',80,80)
+ const m=Array.from({length:9},(_,i)=>Object.assign(f.add(0,'rifle',71+i%3,79+Math.floor(i/3)),{sq:10}))
+ const rear=m[0]
+ f.recount()
+ for(const u of m)f.order(u,camp.x,camp.y,camp)
+ f.command(0,{kind:'go',ids:[rear.id],queue:true,x:6000,y:8000})
+ const turn=rear.route[0]
+ assert(turn)
+ for(const [x,y] of [[68,80],[72,83.5]]){
+  Object.assign(rear,{x,y})
+  f.keepSquads()
+  assert.equal(rear.job,'attack','closing soldier sent back to a stale regroup point')
+  assert.equal(rear.target,camp.id)
+  assert.equal(rear.route.length,1)
+  assert.equal(rear.route[0],turn)
+ }
+ // A stranded file must still regroup and then resume the assault.
+ rear.fallback=f.layout
+ f.keepSquads()
+ assert.equal(rear.job,'move')
+ assert.equal(rear.route[0].id,camp.id)
+ assert.equal(rear.route[1],turn)
+}
+
 // A short final step can pass a squadmate attacking the same building.
 // Held lines, other squads and opponents must still block that step.
 {
@@ -314,7 +342,10 @@ for(const [count,kind] of [[1,'tank'],[2,'tank'],[4,'camp']]){
   // the outer files to a displaced rally point beyond the building.
   if(target.b&&t===0)assert(squads.flat().every(u=>!u.approach),'unnecessary rally at a reachable footprint')
   if(target.b&&t===119)replay=decode(encode(f)) // Midway through the bottleneck.
-  if(target.b&&t===349)assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
+  if(target.b&&t===349){
+   assert(squads.flat().every(u=>u.fired>0),'rear ranks late to the assault')
+   assert(worst<3.8,'assault formation stretched through the forest: '+worst)
+  }
   for(const m of squads){
    const x=m.reduce((s,u)=>s+u.x,0)/m.length,y=m.reduce((s,u)=>s+u.y,0)/m.length
    for(const u of m){
