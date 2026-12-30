@@ -1,4 +1,5 @@
 import * as recruitment from './recruitment.mjs'
+import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes} from './heroes.mjs'
@@ -28,6 +29,7 @@ import * as transport from './transport.mjs'
 import {advantage,indirect,launch,resolve,shoot,land,arrive} from './ballistics.mjs'
 import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {fitSquad,prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
+import {placeSquad,squadPopulation} from './squad_production.mjs'
 import {selectCommand,queueCohorts,releaseQueued} from './squad_commands.mjs'
 import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
@@ -95,6 +97,8 @@ export {SQUAD_LEASH}
 // Keep squads approaching a fixed footprint together for one more tile
 // before the front files break off and block the others' firing lanes.
 const firingApproach=(p,u)=>spec(p,u.k).range+(u.march?.ranked?2:u.march?.site?4:5)
+const sharesPursuit=u=>u.stance==='aggressive'&&!u.escort&&
+ (u.job==='advance'||u.job==='idle'&&!u.route.length)
 const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
@@ -530,19 +534,28 @@ export class World{
  recount(){
  for(let p of this.players){p.sites={};p.residentialWings=0;p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);const heroes=[]
- // Squad soldiers hold a share of their order's population each, added up
- // by kind and rounded up once: 15 riflemen are 10, and the fallen free theirs.
- const heads=new Map()
- const head=(p,k)=>{let n=heads.get(k);if(!n)heads.set(k,n=new Array(this.players.length).fill(0));n[p.id]++}
+ const soldiers=this.players.map(()=>[])
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
+ let p=this.players[o.i];if(o.inside){if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
- if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(let q of o.q)if(!types[q.k].tech)p.pending+=types[q.k].pop||1}
- else if(!types[o.k].transient){if(types[o.k].squad)head(p,o.k);else p.used+=types[o.k].pop||1;this.army.push(o)}
+ if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(const q of o.q)if(!types[q.k].tech){
+   // Old saves can have part of the paid squad on the map. Count its
+   // reservation only once, even if the exit is still obstructed.
+   if(q.made&&q.sq){
+    let deployed=false
+    for(const u of this.owned)if(u.i===o.i&&u.sq===q.sq&&u.hp>0){
+     u.squadCapacity=types[q.k].squad;deployed=true
+    }
+    if(deployed)continue
+   }
+   p.pending+=types[q.k].pop||1
+  }
+ }
+ else if(!types[o.k].transient){if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;this.army.push(o)}
  }
  indexActiveHeroes(this.active,heroes)
- for(const [k,n] of heads){const d=types[k];n.forEach((count,i)=>{if(count)this.players[i].used+=Math.ceil(count*d.pop/d.squad-1e-9)})}
+ for(const p of this.players)p.used+=squadPopulation(soldiers[p.id],true)
  for(const p of this.players){if(p.god)p.cap=this.pop;if(p.used>p.record.peak)p.record.peak=p.used}
  refresh(this)
  }
@@ -585,24 +598,13 @@ export class World{
  orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){return selectCommand(this,i,c)}
- // A squad leaves its barracks a soldier at a time, as fast as the exit
- // allows, then takes the rally order together. True once all are out.
+ // A blocked squad stays paid and queued at 100%. Commit all members
+ // before issuing a single rally order, including for AI producers.
  muster(a,k){
-  const q=a.q[0],d=types[k],rally=a.rally
-  q.sq??=this.newSquad()
-  q.made??=0
-  a.rally=null
-  while(q.made<d.squad){
-   const u=this.spawn(a,k)
-   if(!u)break
-   u.sq=q.sq;q.made++
-  }
-  a.rally=rally
-  if(q.made<d.squad)return false
-  if(rally){
-   const ids=this.owned.filter(u=>u.sq===q.sq&&u.hp>0).map(u=>u.id)
-   this.command(a.i,{kind:'go',ids,x:Math.round(rally.x*100),y:Math.round(rally.y*100),target:rally.id})
-  }
+  const ids=placeSquad(this,a,k,types[k].squad,a.q[0])
+  if(!ids)return false
+  const rally=a.rally
+  if(rally)this.command(a.i,{kind:'go',ids,x:Math.round(rally.x*100),y:Math.round(rally.y*100),target:rally.id})
   return true
  }
  // Patrols reverse as a block. A soldier arriving first waits for the
@@ -646,6 +648,19 @@ export class World{
    this.order(u,next.x,next.y,null,true)
    u.march=next.march=march
   }
+ }
+ // Rebuild from live locks before anyone moves. Even the last file in
+ // simulation order can spot for the whole block on the following tick.
+ // A borrowed lock cannot sustain itself after the last observer is lost.
+ squadContacts(){
+  const contacts=new Map()
+  for(const u of this.army){
+   if(!u.sq||!u.foe||contacts.has(u.sq)||u.hp<=0||u.inside||!sharesPursuit(u))continue
+   const t=this.ids[u.foe]
+   if(t&&!types[t.k]?.peaceful&&this.can(u,t)&&this.gap(u,t)<=sight(u,this.players[u.i]))
+    contacts.set(u.sq,{spotter:u,contact:t})
+  }
+  return contacts
  }
  // Soldiers of a squad fight on their own but keep together: one that has
  // drifted or chased too far from the rest comes back to its place beside
@@ -705,7 +720,11 @@ export class World{
     a.closeRanks=0
     if(focus&&goal===focus){
      const forward=((a.x-cx)*(focus.x-cx)+(a.y-cy)*(focus.y-cy))/Math.max(.1,nearest)
-     a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,0,3)
+     // Leave a tile for the following squads to get into range. Even
+     // the last rank can otherwise hold the firing line at maximum
+     // range and screen soldiers from a different squad indefinitely.
+     const reserve=a.job==='attack'&&focus.b&&a.dest?.jointAssault?1:0
+     a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,reserve,3)
     }
     a.rankPace=1
     if(paceRanks(a)&&lag-dist(a,a.dest)>2)a.rankPace=.5
@@ -756,6 +775,11 @@ export class World{
      const gap=this.gap(a,t)
      if(gap>spec(this.players[a.i],a.k).range&&gap+1>=this.gap({x:cx,y:cy},t))return
     }
+    // When the patrol turns to fight, a trailing file on a live path
+    // to that same enemy is already rejoining. Sending it to an old
+    // center instead can leave it chasing the patrol from behind.
+    if(t&&t===focus&&sharesPursuit(a)&&a.move&&a.routeId===t.id&&a.fallback!==this.layout&&
+       far<=2*SQUAD_FIGHT&&(a.x-cx)*(t.x-cx)+(a.y-cy)*(t.y-cy)<0)return
     // When chasing the same mobile contact, a trailing rifleman is
     // already closing on the squad. A fixed regroup order would send
     // him back to where his squad used to be on every other tick.
@@ -795,12 +819,12 @@ export class World{
  }
  // An order may name a formation (the AI does). The player's orders say
  // "unit": each unit keeps its own formation and the most common one wins.
- positions(group,c,x,y,facing){
+ positions(group,c,x,y,facing,assault=false){
   const asked=String(c.what||'').split(' ')[0]
   const shape=formations.includes(asked)?asked:common(group)
   // The first queued turn starts at the current leg's formation slots.
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
-  const plan=this.squadSlots(group,x,y,shape,origin,facing)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
+  const plan=this.squadSlots(group,x,y,shape,origin,facing,assault)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else{
    fit(plan,x,y,N)
@@ -811,7 +835,7 @@ export class World{
  // Each squad in an order stands as one tight block, and the group's
  // formation arranges the blocks (and any other units, as one more block)
  // side by side, so soldiers of different squads never mix.
- squadSlots(group,x,y,shape,origin,facing){
+ squadSlots(group,x,y,shape,origin,facing,assault){
   const bySq=new Map()
   for(const u of group)if(u.sq){let m=bySq.get(u.sq);if(!m)bySq.set(u.sq,m=[]);m.push(u)}
   // The last surviving actor still represents its own squad block.
@@ -837,6 +861,20 @@ export class World{
   const per=Math.min(parts.length,Math.ceil(Math.sqrt(parts.length)*(shape==='box'?1:1.9)))
   const rows=[]
   for(let i=0;i<parts.length;i+=per)rows.push(parts.slice(i,i+per).sort((a,b)=>a.side-b.side||a.m[0].id-b.m[0].id))
+  // When a broad line attacks a building, sorting by depth first
+  // can send a whole flank across the other squads to join a short
+  // back row. Match left to right across all rows, using the relative
+  // column in each row. Preserve established columns and mixed orders.
+  const jointAssault=assault&&!rest.length&&rows.length>1
+  if(jointAssault&&shape==='line'){
+   const depthSpan=parts[0].front-parts.at(-1).front
+   parts.sort((a,b)=>a.side-b.side||b.front-a.front)
+   if(parts.at(-1).side-parts[0].side>depthSpan){
+    const places=rows.flatMap((row,i)=>row.map((_,j)=>({i,j,side:(j+.5)/row.length})))
+    places.sort((a,b)=>a.side-b.side||a.i-b.i)
+    places.forEach(({i,j},k)=>rows[i][j]=parts[k])
+   }
+  }
   const GAP=.8,plan=[]
   const depth=rows.reduce((t,r)=>t+Math.max(...r.map(q=>q.deep)),0)+GAP*(rows.length-1)
   let front=depth/2
@@ -853,6 +891,7 @@ export class World{
    front-=rowDeep+GAP
   }
   plan.heading=heading
+  if(jointAssault)plan.jointAssault=true
   return plan
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
@@ -915,10 +954,10 @@ export class World{
   }
   return
  }
- if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civic.invoke(this,p,a,k)
- if(kind==='up'&&districts.isOrder(k))return districts.invoke(this,p,a,k)
- if(kind==='up'&&annex.isOrder(k))return units.length===1&&annex.invoke(this,p,a,k)
- if(kind==='up'&&k==='repeatWorkers'){if(units.length===1)recruitment.set(this,p,a,c.target);return}
+ if(kind==='up'&&Object.hasOwn(civic.POWERS,k))return civicReview()&&civic.invoke(this,p,a,k)
+ if(kind==='up'&&districts.isOrder(k))return civicReview()&&districts.invoke(this,p,a,k)
+ if(kind==='up'&&annex.isOrder(k))return civicReview()&&units.length===1&&annex.invoke(this,p,a,k)
+ if(kind==='up'&&k==='repeatWorkers'){if(civicReview()&&units.length===1)recruitment.set(this,p,a,c.target);return}
  if(kind==='up'&&k==='wonder')return this.startWonder(p,a)
  if(a.k==='silo'&&(kind==='up'||kind==='go'))return strategic.control(this,p,a,c,x,y)
  if(kind==='train'&&d&&this.orders(a).includes(k)){
@@ -1048,7 +1087,7 @@ export class World{
    const together=!seats&&!fields&&!patch&&!mode&&!(tar&&tar.i!==i)?{land:convoy(group.filter(u=>!types[u.k].air&&!types[u.k].sea),this),sea:convoy(group.filter(u=>types[u.k].sea),this)}:null
    const cohorts=p.bot?new Map():queueCohorts(group,c.queue)
    if([...cohorts.values()].some(c=>c.full))this.note(i,'Squad order queue full')
-   const plan=this.positions(group,c,x,y)
+   const plan=this.positions(group,c,x,y,undefined,assault)
    if(march&&!assault&&plan.center){march.x=plan.center.x;march.y=plan.center.y}
    for(const slot of plan){
     let u=slot.unit
@@ -1071,6 +1110,7 @@ export class World{
     }
     if(pursuit&&u.sq){
      order.march=pursuit
+     if(plan.jointAssault)order.jointAssault=true
      order.offset={x:slot.x-x,y:slot.y-y}
     }
     if(cohort?.wait)order.squadLeg=cohort.leg
@@ -1216,6 +1256,7 @@ export class World{
    if(v.mode==='patrol'){u.patrol=[v,{x:u.x,y:u.y}];this.order(u,v.x,v.y,null,true);u.march=v.march;return}
    this.order(u,v.x,v.y,o,v.attack);u.march=v.march
    if(v.offset){
+    if(v.jointAssault&&u.job==='attack')u.dest.jointAssault=true
     if(u.job!=='attack'||this.gap(u,o)<=firingApproach(this.players[u.i],u))u.march=null
     else{
      u.dest.offset=v.offset
@@ -1500,7 +1541,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=pace(this,u,d.speed)/T*(road?.k==='road'&&!road.build?1.35:1)
+  const speed=(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
@@ -1692,6 +1733,8 @@ export class World{
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
+ // A removed or changed depot must not accept an outdated delivery order.
+ if(u.job==='return'&&u.cargo&&!dropFor(u,o)){deliver(this,u,o);return}
  const building=u.job==='build'&&o.b
  const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
@@ -2021,13 +2064,20 @@ export class World{
   // Civilians never go looking for a fight: they only hit back at close range.
   const leash=d.civilian?DEFEND_RANGE:p.net&&!hold&&!moving?Math.max(scan,scorpion.REACH):scan
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
-  const focus=u.sq&&squadFire?.get(u.sq)
+  const squad=u.sq&&squadFire?.get(u.sq)
+  const focus=squad?.aim,spotter=squad?.spotter,contact=squad?.contact
   if(threat&&this.can(u,threat)&&this.gap(u,threat)<=leash){
    target=threat;u.foe=threat.id
-  }else if(focus&&focus!==target&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
+  }else if(focus&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
    target=focus;u.foe=focus.id
-  }
-  if(!target||!this.can(u,target)||this.gap(u,target)>leash+(d.civilian?1:0)){
+  }else if(spotter&&spotter!==u&&spotter.i===u.i&&sharesPursuit(u)&&
+           (!target||!this.can(u,target)||this.gap(u,target)>range)&&
+           spotter.hp>0&&!spotter.inside&&dist(u,spotter)<=2*SQUAD_FIGHT&&
+           this.can(u,contact)&&this.gap(spotter,contact)<=sight(spotter,p)){
+   // A nearby squadmate can guide the approach beyond personal sight.
+   // Retaliation and shots in reach still take priority over pursuit.
+   target=contact;u.foe=contact.id
+  }else if(!target||!this.can(u,target)||this.gap(u,target)>leash+(d.civilian?1:0)){
    target=d.civilian?null:this.enemy(u,scan)||(p.net&&!hold&&u.job==='idle'&&!u.b&&u.stance==='aggressive'?scorpion.called(this,p,u):null);u.foe=target?.id
   }
   // Dedicated air defense covers a passing drone before resuming its
@@ -2092,7 +2142,11 @@ export class World{
  if(target&&this.gap(u,target)<=range){
   // The first automatic firing solution in simulation order sets the
   // squad's aim this tick. Never extend another soldier's weapon range.
-  if(u.sq&&squadFire&&!manual&&!bombard&&!squadFire.has(u.sq))squadFire.set(u.sq,target)
+  if(u.sq&&squadFire&&!manual&&!bombard){
+   const squad=squadFire.get(u.sq)
+   if(squad)squad.aim??=target
+   else squadFire.set(u.sq,{aim:target})
+  }
   if(air.fixed(u.k)&&!air.attackRun(this,u,target,range))return
   if(bombard&&air.LOAD[u.k]){
    if(u.cd>0)return
@@ -2229,7 +2283,7 @@ export class World{
  // Use completed buildings at the start of this tick. Carry fractions exactly.
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
-  civic.advance(this,p)
+  if(civicReview())civic.advance(this,p)
   p.taxCarry+=income(p)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
@@ -2237,10 +2291,10 @@ export class World{
   p.taxCarry-=earned*60*T
  }
  // Civic recovery is much less frequent than ordinary computer planning.
- for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
+ if(civicReview())for(const p of this.players)if(p.bot&&!p.dead){civic.aidComputer(this,p);districts.aidComputer(this,p)}
  // Computer players think once every two seconds, each on its own tick.
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
- recruitment.tick(this)
+ if(civicReview())recruitment.tick(this)
  this.indexTargets()
  resolve(this)
  arrive(this)
@@ -2248,7 +2302,7 @@ export class World{
  frontier.wildlife(this)
  indexTraffic(this,N)
  prepareRanks(this,N)
- const squadFire=new Map()
+ const squadFire=this.squadContacts()
  for(let o of this.active)if(o.hp>0){
   if(!types[o.k].sea||types[o.k].buoy){
    const busy=o.busy

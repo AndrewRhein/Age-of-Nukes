@@ -156,7 +156,7 @@ func run():
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.hud=Ink.new();g.page="game";g.sound=false;g.size=Vector2(1024,600);g.vis=Art.new()
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
- g.session={"seat":0,"watch":false,"online":true,"stress":false,"popLimit":500,"players":[]}
+ g.session={"seat":0,"watch":false,"online":true,"civicReview":true,"stress":false,"popLimit":500,"players":[]}
  for i in 12:g.session.players.append({"name":"Seat %d"%i,"civ":i%4})
  g.state=stateful();g.deck=Deck.new(g);g.units=units
  g.deck.update_data()

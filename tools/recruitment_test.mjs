@@ -1,3 +1,5 @@
+// Exercise retired civic systems in the developer-only regression harness.
+process.env.AON_TEST_CIVIC_REVIEW='1'
 // Civilian repeat recruitment uses the real production command and exit search.
 import assert from 'node:assert/strict'
 import {World,cell,T,price} from '../engine/sim.mjs'
