@@ -16,8 +16,9 @@ const NOTES=[
  "Known includes starting upgrades. The total excludes national restrictions. Researched counts only upgrades completed during play.",
  "Population includes passengers and units in hangars. Buildings exclude unfinished sites, walls and surface tiles.",
  "Hover for population. Click or press Space to pin or release. Scroll or use Up and Down to step. Select a commander to highlight their line."]
-const ECONOMY_VIEWS=["Income","Accounts","Stockpiles"]
+const ECONOMY_VIEWS=["Income","Accounts","Stockpiles","Freight"]
 const ACCOUNT_COLUMNS=["Income","Net spent","Workers","Freight jobs","Civic credits"]
+const FREIGHT_COLUMNS=["Truck trips","Truck Steel","Ship trips","Ship Steel","Total Steel"]
 const COMMODITIES=["Food","Timber","Steel","Oil","Money"]
 var economy_view=0
 const OBJECTIVE_COLUMNS={"regicide":"Status","hill":"Best hold","wonder":"Best build","defend":"Best attempt","prosperity":"Race %"}
@@ -161,21 +162,33 @@ func freight_count(i):
  if assigned==null or total==null or assigned<0 or total<assigned or assigned!=floor(assigned) or total!=floor(total):return null
  return "%d / %d"%[assigned,total]
 
+func freight_delivery_values(i):
+ var data=rows[i].get("freightDelivered")
+ if not data is Dictionary:return [null,null,null,null,null]
+ var values=[data.get("truckTrips"),data.get("truckSteel"),data.get("shipTrips"),data.get("shipSteel")].map(finite_number)
+ if values.any(func(v):return v==null or v<0 or v!=floor(v)):return [null,null,null,null,null]
+ # Credit totals belong to positive loaded returns only.
+ if (values[0]==0)!=(values[1]==0) or (values[2]==0)!=(values[3]==0) or values[1]<values[0] or values[3]<values[2]:return [null,null,null,null,null]
+ return values+[values[1]+values[3]]
+
 func economy_values(i):
  var r=rows[i]
  var data=civilian(i)
  match economy_view:
   1:return [income_total(i),recorded_spend(i),finite_number(r.get("workers")),freight_count(i),finite_number(data.get("civicCredits"))]
   2:return resources_or_unknown(data.get("stock")) if not data.get("god",false) else resources_or_unknown(null)
+  3:return freight_delivery_values(i)
  return resources_or_unknown(r.get("income"))
 
 func data_columns():
  if tab==2 and economy_view==1:return ACCOUNT_COLUMNS.duplicate()
+ if tab==2 and economy_view==3:return FREIGHT_COLUMNS.duplicate()
  return COLUMNS[tab].duplicate()
 
 func economy_note():
  if economy_view==1:return "Income totals credited resource units, not Money or profit. Net spent is recorded costs after refunds, excluding gifts and market trades. Workforce, freight jobs and civic credits are at exit."
  if economy_view==2:return "Balances at each commander's own exit, before assets are cleared. Not a common end-time snapshot. God-mode artificial reserves and unrecorded legacy data are unavailable."
+ if economy_view==3:return "Loaded returns credited by each commander's exit, not pickups, cargo lost or empty returns. Credited Steel is part of Income, not remaining stock or profit. Older incomplete records are unavailable."
  return NOTES[2]
 
 func market_readout():
@@ -203,9 +216,9 @@ func economy_toolbar(area):
  for i in ECONOMY_VIEWS.size():
   var b=g.button(ECONOMY_VIEWS[i],x+i*112,y,106,25,select_economy.bind(i),economy_view==i)
   b.add_theme_font_size_override("font_size",13)
-  b.tooltip_text=["Recorded income by resource","Credited resources, recorded spending and services at exit","Actual resource balances frozen at each seat's exit"][i]
+  b.tooltip_text=["Recorded income by resource","Credited resources, recorded spending and services at exit","Actual resource balances frozen at each seat's exit","Completed loaded freight returns and credited Steel by vehicle type"][i]
  var market=market_readout()
- var label=cell(market.get("text","Match-wide market totals unavailable"),x+348,y,area.size.x-348,25,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,12)
+ var label=cell(market.get("text","Match-wide market totals unavailable"),x+460,y,area.size.x-460,25,g.FADE,HORIZONTAL_ALIGNMENT_RIGHT,12)
  label.mouse_filter=Control.MOUSE_FILTER_STOP
  label.tooltip_text=market.get("tip","Older match data did not include final market activity.")
  return Rect2(area.position+Vector2(0,30),area.size-Vector2(0,30))
@@ -213,6 +226,9 @@ func economy_toolbar(area):
 func economy_tooltip(i,j,value):
  var data=civilian(i)
  var amount=str(value)
+ if economy_view==3:
+  if value==null:return "Complete freight delivery history was not recorded for this match."
+  return ["Loaded truck returns that credited Steel: ","Steel credited by loaded truck returns: ","Loaded ship returns that credited Steel: ","Steel credited by loaded ship returns: ","Total Steel credited by all loaded freight returns: "][j]+amount+". Not pickups, lost cargo or profit."
  if economy_view==2:
   if data.get("god",false):return "Artificial God-mode reserves are omitted."
   if value==null:return "Exit stockpile was not recorded in this older match."
@@ -233,7 +249,9 @@ func economy_tooltip(i,j,value):
     var wings=" Completed wings: %d residential, %d exchange."%[homes,exchange] if homes!=null and exchange!=null else ""
     return "Unspent civic credits at exit, not total earned or used."+wings
  if value==null:return "Recorded "+COMMODITIES[j]+" income unavailable."
- if j==2:return "Recorded Steel: "+amount+". Includes returned freight deliveries; freight income is not separately recorded."
+ if j==2:
+  var freight=freight_delivery_values(i)[4]
+  return "Recorded Steel: "+amount+". Includes returned freight deliveries; "+("freight income is not separately available." if freight==null else str(freight)+" Steel from freight (see Freight).")
  if j==4:return "Recorded Money: "+amount+". Includes taxes and exchange commissions, not market sales."
  return "Recorded "+COMMODITIES[j]+": "+amount+" credited by exit; not starting resources or transfers."
 
@@ -397,6 +415,7 @@ func sort_header(text,x,y,w,h,align=HORIZONTAL_ALIGNMENT_RIGHT):
   var descriptions={"Income":"credited resource units, not profit","Net spent":"recorded payments minus refunds","Workers":"surviving workers at exit","Freight jobs":"assigned / live freight vehicles, sorted by assigned","Civic credits":"unspent credits at exit"}
   if descriptions.has(text):b.tooltip_text+=" · "+descriptions[text]
  elif tab==2 and economy_view==2 and text in COMMODITIES:b.tooltip_text+=" · actual balance at own exit"
+ elif tab==2 and economy_view==3:b.tooltip_text+=" · credited loaded returns by own exit"
  sort_headers[text]=b
 
 func table(area):
