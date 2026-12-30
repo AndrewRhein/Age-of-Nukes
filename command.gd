@@ -831,6 +831,49 @@ func construction_slots(category,rebuild_hq):
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 
+# Compress only direct one-successor research chains at the same producer.
+# The full research atlas remains discoverable, and the authoritative order
+# list still decides what a building may actually enqueue. Anchor a chain
+# at its original roster slot rather than moving its next step to the end.
+func production_slots(u):
+ var available=u[17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+ var train_order=spec(u[1]).get("train",[])
+ var successors={}
+ for k in train_order:
+  var d=db.types.get(k,{})
+  var prior=d.get("study","")
+  if not d.get("tech",false) or not prior in train_order:continue
+  var p=db.types.get(prior,{})
+  if not p.get("tech",false) or p.get("facility","")!=d.get("facility",""):continue
+  if not successors.has(prior):successors[prior]=[]
+  successors[prior].append(k)
+ var child_of={}
+ for prior in successors:
+  if successors[prior].size()==1:child_of[successors[prior][0]]=prior
+ var slots=[]
+ var completed=g.state.get("tech",{})
+ for k in train_order:
+  if child_of.has(k):continue
+  var chain=[k]
+  var last=k
+  while successors.get(last,[]).size()==1:
+   var next=successors[last][0]
+   if next in chain:break
+   chain.append(next)
+   last=next
+  if chain.size()==1:
+   if k in available:slots.append(k)
+   continue
+  for step in chain:
+   if completed.get(step,false):continue
+   if step in available:slots.append(step)
+   break
+ # Site-specific dynamic commands (e.g. age advancement or Prophet) remain
+ # in their original received order; never fabricate a backend action.
+ for k in available:
+  if not k in train_order:slots.append(k)
+ return slots
+
 func actions():
  var title="Command"
  # Global shortcuts only with nothing selected. Anything else shows
@@ -870,7 +913,7 @@ func actions():
    slots=["clear","demolition","buildPriority"]
    title="Construction"
   elif group.size()==1 and annex_available(unit):
-   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   slots=production_slots(unit) if unit[17] else ["clear"]
    slots.append("demolition")
    var a=site_annex(unit)
    if a.kind:
@@ -882,7 +925,7 @@ func actions():
    title="Depot services"
    suffix="Installing" if a.left>0 else "Annex open" if a.kind else "Choose one"
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.sanctuary(unit) and not unit[9] and not g.over():
-   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   slots=production_slots(unit) if unit[17] else ["clear"]
    if "invoker" in slots:slots.append("rally")
    slots.append("demolition")
    slots.append("sanctuaryCharter")
@@ -904,7 +947,7 @@ func actions():
    suffix="Faith"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
    # Keep the command available after the last technology is researched.
-   slots=unit[17].duplicate()
+   slots=production_slots(unit)
    slots.append("wonder")
    slots.append("demolition")
    title="University"
@@ -931,7 +974,7 @@ func actions():
    title="Market"
    suffix="Shift  ×5"
   elif producers:
-   slots=producers[0][17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+   slots=production_slots(producers[0])
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
    if producers[0][1]=="airport":
