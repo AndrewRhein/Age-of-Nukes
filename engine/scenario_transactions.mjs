@@ -237,6 +237,81 @@ export function applyScenario(input,expectedHash,rawOps){
    }
   }
  }
+ // Relocation differs deliberately from copying: snapshot only selected
+ // authored layers, reserve destinations against the rows left behind, then
+ // remove the old rows and place the transformed snapshot. No owner remap or
+ // implicit overwrite, even if the draft's World would otherwise allow it.
+ const moveRegion=o=>{
+  exact(o,['op','source','destination','transform','layers'],'Move region')
+  const from=row(o.source,4,'Source rectangle'),to=row(o.destination,2,'Destination anchor')
+  const sx=int(from[0],0,n-1,'Source x'),sy=int(from[1],0,n-1,'Source y')
+  const width=int(from[2],1,n-sx,'Source width'),height=int(from[3],1,n-sy,'Source height')
+  const transform=choice(o.transform,['copy','mirror-x','mirror-y','rotate-180','rotate-90','rotate-270'],'region transform')
+  const swapped=transform==='rotate-90'||transform==='rotate-270',dw=swapped?height:width,dh=swapped?width:height
+  const dx=int(to[0],0,n-dw,'Destination x'),dy=int(to[1],0,n-dh,'Destination y')
+  const validLayers=['terrain','resources','civilian-sites','civilian-units']
+  if(!Array.isArray(o.layers)||!o.layers.length||o.layers.length>validLayers.length||o.layers.some(k=>!validLayers.includes(k))||new Set(o.layers).size!==o.layers.length)fail('Choose distinct allowed region move layers.')
+  const layers=new Set(o.layers),terrain=layers.has('terrain'),siteMove=layers.has('civilian-sites'),unitMove=layers.has('civilian-units')
+  if(siteMove||unitMove)has(VERSION2,'Civilian region move')
+  const within=(x,y)=>x>=sx&&x<sx+width&&y>=sy&&y<sy+height
+  const project=(x,y)=>{
+   const a=x-sx,b=y-sy
+   switch(transform){
+    case 'mirror-x':return [dx+width-1-a,dy+b]
+    case 'mirror-y':return [dx+a,dy+height-1-b]
+    case 'rotate-180':return [dx+width-1-a,dy+height-1-b]
+    case 'rotate-90':return [dx+height-1-b,dy+a]
+    case 'rotate-270':return [dx+b,dy+width-1-a]
+    default:return [dx+a,dy+b]
+   }
+  }
+  let resources=null,sites=null,units=null,snapshot=null
+  if(layers.has('resources')){
+   const selected=s.resources.filter(r=>within(r[0],r[1])),retained=s.resources.filter(r=>!within(r[0],r[1])),occupied=new Set(retained.map(r=>r[0]+':'+r[1]))
+   const moved=selected.map(r=>{
+    const [x,y]=project(r[0],r[1]),key=x+':'+y,value=resource([x,y,r[2],r[3]])
+    if(occupied.has(key))fail('Destination already has an unrelated authored resource at ('+x+', '+y+').')
+    occupied.add(key);return value
+   })
+   resources=[...retained,...moved]
+  }
+  const assets=(field,allowed)=>{
+   const selected=s[field].filter(r=>allowed.includes(r[1])&&within(r[2],r[3])),set=new Set(selected),retained=s[field].filter(r=>!set.has(r)),occupied=new Set(retained.map(spotKey))
+   const moved=selected.map(r=>{
+    if(field==='sites'&&v>=VERSION4&&s.berths.some(b=>atomKey(b)===atomKey(r)))fail('A site with authored facility berths cannot be moved.')
+    const [x,y]=project(r[2],r[3]),key=x+':'+y
+    if(occupied.has(key))fail('Unrelated authored '+field+' overlap at destination tile ('+x+', '+y+').')
+    occupied.add(key);return [r[0],r[1],x,y,...r.slice(4)]
+   })
+   return {retained,moved}
+  }
+  if(siteMove)sites=assets('sites',CIVILIAN_SITES)
+  if(unitMove)units=assets('units',CIVILIAN_UNITS)
+  if(terrain){
+   // Bound independent snapshot reads, destination checks, source clears,
+   // and writes. Empty source cells clear only their original source mask.
+   touches+=4*width*height
+   if(touches>MAX_BRUSH_TOUCHES)fail('Transaction exceeds the brush work limit.')
+   const m=makeMask();snapshot=new Uint8Array(width*height)
+   for(let b=0;b<height;b++)snapshot.set(m.subarray(sx+(sy+b)*n,sx+(sy+b)*n+width),b*width)
+   for(let b=0;b<height;b++)for(let a=0;a<width;a++)if(snapshot[a+b*width]){
+    const [x,y]=project(sx+a,sy+b)
+    if(!within(x,y)&&m[x+y*n])fail('Destination already has unrelated authored terrain at ('+x+', '+y+').')
+   }
+  }
+  // All source selections and same-layer destinations are now resolved.
+  // Existing append and final canonical/World checks still validate all
+  // moved placements and cross-layer footprints; a failure discards the
+  // entire transaction's copied document, not only this operation.
+  if(resources)s.resources=resources
+  if(sites){s.sites=sites.retained;if(sites.moved.length)append('sites',sites.moved,MAX_SITES)}
+  if(units){s.units=units.retained;if(units.moved.length)append('units',units.moved,MAX_UNITS)}
+  if(snapshot){
+   const m=makeMask()
+   for(let b=0;b<height;b++)m.fill(0,sx+(sy+b)*n,sx+(sy+b)*n+width)
+   for(let b=0;b<height;b++)for(let a=0;a<width;a++)if(snapshot[a+b*width]){const [x,y]=project(sx+a,sy+b);m[x+y*n]=snapshot[a+b*width]}
+  }
+ }
  const removeAnchor=(field,i,x,y)=>{
   has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
   seatIndex(i);xy(x,y)
@@ -244,10 +319,48 @@ export function applyScenario(input,expectedHash,rawOps){
   if(at<0)fail('No matching authored '+field+' at that owner/tile.')
   s[field].splice(at,1)
  }
+ // Granular trigger authoring never rewrites literal labels/messages or
+ // touches runtime trigger state. Work only on canonical typed rows in the
+ // transaction's copied document and revalidate through the existing parser.
+ const triggerId=(value,label)=>typeof value==='string'&&/^[a-z][a-z0-9_-]{0,31}$/.test(value)?value:fail(label+' must be a lowercase ID of 1–32 letters, digits, _ or -.')
+ const triggerDocument=(regional=false)=>{
+  has(regional?VERSION5:VERSION2,regional?'Named regions':'Declarative objectives')
+  if(s.triggers===null)fail('This scenario has no authored trigger document.')
+  const doc=canonicalScenarioTriggers(JSON.stringify(s.triggers),s.seats.length,v,n).document
+  if(regional&&doc.version!==3)fail('Named regions require a version 3 trigger document in scenario V5.')
+  return doc
+ }
+ const storeTriggers=doc=>{s.triggers=canonicalScenarioTriggers(JSON.stringify(doc),s.seats.length,v,n).document}
+ const renameReference=(o,regional)=>{
+  exact(o,['op','from','to'],regional?'Rename region':'Rename objective')
+  const doc=triggerDocument(regional),list=regional?doc.regions:doc.objectives,label=regional?'Region':'Objective'
+  const from=triggerId(o.from,'Source '+label+' ID'),to=triggerId(o.to,'Destination '+label+' ID'),item=list.find(r=>r.id===from)
+  if(!item)fail('No authored '+label.toLowerCase()+' with ID '+from+'.')
+  if(from===to)return
+  if(list.some(r=>r.id===to))fail(label+' ID '+to+' already exists in this namespace.')
+  item.id=to
+  for(const tr of doc.triggers){
+   for(const c of tr.when){
+    if(regional&&c.kind==='civilianRegion'&&c.region===from)c.region=to
+    else if(!regional&&c.kind==='objectiveComplete'&&c.objective===from)c.objective=to
+   }
+   if(!regional)for(const e of tr.effects)if(e.kind==='complete'&&e.objective===from)e.objective=to
+  }
+  storeTriggers(doc)
+ }
+ const setRegionRect=o=>{
+  exact(o,['op','region','x','y','width','height'],'Set region rectangle')
+  const doc=triggerDocument(true),id=triggerId(o.region,'Region ID'),item=doc.regions.find(r=>r.id===id)
+  if(!item)fail('No authored region with ID '+id+'.')
+  const x=int(o.x,0,n-1,'Region x'),y=int(o.y,0,n-1,'Region y'),width=int(o.width,1,n-x,'Region width'),height=int(o.height,1,n-y,'Region height')
+  if(item.x===x&&item.y===y&&item.width===width&&item.height===height)return
+  Object.assign(item,{x,y,width,height});storeTriggers(doc)
+ }
  const execute=o=>{
   if(!plain(o)||typeof o.op!=='string')fail('Operation needs an allowed op name.')
   switch(o.op){
    case 'copy_region':copyRegion(o);return
+   case 'move_region':moveRegion(o);return
    case 'paint':case 'erase_paint':{
     const paint=o.op==='paint'
     exact(o,['op','x','y','width','height',...paint?['brush']:[]],'Brush operation')
@@ -301,11 +414,27 @@ export function applyScenario(input,expectedHash,rawOps){
     const next=dimension(s.template,o.seats);o.seats.forEach(p=>seat(p,v,next))
     resize(next,o.seats.length!==s.seats.length);s.seats=clone(o.seats);return
    }
+   case 'append_seats':{
+    has(VERSION2,'Append seats');exact(o,['op','seats'],'Append seats')
+    // Explicit append-only authoring on a fixed blank/minimal opening. No
+    // generated-start reassignment, dimension change or old owner-ID remap.
+    const blank=t=>t.kind==='blank'&&t.opening==='minimal'
+    if(!blank(base.scenario.template)||!blank(s.template)||n!==base.n)fail('Appending seats requires an unchanged-size blank template with a minimal opening.')
+    if(base.scenario.seats.some(p=>p.start===null)||s.seats.some(p=>p.start===null))fail('Appending seats requires explicit starts for every existing seat.')
+    if(!Array.isArray(o.seats)||!o.seats.length||s.seats.length+o.seats.length>MAX_SEATS)fail('Append 1 or more seats without exceeding 12 total seats.')
+    const next=[...s.seats,...o.seats]
+    if(dimension(s.template,next)!==n)fail('Appending seats cannot change map dimensions.')
+    for(const p of o.seats){seat(p,v,n);if(p.start===null)fail('Every appended seat requires an explicit start tile.')}
+    s.seats=clone(next);return
+   }
    case 'set_template':{
     exact(o,['op','template'],'Set template');template(o.template,v)
     resize(dimension(o.template,s.seats))
     s.template=clone(o.template);return
    }
+   case 'rename_objective':renameReference(o,false);return
+   case 'rename_region':renameReference(o,true);return
+   case 'set_region_rect':setRegionRect(o);return
    case 'set_triggers':
     has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
     s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length,v,n).document;return
