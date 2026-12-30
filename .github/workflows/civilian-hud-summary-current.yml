@@ -1,0 +1,77 @@
+name: Exact current civilian HUD summary native parity and profile
+on:
+  push:
+    branches:
+      - 'dot/qa-civilian-hud-summary-current-20261230'
+permissions:
+  contents: read
+jobs:
+  native-current-summary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CIVS: none
+      AON_QA_DELTA_FIXTURE: '1'
+      AON_QA_HUD_SUMMARY: '1'
+    steps:
+      - name: Checkout unchanged c070 baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 'c0706d83aa10740b5d8bf12770419c937783e893'
+          path: baseline
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact one-line summary draft
+        uses: actions/checkout@v4
+        with:
+          ref: '934a7a55321636e3efbf9528be36ceba976a1f1b'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - name: Verify exact immutable revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "c0706d83aa10740b5d8bf12770419c937783e893"
+          test "$(git -C baseline rev-parse HEAD^{tree})" = "8cd386e24d7a1137bc1b77d5a3ab269030de0d6f"
+          test "$(git -C candidate rev-parse HEAD)" = "934a7a55321636e3efbf9528be36ceba976a1f1b"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "3d202074b6c6bc654ca15875c77f72f40dc59449"
+          test "$(git hash-object baseline/command.gd)" = "2dc26be92bac214d5847895afb611b55e852e5b3"
+          test "$(git hash-object candidate/command.gd)" = "80f9a5a063c6c96f444df3c4bf4fab3fee49e3a9"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Install exact repository-pinned native engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Generate exact actual candidate civilian bridge data
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v22.17.0"
+          node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/civilian-hud"
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/civilian-hud" >> "$GITHUB_ENV"
+          echo "AON_HUD_BASELINE_COMMAND=$GITHUB_WORKSPACE/baseline/command.gd" >> "$GITHUB_ENV"
+      - name: Prepare existing native project dependencies only
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Actual native summary exact parity and paired timings
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+          godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd
