@@ -1,4 +1,5 @@
 extends RefCounted
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
 const MagicIcons=preload("res://magic_icons.gd")
 const CommandCard=preload("res://command_card.gd")
@@ -301,6 +302,7 @@ func profile_art(k,seat):
   if not db.get("catalog",{}).has("president"):return []
   number=int(g.vis.seat_hero(seat).get("heroModel",-1))
  elif k!="prophet":return []
+ if LeaderProfiles.has_id(number):return [LeaderProfiles.SHEET,LeaderProfiles.region(number)]
  var region=hero_face_region(number)
  return [HERO_FACES,region] if region.has_area() else []
 
@@ -2432,12 +2434,14 @@ func draw_hero_strip():
    if u:prophet_card(item[0],u)
 
 func card_face(portrait:Rect2,look:Dictionary,health:bool):
- var crop=hero_face_region(int(look.get("heroModel",-1)))
+ var number=int(look.get("heroModel",-1))
+ var extended=LeaderProfiles.has_id(number)
+ var crop=LeaderProfiles.region(number) if extended else hero_face_region(number)
  var tint=Color.WHITE if health else Color(.6,.6,.6,.65)
  if crop.has_area():
   var trim=(crop.size.y-crop.size.x*portrait.size.y/portrait.size.x)*.5
   var source=Rect2(crop.position+Vector2(0,trim),crop.size-Vector2(0,trim*2.))
-  h.draw_texture_rect_region(HERO_FACES,portrait,source,tint)
+  h.draw_texture_rect_region(LeaderProfiles.SHEET if extended else HERO_FACES,portrait,source,tint)
  elif look.has("portrait") and tex.get(look.get("shared","shared")):
   var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
   h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),tint)

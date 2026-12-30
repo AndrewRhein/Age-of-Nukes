@@ -1,6 +1,7 @@
 extends CanvasLayer
+const LeaderProfiles=preload("res://leader_profiles.gd")
 
-# Local-only identity chooser for the existing 37 gallery portraits. No
+# Local-only identity chooser for model and portrait identities. No
 # simulation rules, unit stats or ability data belong in this interface.
 const FACES=preload("res://art/hero_portraits.webp")
 const FACE_SIZE=96
@@ -131,24 +132,32 @@ func icon(id:int):
  if id<RANDOM+1:return null
  if not icons.has(id):
   var index=id-189
-  if index<0 or index>=37:return null
+  var extended=LeaderProfiles.has_id(id)
+  if not extended and (index<0 or index>=37):return null
   var crop=AtlasTexture.new()
-  crop.atlas=FACES
-  crop.region=Rect2((index%FACE_COLUMNS)*FACE_SIZE,floori(float(index)/FACE_COLUMNS)*FACE_SIZE,FACE_SIZE,FACE_SIZE)
+  crop.filter_clip=true
+  crop.atlas=LeaderProfiles.SHEET if extended else FACES
+  crop.region=LeaderProfiles.region(id) if extended else Rect2((index%FACE_COLUMNS)*FACE_SIZE,floori(float(index)/FACE_COLUMNS)*FACE_SIZE,FACE_SIZE,FACE_SIZE)
   icons[id]=crop
  return icons[id]
+
+func search_key(value:String):
+ var key=value.strip_edges().to_lower()
+ for pair in ["áa","ée","íi","óo","öo","ồo","úu","üu","ğg","ễe","êe","õo"]:
+  key=key.replace(pair[0],pair[1])
+ return key
 
 func rebuild():
  rows.clear()
  list.clear()
- var query=search.text.strip_edges().to_lower()
+ var query=search_key(search.text)
  if not replacement and (query.is_empty() or "random seeded deal".contains(query)):
   rows.append(RANDOM)
   list.add_item("Random · seeded deal")
- for m in g.vis.presidents:
+ for m in LeaderProfiles.choices(g.vis.presidents):
   var id=int(m.get("heroModel",NONE))
-  if id<189 or id>225 or rows.has(id):continue
-  if not query.is_empty() and not str(m.name).to_lower().contains(query):continue
+  if rows.has(id) or ((id<189 or id>225) and not LeaderProfiles.has_id(id)):continue
+  if not query.is_empty() and not search_key(str(m.name)).contains(query):continue
   rows.append(id)
   var allowed=not replacement or g.hero_choice_available(id)
   var current=replacement and id==g.hero_choice_current()
@@ -170,6 +179,7 @@ func detail():
  portrait.texture=icon(picked) if visible_row else null
  identity.text=("Random" if picked==RANDOM else str(chosen.get("name",""))) if visible_row else "Select a hero"
  availability.text="The match seed draws unique identities." if visible_row and picked==RANDOM else ("Requested identity · resolved when every seat confirms" if visible_row and not replacement and g.in_room() else "Available · appearance only" if visible_row else "Choose an available row. Your current selection is not visible in this search.")
+ if visible_row and LeaderProfiles.has_id(picked):availability.text+="\nField unit: security detail"
  apply_button.disabled=not visible_row or (replacement and not g.hero_choice_available(picked))
 
 func confirm():

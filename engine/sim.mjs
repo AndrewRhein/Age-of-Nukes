@@ -231,7 +231,7 @@ export class World{
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
  if(!room.stress){
-  dealHeroes(this.players,room.seed,rng)
+  dealHeroes(this.players,room.seed,rng,room)
   openingHero(this.players,room)
   if(!minimal)for(const p of this.players){
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)

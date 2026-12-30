@@ -1,4 +1,5 @@
 extends Node3D
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
@@ -2315,6 +2316,7 @@ func hero_choice_active():
 func hero_choice_model(id:int):
  # Random/unselected is not a gallery identity. No lookup is needed.
  if id<0:return {}
+ if LeaderProfiles.has_id(id):return LeaderProfiles.identity(id)
  for m in vis.presidents:
   if int(m.get("heroModel",-2))==id:return m
  return {}
