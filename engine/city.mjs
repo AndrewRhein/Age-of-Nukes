@@ -23,7 +23,8 @@ import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} 
 import {regions} from './regions.mjs'
 import {finiteFarms,exhaustedField} from './finite_farms.mjs'
 import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
-import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
+import {activeLocalPlaytestRoom,localGovernmentCenters} from './local_playtest_rules.mjs'
+import {governmentEraSite} from './government_centers.mjs'
 import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
 import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
@@ -470,8 +471,9 @@ export function advancementCrew(w,p,m,era=p.era){
 function goal(w,p,m,s){
  const n=s.workers.length,c=s.count
  m.studyGoal=null
- if(p.sites.hq&&!p.era&&n>=advancementCrew(w,p,m,0))return types.ind.cost
- if(p.sites.hq&&p.era===1&&n>=advancementCrew(w,p,m,1)&&(s.done.mill||s.done.camp>1))return types.avi.cost
+ const government=localGovernmentCenters(w.room)?governmentEraSite(w,p):p.sites.hq
+ if(government&&!p.era&&n>=advancementCrew(w,p,m,0))return types.ind.cost
+ if(government&&p.era===1&&n>=advancementCrew(w,p,m,1)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
  if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
  // Local ordinary bots keep one legal civilian productivity budget. The

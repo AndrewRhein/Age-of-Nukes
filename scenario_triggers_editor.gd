@@ -279,9 +279,9 @@ func edit_item(field:String,value):
  var allowed=["id","title","description","audience"] if category==0 else ["id","name"]
  if not field in allowed:return
  var before=_snapshot();var row=rows[selected];var old=row.get(field)
- if category==2 and field=="id" and value!=old:
+ if category in [0,2] and field=="id" and value!=old:
   if not Form.valid_id(value) or rows.any(func(r):return r.id==value):
-   backend_notice="Region ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
+   backend_notice=("Objective" if category==0 else "Region")+" ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
  if typeof(old)==typeof(value) and old==value:return
  row[field]=value
  # A valid unique rename updates all objective references as one undoable edit.
@@ -294,8 +294,10 @@ func edit_item(field:String,value):
    if obj.id==old:prior_count+=1
   if count==1 and prior_count==1:
    for tr in document.triggers:
-    for entry in tr.when+tr.effects:
-     if entry.get("objective")==old:entry.objective=value
+    for entry in tr.when:
+     if entry.get("kind")=="objectiveComplete" and entry.get("objective")==old:entry.objective=value
+    for entry in tr.effects:
+     if entry.get("kind")=="complete" and entry.get("objective")==old:entry.objective=value
  if category==2 and field=="id":
   for tr in document.triggers:
    for entry in tr.when:

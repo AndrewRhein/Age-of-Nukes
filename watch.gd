@@ -59,6 +59,7 @@ func toggle_cinematic():
   # ring on the field. Camera mode and the local clock are unchanged.
   g.selected=[]
   g.survey=0
+  if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
   g.hover=-1
   g.pan=false
   g.minimoving=false
@@ -75,6 +76,7 @@ func follow(i):
  g.session.seat=i
  g.selected=[]
  g.survey=0
+ if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
  g.send({"op":"follow","seat":i})
  g.refresh()
 func next_player():

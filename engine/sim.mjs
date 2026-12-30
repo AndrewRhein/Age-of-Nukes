@@ -1,4 +1,5 @@
 import * as recruitment from './recruitment.mjs'
+import {canSubmitEra} from './government_centers.mjs'
 import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
@@ -38,7 +39,7 @@ import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,rese
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
 import {deploy} from './conquest.mjs'
-import {regions,regionKey,nearest} from './regions.mjs'
+import {regions,regionKey,nearest,workerNearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
 import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
@@ -609,7 +610,7 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(a.k==='hq'&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&!this.room.scenario&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(canSubmitEra(this,p,a)&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&!this.room.scenario&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){return selectCommand(this,i,c)}
  // A blocked squad stays paid and queued at 100%. Commit all members
@@ -1565,7 +1566,7 @@ export class World{
   if(probe--===0){
    const map=regions(this,u,N,types[u.k].sea),id=map.labels[start]
    if(id&&map.labels[cell(o.x,o.y)]!==id){
-    const j=nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
+    const j=u.k==='worker'?workerNearest(map,id,N,o,wide,half,u.i,this.layout):nearest(map,id,N,o,wide,half),x=j%N+.5,y=(j/N|0)+.5
     if(this.gap({x,y},o)>range){
      u.fallback=this.layout
      return this.route(u,{x,y},.01,true,busy)

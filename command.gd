@@ -17,6 +17,7 @@ const BLACK=Color("0e1517")
 const IVORY=Color("f4ecda")
 const Hotkeys=preload("res://hotkeys.gd")
 const HealthDisplay=preload("res://health_display.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 const GREEN=Color("6dbf52")
 const RED=Color("a33023")
 const OUT=Color("ffc080")
@@ -24,6 +25,8 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
+const CIVILIAN_PRODUCTION=["worker","trade","cargo","fishing"]
+const CIVILIAN_PRODUCER_MISSING="Select a completed own producer that offers this order."
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
@@ -140,6 +143,8 @@ var marker_mode=-1
 var marker_edge=0
 var supply_center=null
 var supply_edge=0
+var supply_revision=-1
+var supply_sight_id=0
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -148,6 +153,8 @@ var tip=[]
 var active_actions=[]
 var selection_tag=""
 var producers=[]
+var market_queue_site=0
+var market_cancels={}
 var structures=[]
 var chosen=[]
 var icon_cache={}
@@ -198,6 +205,8 @@ func reset():
  marker_batches.clear()
  marker_center=null
  supply_center=null
+ supply_revision=-1
+ supply_sight_id=0
  supply_lines.clear()
  supply_colors.clear()
  close_research_browser()
@@ -220,6 +229,8 @@ func reset():
  last_prod=0
  last_waiting_prod=0
  last_idle_prod=0
+ market_queue_site=0
+ market_cancels.clear()
  selection_tag=""
  until=0
 
@@ -466,10 +477,11 @@ func name_for(k,civ=-1):
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 func update_data():
- # A snapshot can change sight, remove a node or restore one during
- # replay, even at the same tick. Rebuild each layer only when drawn.
+ # Unit markers can change on every snapshot. Resource geometry is
+ # invalidated by the actual source changes, not a worker-only update.
+ # Other callers without a source revision retain the legacy behavior.
  marker_center=null
- supply_center=null
+ if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
  troops=[]
@@ -623,6 +635,20 @@ func squad_title(k):
 func queue_title(slot):
  var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
  return squad_title(slot[0]) if count>1 else name_for(slot[0])
+# The painted card can survive a selection or snapshot update until the
+# next native draw. Civilian training must use only the currently selected
+# live own completed rows that also offered this action in that card.
+func civilian_producers(k):
+ var eligible=[]
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return eligible
+ for old in producers:
+  var id=int(old[0])
+  if not id in g.selected or not old[17].has(k):continue
+  var u=g.units.get(id)
+  if not u or u.size()<19 or not g.own(u) or u[7]==null or u[7]<=0 or u[9] or not u[17].has(k):continue
+  eligible.append(u)
+ return eligible
+
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -637,8 +663,10 @@ func blocked(k):
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
+  var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
-  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
+  if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
  var cost=prices(d)
  var missing=[]
  for i in cost.size():
@@ -691,6 +719,8 @@ func draw_lens():
 # Only collapse the displayed roster. Orders and formation votes still use
 # the actual soldiers. Never change a network row to show aggregate health.
 func selection_rows():
+ if market_queue_site and not selected_market_queue(market_queue_site):market_queue_site=0
+ prune_market_cancels()
  unit=g.one()
  group=[]
  producers=[]
@@ -717,7 +747,8 @@ func draw_panel():
  layout()
  selection_rows()
  var picked=g.command_ids(g.selected)
- var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0)])
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
+ var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
  buttons.clear()
  shortcuts.clear()
@@ -728,7 +759,8 @@ func draw_panel():
  map_layout()
  top_strip()
  actions()
- if not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
+ if not group and not neutral.is_empty():neutral_info(neutral)
+ elif not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
  elif not group:overview()
  elif g.place:blueprint()
  elif group.size()>1:formation()
@@ -901,7 +933,11 @@ func actions():
  var slots=["homebase","idle","workers","army","production"]
  var suffix=""
  var building=false
- if g.watch.on():
+ var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
+ if not group and not neutral.is_empty():
+  slots=["clear"]
+  title="Gaia"
+ elif g.watch.on():
   title="Watching"
   if unit or g.survey:slots[1]="clear"
  elif unit and not g.own(unit):
@@ -1110,6 +1146,11 @@ func actions():
    center(badge,bx,r.position.y+13,20,11,OUT)
  if slots.size()<=5 and not building:
   var s="Right-click to issue orders."
+  if not neutral.is_empty():
+   line(21,top+99,277,top+99,Color("91866983"))
+   txt("Read-only neutral inspection.",20,top+121,13,IVORY,258,TEXT)
+   txt("Esc or Clear to close.",20,top+145,12,Color("c0cdc8"),262,TEXT)
+   return
   if g.watch.on():
    line(21,top+99,277,top+99,Color("91866983"))
    txt("Click a player, unit or building.",20,top+121,13,IVORY,258,TEXT)
@@ -1213,6 +1254,21 @@ static func resource_summary(info,state):
  if count!=1:kind+="es" if kind=="bush" else "s"
  return "%d visible %s within %d tiles   ·   %s %s"%[count,kind,patch.radius,resource_amount(patch.stock),["food","timber","steel"][int(info[1])]]
 
+func neutral_info(row):
+ var info=WildlifeInfo.describe(str(row.k))
+ var bounds=WildlifeInfo.panel_layout(x0,x1,top)
+ if info.is_empty() or bounds.is_empty():return
+ var w=bounds.bounds.size.x
+ txt(info.title,bounds.title.x,bounds.title.y,23,INK,w,TITLE)
+ txt("GAIA · Neutral wildlife",bounds.owner.x,bounds.owner.y,15,Color("476447"),w,TITLE)
+ var hp=WildlifeInfo.health(row)
+ if not hp.is_empty():
+  txt(WildlifeInfo.health_label(hp),bounds.health.x,bounds.health.y,16,INK,w)
+  health_bar(bounds.bar,hp.share,Color("76603e"),Color("609151"))
+ else:txt("Health not supplied in this report",bounds.health.x,bounds.health.y,14,FAINT,w)
+ txt("Neutral wildlife habitat" if row.k=="cave" else "Moving" if row.get("move",false) else "Still",bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
+ txt("Read-only · current sight only",bounds.line2.x,bounds.line2.y,13,FAINT,w,TEXT)
+
 func resource_info(info):
  var x=x0+24
  var y=top
@@ -1311,6 +1367,12 @@ func single(u):
  var friendly=g.own(u)
  var detail=x+minf(246.,room*.385)
  var width=x+room-detail
+ if market_queue_site==int(u[0]):
+  var live=selected_market_queue(market_queue_site)
+  if live:
+   queue_panel(live,x,y,room,true)
+   return
+  market_queue_site=0
  # At small resolutions the ordinary portrait/details split leaves too
  # little space for both standing policy columns. Use one compact card.
  if friendly and u[1]=="market" and not u[9] and not g.watch.on() and g.state.get("market",{}).has("restock") and width-9<310.:
@@ -1428,10 +1490,17 @@ func market_panel(u,x,y,w,compact=false):
  var q=u[18]
  if q:
   var v=done_share(q[0][1],q[0][0])
-  txt("Trade truck   %d%%   ·   %d queued"%[int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,w,TEXT)
+  var text_width=w
+  if auto and selected_market_queue(int(u[0])):
+   var bounds=Rect2(x+w-81,y+141,81,23)
+   var over=pressable(bounds,["marketQueue",int(u[0])],["info","Paid production queue","Open the exact queued orders; click an entry to cancel and refund it."])
+   frame(bounds,over)
+   center("Queue %d"%q.size(),bounds.position.x,y+157,bounds.size.x,11,GOLD if over else IVORY)
+   text_width-=87
+  txt("%s   %d%%   ·   %d queued"%[queue_title(q[0]),int(v*100),q.size()] if q[0][1]>0 else "Clear a finished road beside the market.",x,y+157,12,RED if q[0][1]<=0 else INK,text_width,TEXT)
  else:txt("Sell keeps reserve · Buy fills target (100 / lot)" if buying else "Click Reserve to sell surplus automatically." if auto else "Trend compares with the base price.",x,y+157,12,FAINT,w,TEXT)
 
-func queue_panel(u,x,y,w):
+func queue_panel(u,x,y,w,market_mode=false):
  var q=u[18]
  var rate=10.
  if q:
@@ -1464,10 +1533,19 @@ func queue_panel(u,x,y,w):
   var note="Click to locate this facility (read-only Watch)." if g.watch.on() else "Click or right-click: cancel this queued order and refund its paid cost."
   if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Click or right-click: cancel, refund paid cost, and turn repeat off here."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
-  var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",queue_title(slot)+"   ·   "+eta,note],enabled)
+  var action=["jump",int(u[0])]
+  var cancelable=not g.watch.on()
+  if market_mode:
+   var serial=market_queue_serial(slot)
+   cancelable=serial>0 and market_serial_count(u,serial)==1 and not market_cancels.get(int(u[0]),{}).has(serial)
+   if cancelable:action=["marketCancel",int(u[0]),serial]
+   elif market_cancels.get(int(u[0]),{}).has(serial):note="Cancellation requested; waiting for the queue update."
+   else:note="This queue entry has no unique receipt to cancel."
+  elif not g.watch.on():action=["cancel",int(u[0]),int(slot[2])]
+  var over=pressable(r,action,["info",queue_title(slot)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
   icon(k,r.grow(-3))
-  if over and enabled and not g.watch.on():
+  if over and enabled and cancelable:
    box(r.grow(-2),Color("9527179e"))
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),queue_share(slot),BLACK,GOLD)
@@ -1506,7 +1584,14 @@ func queue_panel(u,x,y,w):
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
  if site_annex(u):info=annex_caption(u)
- txt(info,x,y+156,12,FAINT,w,TEXT)
+ var info_width=w
+ if market_mode:
+  var back=Rect2(x+w-111,y+141,111,23)
+  var over=pressable(back,["marketQueue",int(u[0])],["info","Market prices","Return to the existing prices and standing policies without an order."])
+  frame(back,over)
+  center("Market prices",back.position.x,y+157,back.size.x,11,GOLD if over else IVORY)
+  info_width-=117
+ txt(info,x,y+156,12,FAINT,info_width,TEXT)
 
 func waypoint_count(u):
  # A squad portrait represents everyone, including when the first
@@ -1847,6 +1932,7 @@ func tooltip(fields):
   if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
+ if detailed and k in CIVILIAN_PRODUCTION:note=blocked(k)
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="Shared market prices move after each lot. A five-lot trade uses the changing quote and stops if supplies run out."
  # An unavailable order gives its reason under the description.
@@ -1876,7 +1962,7 @@ func tooltip(fields):
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
-   eligible=producers.filter(func(u):return u[17].has(k))
+   eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers.filter(func(u):return u[17].has(k))
    if eligible:
     var used=0
     for u in eligible:used+=u[18].size()
@@ -2030,13 +2116,17 @@ func marker_scale():
 
 func draw_supplies():
  var width=1.8*marker_scale()
- if supply_center!=map_center or supply_edge!=g.vis.mapn:
+ var sight=g.vis.visibility
+ var sight_id=sight.get_instance_id() if sight else 0
+ var revision=g.minimap_supply_revision() if g.has_method("minimap_supply_revision") else -1
+ if supply_center!=map_center or supply_edge!=g.vis.mapn or supply_revision!=revision or supply_sight_id!=sight_id:
   supply_edge=g.vis.mapn
+  supply_revision=revision
+  supply_sight_id=sight_id
   var half_line=Vector2(width*.5,0.)
   supply_center=map_center
   supply_lines.clear()
   supply_colors.clear()
-  var sight=g.vis.visibility
   var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
   for n in candidates:
    # Trees are part of the terrain texture. Keep remembered bushes and
@@ -2547,7 +2637,7 @@ func press(e):
   if not item[0].has_point(p):continue
   if not item[3]:flash("Combat engineers build defenses and infrastructure.");return
   var cmd=item[1]
-  if e.button_index==MOUSE_BUTTON_RIGHT and cmd[0]!="cancel":
+  if e.button_index==MOUSE_BUTTON_RIGHT and cmd[0] not in ["cancel","marketCancel"]:
    g.set_place("")
    return
   if e.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return
@@ -2609,6 +2699,8 @@ func press(e):
    "reserve":market_policy_order(cmd[1],"reserve"+str(cmd[2]))
    "restock":market_policy_order(cmd[1],"restock"+str(cmd[2]))
    "marketFloor":market_policy_order(cmd[1],"marketFloor")
+   "marketQueue":toggle_market_queue(int(cmd[1]))
+   "marketCancel":market_cancel_order(int(cmd[1]),int(cmd[2]))
    "dispatch":order_for(cmd[1],"up","dispatch",cmd[2])
    "cancel":order_for(cmd[1],"cancel","",cmd[2])
   return
@@ -2777,8 +2869,56 @@ func activate(k,batch):
   "attack":g.attack=true
   "stop":g.give("stop")
   "demolition":g.delete_one()
-  "clear":g.selected=[];g.survey=0;g.refresh()
+  "clear":
+   g.selected=[];g.survey=0
+   if g.has_method("clear_neutral_selection"):g.clear_neutral_selection()
+   g.refresh()
   "map":mode=(mode+1)%3
+
+# The queue view is only for the currently inspected, live own Market.
+# Cancellation uses the actual positive receipt serial, never target 0
+# (which the ordinary engine interprets as cancel the last pending entry).
+func live_market_queue(id):
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return []
+ var u=g.units.get(id)
+ if not u or u.size()<19 or not g.own(u) or u[1]!="market" or u[7]==null or u[7]<=0 or u[9] or u[18].is_empty():return []
+ return u
+func selected_market_queue(id):
+ if g.selected.size()!=1 or int(g.selected[0])!=id:return []
+ return live_market_queue(id)
+func market_queue_serial(slot):
+ if slot.size()<3:return 0
+ var serial=slot[2]
+ if not (serial is int or serial is float) or not is_finite(float(serial)) or int(serial)<=0 or float(serial)!=float(int(serial)):return 0
+ return int(serial)
+func market_serial_count(u,serial):
+ var count=0
+ if serial>0:
+  for slot in u[18]:
+   if market_queue_serial(slot)==serial:count+=1
+ return count
+func prune_market_cancels():
+ for id in market_cancels.keys():
+  var live=live_market_queue(id)
+  if not live:market_cancels.erase(id);continue
+  for serial in market_cancels[id].keys():
+   if market_serial_count(live,serial)!=1:market_cancels[id].erase(serial)
+  if market_cancels[id].is_empty():market_cancels.erase(id)
+func toggle_market_queue(id):
+ market_queue_site=0 if market_queue_site==id or not selected_market_queue(id) else id
+ g.dash_age=1.
+func market_cancel_order(id,serial):
+ var live=selected_market_queue(id)
+ if market_queue_site!=id or not live or market_serial_count(live,serial)!=1:
+  flash("This Market queue entry is no longer available.")
+  return
+ if market_cancels.get(id,{}).has(serial):
+  flash("Cancellation requested; waiting for the queue update.")
+  return
+ if not market_cancels.has(id):market_cancels[id]={}
+ market_cancels[id][serial]=true
+ order_for(id,"cancel","",serial)
+ g.dash_age=1.
 
 func market_policy_order(id,k):
  # A button can outlive a snapshot (defeat, sell a market or change
@@ -2804,7 +2944,9 @@ func train(k,count,hero_identity=-2):
  var times={}
  var slots={}
  var space={}
- for old_unit in producers:
+ var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
+ for old_unit in eligible:
   var u=old_unit
   if choosing and hero_identity>=0:
    u=g.units.get(int(old_unit[0]))
@@ -3015,10 +3157,14 @@ func tree_chains(site):
 func fortress_product(k):
  return db.types.has("fort") and k in spec("fort").train and offered(k)
 
+func worker_town_producer():
+ return db.types.has("townCenter") and "worker" in spec("townCenter").get("train",[]) and offered("worker")
+
 func tree_producer(k,sites):
  var d=db.types[k]
  if d.get("b",false):return k
  var site=d.get("facility","")
+ if k=="worker" and not sites.has(site) and sites.has("townCenter") and worker_town_producer():return "townCenter"
  if not sites.has(site) and sites.has("fort") and fortress_product(k):return "fort"
  return site
 
@@ -3035,7 +3181,10 @@ func tree_state(k,sites,queued={}):
   return ["Locked",lock] if lock else ["Available",""]
  if d.get("tech",false) and g.state.tech.has(k):return ["Researched",""]
  if lock:return ["Locked",lock]
- if not sites.has(tree_producer(k,sites)):return ["Needs building","Build a "+name_for(d.facility)]
+ if not sites.has(tree_producer(k,sites)):
+  var needed=name_for(d.facility)
+  if k=="worker" and worker_town_producer():needed+=" or "+name_for("townCenter")
+  return ["Needs building","Build a "+needed]
  return ["Available",""]
 
 # The atlas fixes the roster and age bands for each nation. Keep only

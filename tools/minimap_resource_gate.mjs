@@ -15,6 +15,8 @@ try{
  assert.equal(score.status,0,'actual native public score layout, input and isolated profile')
  const native=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/minimap_resource_performance.gd'],{stdio:'inherit',env,timeout:120000})
  assert.equal(native.status,0,'actual native minimap geometry parity')
+ const supply=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/resource_geometry_invalidation_test.gd'],{stdio:'inherit',env,timeout:120000})
+ assert.equal(supply.status,0,'actual native unchanged resource geometry cache and source events')
  const chart=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/unchanged_chart_test.gd'],{stdio:'inherit',env,timeout:120000})
  assert.equal(chart.status,0,'actual native unchanged chart and redraw correctness')
  const delta=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/snapshot_reconcile_performance.gd'],{stdio:'inherit',env,timeout:180000})
