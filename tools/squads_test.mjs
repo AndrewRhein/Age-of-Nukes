@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
+import {Results} from '../engine/results.mjs'
 import {World,types} from '../engine/sim.mjs'
 import {indexTraffic,steer} from '../engine/traffic.mjs'
 import {installRidges} from '../engine/frontier.mjs'
 import {squadRoutes} from '../engine/unit_rows.mjs'
 import {encode,decode} from '../engine/save.mjs'
 // Rifle squads: one order trains 15 soldiers for 10 population, an order to
-// one soldier goes to the squad, the squad keeps together, fallen soldiers
-// free their share, tank rounds blast soldiers near the burst, and a saved
+// one soldier goes to the squad, the squad keeps together, the last casualty
+// releases the population, tank rounds blast soldiers near the burst, and a saved
 // match keeps its squads.
 const run=(w,n)=>{while(n--)w.step()}
 const alive=(w,sq)=>w.owned.filter(u=>u.sq===sq&&u.hp>0)
@@ -50,11 +51,11 @@ run(w,120)
 cx=m.reduce((t,u)=>t+u.x,0)/15;cy=m.reduce((t,u)=>t+u.y,0)/15
 assert(Math.hypot(stray.x-cx,stray.y-cy)<3.5,'the stray rejoined its squad')
 
-// The fallen free their share of the squad's population.
+// Casualties do not free individual population slots.
 for(const u of m.slice(0,6))u.hp=0
 run(w,1)
 assert.equal(alive(w,sq).length,9)
-assert.equal(p.used,before+6)
+assert.equal(p.used,before+10)
 
 // A saved match keeps its squads, and an order to one soldier still moves them all.
 const copy=decode(encode(w))
@@ -62,6 +63,117 @@ const kept=copy.owned.filter(u=>u.sq===sq&&u.hp>0)
 assert.equal(kept.length,9)
 copy.command(0,{kind:'go',ids:[kept[0].id],x:Math.round((goal.x-10)*100),y:Math.round(goal.y*100)})
 assert.equal(kept.filter(u=>u.job==='move').length,9)
+
+// One surviving passenger holds the original reservation, across a save
+// and the final results snapshot. A second order has its own identity.
+{
+ const p=copy.players[0],truck=copy.add(0,'apc',80,70)
+ const last=kept[0]
+ for(const u of kept.slice(1))u.hp=0
+ truck.passengers.push(last.id);last.inside=truck.id
+ copy.recount()
+ assert.equal(last.squadCapacity,15)
+ assert.equal(p.used,before+10+types.apc.pop)
+ const end=new Results(copy)
+ end.close(copy,p)
+ assert.equal(end.rows[0].pop,p.used)
+ last.hp=0;copy.recount()
+ assert.equal(p.used,before+types.apc.pop)
+}
+
+// A completed order waits for a single assembly area. Fourteen tiles
+// and an isolated pocket across water cannot release a partial squad.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const p=f.players[0],site=f.add(0,'camp',100,100)
+ f.godMode(p,true);f.land.fill(0);f.block.fill(0)
+ const open=(x,y)=>{f.land[x+y*f.n]=1}
+ for(let x=98;x<=102;x++)for(let y=102;y<=104;y++)if(x!==102||y!==104)open(x,y)
+ for(let x=98;x<=102;x++)open(x,96)
+ f.recount()
+ const base=p.used,serial=f.squads
+ const train=()=>f.command(0,{kind:'train',what:'rifle',ids:[site.id]})
+ train();f.stepUnit(site);f.recount()
+ assert.equal(site.q[0].left,0)
+ assert.equal(f.squads,serial)
+ assert(!f.owned.some(u=>u.home===site.id))
+ assert.deepEqual([p.used,p.pending],[base,10])
+ const restored=decode(encode(f))
+ for(const world of [f,restored]){
+  const camp=world.ids[site.id]
+  world.land[102+104*world.n]=1
+  world.stepUnit(camp);world.recount()
+  const men=world.owned.filter(u=>u.home===camp.id)
+  assert.equal(men.length,15)
+  assert.equal(new Set(men.map(u=>u.sq)).size,1)
+  assert.equal(new Set(men.map(u=>u.x)).size,5)
+  assert.equal(new Set(men.map(u=>u.y)).size,3)
+  assert.equal(new Set(men.map(u=>u.x+world.n*u.y)).size,15)
+  assert(men.every(u=>u.y>102&&u.squadCapacity===15&&u.angle===men[0].angle))
+  assert.deepEqual([world.players[0].used,world.players[0].pending],[base+10,0])
+ }
+ // A second squad must avoid the first even before traffic is rebuilt.
+ train();f.stepUnit(site)
+ assert.equal(site.q.length,1)
+ f.land.fill(1)
+ site.rally={x:138,y:100}
+ f.stepUnit(site);f.recount()
+ const troops=f.owned.filter(u=>u.home===site.id)
+ assert.equal(troops.length,30)
+ assert.equal(new Set(troops.map(u=>u.x+f.n*u.y)).size,30)
+ const next=troops.slice(15)
+ assert(next.every(u=>u.x>102&&u.sq===next[0].sq&&u.job==='move'&&u.march===next[0].march))
+ assert.notEqual(troops[0].sq,next[0].sq)
+ for(const u of troops.slice(1,15))u.hp=0
+ for(const u of next.slice(1))u.hp=0
+ f.recount()
+ assert.equal(p.used,base+20)
+ for(const u of troops)u.hp=0
+ f.recount()
+ assert.equal(p.used,base)
+}
+// Old saves may have started releasing a paid order one soldier at
+// a time. Do not count that order twice or replace an existing loss.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const site=f.add(0,'camp',100,100),sq=f.newSquad(),base=f.players[0].used
+ const veteran=f.add(0,'rifle',98.5,102.5)
+ veteran.sq=sq;veteran.home=site.id
+ site.q.push({k:'rifle',left:0,sq,made:2})
+ f.land.fill(0);f.block.fill(0)
+ f.stepUnit(site);f.recount()
+ assert.equal(f.players[0].used+f.players[0].pending,base+10)
+ assert.equal(site.q.length,1)
+ f.land.fill(1)
+ f.stepUnit(site);f.recount()
+ assert.equal(site.q.length,0)
+ assert.equal(alive(f,sq).length,14)
+ assert(alive(f,sq).every(u=>u.squadCapacity===15))
+ assert.equal(f.players[0].used,base+10)
+}
+
+// On irregular ground use a connected patch when no rectangle fits.
+// Three starting guards keep their two population until the last loss.
+{
+ const f=new World({players:[{civ:1},{civ:1}],map:0,seed:3},true)
+ const site=f.add(0,'camp',100,100),p=f.players[0],base=p.used
+ const guards=f.army.filter(u=>u.i===0&&u.k==='rifle')
+ assert(guards.length===3&&guards.every(u=>u.squadCapacity===3))
+ guards[0].hp=guards[1].hp=0;f.recount()
+ assert.equal(p.used,base)
+ guards[2].hp=0;f.recount()
+ assert.equal(p.used,base-2)
+ f.land.fill(0);f.block.fill(0)
+ for(let x=98;x<=101;x++)for(let y=102;y<=105;y++)if(x!==100||y!==103)f.land[x+y*f.n]=1
+ site.q.push({k:'rifle',left:0})
+ f.stepUnit(site)
+ const men=f.owned.filter(u=>u.home===site.id)
+ assert.equal(men.length,15)
+ assert(men.every(u=>f.land[Math.floor(u.x)+Math.floor(u.y)*f.n]))
+ assert.equal(new Set(men.map(u=>u.x+f.n*u.y)).size,15)
+}
+
+console.log('Pass: cohesive exits, blocked queues, simultaneous squads, rallies and last-survivor population')
 
 // A tank round throws soldiers around its target off their feet.
 {

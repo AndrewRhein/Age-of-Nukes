@@ -1,3 +1,4 @@
+import {placeSquad} from './squad_production.mjs'
 import {banned} from './doctrine.mjs'
 import {supplyBase} from './oil.mjs'
 import {setEpoch} from './rules.mjs'
@@ -30,9 +31,15 @@ export function deploy(w,p){
  for(const [site,units] of [['camp',['rifle','rifle','rifle','rifle','rocket','mg']],
   ['mill',['lightTank','lightTank','tank']],['works',['arty']]]){
   const producers=facilities.filter(a=>a.k===site)
+  const roster=units.map(k=>issue(p.civ,k))
+  const rifles=roster.filter(k=>k==='rifle').length
+  const assembled=rifles&&producers.some(a=>placeSquad(w,a,'rifle',rifles))
+  // An unusually cramped opening cannot wait in a production queue.
+  // Preserve its original legal individual exits as a last resort.
   let sq
-  units.forEach((k,i)=>{
-   const u=w.spawn(producers[i%producers.length],issue(p.civ,k))
+  roster.forEach((k,i)=>{
+   if(assembled&&k==='rifle')return
+   const u=w.spawn(producers[i%producers.length],k)
    if(u?.k==='rifle')u.sq=sq??=w.newSquad()
   })
  }

@@ -161,8 +161,8 @@ not conceal its authored definitions from players who import that file.
 
 ## Multiplayer versioning and verification
 
-V5 uses scenario-only room protocol **AoN2026123012** and full digest
-declaration `!scenario-v5 <sha256>`. V1–V4 use 3008–3011. Ordinary rooms use 3007.
+V5 uses scenario-only room protocol **AoN2026123018** and full digest
+declaration `!scenario-v5 <sha256>`. V1–V4 use 3014–3017. Ordinary rooms use 3013.
 All six reject earlier builds with different squad movement rules.
 Matching canonical manual import, immutable title digest prefix and full
 on-wire confirmation, fixed setup, and historical replay/rejoin rules
