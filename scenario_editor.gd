@@ -981,7 +981,7 @@ func set_brush(k):
 func refresh_brushes():
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
- if is_instance_valid(stock_spin):stock_spin.editable=brush in Draft.RESOURCES
+ if is_instance_valid(stock_spin):stock_spin.editable=brush in (Draft.V2_RESOURCES if model.v2() else Draft.RESOURCES)
  if is_instance_valid(shape_picker):
   shape_picker.disabled=shape_brush().is_empty()
   if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
@@ -1021,7 +1021,19 @@ func cursor_feedback(p):
  canvas_hint.tooltip_text=tip
 func confirm_clear():
  if draft_locked():return
- ask("Clear every authored terrain edit and resource addition? The generated template stays. You can undo this.",func():if not draft_locked() and model.clear_edits():schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw())
+ # The clear action removes every authored map layer, not just the paint tab's
+ # terrain and resources. Tell the player exactly what this revision contains.
+ map_canvas.finish_gesture()
+ var revision=model.revision
+ var counts="Terrain cells: %d  |  Resource additions: %d"%[model.terrain.size(),model.resources.size()]
+ if model.v2():
+  counts+="\nGenerated resource removals: %d  |  Sites: %d  |  Units: %d"%[model.removals.size(),model.sites.size(),model.units.size()]
+  if model.v4():counts+="\nFacility berths: %d"%model.berth_count()
+ var keep="The template, player settings and rules stay."
+ if model.v2():keep="The template, custom starts, player settings, rules and objectives/triggers stay."
+ ask("Clear ALL authored map edits?\n"+counts+"\n\n"+keep+" One Undo restores the cleared edits.",func():
+  if draft_locked() or model.revision!=revision or model.painting:return
+  if model.clear_edits():schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw())
 func undo():
  if draft_locked():return
  map_canvas.finish_gesture()

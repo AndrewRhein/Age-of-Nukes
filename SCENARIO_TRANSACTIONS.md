@@ -241,3 +241,20 @@ arbitrary files, or changes an active match. Explicit import, export and
 playtest remain separate user/editor actions. The base is copied; no partial
 state is committed. No arbitrary scenario version upgrades, custom unit
 stats, scripts, orders, or unsupported fields are allowed.
+
+## Native resource and clear controls
+
+In the Paint tab, **Resource stock per node** is editable for every resource
+brush supported by the current file version, including Oil in V2–V5. Enter
+a stock value from 1–20,000 and confirm it before painting. Terrain, removal
+and erase brushes do not need a resource stock value. V1 does not expose
+Oil. The preview still validates actual placement and footprint rules.
+
+**Clear authored edits** removes all authored map layers in one undoable
+operation. Its confirmation lists the exact terrain-cell, resource-addition,
+removal-record, site, unit and berth-row counts for the current version.
+Generated-removal records are cleared, revealing the underlying generated
+resources again. Custom starts, template, metadata, player settings, rules
+and objectives/triggers remain unchanged. Cancel leaves the exact draft
+untouched. Undo and Redo restore the full prior or cleared document, and
+ordinary validation remains required before saving, playtesting or hosting.
