@@ -391,6 +391,8 @@ func set_fog(b64,mask):
  fog.update(img)
 
 const Figures=preload("res://figures.gd")
+const PastureFigures=preload("res://pasture_figures.gd")
+var pasture
 var animals={}
 func walk_figure(actor,moving,time):
  for index in actor[1].size():
@@ -405,15 +407,26 @@ func wildlife(rows,dt,time):
   if not animals.has(id):
    var node=Node3D.new()
    scene.add_child(node)
-   var actor=Figures.new().figure(node,v.k)
+   var actor
+   if v.k in ["horse","cow"]:
+    if not pasture:pasture=PastureFigures.new()
+    actor=pasture.figure(node,v.k,id)
+   else:actor=Figures.new().figure(node,v.k)
    animals[id]=[node,actor]
    node.position=Vector3(v.x,0,v.y)
-   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
+   if v.k=="horse":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.57)
+   elif v.k=="cow":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.76)
+   else:add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
   var animal=animals[id]
   var blend=1.-exp(-dt*18.)
   animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
   animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
-  walk_figure(animal[1],v.move,time+id)
+  if animal[1].size()>2:pasture.animate(animal[1],v.move,time,throttle)
+  else:walk_figure(animal[1],v.move,time+id)
  for id in stale:
   stale[id][0].queue_free()
   animals.erase(id)
@@ -661,7 +674,7 @@ func add_shadow(parent,sx,sz,box=false):
 
 # Keep the contributor's baked sheet at strategic zoom. The same kind and
 # depletion stage select a depth-writing mesh at normal and close zoom.
-var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
 var grove
 var detailed_nature=true
 # A pan retires one strip before drawing the next. Keep a bounded set of
@@ -671,7 +684,7 @@ var spare_plants=[]
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():
- textures.nature=load("res://art/nature.png")
+ textures.nature=load("res://art/%s.png"%str(nature.texture))
  # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
  # and avoid a texture readback during hover or on each zoom change.
  nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)

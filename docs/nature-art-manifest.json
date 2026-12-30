@@ -1,0 +1,471 @@
+{
+  "note": "Source-backed CPU review candidate; not a live game screenshot or GPU render.",
+  "native_mesh_export_sha256": "9f1d5031aac70457ecfd90f9b059e070d74cd199f56e6db2ea4e1ca88b16764e",
+  "material_layer_sha256": [
+    "3946e68c33f6eaffa849723d4cacc20cc34985c9dc2dd11f01af0d2ff58470d9",
+    "658cf07ccfcba44f2188282a127dfa3bf54448a59a1781c8b18e0f10877e01c5",
+    "16ca9d0f3ee21d34c5c99cf3c66afd38e89b6cda36ff4712aa73dc7c40d4f469",
+    "a7c72ea3fc41f5a9e8ce3dfc77d280768d9716c74358d320a9a94d957027814a",
+    "6761809d88882a7f158f6c53bcf5d563c98ce6b53147de90faeb880b97255bfb",
+    "9e82e6f06c972c719c501c92b91934f5448392400d5f197ec41d0caa836b8716",
+    "4a5ec393dffb3c1cd6cf35f2bf58d625cc52fe3ae1b071d26ccc55cf816252f6",
+    "4508b0bde8e136b8226b977df838ada890a35e104944e541ef2c11fff03e11c9",
+    "65c45dee3298d7740b4365b443f199e8352248063776bbeffccee3fb18b31b5e",
+    "892815edf36c4147be9070e885499d0ad5d29a41252ebf719077f23d909b3239",
+    "1547988530fed258041578d468e5e6bff4d050f6f12abc2c646df8884ccadef6",
+    "b768f1df717ca9efb0ef6394e8c7e59026ec53b452477cb33c1ccd9a9ced9756",
+    "184c36b862d140cd3581de3c839a598100b490eadfa103c84dc667c5dfe22d8c",
+    "a617de9416cb8cbef3fc2c2198616f9de5f48a6fccd481eb27b2b43510431100",
+    "7a7e9a803b4a149129aa02e83023a02b7950f5aa1258ffcc183eba21a5c6039c",
+    "87589202250a5b6b3b13f0889e8bdb7857a8463aa42dbffffa9d8410519241d5"
+  ],
+  "candidate_sha256": "b1afd246e3379c16949c8433b2a081189f37db9888bf14c07520934a395062fb",
+  "reference_sha256": "ee766797c28afd4aa4a825be2203ac52bc0f620ad1c795087299b2ffa4254d55",
+  "preserved_metadata": {
+    "anchor": 0.6995,
+    "cols": 8.0,
+    "kinds": {
+      "0": [
+        0.0,
+        1.0
+      ],
+      "1": [
+        2.0,
+        3.0
+      ],
+      "10": [
+        19.0,
+        20.0,
+        21.0
+      ],
+      "11": [
+        22.0,
+        23.0
+      ],
+      "12": [
+        24.0,
+        25.0
+      ],
+      "13": [
+        26.0,
+        27.0
+      ],
+      "2": [
+        4.0,
+        5.0
+      ],
+      "3": [
+        6.0,
+        7.0
+      ],
+      "4": [
+        8.0,
+        9.0
+      ],
+      "5": [
+        10.0,
+        11.0
+      ],
+      "6": [
+        12.0,
+        13.0
+      ],
+      "7": [
+        14.0,
+        15.0
+      ],
+      "8": [
+        16.0,
+        17.0,
+        18.0
+      ]
+    },
+    "metres": 4.2,
+    "names": {
+      "0": "Oak",
+      "1": "Oak",
+      "10": "Berry bush",
+      "11": "Date palm",
+      "12": "Date palm",
+      "13": "Date palm",
+      "2": "Oak",
+      "3": "Oak",
+      "4": "Pine",
+      "5": "Pine",
+      "6": "Pine",
+      "7": "Autumn oak",
+      "8": "Steel ore"
+    },
+    "note": "Derived by tools/nature_bake_export.gd and tools/nature_bake_preview.py. See docs/nature-art.md. Preserve slot metadata.",
+    "rows": 4.0,
+    "side": 344.0,
+    "span": 5.3292,
+    "texture": "nature-derived"
+  },
+  "sprites": [
+    {
+      "kind": 0,
+      "stage": 0,
+      "slot": 0,
+      "opaque_pixels": 13376,
+      "bounds": [
+        80,
+        107,
+        244,
+        248
+      ],
+      "reference_alpha_iou": 0.84426
+    },
+    {
+      "kind": 0,
+      "stage": 1,
+      "slot": 1,
+      "opaque_pixels": 2673,
+      "bounds": [
+        33,
+        221,
+        199,
+        268
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 1,
+      "stage": 0,
+      "slot": 2,
+      "opaque_pixels": 14816,
+      "bounds": [
+        84,
+        107,
+        256,
+        248
+      ],
+      "reference_alpha_iou": 0.85835
+    },
+    {
+      "kind": 1,
+      "stage": 1,
+      "slot": 3,
+      "opaque_pixels": 3094,
+      "bounds": [
+        32,
+        221,
+        195,
+        268
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 2,
+      "stage": 0,
+      "slot": 4,
+      "opaque_pixels": 12035,
+      "bounds": [
+        93,
+        99,
+        247,
+        248
+      ],
+      "reference_alpha_iou": 0.90005
+    },
+    {
+      "kind": 2,
+      "stage": 1,
+      "slot": 5,
+      "opaque_pixels": 2535,
+      "bounds": [
+        19,
+        221,
+        197,
+        267
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 3,
+      "stage": 0,
+      "slot": 6,
+      "opaque_pixels": 13654,
+      "bounds": [
+        84,
+        109,
+        252,
+        248
+      ],
+      "reference_alpha_iou": 0.86181
+    },
+    {
+      "kind": 3,
+      "stage": 1,
+      "slot": 7,
+      "opaque_pixels": 2956,
+      "bounds": [
+        31,
+        221,
+        199,
+        273
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 4,
+      "stage": 0,
+      "slot": 8,
+      "opaque_pixels": 9456,
+      "bounds": [
+        112,
+        80,
+        228,
+        246
+      ],
+      "reference_alpha_iou": 0.89133
+    },
+    {
+      "kind": 4,
+      "stage": 1,
+      "slot": 9,
+      "opaque_pixels": 2156,
+      "bounds": [
+        39,
+        225,
+        195,
+        263
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 5,
+      "stage": 0,
+      "slot": 10,
+      "opaque_pixels": 10816,
+      "bounds": [
+        107,
+        90,
+        240,
+        251
+      ],
+      "reference_alpha_iou": 0.88522
+    },
+    {
+      "kind": 5,
+      "stage": 1,
+      "slot": 11,
+      "opaque_pixels": 2069,
+      "bounds": [
+        54,
+        225,
+        196,
+        261
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 6,
+      "stage": 0,
+      "slot": 12,
+      "opaque_pixels": 8246,
+      "bounds": [
+        123,
+        78,
+        224,
+        246
+      ],
+      "reference_alpha_iou": 0.88743
+    },
+    {
+      "kind": 6,
+      "stage": 1,
+      "slot": 13,
+      "opaque_pixels": 2111,
+      "bounds": [
+        33,
+        225,
+        200,
+        263
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 7,
+      "stage": 0,
+      "slot": 14,
+      "opaque_pixels": 11767,
+      "bounds": [
+        90,
+        102,
+        245,
+        248
+      ],
+      "reference_alpha_iou": 0.87186
+    },
+    {
+      "kind": 7,
+      "stage": 1,
+      "slot": 15,
+      "opaque_pixels": 2743,
+      "bounds": [
+        32,
+        221,
+        198,
+        268
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 8,
+      "stage": 0,
+      "slot": 16,
+      "opaque_pixels": 4742,
+      "bounds": [
+        122,
+        187,
+        217,
+        265
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 8,
+      "stage": 1,
+      "slot": 17,
+      "opaque_pixels": 3074,
+      "bounds": [
+        122,
+        205,
+        215,
+        265
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 8,
+      "stage": 2,
+      "slot": 18,
+      "opaque_pixels": 1764,
+      "bounds": [
+        122,
+        216,
+        215,
+        265
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 10,
+      "stage": 0,
+      "slot": 19,
+      "opaque_pixels": 3859,
+      "bounds": [
+        125,
+        193,
+        212,
+        254
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 10,
+      "stage": 1,
+      "slot": 20,
+      "opaque_pixels": 3806,
+      "bounds": [
+        125,
+        194,
+        212,
+        254
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 10,
+      "stage": 2,
+      "slot": 21,
+      "opaque_pixels": 3742,
+      "bounds": [
+        125,
+        194,
+        212,
+        254
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 11,
+      "stage": 0,
+      "slot": 22,
+      "opaque_pixels": 5590,
+      "bounds": [
+        114,
+        97,
+        239,
+        243
+      ],
+      "reference_alpha_iou": 0.75567
+    },
+    {
+      "kind": 11,
+      "stage": 1,
+      "slot": 23,
+      "opaque_pixels": 1687,
+      "bounds": [
+        29,
+        227,
+        190,
+        270
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 12,
+      "stage": 0,
+      "slot": 24,
+      "opaque_pixels": 5577,
+      "bounds": [
+        92,
+        111,
+        217,
+        243
+      ],
+      "reference_alpha_iou": 0.74937
+    },
+    {
+      "kind": 12,
+      "stage": 1,
+      "slot": 25,
+      "opaque_pixels": 1555,
+      "bounds": [
+        40,
+        229,
+        198,
+        267
+      ],
+      "reference_alpha_iou": 1.0
+    },
+    {
+      "kind": 13,
+      "stage": 0,
+      "slot": 26,
+      "opaque_pixels": 10136,
+      "bounds": [
+        90,
+        88,
+        253,
+        248
+      ],
+      "reference_alpha_iou": 0.78505
+    },
+    {
+      "kind": 13,
+      "stage": 1,
+      "slot": 27,
+      "opaque_pixels": 1784,
+      "bounds": [
+        27,
+        227,
+        199,
+        270
+      ],
+      "reference_alpha_iou": 1.0
+    }
+  ]
+}

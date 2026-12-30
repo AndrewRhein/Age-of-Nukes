@@ -576,7 +576,7 @@ func receive(p):
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
    squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
-  for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
+  for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge,Ground.style(p,terrain_surface)[0])
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
   zoom=FIELD_ZOOM
@@ -4114,7 +4114,7 @@ func pick(p):
   var depth=-INF
   var highest=-INF
   var ray_origin=Vector3(tile.x,0.,tile.y)+VIEW_OFFSET*6.
-  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature):
+  for id in resource_grid.nearby((p-screen(Vector2.ZERO))/zoom,vis.detailed_nature,nodes):
    if not visible_resource(id):continue
    var n=nodes[id]
    # On this downward orthographic ray the highest intersection is

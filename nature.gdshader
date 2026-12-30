@@ -7,6 +7,9 @@ render_mode unshaded, cull_disabled;
 global uniform float map_edge;
 uniform sampler2D sight : filter_linear_mipmap, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray painted_detail : filter_linear_mipmap, repeat_enable;
+uniform bool paint_ready=false;
+varying flat float paint_layer;
 varying vec3 tint;
 varying vec2 detail_uv;
 varying vec2 detail_weight;
@@ -15,6 +18,7 @@ varying flat vec2 stand;
 void vertex(){
  vec2 tile=MODEL_MATRIX[3].xz;
  stand=tile;
+ paint_layer=UV2.x;
  float phase=dot(tile,vec2(.77,.43));
  // Project the grain before wind displacement. Keep the weave locked
  // to each local face as the camera moves and the branches sway.
@@ -52,6 +56,19 @@ void vertex(){
 }
 void fragment(){
  float f=textureLod(sight,stand/map_edge,1.).r;
- float grain_light=1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight);
+ vec3 grain_light;
+ if(paint_ready&&paint_layer>.5){
+  // The material bank has normalized chromatic detail, not a baked sun.
+  // A single array lookup replaces the old grain lookup. Individual mip
+  // chains keep the adjacent swatches out of the sample.
+  vec2 q=detail_uv;
+  if(UV.x==0.)q*=.68;
+  vec3 detail=texture(painted_detail,vec3(q,paint_layer-1.)).rgb;
+  // Keep fine organic details readable without blowing out metallic seams.
+  float strength=UV.x==2.?1.16:(UV.x==1.?1.08:.92);
+  grain_light=clamp(vec3(1.)+(detail-vec3(.5))*strength,vec3(.48),vec3(1.55));
+ }else{
+  grain_light=vec3(1.+dot(texture(grain,detail_uv).rg-vec2(.435,.5),detail_weight));
+ }
  ALBEDO=field_tone(tint*grain_light)*mix(vec3(.088,.125,.165),vec3(1.),f);
 }

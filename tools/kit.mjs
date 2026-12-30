@@ -4,6 +4,7 @@ import {photo} from './photo.mjs'
 import {raster} from './raster.mjs'
 import {drawSheet} from './sheets.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
+import {workerGrip,workerHands,workerSack} from './worker_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {createRequire} from 'node:module'
@@ -631,12 +632,13 @@ function equipBuilder(builder,trade){
  root.updateMatrixWorld(true)
  return {...builder,root,spec:trade.spec}
 }
-export function workerSprite(catalog){
+export function workerSprite(catalog,{inspect=null,posesOnly=false}={}){
  const k='worker',n=80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x6d5a3e).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x4a3826).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
  const jobs=own?.trades||trades,folder=own?.folder||civil
  const builder=own?.civ?null:load(folder,jobs.find(([,job])=>job==='work')[0])
+ const sharedWorker=!!builder&&!own // preserve authored alternate national and custom looks
  for(const [id,job] of jobs){
   const source=job==='work'&&builder?builder:load(folder,id)
   const base=builder&&job!=='work'?equipBuilder(builder,source):source
@@ -644,6 +646,7 @@ export function workerSprite(catalog){
   if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
   const look=own?.jobs?.[job]
   if(look)dress(THREE,base.root,look,base.team)
+  const grip=sharedWorker&&job!=='work'?workerGrip(THREE,base.root):null
   for(let i=0;i<poses;i++){
    const carrying=i>=carry&&i<work
    // Carry timber on the builder's braced shoulder. Other resources use a sack.
@@ -653,7 +656,8 @@ export function workerSprite(catalog){
    const planks=node('load')
    if(planks)planks.visible=carrying&&(!builder||job==='chop')
    if(carrying)node('tool').visible=false
-   if(carrying&&!planks?.visible){
+   if(carrying&&!planks?.visible&&sharedWorker)workerSack(THREE,root)
+   else if(carrying&&!planks?.visible){
     // a full sack over the left shoulder, tied at the neck
     const load=new THREE.Group(),bag=new THREE.Mesh(new THREE.SphereGeometry(1,10,8).scale(.2,.13,.15),sack)
     load.add(bag);const knot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.08,8),tie);knot.position.set(.2,.02,0);knot.rotation.z=Math.PI/2;load.add(knot)
@@ -674,7 +678,10 @@ export function workerSprite(catalog){
     node('chest').rotation.z-=.12*f
     node('head').rotation.z+=.1+.1*f
    }
+   if(sharedWorker)workerHands(THREE,root,{job,index:i,carry,work,fall,grip})
    root.updateMatrixWorld(true)
+   if(inspect)inspect({THREE,root,job,index:i,carrying,grip,builder:!!builder})
+   if(posesOnly)continue
    const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=>'body',.009)
    batches.body=simplify(batches.body,.009)
    frames.push(batches)
@@ -688,6 +695,7 @@ export function workerSprite(catalog){
   }
   people.push({base,frames})
  }
+ if(posesOnly)return
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  retainStudy("worker",people[0].frames[0].body)
  const portrait=next++,looks=[]
