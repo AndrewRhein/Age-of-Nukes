@@ -489,7 +489,7 @@ func update_data():
   if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
-  if site_installation(u).get("left",0)>0:installations.append(u)
+  if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
   if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
