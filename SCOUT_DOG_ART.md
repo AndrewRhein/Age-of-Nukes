@@ -20,5 +20,10 @@ position exactly. The full stock bake was interrupted at the final mesh
 packing stage by loss of the cloud workspace. The exact stock-generated
 atlas, model inventory, roster and final native gate are **required before
 merge**. They have deliberately not been edited by hand. Run the standard
-bake, `node tools/scout_dog_art_test.mjs` and the model index gate first.
-This reconstructed source draft has not been revalidated after the reset.
+bake, `node tools/scout_dog_art_test.mjs`, the model index gate, then normal
+Godot import and `godot --headless --audio-driver Dummy --script
+ tools/scout_dog_native_test.gd`. The reconstructed native test passes
+Godot 4.8 syntax checking; its full stock assets and runtime result are
+pending. The test loads only the actual dog mesh record at its generated
+study index, and exercises real sprite/material and turntable methods.
+This reconstructed source draft has not been fully revalidated after the reset.
