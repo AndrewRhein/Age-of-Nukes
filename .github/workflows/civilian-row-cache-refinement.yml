@@ -1,0 +1,35 @@
+name: QA-only refined civilian stable row cache measured probe
+on:
+  push:
+    branches:
+      - 'dot/qa-civilian-row-cache-refinement-20261230'
+permissions:
+  contents: read
+jobs:
+  exact-current-row-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Verify unchanged original bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object engine/bridge.mjs)" = "510883ae8d0b3da37da4b80c9e1af320aff5d139"
+          test "$(git hash-object engine/sim.mjs)" = "89871dd844d238aa96b5833c7d76da00f88a96e6"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual civilian row fixtures and isolated candidate parity/CPU/heap
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v22.17.0"
+          node --check tools/civilian_row_cache_refinement_qa.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+          node --expose-gc tools/civilian_row_cache_refinement_qa.mjs "$RUNNER_TEMP/civilian-row-cache-probe"
