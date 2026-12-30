@@ -7,6 +7,9 @@ import {N,cell,T} from './sim.mjs'
 import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
 import {clearStep,makeWay,nearTraffic} from './traffic.mjs'
+import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
+import {localEconomicProfile} from './economic_personality.mjs'
+import {regions} from './regions.mjs'
 
 const terminal=(k,b)=>b?.hp>0&&!b.build&&(k==='trade'?b.k==='market':b.k==='port')
 // Trucks carry a small load. A container vessel still carries a large one,
@@ -238,9 +241,55 @@ function rejoin(w,u,road){
  if(!w.moveTo(u,{x:j%N+.5,y:(j/N|0)+.5,id:-j},.47))wait(w,u)
 }
 
+// Recover only an ordinary already-loaded return whose original owned
+// home has become invalid. A replacement is a final recall, not a new
+// route or pickup. All quotes and actual delivery/credit stay ordinary.
+function alternateRecall(w,u,t,old){
+ const p=w.players[u.i],r=w.room,b=t.partner
+ if(!activeLocalPlaytestRoom(r)||!localEconomicProfile(r)||r.civilianPlanner!==1||!p||p.dead||p.forfeit||p.god||w.win!==-1||
+  !['trade','cargo'].includes(u.k)||u.hp<=0||u.inside||u.braced||u.abilityOrder||u.route?.length||u.follow?.length||u.patrol||u.escort||u.task||u.project||
+  u.support||u.defending||u.fled>w.tick||u.target!==t.home||!['back','recall'].includes(t.phase)||
+  !Number.isSafeInteger(t.load)||t.load<=0||t.load!==t.value||!b||b.k!==(u.k==='trade'?'market':'port')||!Number.isSafeInteger(b.id)||!Number.isFinite(b.x)||!Number.isFinite(b.y))return null
+ const distance=a=>Math.hypot(a.x-b.x,a.y-b.y)
+ // The load must be no larger than an ordinary pickup for the alternate.
+ // When the old footprint is still known, require no shorter separation.
+ const minimum=old?Math.max(8,distance(old)):8
+ const candidates=w.owned.filter(a=>a.id!==t.home&&a.id!==b.id&&a.i===u.i&&a.b&&w.ids[a.id]===a&&terminal(u.k,a)&&!a.plan&&!a.ghost&&
+  distance(a)>=minimum&&routeValue(w,p,u.k,distance(a))>=t.load)
+ candidates.sort((a,b)=>Math.hypot(a.x-u.x,a.y-u.y)-Math.hypot(b.x-u.x,b.y-u.y)||a.id-b.id)
+ if(!candidates.length)return null
+ // Existing connectivity, projected cache only: a failed recovery must
+ // not leave derived state on the authoritative World.
+ const probe=Object.create(w),j=cell(u.x,u.y)
+ if(u.k==='trade'){
+  const road=plate(j)
+  if(t.join||!paved(w,road))return null
+  probe.roadCache=null
+  return candidates.find(a=>directions(probe,a).has(road))||null
+ }
+ probe.regions={}
+ const labels=regions(probe,u,N,true).labels,id=labels[j]
+ if(!id||!w.walkable(u,j))return null
+ for(const a of candidates){
+  const contacts=new Set(),half=a.size/2,wide=(a.span||a.size)/2
+  for(let y=Math.max(0,Math.floor(a.y-half-.8));y<Math.min(N,Math.ceil(a.y+half+.8));y++)
+   for(let x=Math.max(0,Math.floor(a.x-wide-.8));x<Math.min(N,Math.ceil(a.x+wide+.8));x++){
+    const component=labels[x+y*N]
+    if(component&&w.gap({x:x+.5,y:y+.5},a)<=.8)contacts.add(component)
+   }
+  if(contacts.size===1&&contacts.has(id))return a
+ }
+ return null
+}
+
 export function tradeStep(w,u){
- const t=u.trade,a=w.ids[t.home],b=t.partner
- if(!terminal(u.k,a)||a.i!==u.i){w.idle(u);return}
+ const t=u.trade,b=t.partner
+ let a=w.ids[t.home]
+ if(!terminal(u.k,a)||a.i!==u.i){
+  a=alternateRecall(w,u,t,a)
+  if(!a){w.idle(u);return}
+  t.home=a.id;leg(u,'recall')
+ }
  const live=terminal(u.k,w.ids[b.id])
  if(!live&&b.i===u.i&&t.phase!=='recall')leg(u,'recall')
  if(u.retryAt>w.tick&&u.retryLayout===w.layout&&t.retryRoad===w.roadVersion)return
