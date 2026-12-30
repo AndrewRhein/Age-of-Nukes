@@ -4878,7 +4878,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  var t=(p-Vector2(w*.5,elevation+2+height)).round()
  box(t.x-1,t.y-1,w+2,height+2,Color("131814"))
  box(t.x,t.y,w,height,HealthDisplay.field_empty(high_contrast_health))
- box(t.x,t.y,w*clampf(share,0.,1.),height,HealthDisplay.field_fill(high_contrast_health))
+ box(t.x,t.y,HealthDisplay.field_fill_width(w,share),height,HealthDisplay.field_fill(high_contrast_health))
  # Another seat's colour shows as a small tab at the bar's left end.
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
