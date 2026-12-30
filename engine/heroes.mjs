@@ -55,9 +55,14 @@ export function openingHero(players,room){
 export function availableHero(players,seat,id){
   return knownHero(id)&&players[seat]&&!players.some((p,i)=>i!==seat&&p.heroModel===id)
 }
+// Only the existing explicitly selected local hero choice gains an alternate
+// civic producer. Receipt identity and ordinary global hero limit stay fixed.
+export function localHeroRecruitment(world,player,site){
+ return heroChoiceRoom(world.room)&&player?.id===0&&!player.bot&&!!site&&site.i===player.id&&
+  site.hp>0&&!site.build&&!site.plan&&(site.k==='hq'||site.k==='townCenter')
+}
 export function replacementHero(world,player,site,id){
-  return heroChoiceRoom(world.room)&&player.id===0&&!player.bot&&site?.k==='hq'&&
-   availableHero(world.players,player.id,id)
+  return localHeroRecruitment(world,player,site)&&availableHero(world.players,player.id,id)
 }
 export function completedHeroIdentity(world,player,site,receipt){
   if(receipt?.k==='president'&&replacementHero(world,player,site,receipt.heroModel))
