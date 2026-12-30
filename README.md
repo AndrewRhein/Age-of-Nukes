@@ -238,7 +238,7 @@ Right-click a visible wolf cave with workers or ground troops to attack it. Work
 
 Workers never start fights on their own and barely scratch armor or buildings. A worker under attack can leave a job to hit back against an enemy within four tiles, then return to work. **Stand ground** allows a worker to hit back only at contact. **No attack** keeps the worker on the job without retaliating.
 
-Main battle tanks, heavy tanks, flame tanks, super heavy tanks and super heavy artillery knock down trees they drive through. Infantry and lighter vehicles can follow across the logs. The timber stays available to workers and still reserves its tile until harvested. Scout dogs from the town center can cross standing forest without knocking trees down.
+Main battle tanks, heavy tanks, flame tanks, super heavy tanks and super heavy artillery take direct routes through forest and knock down trees they drive through. They move at about 40% of their normal pace while plowing through trunks, and resume full speed once clear. Infantry and lighter vehicles can follow across the logs without the tree-crushing slowdown. The timber stays available to workers and still reserves its tile until harvested. Scout dogs from the town center can cross standing forest without knocking trees down.
 
 Open **F2 → Gathering** to find the collection building and see costs and prerequisites. Buy each upgrade once for all crews. The 2000s upgrade takes 14 seconds and the Modern Day upgrade takes 19 seconds and requires the first. Bots use the same queues and pay the same costs.
 

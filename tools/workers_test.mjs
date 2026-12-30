@@ -1,6 +1,7 @@
 // Worker crews and scout dogs: one worker per field with the rest waiting,
 // weak hand-tool fighting, and dogs that run through forest without fighting.
 import {nodeStage,workTicks,capacity} from '../engine/gathering.mjs'
+import {spec} from '../engine/doctrine.mjs'
 import {unitAction} from '../engine/labor.mjs'
 import {observeResources} from '../engine/recon.mjs'
 import {regions} from '../engine/regions.mjs'
@@ -400,7 +401,8 @@ console.log('Pass: scout dogs train at the town center, outrun scouts, cross for
  assert(belt.every(o=>!nodeStage(o)))
  run(w,16)
  const saved=decode(encode(w))
- for(const match of [w,saved])run(match,85)
+ // Slower forest traversal still opens the exact same trail and finishes.
+ for(const match of [w,saved])run(match,145)
  assert(tank.x>112&&connected(worker)&&connected(light))
  assert.deepEqual(belt.filter(nodeStage).map(o=>o.id),belt.filter(o=>o.y===100.5).map(o=>o.id))
  assert.deepEqual(belt.map(o=>nodeStage(saved.ids[o.id])),belt.map(nodeStage))
@@ -448,3 +450,79 @@ console.log('Pass: scout dogs train at the town center, outrun scouts, cross for
  assert.equal(nodeStage(tree),1)
 }
 console.log('Pass: heavy hulls fell trees, lighter units follow, fog hides cuts and crews recover timber')
+
+// The preferred geometric route for existing tree crushers is still the
+// direct one, never a new route around woods to avoid the slower pace.
+// Every eligible kind uses 40% of its own ordinary speed while felling,
+// resumes normal speed outside the wood, and does not slow a later hull
+// over the same cleared path or penalize a merely adjacent stand of trees.
+{
+ const w=arena(),trials=[],endX=122.5
+ for(const [i,k] of Object.keys(types).filter(k=>types[k].fellsTrees).entries()){
+  const row=72+10*i
+  const tank=w.add(0,k,99.5,row+.5),open=w.add(0,k,99.5,row+3.5)
+  tank.stance=open.stance='passive';tank.angle=open.angle=0
+  const trunks=[],side=[]
+  for(let x=104;x<110;x++){
+   trunks.push(w.node(x,row,1))
+   // Standing forest immediately next to the planned path is not a
+   // blanket terrain debuff: only trees touching the hull slow it.
+   side.push(w.node(x,row+1,1))
+  }
+  const goal={x:endX,y:tank.y},route=w.route(tank,goal,.47)
+  assert(route.length&&route.every(j=>Math.floor(j/N)===row),k+' must plan directly through the forest')
+  assert(trunks.every(o=>route.includes(cell(o.x,o.y)))&&trunks.every(o=>!nodeStage(o)),k+' preview must not fell trees')
+  go(w,[tank],goal);go(w,[open],{x:endX,y:open.y})
+  trials.push({k,tank,open,trunks,side,row,speed:spec(w.players[0],k).speed/T,inside:[],outside:[],unobstructed:[]})
+ }
+ let saved=null,mirrorTick=0
+ for(let i=0;i<450;i++){
+  const before=trials.map(({tank,open})=>[tank.x,open.x])
+  w.step()
+  for(const [j,t] of trials.entries()){
+   const [x,o]=before[j],delta=t.tank.x-x,ordinary=t.open.x-o
+   assert(Math.abs(t.tank.y-t.row-.5)<.001,t.k+' wandered around the forest')
+   if(x>=104.8&&x<=109.2)t.inside.push(delta/t.speed)
+   if(x>=100.5&&x<=102||x>=112&&x<=119)t.outside.push(delta/t.speed)
+   if(o>=104&&o<=109)t.unobstructed.push(ordinary/t.speed)
+  }
+  if(!saved&&trials[0].tank.crushedTrees?.length&&trials[0].tank.x>=105){
+   saved=decode(encode(w));mirrorTick=w.tick
+  }else if(saved){
+   saved.step()
+  }
+  if(trials.every(({tank,open})=>tank.job==='idle'&&open.job==='idle'))break
+ }
+ assert(saved&&mirrorTick>0&&saved.tick===w.tick,'save while a hull was plowing through a tree')
+ const verify=(samples,expected,label,min=4)=>{
+  assert(samples.length>=min,label+' missing movement samples')
+  for(const ratio of samples)assert(Math.abs(ratio-expected)<.005,label+' ratio '+ratio)
+ }
+ for(const t of trials){
+  assert(t.tank.x>endX-1&&t.open.x>endX-1,t.k+' never reached the far side')
+  verify(t.inside,.4,t.k+' plowing')
+  verify(t.outside,1,t.k+' clear path')
+  verify(t.unobstructed,1,t.k+' ordinary pace')
+  assert(t.trunks.every(tree=>nodeStage(tree)===1&&tree.stock===tree.initialStock),t.k+' trail and remaining timber')
+  assert(t.side.every(tree=>!nodeStage(tree)),t.k+' must not fell adjacent trunks')
+  const twin=saved.ids[t.tank.id]
+  assert.deepEqual([twin.x,twin.y,twin.job,twin.walk,twin.crushedTrees],[t.tank.x,t.tank.y,t.tank.job,t.tank.walk,t.tank.crushedTrees],t.k+' deterministic movement after mid-tree reload')
+  for(const tree of [...t.trunks,...t.side])assert.equal(nodeStage(saved.ids[tree.id]),nodeStage(tree))
+  // Put a following hull along the original cleared trail. Its neighbor
+  // remains standing, but it neither fells it nor loses pace.
+  const follower=w.add(0,t.k,101.5,t.row+.5)
+  follower.stance='passive';follower.angle=0;t.follower=follower
+  go(w,[follower],{x:119.5,y:follower.y})
+ }
+ const samples=trials.map(()=>[])
+ for(let i=0;i<220;i++){
+  const before=trials.map(({follower})=>follower.x)
+  w.step()
+  for(const [j,t] of trials.entries())if(before[j]>=104&&before[j]<=109)samples[j].push((t.follower.x-before[j])/t.speed)
+ }
+ for(const [j,t] of trials.entries()){
+  verify(samples[j],1,t.k+' cleared trail alongside intact trees')
+  assert(t.side.every(tree=>!nodeStage(tree)),t.k+' follower must leave adjacent trees intact')
+ }
+ console.log('Pass: '+trials.length+' tree-crushing kinds take direct routes, 40% pace through stems, full pace before/after and across cleared trail; save while felling stays identical')
+}

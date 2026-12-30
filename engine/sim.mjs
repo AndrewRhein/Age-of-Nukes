@@ -1396,6 +1396,34 @@ export class World{
  // The one hostility test. Resources and other neutral objects (seat -1) are nobody's ally.
  allied(a,b){return a===b||a>=0&&b>=0&&this.alliance[a]!==undefined&&this.alliance[a]===this.alliance[b]}
  hostile(a,b){return a>=0&&b>=0&&!this.allied(a,b)}
+ // Slow only the hulls already permitted to fell trees. Look one ordinary
+ // movement budget ahead of the drawn hull so it cannot spend its entire
+ // normal stride entering a standing trunk. Nearby cleared logs do not
+ // slow a follower. A hull keeps the lower pace while it is still in
+ // contact with a tree it has just felled, preventing stop-start lurches
+ // between successive trunks, and restores normal pace once clear.
+ forestPace(u,budget,dx,dy){
+  const touching=(tree,x=0,y=0)=>{
+   if(!tree||tree.i>=0||tree.r!==1||tree.hp<=0)return false
+   const dx=tree.x-u.x-x,dy=tree.y-u.y-y,distance=Math.hypot(dx,dy)
+   return distance<=reach(u,dx,dy,distance)+.16
+  }
+  if(u.crushedTrees){
+   u.crushedTrees=u.crushedTrees.filter(id=>touching(this.ids[id]))
+   if(u.crushedTrees.length)return budget*.4
+   delete u.crushedTrees
+  }
+  const length=Math.hypot(dx,dy),step=length?Math.min(1,budget/length):0
+  const vx=dx*step,vy=dy*step
+  const span=u.radius+(u.ext||0)+.16+Math.min(length,budget)
+  for(let y=Math.max(0,Math.floor(u.y-span));y<=Math.min(N-1,Math.floor(u.y+span));y++){
+   for(let x=Math.max(0,Math.floor(u.x-span));x<=Math.min(N-1,Math.floor(u.x+span));x++){
+    const tree=this.ids[this.block[x+y*N]]
+    if(tree&&!felled(tree)&&(touching(tree)||touching(tree,vx,vy)))return budget*.4
+   }
+  }
+  return budget
+ }
  // Test trunks against the moving hull, never the canopy or a planned
  // route. Keep the node in block for patch searches and site reservations.
  fellTrees(u){
@@ -1409,6 +1437,7 @@ export class World{
     const distance=Math.hypot(dx,dy)
     if(distance>reach(u,dx,dy,distance)+.16)continue
     tree.felled=true
+    u.crushedTrees??=[];u.crushedTrees.push(tree.id)
     opened=true
    }
   }
@@ -1608,6 +1637,7 @@ export class World{
     }
    }
    const sx=u.x,sy=u.y
+   let forestSlow=false
    while(u.path.length&&budget>1e-6){
      const j=u.path.at(-1)
      if(!this.walkable(u,j)){u.path=null;return true}
@@ -1620,6 +1650,10 @@ export class World{
      if(len<.0001){u.path.pop();continue}
      // A hull doesn't carry on to a later waypoint that lies off its nose.
      if(u.ext&&!d.sea&&u.move&&len>.15&&Math.cos(Math.atan2(dy,dx)-u.angle)<Math.cos(PIVOT))break
+     if(d.fellsTrees&&!forestSlow){
+      const speed=this.forestPace(u,budget,dx,dy)
+      forestSlow=speed<budget;budget=speed
+     }
      const ds=Math.min(len,budget)
      const vx=dx*ds/len,vy=dy*ds/len
      if(!clearStep(this,u,round(u.x+vx),round(u.y+vy),N)){u.path=null;return true}
@@ -1646,7 +1680,11 @@ export class World{
       // In a fight a hull only edges round a neighbour in the direction it
       // faces; on the road it steers round as before.
       if(side>0&&(!u.ext||d.sea||!(u.foe||u.job==='attack')||(u.shiftX*Math.cos(u.angle)+u.shiftY*Math.sin(u.angle))>=.7*Math.hypot(u.shiftX,u.shiftY))){
-       u.x=round(u.x+u.shiftX);u.y=round(u.y+u.shiftY);u.walk+=ds;u.move=true
+       // Steering may choose a different lane from the prospective path.
+       // Shortening its already collision-checked segment remains safe.
+       const step=d.fellsTrees&&!forestSlow?this.forestPace(u,ds,u.shiftX,u.shiftY):ds
+       const scale=step/ds
+       u.x=round(u.x+u.shiftX*scale);u.y=round(u.y+u.shiftY*scale);u.walk+=step;u.move=true
       }else if(side>0){
        // Swing the nose toward the way round instead.
        const delta=Math.atan2(Math.sin(Math.atan2(u.shiftY,u.shiftX)-u.angle),Math.cos(Math.atan2(u.shiftY,u.shiftX)-u.angle))
