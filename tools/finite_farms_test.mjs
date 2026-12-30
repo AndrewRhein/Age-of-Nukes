@@ -24,7 +24,7 @@ function issue(w,i,actors,kind,what='',o={},queue=false){
  w.recount();w.command(i,{ids:[actors].flat().map(a=>a.id),kind,what,x:Math.round((o.x||0)*100),y:Math.round((o.y||0)*100),target:o.id,queue})
 }
 function arena(count,pace=100){
- const w=new World({players:Array.from({length:count},(_,i)=>({civ:i%9})),seed:301,map:0,size:count===12?5:count===4?2:0,era:2,gatherPace:pace,finiteFarmRules:FINITE_FARM_RULES})
+ const w=new World({players:Array.from({length:count},(_,i)=>({civ:i%9})),seed:301,map:0,size:count===12?5:count===4?2:0,era:2,mode:0,gatherPace:pace,localPlaytestRulesVersion:1,finiteFarmRules:FINITE_FARM_RULES})
  // Actual generated starts, then isolate a peaceful, legal civilian test
  // district for every seat. Flat test ground is not a generated-map claim.
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(o=>[o.id,o]))

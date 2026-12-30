@@ -71,8 +71,10 @@ function compare(a,b,label){
 {
  const room={players:[{civ:0},{civ:1}],seed:301,map:0,size:0}
  compare(new old.World(structuredClone(room)),new World(structuredClone(room)),'ordinary no opt-in')
- const remote={...room,code:'PROTOCOL-UNCHANGED',finiteFarmRules:FINITE_FARM_RULES}
+ const remote={...room,mode:0,code:'PROTOCOL-UNCHANGED',finiteFarmRules:FINITE_FARM_RULES,localPlaytestRulesVersion:1}
  compare(new old.World(structuredClone(remote)),new World(structuredClone(remote)),'online ordinary marker fail-closed')
+ const raw={...room,mode:0,finiteFarmRules:FINITE_FARM_RULES}
+ compare(new old.World(structuredClone(raw)),new World(structuredClone(raw)),'unversioned local marker fail-closed')
 }
 for(let v=1;v<=5;v++){
  const input=fixture(v),a=old.canonicalScenario(input),b=canonicalScenario(input)
@@ -81,6 +83,7 @@ for(let v=1;v<=5;v++){
  // A deliberately attempted opt-in marker cannot change immutable authored
  // scenario gameplay, even when injected by an internal fixture.
  r1.finiteFarmRules=FINITE_FARM_RULES;r2.finiteFarmRules=FINITE_FARM_RULES
+ r1.localPlaytestRulesVersion=1;r2.localPlaytestRulesVersion=1
  compare(new old.World(r1),new World(r2),'authored V'+v)
  console.log('Pass: immutable V'+v+' scenario canonical/hash, legacy fields, actual labor, old save and clone/replay graph')
 }

@@ -1,8 +1,8 @@
-# Finite fields and paid replanting (prototype; not enabled for normal matches)
+# Finite fields and paid replanting (local Standard playtest option)
 
-This is a separate, opt-in civilian economy implementation of the finite farm
+This is a separate, explicitly selected local Standard Solo civilian economy implementation of the finite farm
 request in [#284](https://github.com/AndrewRhein/Age-of-Nukes/issues/284). It is
-**not a production rules change**. The normal match default, ordinary room
+**not an ordinary online rules change**. The normal match default, ordinary room
 protocol, authored scenario formats V1–V5 and existing saves/replay semantics
 remain unchanged. Coordinate a new ordinary rule/protocol release before
 turning this on; do not reuse an existing protocol. A remote room marker by
@@ -36,15 +36,20 @@ itself cannot enable this prototype.
   explicit Shift construction/repair orders take priority and preserve the
   established original gather-task resumption. Stop/retask releases the
   assigned farmer and an explicit new field order can claim the empty plot.
-  Unassigned workers never automatically pay to renew unrelated fields.
+  Human unassigned workers never automatically pay to renew unrelated fields.
+  Local bots may reclaim an exhausted unassigned owned plot only through
+  ordinary reachable food allocation, with real timber and pending crop
+  claims accounted for. The actual payment still occurs when the worker
+  arrives.
 
 ## Verification
 
-The explicitly versioned local World room marker finiteFarmRules: 1 is
-testable only on a new non-scenario local room. The existing ordinary bridge
-default never applies it. An isolated test-only local bridge process can use
-AON_QA_FINITE_FARMS=1 (opening report) or wait (nearly depleted test
-fixture), without changing any actual saved match or remote protocol.
+The common Playtest rules panel sends `{localPlaytestRules: {version: 1,
+finiteFarms: true}}` only on a new local Standard Solo match. The bridge
+freezes the explicit local version and `finiteFarmRules: 1` in that room.
+Raw markers, unknown versions, Watch, remote matches, scripted modes and
+authored scenarios cannot activate it. Existing ordinary saves and replays
+retain their original rules.
 
 - node tools/finite_farms_test.mjs: actual civilian orders, paid field
   construction and research, real labor/delivery/return, 2/4/12 seats and
@@ -55,9 +60,15 @@ fixture), without changing any actual saved match or remote protocol.
   ordinary world and fail-closed online marker, immutable authored V1–V5
   canonical/hash and saved World graphs, actual civilian labor and old save
   decode/resume/clone against the optional prior exact engine.
-- node tools/finite_farms_gate.mjs: actual local TCP owner report,
-  legacy/remote visibility isolation, staged final food delivery and true
-  supply-wait status, plus native UI text using the actual packet rows.
+- node tools/finite_farms_ai_test.mjs: 2/4/12-seat actual bot allocation and
+  normal paid replanting, insufficient funds, reachable food-drop and plot,
+  deterministic save replay, Stop and no human autonomy.
+- node tools/finite_farms_gate.mjs: actual new local setup TCP flag and
+  ordinary placement, paid field plan and completed crop; owner/privacy,
+  default/Watch/version/scenario isolation. Native presentation also uses
+  directly verified final partial crop/deposit/Stop World states to test
+  assigned, temporarily waiting, and abandoned text (those rows are not
+  live TCP captures).
 
 A finite-farm authored scenario option is separate future work: design a new
 versioned scenario document/rule commitment and corresponding peer protocol.

@@ -16,8 +16,8 @@ const tick=(w,n)=>{while(n--)w.step()}
 const stepUntil=(w,done,max=3000)=>{for(let i=0;i<max;i++){if(done())return i;w.step()}assert.fail('Paid field condition did not resolve')}
 const stop=(w,u)=>{w.recount();w.command(u.i,{ids:[u.id],kind:'stop'})}
 const world=(count=2,marker=1)=>{
- const room={players:Array.from({length:count},(_,i)=>({civ:i%9})),seed:382,map:0,size:count===12?5:count===4?2:0,era:2,peace:true,gatherPace:200}
- if(marker!==null)room.finiteFarmRules=marker
+ const room={players:Array.from({length:count},(_,i)=>({civ:i%9})),seed:382,map:0,size:count===12?5:count===4?2:0,era:2,mode:0,peace:true,gatherPace:200}
+ if(marker!==null){room.finiteFarmRules=marker;room.localPlaytestRulesVersion=1}
  const w=new World(room)
  w.objs=w.players.map(p=>p.hq);w.owned=w.objs.slice();w.ids=Object.fromEntries(w.objs.map(o=>[o.id,o]));w.army=[]
  w.land.fill(1);w.terrain.fill(3);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.wild=[];w.cliffs=[]
@@ -87,6 +87,10 @@ for(const [marker,bot,funds] of [[1,true,false],[1,false,true],[null,true,true],
  assert(r.workers.every(u=>u.job==='idle'&&!u.task));assert(r.fields.every(f=>!f.build&&f.stock===0&&!fieldOwner(w,f)))
  assert.deepEqual(p.stock.slice(0,4),before.slice(0,4));assert.equal(p.record.spent,spent)
 }
+// Direct malformed room markers cannot enable local rules in special modes.
+for(const flags of [{watch:true},{mode:1},{front:true},{stress:true},{city:true},{conquest:true},{regicide:true},{code:'unchanged'},{scenario:{version:1}}])assert(!finiteFarms({localPlaytestRulesVersion:1,mode:0,finiteFarmRules:1,...flags}))
+assert(!finiteFarms({mode:0,finiteFarmRules:1}),"raw marker without common version")
+assert(!finiteFarms({localPlaytestRulesVersion:1,finiteFarmRules:1}),"no explicit Standard mode")
 // Reachability is required for both food drop-off and empty field. Place
 // an impassable water strip between actual start-side builders and plots.
 {
