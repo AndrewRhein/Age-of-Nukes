@@ -1,3 +1,4 @@
+import {sharedEnabled} from './shared_rules.mjs'
 // How a computer player runs its cities: who gathers what, what gets built
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
@@ -145,7 +146,7 @@ export function employ(w,p,m,s){
  // assignment, then the ordinary loop handles everyone else. At most
  // six workers x three resources are quoted; no quadratic matching.
  const idleRoom=w.room
- if(idle.length>1&&p.bot&&idleRoom.localPlaytestRulesVersion===1&&idleRoom.civilianPlanner===1&&idleRoom.mode===0&&!idleRoom.watch&&!idleRoom.scenario&&localHandicaps(idleRoom)&&
+ if(idle.length>1&&p.bot&&(sharedEnabled(idleRoom,'civilianPlanner')||idleRoom.localPlaytestRulesVersion===1&&idleRoom.civilianPlanner===1&&idleRoom.mode===0&&!idleRoom.watch&&!idleRoom.scenario&&localHandicaps(idleRoom))&&
   !idleRoom.conquest&&!idleRoom.regicide&&
   (idleRoom.victory==null||['conquest','hq','time','prosperity'].includes(idleRoom.victory))){
   const choice=initialIdleChoice(idle,[0,1,2].sort((a,b)=>short(b)-short(a)),workSite,w.tick)
@@ -157,13 +158,13 @@ export function employ(w,p,m,s){
  // than waiting forever on the first gatherer across a river. Keep the
  // established online and scripted ordering unchanged.
  const room=w.room
- if(p.bot&&localHandicaps(room)&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
+ if(p.bot&&(localHandicaps(room)||sharedEnabled(room,'civilianPlanner'))&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
   (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))){
   const width=edge(w)
   // Only an explicitly opted-in new local Standard Solo match uses the
   // closer-worker planner. Old saves, Watch, rooms and authored maps keep
   // their previous civilian assignment order.
-  const closerWorkers=room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario
+  const closerWorkers=sharedEnabled(room,'civilianPlanner')||room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario
   function transfer(to,from){
    const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
    const first=eligible[0]

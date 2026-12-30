@@ -50,7 +50,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
 import {install as installScenarioTriggers} from './scenario_triggers.mjs'
@@ -204,7 +204,7 @@ export class World{
  }
  if(!blank){
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
- else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS){this.kit(bases,rand,passClear);this.scatter(bases,rand,passClear)}
+ else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS||room.map===WILLOW_MARSH){this.kit(bases,rand,passClear);this.scatter(bases,rand,room.map===WILLOW_MARSH?(x,y,pad=0)=>willowMeadowClear(room,x+.5,y+.5,mid,pad):passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){
  let x=12+rand()*(N-24)|0,y=12+rand()*(N-24)|0,r=i%6<3?1:i%6===3?2:i%6===4?3:0;
  if(r===3){

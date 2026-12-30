@@ -13,7 +13,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
-import {registerV5Cases} from './scenario_v5_peer_cases.mjs'
+import {registerV5Cases,scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
@@ -1072,6 +1072,74 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
   assert.equal(r.members.length,1)
   console.log('  Frozen scenario-core ordinary 2937 bridge rejects deeper ordinary 2938 room')
  }finally{await dispose(p)}
+})
+
+// New ordinary room: two independent actual desktop bridges, shared local
+// relay, map changed after joining, matching deterministic civilian opening.
+if(only==='ordinary-willow-marsh')await runCase('ordinary-willow-marsh',async()=>{
+ const p=await pair({digestAt:80})
+ try{
+  const options={title:'Willow Marsh QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code
+  assert((await p.guest.ordinary('join',{code})).lobby)
+  const base=opened.lobby.room.options,changed={...base,map:14}
+  const edited=await p.host.ordinary('set',{options:changed,base});assert.equal(edited.lobby.room.options.map,14)
+  const seen=await p.guest.ordinary('poll');assert.equal(seen.lobby.room.options.map,14)
+  assert((await p.guest.ordinary('ready',{ready:true})).lobby)
+  const h=await p.host.ordinary('start');assert(h.starting||h.init||h.lobby?.room.start)
+  const g=await p.guest.ordinary('poll');assert(g.starting||g.init||g.lobby?.room.start)
+  const r=p.relay.scene();await waitFor(()=>picks(r).length>=2,'marsh opening picks')
+  p.relay.advance(r,95)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert(a.online&&b.online);assert.equal(a.map,14);assert.equal(b.map,14);assert.equal(a.n,184)
+  assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary marsh host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary marsh guest digest')]);assert.equal(da.digest,db.digest)
+  console.log('  Two actual new ordinary peers changed joined room to Willow Marsh and match tick80 digest',da.digest)
+ }finally{await dispose(p)}
+})
+// Run against the exact frozen pre-Willow main checkout for release QA.
+if(only==='ordinary-willow-previous-build')await runCase('ordinary-willow-previous-build',async()=>{
+ const old=process.env.AON_ORDINARY_OLD_BACKEND;assert(old,'Set exact frozen pre-Willow backend')
+ const p=await pair({guestBackend:resolve(old)})
+ try{
+  const options={title:'New ordinary QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code,r=p.relay.scene(),joins=p.relay.count('join')
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.guest.ordinary('join',{code})).error);assert.equal(p.relay.count('join'),joins);assert.equal(r.members.length,1)
+  const base=opened.lobby.room.options,changed={...base,map:14}
+  assert.equal((await p.host.ordinary('set',{options:changed,base})).lobby.room.options.map,14)
+  assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.guest.ordinary('join',{code})).error);assert.equal(p.relay.count('join'),joins);assert.equal(r.members.length,1)
+  await p.host.ordinary('leave')
+  const older=await p.guest.ordinary('create',{...options,title:'Old ordinary QA',map:13});assert(older.lobby&&!older.error)
+  assert.equal((await p.host.ordinary('list')).lobby.rooms.length,0)
+  assert((await p.host.ordinary('join',{code:older.lobby.room.code})).error)
+  console.log('  Exact frozen ordinary 3091 and new 3100 reject each other before relay join, including old map0 and new map14')
+ }finally{await dispose(p)}
+})
+// Scenario map keys and immutable protocol tokens V1–V5 were not extended.
+// Verify actual frozen-main guest peers still load identical authored files
+// and reach identical civilian world digests in all five versions.
+if(only==='willow-legacy-scenarios')await runCase('willow-legacy-scenarios',async()=>{
+ const old=process.env.AON_ORDINARY_OLD_BACKEND;assert(old,'Set exact frozen pre-Willow backend')
+ const oldData=await import(pathToFileURL(join(old,'engine/scenario_data.mjs')).href)
+ for(const [version,make] of [[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]){
+  const p=await pair({digestAt:80,guestBackend:resolve(old)})
+  try{
+   const expected=canonicalScenario(make()),previous=oldData.canonicalScenario(make())
+   assert.equal(expected.canonical,previous.canonical);assert.equal(expected.hash,previous.hash)
+   await prepareMatch(p,expected.canonical)
+   const r=await launchMatch(p);await awaitConfirmations(r)
+   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,version),scenarioAnnouncement(expected.hash,version)])
+   p.relay.advance(r,95);const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.scenarioVersion??1,version);assert.equal(init.scenarioHash,expected.hash)}
+   assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'new scenario digest'),first(p.guest,v=>v.digest&&v.at===80,'frozen-main scenario digest')]);assert.equal(da.digest,db.digest)
+   console.log('  Frozen-main scenario V'+version+' canonical/hash and actual peer digest80',da.digest)
+  }finally{await dispose(p)}
+ }
 })
 
 await Promise.all([...clients].map(c=>c.stop()))

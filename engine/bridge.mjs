@@ -2,6 +2,7 @@ import * as frontier from './frontier.mjs'
 import {feedbackRows} from './unit_effect_feedback.mjs'
 import {heroChoiceRoom} from './heroes.mjs'
 import {localPlaytestOptions,activeLocalPlaytestRoom,localPlaytestReport} from './local_playtest_rules.mjs'
+import {activeSharedRules,sharedEnabled,sharedRuleReport} from './shared_rules.mjs'
 import {report as battleReport} from './battle_powers.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
@@ -92,7 +93,7 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026123091'
+const protocol='AoN2026123100'
 // Scenario rooms use their own immutable content title and protocol.
 const scenarioProtocol='AoN2026123092'
 const scenarioProtocolV2='AoN2026123093'
@@ -111,10 +112,15 @@ let known=null
 // change people made since. Members join in order, so the list of seats names
 // each one's team and colour.
 function decode(r,mine=false){
- const {setup:code,log,sync,lines}=lobby.fold(codeOf(r),r.chat,r.code&&known?.room===r.code?known:null)
- if(mine)known={room:r.code,setup:code,lines}
+ const original=codeOf(r),mask=lobby.parse(original)?.sharedRules||0
+ const previous=r.code&&known?.room===r.code?known:null
+ if(previous&&(mask||previous.mask)&&previous.title!==r.name)throw Error('The immutable shared room title changed. Rejoin a new room.')
+ const {setup:code,log,sync,lines}=lobby.fold(original,r.chat,previous)
+ if(mine)known={room:r.code,setup:code,lines,title:r.name,mask}
  const setup=lobby.decode(code)
- return {...r,...setup,setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
+ // Only the title codec defines ordinary shared rules, never relay extras.
+ const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,...raw}=r
+ return {...raw,...setup,...mask?{wireTitle:r.name}:{},setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
   ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
 }
@@ -143,7 +149,7 @@ function keep(mark){
  if(!home||saving)return
  let bytes
  try{bytes=encodeMatch(mark.world)}catch(e){send({note:'Match save skipped: '+e.message});return}
- const meta={code:room.code,start:room.start,seat,tick:mark.tick,orders:tl.tally(mark.tick),...room.scenario?{scenarioHash:room.scenarioHash}:{}}
+ const meta={code:room.code,start:room.start,seat,tick:mark.tick,orders:tl.tally(mark.tick),...room.scenario?{scenarioHash:room.scenarioHash}:{},...activeSharedRules(room)?{sharedRulesVersion:room.sharedRulesVersion,sharedRules:room.sharedRules,setup:room.setup,wireTitle:room.wireTitle,build:protocol}:{}}
  saving=true
  mkdirSync(home,{recursive:true})
  // Write beside the old save, then swap, so a crash never leaves half a file.
@@ -156,8 +162,11 @@ function keep(mark){
 function reload(r,id){
  const meta=load(MATCH_META)
  if(!meta||meta.code!==r.code||meta.start!==r.start||meta.seat!==id||r.scenario&&meta.scenarioHash!==r.scenarioHash)return null
+ if(activeSharedRules(r)&&(meta.sharedRulesVersion!==r.sharedRulesVersion||meta.sharedRules!==r.sharedRules||meta.setup!==r.setup||meta.wireTitle!==r.wireTitle||meta.build!==protocol))return null
  try{
   const world=decodeMatch(readFileSync(join(home,MATCH)))
+  if(activeSharedRules(r)&&(!(world instanceof World)||!activeSharedRules(world.room)||world.room.sharedRules!==r.sharedRules||world.room.setup!==meta.setup||world.room.wireTitle!==r.wireTitle||world.room.code!==r.code||world.room.start!==r.start||world.tick!==meta.tick||world.n!==mapEdge(world.room)))return null
+  if(!activeSharedRules(r)&&activeSharedRules(world.room))return null
   if(r.scenario){
    if(!(world instanceof World)||!world.room?.scenario||world.room.code!==r.code||world.room.start!==r.start||world.room.scenarioHash!==r.scenarioHash||world.tick!==meta.tick||world.n!==mapEdge(r))return null
    checkScenarioRoom(world.room)
@@ -192,6 +201,56 @@ function stopScenario(message){
  forget()
  send({scenario_result:true,action:'room_start',ok:false,error:message})
  send({error:message})
+}
+// Enabled ordinary rooms must agree before even the first civilian step.
+// The relay authenticates an order's seat; chat display names do not.
+const SHARED_GATHER_MS=15000
+let sharedAgreement=null
+function stopShared(message){
+ generation++;online=false;picking=false;catchup=0;w=room=tl=replay=null;sharedAgreement=null
+ forget();send({error:message,sharedRoomError:true})
+}
+function beginShared(r){
+ return activeSharedRules(r)?{mask:r.sharedRules,members:r.players.filter(p=>!p.bot).map(p=>({...p})),setups:new Map(),picks:new Map(),fault:'',complete:false}:null
+}
+function recordShared(item,c){
+ const a=sharedAgreement
+ if(!a||a.complete||!Number.isInteger(item.seat)||!a.members[item.seat]||!Number.isFinite(item.stamp)||item.stamp>room.start+SHARED_GATHER_MS)return
+ const seat=item.seat
+ if(c.kind==='setup'){
+  const parsed=lobby.parse(c.what)
+  if(!parsed||lobby.encode(parsed)!==c.what||parsed.mode!==0||parsed.sharedRules!==a.mask||a.setups.has(seat)&&a.setups.get(seat)!==c.what){a.fault='Players did not confirm the same shared rules and setup.';return}
+  a.setups.set(seat,c.what)
+ }else if(c.kind==='pick'){
+  const n=Number(c.what),name=typeof c.name==='string'&&c.name.trim()?c.name.trim().slice(0,24):a.members[seat].name
+  if(!Number.isInteger(n)||n<0||n>=nations.length)return
+  const old=a.picks.get(seat),value={civ:n,name}
+  if(old&&(old.civ!==n||old.name!==name)){a.fault='A player sent conflicting opening choices.';return}
+  a.picks.set(seat,value)
+ }
+}
+function finishShared(){
+ const a=sharedAgreement
+ if(!a||a.complete)return true
+ if(a.fault){stopShared(a.fault);return false}
+ // On every peer, wait for the relay's complete page THROUGH the deadline,
+ // not just the first apparently complete batch (late conflicting records
+ // might still exist in that same agreement window).
+ if(!tl.heardAt||tl.clock<=room.start+SHARED_GATHER_MS)return false
+ const code=a.setups.get(0),setup=lobby.decode(code)
+ if(!setup||a.setups.size!==a.members.length||a.picks.size!==a.members.length||[...a.setups.values()].some(v=>v!==code)){
+  stopShared('Not every player confirmed the identical shared room setup. No match was played.');return false
+ }
+ const players=lobby.roster(setup,a.members,nations)
+ for(const [i,pick] of a.picks)Object.assign(players[i],pick)
+ const authoritative={...room,...setup,setup:code,players}
+ const same=restored&&room.setup===code&&room.players.length===players.length&&players.every((p,i)=>['name','civ','color','team','bot'].every(k=>p[k]===room.players[i][k]))
+ room=authoritative
+ if(!same){
+  if(restored){restored=null;resumedFrom=0;unsave()}
+  tl.base=0;raise();w.results=new Results(w);tl.repace(pace());tl.rewind(0);marks=[];replay=null
+ }else w.room=room
+ a.complete=true;settler=0;picked=new Set(a.picks.keys());return true
 }
 // Settings from one seat. The lowest seat heard from decides, so every PC
 // ends up with the same ones whatever order they arrive in.
@@ -249,8 +308,8 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- const playtest=localPlaytestReport(room)
- send({init:true,...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,invoker:true,...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ const playtest=localPlaytestReport(room),shared=sharedRuleReport(room)
+ send({init:true,...online&&shared?{sharedRules:shared,...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...sharedEnabled(room,'civilianPlanner')?{civilianPlanner:1}:{}}:{},...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,invoker:true,...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -267,7 +326,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  generation++
  watch=!!r.watch;board=[];pulse=[]
  if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
- survey=0;room=r;seat=id;settler=Infinity;raise(solo);stress=large;online=!!room.code
+ survey=0;room=r;seat=id;settler=Infinity;sharedAgreement=beginShared(r);raise(solo);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;queue=[];lastFx=-1
  tl=online?new Timeline(room.start,pace()):null
  marks=[]
@@ -283,7 +342,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
    restored=back.meta;tl.base=restored.tick;saved=restored;settler=-1
   }
  }
- if(online){session={code:room.code,nick,civ,at:Date.now(),...room.scenario?{scenarioHash:room.scenarioHash}:{}};save(SESSION,session)}
+ if(online){session={code:room.code,nick,civ,at:Date.now(),...room.scenario?{scenarioHash:room.scenarioHash}:{},...activeSharedRules(room)?{sharedRulesVersion:room.sharedRulesVersion,sharedRules:room.sharedRules,wireTitle:room.wireTitle,build:protocol}:{}};save(SESSION,session)}
  // A returning player replays the match so far before seeing it.
  catchup=resume?1:0
  if(stress)fixture()
@@ -299,7 +358,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  }
  if(!catchup&&!picking){terrain();snapshot()}
  // The lobby says the match is starting while the nations come in.
- if(picking)send({starting:true})
+ if(picking)send({starting:true,...activeSharedRules(room)?{sharedRules:sharedRuleReport(room)}:{}})
  if(online)sync(generation)
  if(picking)push(generation)
 }
@@ -395,7 +454,7 @@ function snapshot(){
  if(replay&&w.tick<replay.view.tick&&w.win===-1)return
  const contacts=new Set()
  const p=w.players[seat],units=[],vis=new Uint8Array(N*N)
- const finiteLocal=activeLocalPlaytestRoom(room)&&finiteFarms(room)
+ const finiteLocal=finiteFarms(room)&&(activeLocalPlaytestRoom(room)||activeSharedRules(room))
  let queuedSquad=false
  const civilianTotals=civicReview()?recruitment.count(w,seat):null
  const researchPrices=copiedPrices(p)
@@ -486,6 +545,7 @@ function absorb(v,asked){
   try{c=JSON.parse(item.data)}catch{continue}
   const at=tl.add(item,c)
   if(at<0)continue
+  if(sharedAgreement){if(!sharedAgreement.complete)recordShared(item,c);if(!sharedAgreement.complete||c.kind==='setup'||c.kind==='pick')continue}
   if(room.scenario&&c.kind==='setup'){
    if(gathers(item)&&room.players[item.seat]&&!room.players[item.seat].bot){
     if(c.what===scenarioAnnouncement(room.scenarioHash,room.scenario.version))scenarioAgreements.add(item.seat)
@@ -891,6 +951,7 @@ async function handle(m){
    }else{
     if(!compatible(v.room))throw Error('That match has ended.')
     const r=decode(v.room,true)
+    if(activeSharedRules(r)?session.sharedRulesVersion!==r.sharedRulesVersion||session.sharedRules!==r.sharedRules||session.wireTitle!==r.wireTitle||session.build!==protocol:session.sharedRulesVersion!==undefined)throw Error('The saved shared room rules no longer match. Start a new room.')
     r.players=lobby.roster(r,r.players,nations)
     start(r,v.seat,false,false,true)
    }
@@ -915,7 +976,7 @@ async function handle(m){
   let gen=generation
   nick=m.name;civ=m.civ
   try{
-   let opts={...m.args},action=m.action
+   let opts={...m.args},action=m.action,peekTitle=null
    if(m.action==='create'){
     // Everyone who comes finds a seat, as many as the service allows in.
     // It only knows its own three maps and a member limit.
@@ -925,13 +986,18 @@ async function handle(m){
    if(action==='set'){
     // Someone changed settings: what they saw, and what they made of it.
     const to=lobby.encode(opts.options||{}),from=opts.base?lobby.encode(opts.base):room?.setup
+    const immutable=lobby.parse(room?.setup)?.sharedRules||0
+    if((lobby.parse(from)?.sharedRules||0)!==immutable||(lobby.parse(to)?.sharedRules||0)!==immutable)throw Error('Shared rules are fixed when the host creates the room.')
     if(from&&from!==to){action='chat';opts={msg:lobby.change(from,to)}}
     else{action='poll';opts={}}
    }
+   if(activeSharedRules(room)&&action==='start'&&seat!==0)throw Error('Only the host can start a shared rules room.')
+   if(activeSharedRules(room)&&action==='ready'&&typeof opts.ready!=='boolean')throw Error('Ready state must be true or false.')
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})
     if(!peek.room)throw Error('Room unavailable.')
     if(!compatible(peek.room))throw Error(mismatch)
+    peekTitle=peek.room.name
    }
    let v
    for(const cap of action==='create'?CAPS:[0]){
@@ -943,11 +1009,12 @@ async function handle(m){
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(r=>decode(r))
    // A shortened setup can even decode as fewer seats. Never put the host
    // in that room or tell them to reinstall a matching game.
-   if(action==='create'&&v.room&&codeOf(v.room)!==codeOf({name:opts.title})){
+   if(action==='create'&&v.room&&(codeOf(v.room)!==codeOf({name:opts.title})||lobby.parse(codeOf({name:opts.title}))?.sharedRules&&v.room.name!==opts.title)){
     if(v.room.code&&v.seat===0)await api('leave',{code:v.room.code}).catch(()=>{})
     throw Error('The lobby service changed the room setup. Please host again.')
    }
    if(v.room&&!compatible(v.room))throw Error(mismatch)
+   if(v.room&&peekTitle!==null&&(lobby.parse(codeOf(v.room))?.sharedRules||lobby.parse(codeOf({name:peekTitle}))?.sharedRules)&&(v.room.name!==peekTitle||v.room.code!==opts.code))throw Error('The immutable shared room changed while joining.')
    if(v.room)v.room=decode(v.room,true)
    if(gen!==generation)return
    if(v.room?.start&&online&&w&&room?.code===v.room.code)return
@@ -983,7 +1050,7 @@ async function handle(m){
   }
   if(m.op==='command'){
    // Nobody watching has a side to give orders to.
-   if(watch||m.data.kind==='buildInfrastructure'&&(!activeLocalPlaytestRoom(room)||!unifiedRoads(room))||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&(prophetSpells.isOrder(m.data.what)||m.data.what===domeSurge.KEY)&&(!invocation.localInvoker(w,w.players[seat])||room.scenario)||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
+   if(watch||m.data.kind==='buildInfrastructure'&&!unifiedRoads(room)||m.data.kind==='assignIdle'&&(online||!idleAssignmentAllowed(w,w.players[seat]))||m.data.kind==='buildPlot'&&!housingPlanner(room)||m.data.kind==='up'&&annex.isOrder(m.data.what)&&!annex.depotAnnex(room)||m.data.kind==='powerbook'&&(online||!powerbookRoom(room))||m.data.kind==='up'&&(prophetSpells.isOrder(m.data.what)||m.data.what===domeSurge.KEY)&&(!invocation.localInvoker(w,w.players[seat])||room.scenario)||m.data.kind==='up'&&invocation.isOrder(m.data.what)&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&m.data.what==='invoker'&&!invocation.localInvoker(w,w.players[seat])||m.data.kind==='train'&&(types[m.data.what]?.municipal||types[m.data.what]?.freightResearch)&&!municipalRoom(room))return
    // Only a confirmed explicit local match can receive replacement choice
    // metadata. Other modes retain ordinary recruitment.
    if(m.data.heroModel!==undefined&&(online||!activeLocalPlaytestRoom(room)||!heroChoiceRoom(room)||seat!==0)){
@@ -1031,6 +1098,10 @@ function digest(world){
   mix(JSON.stringify([p.heroModel??null,p.heroXp??0,p.workday??null]))
  }
  if(world.carcasses?.length)mix(JSON.stringify(world.carcasses))
+ if(activeSharedRules(world.room)){
+  mix(JSON.stringify(sharedRuleReport(world.room)))
+  for(const u of [...world.owned].filter(u=>u.k==='field'||u.k==='worker'||u.roadCorridor).sort((a,b)=>a.id-b.id))mix(JSON.stringify([u.id,u.stock??null,u.fieldCapacity??null,!!u.fieldReplantWait,u.cargo??null,u.job??null,u.source??null,u.planPaid??null,!!u.roadCorridor]))
+ }
  if(world.prosperity)mix(JSON.stringify(world.prosperity))
  return h.toString(16)
 }
@@ -1056,6 +1127,7 @@ setInterval(()=>{
   const behind=goal-w.tick
   // Hold the first tick until every person's nation is in, or a few seconds pass.
   if(room.scenario&&scenarioFault){stopScenario(scenarioFault);return}
+  if(sharedAgreement&&!finishShared())return
   if(picking){
    if(room.scenario){
     if(!scenarioReady()||!room.players.every((p,i)=>p.bot||picked.has(i))){

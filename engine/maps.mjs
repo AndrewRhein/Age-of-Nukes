@@ -4,8 +4,8 @@
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
-export const RIVER_VALLEY=12, ALPINE_PASS=13
-export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
+export const RIVER_VALLEY=12, ALPINE_PASS=13, WILLOW_MARSH=14
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
@@ -120,6 +120,27 @@ export function startPoints(room,points=classic,mid=mapEdge(room)/2){
  const s=scaleOf(room),height=natural(room,mid)
  const radius=Math.min(82*Math.max(1,s),Math.max(RING*s,SPACING/2/Math.sin(Math.PI/n)))
  const gap=2*radius*Math.sin(Math.PI/n)
+ // Marsh banks can pull individual candidates away from their neighbours.
+ // Instead choose one dry phase and radius for the entire evenly-spaced
+ // ring, so both team adjacency and comparable space remain intact. This
+ // bounded search keeps the generic placement of every older map unchanged.
+ if(room.map===WILLOW_MARSH){
+  let best=null,score=-Infinity
+  phaseSearch:for(const turn of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6])for(const dr of [0,-4,4,-8,8]){
+   const d=radius+dr
+   if(2*d*Math.sin(Math.PI/n)<SPACING)continue
+   const points=order.map((_,k)=>{
+    const a=ANGLE+(turn/6)*Math.PI/n+k*Math.PI*2/n
+    return [Math.round(mid+Math.cos(a)*d),Math.round(mid+Math.sin(a)*d)]
+   })
+   if(points.some(([x,y])=>x<20||y<20||x>2*mid-21||y>2*mid-21))continue
+   const dry=points.map(([x,y])=>dryness(height,x+.5,y+.5))
+   const v=Math.min(...dry)*2+dry.reduce((a,b)=>a+b,0)/n-.002*Math.abs(turn)-.001*Math.abs(dr)
+   if(v>score){score=v;best=points}
+   if(score===3)break phaseSearch
+  }
+  if(best){order.forEach((seat,k)=>out[seat]=best[k]);return out}
+ }
  const placed=[]
  order.forEach((seat,k)=>{
   const target=ANGLE+k*Math.PI*2/n
@@ -220,6 +241,14 @@ export function alpinePassClear(plan,x,y,n,pad=0){
  return false
 }
 
+// The marsh' open meadow also excludes dense wild-resource clusters,
+// which could otherwise turn a broad, dry opening into an accidental
+// forest wall around the four inward ends of the estuaries. Starter kits
+// remain independently allocated by the ordinary fair resource generator.
+export function willowMeadowClear(room,x,y,mid,pad=0){
+ return Math.hypot(x-mid,y-mid)<48*scaleOf(room)+pad
+}
+
 // Desert features for one seat, in map coordinates. In the original
 // layouts base 0 sits at the top left and the plan is copied to the other
 // three quarters. On a ring every seat gets its own copy, and the shared
@@ -306,6 +335,25 @@ export function terrainAt(room,x,y,mid,bases,plan){
    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
   }
  }else if(islandMap(room.map))d=islandHeight(room.map,u,v,ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null,s)
+ else if(room.map===WILLOW_MARSH){
+  // Four coastal estuaries wind toward, but never divide, a dry central
+  // meadow. The same bounded rotation, curve and widening profile apply
+  // to each quarter; traditional opposite and four-seat starts mirror.
+  const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+  const angle=(variation-.5)*Math.PI/6,c=Math.cos(angle),q=Math.sin(angle)
+  const rx=(u*c-v*q)/s,rz=(u*q+v*c)/s
+  const along=Math.max(Math.abs(rx),Math.abs(rz))
+  const across=Math.abs(rx)>=Math.abs(rz)?Math.sign(rx)*rz:-Math.sign(rz)*rx
+  const bend=(5+2*variation)*Math.sin((along-39)/(13+3*variation))+2*Math.sin((along-39)/7)
+  const halfWidth=4.4+Math.max(0,Math.min(1,(along-39)/60))*3
+  // Rounded inward ends rather than a squared-off channel. At the sea,
+  // the four inlets widen into bays; the opening city aprons remain as
+  // on all other maps. Height still uses the standard beach/water palette.
+  const cap=Math.max(0,39-along)
+  const channel=(Math.hypot(across-bend,cap)-halfWidth)*s
+  d=99*s-Math.pow(Math.abs(u)**6+Math.abs(v)**6,1/6)+.65*Math.cos(u*.24)*Math.cos(v*.24)
+  d=Math.min(d,channel)
+ }
  else{
   d=83*s-Math.pow(Math.abs(u)**3.4+Math.abs(v)**3.4,1/3.4)+1.35*Math.cos(u*.38)*Math.cos(v*.38)+.7*Math.cos(u*.68)*Math.cos(v*.68)
   // Heartland trades the large sea for generous contiguous building
@@ -348,7 +396,7 @@ export function terrainAt(room,x,y,mid,bases,plan){
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
  }
  for(const [a,b] of bases)d=Math.max(d,17-Math.hypot(x-a,y-b))
- return room.map===RIVER_VALLEY||room.map===ALPINE_PASS?Math.fround(d):d
+ return room.map===RIVER_VALLEY||room.map===ALPINE_PASS||room.map===WILLOW_MARSH?Math.fround(d):d
 }
 
 // Place the desert plan in all four quarters with the same cell offsets,

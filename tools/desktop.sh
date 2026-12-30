@@ -25,6 +25,8 @@ node tools/civilians_test.mjs
 120 node tools/finite_farms_ai_test.mjs | ^Pass: | no errors
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
+90 node tools/shared_rules_test.mjs | ^Pass: | no errors
+240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
@@ -157,6 +159,8 @@ node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
+node tools/willow_marsh_test.mjs
+node tools/willow_marsh_peer_gate.mjs | real time
 node tools/squads_test.mjs
 node tools/infantry_squads_test.mjs
 node tools/infantry_squads_bridge_test.mjs
@@ -257,6 +261,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --script tools/setup_details_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/alpine_pass_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/willow_marsh_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/repair_test.gd | no errors
@@ -279,6 +284,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/shared_rules_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
