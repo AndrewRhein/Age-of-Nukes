@@ -1,0 +1,63 @@
+name: Isolated civilian claim bucket proof (no publish)
+on:
+  push:
+    branches:
+      - 'dot/qa-civilian-claim-buckets-20261230'
+permissions:
+  contents: read
+jobs:
+  exact-civilian-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CIVS: none
+    steps:
+      - name: Checkout QA-only runner scripts
+        uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+          lfs: false
+      - name: Checkout untouched actual main baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '88ba438327df648f58b1fb0012dfd6a609b2d52c'
+          path: baseline
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact draft candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '0055bf3f0d40e681e7fa0e9ae1976115f5dc9497'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact versions and source syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "88ba438327df648f58b1fb0012dfd6a609b2d52c"
+          test "$(git -C candidate rev-parse HEAD)" = "0055bf3f0d40e681e7fa0e9ae1976115f5dc9497"
+          test "$(node --version)" = "v22.17.0"
+          node --check candidate/engine/economy.mjs
+          node --check candidate/engine/sim.mjs
+          node --check candidate/tools/civilian_claim_buckets_test.mjs
+          node --check candidate/tools/civilian_burst_benchmark.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Exact ordered graph, 2 4 12 seats and authored compatibility
+        working-directory: candidate
+        run: node tools/civilian_claim_buckets_test.mjs "$GITHUB_WORKSPACE/baseline/engine"
+      - name: Reassignment paired correctness and timing
+        working-directory: candidate
+        run: node tools/civilian_burst_benchmark.mjs --only=reassign --baseline-engine="$GITHUB_WORKSPACE/baseline/engine" --warmup=6 --samples=24
+      - name: Quiet 1 and 8 queries paired regression control
+        run: node qa/tools/civilian_claim_quiet_qa.mjs "$GITHUB_WORKSPACE/baseline/engine" "$GITHUB_WORKSPACE/candidate/engine"
+      - name: Cargo paired unchanged control
+        working-directory: candidate
+        run: node tools/civilian_burst_benchmark.mjs --only=cargo --baseline-engine="$GITHUB_WORKSPACE/baseline/engine" --warmup=6 --samples=24
+      - name: Existing actual civilian regression suite
+        working-directory: candidate
+        run: node tools/civilians_test.mjs
