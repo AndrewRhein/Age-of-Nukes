@@ -69,8 +69,8 @@ var illustrations={}
 var engineering=false
 const KEYS="QWERTASDYJZCVKNMU"
 const MARK={"airstrike":9,"standDown":12,"fish":0,"lock":21,"unlock":13,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"layMine":3,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
-const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
-const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"F8 cycles projects. Shift-click or Shift+F8 locates waiting queues. Ctrl+F8 locates idle facilities.","clear":"Deselect the current group."}
+const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Town Center / Capital","map":"Map filter","production":"Next producer","clear":"Clear selection"}
+const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Find your capital or a completed town center.","map":"Cycle between all, military and economy views.","production":"F8 cycles projects. Shift-click or Shift+F8 locates waiting queues. Ctrl+F8 locates idle facilities.","clear":"Deselect the current group."}
 var g
 var h
 var db
@@ -443,6 +443,11 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-13,r.position.y+6,11,4,Color("eb6651"))
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
+# Common presentation name; the capital and expansion remain distinct
+# authoritative types with their original prices, availability and rules.
+static func civic_center_label(k,fallback:String)->String:
+ return "Town Center (Capital)" if k=="hq" else "Town Center" if k=="townCenter" else fallback
+
 func name_for(k,civ=-1):
  if k=="prophetPage":return "Next spellbook page"
  if k=="prophetSurge":return "Dome Surge"
@@ -461,7 +466,7 @@ func name_for(k,civ=-1):
  if k in InvokerPaint.NAMES:return InvokerPaint.NAMES[k]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
- return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
+ return civic_center_label(k,db.types[k].names[faction if civ<0 else civ]) if db.types.has(k) else NAMES.get(k,k)
 func update_data():
  # A snapshot can change sight, remove a node or restore one during
  # replay, even at the same tick. Rebuild each layer only when drawn.
@@ -606,6 +611,7 @@ func offered(k):
 func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
+ if construction_retired(k):return "No longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
@@ -825,13 +831,19 @@ func chrome():
    h.draw_colored_polygon([pt,pt+v*dist,pt+v.orthogonal()*8.+v*8.],tint)
    h.draw_line(pt+v*dist,pt-v.orthogonal()*8.+v*8.,tint,1.)
 
+# Retired player-facing construction choices keep their authoritative IDs
+# and art for existing saves and authored scenarios. The normal match UI
+# must not offer new placement or let a stale shortcut enter that mode.
+static func construction_retired(k)->bool:
+ return k=="fieldRepair"
+
 # Shared ordering for the worker tabs and the quick finder. Keep replacement
 # headquarters at the end of the Military tab so existing hotkeys do not shift.
 func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k!="hq" and not construction_retired(k) and d.category==CATEGORIES[category]:slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 
@@ -935,7 +947,7 @@ func actions():
    title="Market"
    suffix="Shift  ×5"
   elif producers:
-   slots=producers[0][17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+   slots=CommandCard.research_slots(producers[0][17],producers[0][1],db.types,g.state.tech).filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
    if producers[0][1]=="airport":
@@ -1738,7 +1750,7 @@ func tooltip(fields):
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select all except the crowned tank or its transport."
-  if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
+  if k=="homebase":message="%s finds your capital or town center. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
@@ -1767,6 +1779,10 @@ func tooltip(fields):
   var timing="Base work: %ds"%roundi(spec(k).time)
   if not d.get("b",false) and not d.get("tech",false):timing+=" · Population: %d"%int(d.get("pop",1))
   sections.append({"text":timing,"tone":"body"})
+  var pair=CommandCard.research_pair(d.get("facility",""),db.types)
+  if k in pair and not annex_available(unit):
+   var stage=pair.find(k)+1
+   sections.append({"text":"Research step %d of %d. "%[stage,pair.size()]+("The next step replaces this button after completion." if stage==1 else "Previous step: "+name_for(pair[0])+" (completed). Final step."),"tone":"body"})
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
@@ -2299,7 +2315,7 @@ func navigation_hint(k):
  if k=="idle":
   return "%s: next idle worker. %s: select all idle workers. %s: blocked routes."%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL)]
  if k=="homebase":
-  return "Select headquarters and center the camera: "+Hotkeys.label(g,"hq")+"."
+  return "Find your capital or town center and center the camera: "+Hotkeys.label(g,"hq")+"."
  return HINTS.get(k,"")
 
 func map_controls():
@@ -2314,7 +2330,7 @@ func map_controls():
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else "Production   ·   "+Hotkeys.label(g,"production") if k=="production" else NAMES[k]
   var help=navigation_hint(k)
   if k=="homebase":
-   tiptext="Headquarters   ·   %s   ·   %d producers"%[Hotkeys.label(g,"hq"),g.state.producers]
+   tiptext="Capital / Town Center   ·   %s   ·   %d producers"%[Hotkeys.label(g,"hq"),g.state.producers]
    help=g.desk.victory_help()+"  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)+": visit objective."
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
@@ -2904,6 +2920,7 @@ func tree_producer(k,sites):
 
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
+ if construction_retired(k):return ["Built",""] if sites.has(k) else ["Unavailable","No longer available for construction."]
  var lock=g.state.locks.get(k,"")
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return ["Unavailable","Local Standard Solo/Watch only."]
  # A later starting era can grant tier flags even on a banned unit line.
@@ -2962,7 +2979,7 @@ func tree_grid(tab):
    var list=[]
    for k in db.types:
     var d=db.types[k]
-    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
+    if d.get("b",false) and not construction_retired(k) and d.category==group[0] and offered(k):list.append(k)
    list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
    cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
  # Rows per band: production tabs keep a building row above the unit row.
@@ -3193,7 +3210,7 @@ func node_box(r):
  return Rect2(Vector2(r.get_center().x-side*.5,r.position.y+(r.size.y-side-22)*.5).round(),Vector2(side,side).round())
 func tree_name(k):
  var d=db.types[k]
- return d.names[faction] if d.has("names") else d.name
+ return civic_center_label(k,d.names[faction] if d.has("names") else d.name)
 # Use drawn checks and dots so the legend works even without symbol fonts.
 func tree_mark(r,state):
  var middle=r.get_center()
@@ -3218,6 +3235,8 @@ func tree_node(k,r,sites,queued):
  var over=tree_tile(k,ib,sites,queued,st[0])
  var d=db.types[k]
  var label=tree_name(k)
+ # Keep the explicit capital distinction readable in narrow technology cells.
+ if k=="hq" and BOLD.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>r.size.x:label="Capital"
  if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
  center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,Color("8d9a9c") if st[0] in ["Locked","Unavailable"] else IVORY)
  return over
