@@ -1,0 +1,78 @@
+name: Exact broad native civilian parse and update profile (QA only)
+on:
+  push:
+    branches: [dot/qa-native-civilian-update-profile-broad-20261230]
+permissions:
+  contents: read
+jobs:
+  native-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 493f5b2d5b2627e7ede63aa6b8ad8cef24b6c4e2
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact broad source native data files
+        run: |
+          set -eu
+          test "$(git -C candidate rev-parse HEAD)" = '493f5b2d5b2627e7ede63aa6b8ad8cef24b6c4e2'
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 'e0e572bee0d35c7c89f516ccab21fda57b401e3f'
+          test "$(node --version)" = 'v22.17.0'
+          cd candidate
+          test "$(git hash-object main.gd)" = '6584368556521ae06a4d081ab97a4a23a23c618d'
+          test "$(git hash-object intake.gd)" = '7242ded82ed849e1187408e89614518e334ebd18'
+          test "$(git hash-object command.gd)" = '6c58fd313e5c1287991ec99a6f7ac8f754117575'
+          test "$(git hash-object motion.gd)" = 'b3456473de22528c492913f854b739fc87a9c36e'
+          test "$(git hash-object tools/snapshot_reconcile_performance.gd)" = '45f1bd13904bdc445bfcec4000d558008a6a2285'
+          test "$(git hash-object tools/minimap_resource_fixture.mjs)" = '21d18d9af27cdb8f6087d84a2562c865dddd03c7'
+          lscpu | grep -E 'Model name|CPU\(s\):' || true
+      - name: Install exact repository-pinned native engine
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          cd "$RUNNER_TEMP/godot-bin"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Actual peaceful generated bridge fixture 2 and 12 seats
+        working-directory: candidate
+        env:
+          CIVS: none
+          AON_QA_DELTA_FIXTURE: '1'
+        run: |
+          set -eu
+          node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/native-update"
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          for(const name of ['small','colossal']){
+           const dir=join(process.env.RUNNER_TEMP,'native-update'),file=join(dir,name+'.json')
+           const f=JSON.parse(readFileSync(file,'utf8'))
+           writeFileSync(join(dir,name+'.wire'),[f.news,...f.deltas].map(p=>JSON.stringify(p)).join('\n')+'\n')
+          }
+          JS
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/native-update" >> "$GITHUB_ENV"
+      - name: Import existing native dependencies only (no export or render)
+        working-directory: candidate
+        run: |
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Exact broad native read-only stage profile
+        working-directory: candidate
+        run: |
+          set -eu
+          cp "$GITHUB_WORKSPACE/harness/tools/dot_qa_native_update_profile.gd" tools/dot_qa_native_update_profile.gd
+          trap 'rm -f tools/dot_qa_native_update_profile.gd tools/dot_qa_native_update_profile.gd.uid' EXIT
+          godot --headless --audio-driver Dummy --script tools/dot_qa_native_update_profile.gd
