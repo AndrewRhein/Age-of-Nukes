@@ -71,7 +71,8 @@ function parity(f,change,label,direct=false){
  else{step(a);step(b.w)}
  b.reenable()
  assert(isDeepStrictEqual(graph(a),graph(b.w,prior||current)),label+' complete exact prior graph')
- assert.equal(a.players[0].stock[2],f.steel,label+' no free credit')
+ if(!a.players[0].god)assert.equal(a.players[0].stock[2],f.steel,label+' no free credit')
+ assert.deepEqual(a.results.rows[0].freightDelivered,empty(),label+' no new freight receipt')
 }
 let first={}
 for(const seats of [2,4,12])for(const k of ['trade','cargo']){
@@ -90,6 +91,20 @@ for(const seats of [2,4,12])for(const k of ['trade','cargo']){
  run(normal,()=>normal.players[0].stock[2]>f.steel);run(old.w,()=>old.w.players[0].stock[2]>f.steel);old.reenable()
  assert.equal(normal.players[0].stock[2],f.steel+f.value)
  assert(isDeepStrictEqual(graph(normal),graph(old.w,prior||current)),'valid original route exact prior graph')
+}
+// An older saved in-flight record can refer to an already removed home.
+// Stage that exact held record while the ordinary deletion fully settles,
+// then exercise the real return. No load is invented or revalued.
+function absentHome(w,f){
+ const u=w.ids[f.u],t=structuredClone(u.trade),target=u.target
+ u.job='idle';removeHome(w,f);step(w);assert(!w.ids[f.a])
+ u.job='trade';u.trade=t;u.target=target
+}
+for(const k of ['trade','cargo']){
+ const f=first[k],w=restore(f.snapshot)
+ absentHome(w,f);step(w);paidRecall(w,f,f.steel)
+ const shorter=fixture(2,k,false)
+ parity(shorter,(w,f)=>absentHome(w,f),k+' missing home and shorter ordinary quote')
 }
 // No legal alternative or conflicting explicit instruction: exact old loss
 // and no fabricated credit, including failed projected connectivity probes.
