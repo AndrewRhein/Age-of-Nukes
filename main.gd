@@ -4330,6 +4330,7 @@ func _unhandled_input(e):
    if e.keycode==KEY_F5:deck.toggle_nation();return
    if deck.tree_open:
     if e.keycode==KEY_ESCAPE:deck.toggle_tree()
+    elif deck.branch==deck.NATION:deck.nation_key(e)
     return
   if e.keycode==KEY_ESCAPE:
    if place or attack or choosing_rally or intent:set_place("")

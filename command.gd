@@ -102,6 +102,7 @@ var scores_open=true
 var tree_open=false
 var research_browser:Control
 var branch=2
+var nation_filter="All"
 var last_branch=2
 var first_row=0
 var max_row=0
@@ -645,8 +646,11 @@ func layout():
  top=g.size.y-g.panel_y
  x0=298.
  x1=g.size.x-338.
- owner=int(g.session.seat)
- faction=int(g.session.players[owner].civ)
+ var next_owner=int(g.session.seat)
+ var next_faction=int(g.session.players[next_owner].civ)
+ if owner!=next_owner or faction!=next_faction:nation_filter="All"
+ owner=next_owner
+ faction=next_faction
  if g.state.dead or g.state.win!=-1:
   tree_open=false
   close_research_browser()
@@ -2373,11 +2377,13 @@ func press(e):
    for button in buttons:
     if not button[0].has_point(p):continue
     var op=button[1]
+    if branch==NATION and op[0]!="close" and not Nation.ready(self):return
     match op[0]:
      "browse":g.open_guide(faction)
      "research":open_research_browser()
      "close":toggle_tree()
      "branch":open_branch(op[1])
+     "nation_filter":set_nation_filter(op[1])
      "scroll":first_row=clampi(first_row+op[1],0,max_row)
      "site":
       if op[1]:
@@ -2777,10 +2783,22 @@ const BUILD_GROUPS=[["Economy",4],["Military",4],["Defense",4],["Infrastructure"
 func open_branch(index):
  close_research_browser()
  branch=index
+ nation_filter="All"
  if branch!=NATION:last_branch=branch
  first_row=0
  max_row=0
  buttons.clear()
+
+func set_nation_filter(state):
+ if not tree_open or branch!=NATION or state not in Nation.FILTER_STATES or not Nation.ready(self):return
+ nation_filter="All" if nation_filter==state else state
+ # A second click before redraw must never hit an old hidden technology.
+ buttons.clear()
+ g.hud.queue_redraw()
+
+func nation_key(e):
+ if e.ctrl_pressed or e.alt_pressed or e.meta_pressed or e.shift_pressed:return
+ if e.keycode>=KEY_1 and e.keycode<=KEY_7:set_nation_filter(Nation.FILTER_STATES[e.keycode-KEY_1])
 
 func toggle_nation():
  if tree_open and branch==NATION:
@@ -2814,6 +2832,7 @@ func show_tree():
 func toggle_tree():
  close_research_browser()
  tree_open=not tree_open
+ nation_filter="All"
  if not tree_open and branch==NATION:branch=last_branch
  g.set_place("")
  g.dragging=false
@@ -2968,8 +2987,13 @@ func draw_tree():
   return
  var sites={}
  var queued={}
- for u in own:
-  if not u[9] and db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
+ # The cached deck can lag a coalesced snapshot by one frame. F5 must
+ # use the latest actual owned sites/queues, even at the same tick.
+ var scoped=branch!=NATION or Nation.ready(self)
+ var source=(g.units.values() if branch==NATION else own) if scoped else []
+ for u in source:
+  if not g.own(u) or float(u[7])<=0 or int(u[9])>0:continue
+  if db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
   for task in u[18]:queued[task[0]]=int(u[0])
  var W=g.size.x
  var H=g.size.y
@@ -2978,25 +3002,30 @@ func draw_tree():
  h.draw_texture_rect(plate,panel,false)
  border(panel,GOLD)
  border(panel.grow(-4),BRASS)
- txt("Technology Tree",panel.position.x+22,panel.position.y+40,30,GOLD,300,TITLE)
+ txt("Nation overview" if branch==NATION else "Technology Tree",panel.position.x+22,panel.position.y+40,30,GOLD,300,TITLE)
  var browse=Rect2(panel.position.x+285,panel.position.y+12,242,34)
- frame(browse,pressable(browse,["browse"],[]))
- center(db.nations[faction][0]+"   ▾   All civs",browse.position.x,browse.position.y+23,242,14,IVORY)
+ frame(browse,scoped and pressable(browse,["browse"],[]))
+ center(db.nations[faction][0]+"   ▾   All civs",browse.position.x,browse.position.y+23,242,14,IVORY if scoped else FAINT)
  var research=Rect2(panel.position.x+535,panel.position.y+12,166,34)
- frame(research,pressable(research,["research"],[]))
- center("Research guide",research.position.x,research.position.y+23,research.size.x,14,GOLD)
- if W>1200:right(db.ages[int(g.state.era)],panel.position.x+712,panel.position.y+38,W-902,16,IVORY)
+ frame(research,scoped and pressable(research,["research"],[]))
+ center("Research guide",research.position.x,research.position.y+23,research.size.x,14,GOLD if scoped else FAINT)
+ if W>1200 and scoped:right(db.ages[int(g.state.era)],panel.position.x+712,panel.position.y+38,W-902,16,IVORY)
  var close=Rect2(panel.end.x-136,panel.position.y+12,116,34)
  frame(close,pressable(close,["close"],[]))
  center("Close    Esc",close.position.x,close.position.y+23,116,14,IVORY)
  var span=(panel.size.x-34)/BRANCHES.size()
  for i in BRANCHES.size():
   var r=Rect2(panel.position.x+17+i*span,panel.position.y+58,span-3,32)
-  frame(r,pressable(r,["branch",i],[]),branch==i)
-  center(BRANCHES[i],r.position.x,r.position.y+22,r.size.x,14,GOLD if branch==i else IVORY)
+  frame(r,scoped and pressable(r,["branch",i],[]),branch==i)
+  center(BRANCHES[i],r.position.x,r.position.y+22,r.size.x,14,GOLD if branch==i else IVORY if scoped else FAINT)
  if branch==NATION:
   var area=Rect2(panel.position+Vector2(18,102),panel.size-Vector2(36,204))
-  var key=Nation.draw(self,area,sites,queued)
+  var key=""
+  if scoped:key=Nation.draw(self,area,sites,queued)
+  else:
+   box(area,Color("142126"))
+   center("Waiting for followed commander's research",area.position.x,area.get_center().y-6,area.size.x,24,GOLD)
+   center("Research counts will appear when the matching report arrives.",area.position.x,area.get_center().y+24,area.size.x,15,IVORY)
   tree_footer(panel,sites,queued,key)
   return
  var grid=tree_grid(branch)
@@ -3072,7 +3101,8 @@ func tree_footer(panel,sites,queued,k):
  var foot=panel.end.y-92
  line(panel.position.x+20,foot,panel.end.x-20,foot,BRASS)
  var lx=panel.end.x-430
- for item in [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")]]:
+ var key=[["Available",Color("3a5a2e")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")]] if branch==NATION else [["Building",Color("6a4a2b")],["Unit",Color("2c4c63")],["Technology",Color("3a5a2e")]]
+ for item in key:
   box(Rect2(lx,foot+16,14,14),item[1])
   border(Rect2(lx,foot+16,14,14),BRASS)
   txt(item[0],lx+20,foot+28,12,IVORY,80,TEXT)
@@ -3110,8 +3140,13 @@ func tree_footer(panel,sites,queued,k):
   txt(d.get("desc",""),panel.position.x+24,foot+75,13,Color("c0cdc8"),W-480,TEXT)
  else:
   if branch==NATION:
-   txt("Hover for requirements and costs",panel.position.x+24,foot+33,17,GOLD,W-500)
-   txt("Select an upgrade to find its building. National limits are excluded from the totals.",panel.position.x+24,foot+60,14,IVORY,W-480,TEXT)
+   if not Nation.ready(self):
+    txt("Followed seat is changing",panel.position.x+24,foot+33,17,GOLD,W-500)
+    txt("No previous-seat research is shown.",panel.position.x+24,foot+60,14,IVORY,W-480,TEXT)
+    return
+   txt("Filter research by status   ·   1–7",panel.position.x+24,foot+28,17,GOLD,W-500)
+   txt("Available: requirements and site met; resources may still be needed.",panel.position.x+24,foot+51,13,IVORY,W-480,TEXT)
+   txt("Hover for details; click to locate. Completion excludes unavailable research.",panel.position.x+24,foot+74,13,IVORY,W-480,TEXT)
    return
   var doctrine=db.doctrines[faction]
   txt(db.nations[faction][0]+"   ·   "+doctrine.title,panel.position.x+24,foot+28,16,GOLD,W-500)
