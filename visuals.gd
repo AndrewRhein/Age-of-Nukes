@@ -661,7 +661,7 @@ func add_shadow(parent,sx,sz,box=false):
 
 # Keep the contributor's baked sheet at strategic zoom. The same kind and
 # depletion stage select a depth-writing mesh at normal and close zoom.
-var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
 var grove
 var detailed_nature=true
 # A pan retires one strip before drawing the next. Keep a bounded set of
@@ -671,7 +671,7 @@ var spare_plants=[]
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():
- textures.nature=load("res://art/nature.png")
+ textures.nature=load("res://art/%s.png"%str(nature.texture))
  # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
  # and avoid a texture readback during hover or on each zoom change.
  nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)

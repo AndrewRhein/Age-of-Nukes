@@ -3,7 +3,7 @@
 
 This is a deterministic CPU approximation of nature.gdshader's existing
 vertex-light and painted-material equations, not a live gameplay screenshot or
-a GPU render. It writes candidate files only; never changes art/nature.png.
+a GPU render. It writes candidate files only; never changes game atlas images.
 """
 import argparse
 import hashlib
@@ -293,7 +293,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir",type=Path)
     parser.add_argument("--output-dir",type=Path)
-    parser.add_argument("--reference",type=Path,help="Optional existing art/nature.png for alpha/visual comparison")
+    parser.add_argument("--reference",type=Path,help="Optional contributor or current derived atlas for alpha/visual comparison")
     parser.add_argument("--self-test",action="store_true")
     parser.add_argument("--replace",action="store_true",help="Allow overwriting prior candidate outputs only")
     args=parser.parse_args()
