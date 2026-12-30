@@ -70,7 +70,7 @@ function spellArena(){
 {
  const {w,p,inv,own,rival,safe,house,mine,safeHouse,unfinished}=spellArena(),initial=inv.invocation.faith,point={x:100,y:100}
  assert(protectedAt(w,safe)&&protectedAt(w,safeHouse)&&!protectedAt(w,point))
- up(w,inv,'invokerHush',120,100);assert(!inv.invocation.cast&&inv.invocation.faith===initial)
+ up(w,inv,'invokerHush',120,100);assert(inv.abilityOrder&&!inv.invocation.cast&&inv.invocation.faith===initial);action(w,inv,'stop');assert(!inv.abilityOrder)
  w.land[cell(99,100)]=0;up(w,inv,'invokerHush',99,100);assert(!inv.invocation.cast);w.land[cell(99,100)]=1
  up(w,inv,'invokerHush',103,100);assert(!inv.invocation.cast,'Protected center cast accepted')
  up(w,inv,'invokerHush',100,100,1);up(w,inv,'invokerHush',100,100,0,[inv.id,own.id]);assert(!inv.invocation.cast)

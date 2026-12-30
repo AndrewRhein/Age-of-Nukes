@@ -9,11 +9,19 @@ The ordinary Battlefield Power Tree starts at **0 points**. Every **700 HP of cr
 | Golden harvest | 5 | 135 | 35s |
 | Aegis | 10 | 150 | 20s |
 | Thunderbolt | 10 | 120 | Confirmed impact |
-| Second wind | 15 | 180 | 12s shield |
+| Second wind | 15 | 180 | Restore health and surviving squad capacity; 12s shield |
 | Bomber wing | 15 | 210 | Confirmed sequence |
 | Skyfall | 25 | 300 | Confirmed sequence |
 
 Hero Bomber strike recharges in 120 seconds (previously 45); Community Workday in 150 seconds (previously 90, its 20-second useful duration unchanged). A hero replacement does not reset readiness. The local testing Prophet deliberately retains its shared 15-second spellbook clock. The separately scoped local Influence Powerbook, Invoker personal Faith and normal units' production/combat timings are not part of this Battlefield point balance.
+
+## Second Wind squad replenishment
+
+Second Wind is the explicit late-tree restorative cast. It heals affected existing units and restores missing members of owned infantry squads with a living, deployed member inside the cast. The original recorded capacity is authoritative: a paid rifle squad can return to fifteen, a six-member specialist squad to six, and a smaller starting squad to its original smaller size. It neither charges nor refunds the already-reserved population, replaces an old solo specialist with a squad, nor resurrects a fully destroyed squad. Field Medicine, Prophet Verdant Mend, ordinary medics, and passive hero regeneration still only heal living recipients.
+
+Restored members appear with full health and the cast's twelve-second shield on nearby visible, connected, unoccupied dry land inside the cast. Closed walls, unfinished building footprints, water, occupied cells, fog, a wholly boarded group, or an unfinished previously paid assembly can prevent restoration; only safe available space is filled. Living passengers count toward the capacity, but replacements do not copy boarding reservations, equipment/cooldowns, cargo or prior per-unit personal state. The existing squad ID, stance, formation, active movement and shared queued turns are retained. Restored members get the same native authored per-recipient heal and shield feedback; the current selection and control group pick them up without a new click. If space is limited, another cast after the normal 180-second cooldown can restore remaining vacancies. God mode preserves its existing instant test recharge and the same placement and maximum-capacity guards.
+
+Tests: `node tools/squad_replenishment_test.mjs`, `node tools/squad_replenishment_bridge_test.mjs` and `node tools/netplay_test.mjs replenish`. The TCP regression optionally emits the real before/after unit rows and recipient report with `AON_SQUAD_REPLENISH_FIXTURE=/tmp/replenishment.json`. Run the native `tools/squad_selection_test.gd` and `tools/unit_effect_paint_test.gd` with the same environment variable to exercise the actual restored-member rows in the native selection and status code. The native tests use the regular authored assets and source-derived baked roster metadata.
 
 ## Calibration and limits
 

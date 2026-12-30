@@ -132,7 +132,9 @@ func run():
   for item in g.deck.tracked:check(item[1]<0 or item[2]<=item[1]+.1,"Clipped Faith label: "+str(item))
   if buttons.size()!=3:continue
   var hush=buttons[0];click(g,hush);check(g.intent=="invokerHush" and g.sent.is_empty(),"Premature spell charge or missing target mode")
-  field(g,Vector2(105,100));check(g.sent.is_empty() and g.intent=="invokerHush","Out-of-range cast sent")
+  field(g,Vector2(105,100));check(g.sent.size()==1 and g.sent[0].data==expected("invokerHush",2,"up",10500,10000) and not g.intent,"Out-of-range approach command missing")
+  inv[34].abilityOrder={"kind":"invokerHush","x":105.,"y":100.,"range":8.,"name":"Lantern Hush"};check(g.deck.job(inv)=="Moving into ability range","Confirmed pending status missing");inv[34].erase("abilityOrder")
+  g.sent.clear();click(g,hush)
   g.vis.terrain.set_pixel(99,100,Color.BLACK);field(g,Vector2(99,100));check(g.sent.is_empty(),"Dry-ground check ignored")
   g.vis.terrain.set_pixel(99,100,Color.WHITE);field(g,Vector2(100,100));check(g.sent.size()==1 and g.sent[0].data==expected("invokerHush",2,"up",10000,10000) and not g.intent,"Actual ground target packet wrong")
   g.sent.clear();click(g,hush);field(g,Vector2(100,100),MOUSE_BUTTON_RIGHT);check(g.sent.is_empty() and not g.intent,"Right-click failed to cancel preview")

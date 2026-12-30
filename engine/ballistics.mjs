@@ -1,5 +1,5 @@
 import {damage} from './dispatch.mjs'
-import {types,foot} from './roster.mjs'
+import {types,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
@@ -27,6 +27,9 @@ export function advantage(k,against){
  if(k==='rifle'&&(v.armor||v.b))f*=.55
  if(k==='sniper'&&v.armor)f*=.3
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
+ // Distinct abstract RTS counter profile for dedicated static infantry defense.
+ // Preserve all other target classes and existing game attack mechanics.
+ if(v.armor&&d.armoredTargetMultiplier!=null)f*=d.armoredTargetMultiplier
  if(d.flame)f*=v.b?2:v.armor?.4:1
  return f
 }
@@ -100,7 +103,9 @@ export function land(w,h){
   const r=Math.hypot(t.x-v.x,t.y-v.y)
   if(r<d.blast&&w.can(u,v))hurt(v,power*BLAST*(v.sq?SQUAD_BLAST:1)*(1-.5*r/d.blast))
  }
- if(t.hp<=0||t.inside)return
+ // A direct shot fired at a parked aircraft cannot follow it into flight
+ // if the shooter is not permitted that target class.
+ if(t.hp<=0||t.inside||excludedFlyingPlane(d,types[t.k],t.landed))return
  hurt(t,power)
  if(h.k==='missileSub')w.fx.push({k:h.k,t:w.tick,x:t.x,y:t.y,impact:true})
  const p=w.players[h.i]

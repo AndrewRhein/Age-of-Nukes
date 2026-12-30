@@ -78,7 +78,7 @@ const ticks=(w,n)=>{for(let i=0;i<n;i++)w.step()}
  assert(cast(w,'airstrike',hero,104,100))
  assert(!cast(w,'airstrike',hero,104,100))
  god(w);assert.equal(heroStatus(w,0).cd,0)
- assert(!cast(w,'airstrike',hero,175,175),'Sight still required')
+ assert(cast(w,'airstrike',hero,175,175),'Out-of-sight order approaches even in God mode');assert(hero.abilityOrder&&hero.cd>0);assert.equal(w.owned.filter(u=>u.support).length,2,'Sight still required for release')
  for(let n=0;n<3;n++)assert(cast(w,'airstrike',hero,104,100))
  assert(!cast(w,'airstrike',hero,104,100),'Live support cap')
  assert(heroStatus(w,0).strikeBlocked)

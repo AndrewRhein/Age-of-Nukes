@@ -82,19 +82,27 @@ export function init(u){u.invocation={faith:FAITH_START,cast:null}}
 const caster=(p,u)=>u?.k==='invoker'&&u.i===p.id&&u.hp>0&&!u.inside&&!!u.invocation
 function basic(p,u,key){
  if(!caster(p,u))return 'Select your living, unboarded Invoker.'
- if(key===CANCEL_CAST)return u.invocation.cast?'':'No concentration to cancel.'
+ if(key===CANCEL_CAST)return u.invocation.cast||u.abilityOrder?'':'No concentration or approach to cancel.'
  if(!Object.hasOwn(SPELLS,key))return 'Unknown invocation.'
  if(u.invocation.cast)return 'Concentrating. Cancel the current invocation first.'
  if(!p.god&&u.invocation.faith<SPELLS[key].cost)return 'Not enough Faith.'
  return ''
 }
-function targetBlocked(w,u,point,key){
+export function abilityBlocked(w,p,u,key){
+ if(!localInvoker(w,p)||p.dead||p.forfeit||w.win!==-1)return 'Select your living Invoker in Standard Solo.'
+ return basic(p,u,key)
+}
+// Before approaching check static terrain, not the hidden Sanctuary state.
+export function abilityPointBlocked(w,u,point,key,checkProtection=true){
  if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<1||point.y<1||point.x>=w.n-1||point.y>=w.n-1)return 'Choose a valid map point.'
- if(sq(u,point)>RANGE**2)return 'Choose a point within 8 tiles of the Invoker.'
  const water=!w.land[Math.floor(point.x)+Math.floor(point.y)*w.n]
  if(!!SPELLS[key].water!==water)return SPELLS[key].water?'Choose water.':'Choose dry ground.'
- if(protectedAt(w,point))return 'Sanctuary protection covers this point.'
+ if(checkProtection&&protectedAt(w,point))return 'Sanctuary protection covers this point.'
  return ''
+}
+function targetBlocked(w,u,point,key){
+ if(sq(u,point)>RANGE**2)return 'Choose a point within 8 tiles of the Invoker.'
+ return abilityPointBlocked(w,u,point,key)
 }
 export function cancel(w,u,reason='Concentration canceled. Faith retained.'){
  if(!u.invocation?.cast)return false
@@ -102,19 +110,20 @@ export function cancel(w,u,reason='Concentration canceled. Faith retained.'){
  w.note(u.i,reason)
  return true
 }
-export function invoke(w,p,u,key,c){
+export function invoke(w,p,u,key,c,{keepQueue=false}={}){
  if(!localInvoker(w,p)||!isOrder(key))return false
  if(key===CHARTER||key===CANCEL_CHARTER)return charter(w,p,u,key)
  if(key===ARCHIVE||key===CANCEL_ARCHIVE)return archive(w,p,u,key)
  const why=basic(p,u,key)
  if(why){w.note(p.id,why);return false}
- if(key===CANCEL_CAST)return cancel(w,u)
+ if(key===CANCEL_CAST){if(u.abilityOrder){w.idle(u);w.note(p.id,'Invocation approach canceled. Faith retained.');return true}return cancel(w,u)}
  if(!Number.isSafeInteger(c.x)||!Number.isSafeInteger(c.y)){w.note(p.id,'Choose a valid map point.');return false}
  const point={x:c.x/100,y:c.y/100},invalid=targetBlocked(w,u,point,key)
  if(invalid){w.note(p.id,invalid);return false}
  // All physical motion ceases while gathering Faith for the invocation.
  // No cost is charged yet; interruption or an invalid final area is free.
- w.clearRoute(u);w.idle(u)
+ if(!keepQueue)w.clearRoute(u)
+ w.idle(u)
  u.invocation.cast={kind:key,x:point.x,y:point.y,start:w.tick,end:w.tick+CHANNEL,hp:u.hp,fromX:u.x,fromY:u.y,...p.god?{god:true}:{}}
  w.note(p.id,SPELLS[key].name+' concentration started.');return true
 }

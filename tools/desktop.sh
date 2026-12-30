@@ -39,7 +39,12 @@ node tools/power_progression_test.mjs
 node tools/power_progression_bridge_test.mjs | real time
 node tools/god_power_test.mjs
 node tools/god_power_bridge_test.mjs | real time
+node tools/ability_range_test.mjs
+node tools/ability_range_bridge_test.mjs | real time
+node tools/ability_range_peer_test.mjs | real time
 node tools/unit_effect_feedback_test.mjs
+node tools/squad_replenishment_test.mjs
+90 node tools/squad_replenishment_bridge_test.mjs | real time
 90 node tools/unit_effect_bridge_test.mjs | real time
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
@@ -66,6 +71,7 @@ node tools/roads_test.mjs
 node tools/market_test.mjs
 node tools/market_restock_test.mjs
 node tools/units_test.mjs
+node tools/anti_infantry_defense_test.mjs
 node tools/doctrine_test.mjs
 node tools/civs_test.mjs
 node tools/projects_test.mjs
@@ -151,6 +157,8 @@ node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
 node tools/squads_test.mjs
+node tools/infantry_balance_test.mjs
+node tools/infantry_air_peer_gate.mjs | real time
 node tools/infantry_squads_test.mjs
 node tools/infantry_squads_bridge_test.mjs
 node tools/squad_commands_test.mjs
@@ -185,6 +193,7 @@ node tools/check.mjs
 60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/command_card_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/defense_role_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors

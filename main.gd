@@ -4388,6 +4388,12 @@ func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
 func gathering_selection():
  return selected.all(func(i):return units.has(i) and own(units[i]) and units[i][1] in ["worker","hq"])
 
+# Visible actor clicks retain the existing command ID; ground clicks are fixed.
+func ability_target(pt,id):
+ var v=units.get(id)
+ if v and v[7]>0 and v[0]!=one()[0]:return [Vector2(v[3],v[4]),int(v[0])]
+ return [pt,0]
+
 func order(pt,id):
  if not selected or watch.on():return
  choosing_rally=false
@@ -4398,17 +4404,19 @@ func order(pt,id):
  var visual_id=FantasyVFX.id_from_order(intent)
  if visual_id!="":
   var prophet=ProphetPaint.selected(self)
-  var why=ProphetPaint.target_reason(self,prophet,pt)
+  var clicked=ability_target(pt,id)
+  var why=ProphetPaint.target_reason(self,prophet,clicked[0])
   if why:deck.flash(why);return
-  give("up",intent,pt,0,0,false)
+  give("up",intent,clicked[0],clicked[1])
   intent=""
   return
  if intent in InvokerPaint.SPELLS:
   var inv=InvokerPaint.selected(self,"invoker")
   if not inv or not InvokerPaint.faith(inv):intent="";return
-  var why=InvokerPaint.target_reason(self,inv,intent,pt)
+  var clicked=ability_target(pt,id)
+  var why=InvokerPaint.target_reason(self,inv,intent,clicked[0])
   if why:deck.flash(why);return
-  give("up",intent,pt,0,0,false)
+  give("up",intent,clicked[0],clicked[1])
   intent=""
   return
  if intent=="airstrike":
@@ -4416,10 +4424,12 @@ func order(pt,id):
   if hero[1]!="president":intent="";return
   var why=deck.strike_reason(hero)
   if why:deck.flash(why);intent="";return
-  if pt.distance_to(Vector2(hero[3],hero[4]))>hero[27]:
-   deck.flash("Choose a point inside the hero’s sight.")
+  var clicked=ability_target(pt,id)
+  var target:Vector2=clicked[0]
+  if not target.is_finite() or target.x<1 or target.y<1 or target.x>=vis.mapn-1 or target.y>=vis.mapn-1:
+   deck.flash("Choose a valid map point.")
    return
-  give("up","airstrike",pt)
+  give("up","airstrike",target,clicked[1])
   intent=""
   return
  # A point on the canopy projects onto ground several tiles behind the
@@ -5161,7 +5171,7 @@ func paint():
   var d=db.types[u[1]]
   # The batches carry the bars and rings of soldiers and vehicles.
   var batched=vis.crowd!=null and vis.crowd.marks_unit(id)
-  if batched and not (sel and (u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike"))):continue
+  if batched and not (sel and (u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike" or u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder")))):continue
   var pp=band(u)
   var p=pp[0]
   var ground=plane_ground(u) if sel else null
@@ -5196,6 +5206,11 @@ func paint():
    var end=screen(Vector2(u[19][0],u[19][1]))
    hud.draw_dashed_line(ground if ground!=null else p,end,GOLD,1.,6.)
    hud.draw_circle(end,5,GOLD)
+  if sel and own(u) and u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder"):
+   var pending=u[34].abilityOrder
+   var target=screen(Vector2(pending.x,pending.y))
+   hud.draw_dashed_line(ground if ground!=null else p,target,GOLD,1.5,8.)
+   hud.draw_arc(target,7.,0.,TAU,24,GOLD,1.8,true)
  if state.has("hill"):
   var objective=state.hill
   var radius=objective.radius*sqrt(2.)*20.*zoom

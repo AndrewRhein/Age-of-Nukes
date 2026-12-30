@@ -18,6 +18,7 @@ import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
 import * as domeSurge from './dome_surge.mjs'
 import * as prophetSpells from './prophet_spells.mjs'
+import * as abilityOrders from './ability_orders.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
 import * as strategic from './strategic.mjs'
 import {islandMap,TEAM_ISLANDS} from './islands.mjs'
@@ -70,7 +71,7 @@ export function secondaryDeadlineMinutes(room){
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
-import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
+import {types,price,swivels,sight,foot,excludedFlyingPlane,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
@@ -542,7 +543,7 @@ export class World{
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);const heroes=[]
  const soldiers=this.players.map(()=>[])
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
+ let p=this.players[o.i];if(o.inside){if(o.abilityOrder||o.route?.some(v=>v.ability)){abilityOrders.clear(o);o.route=(o.route||[]).filter(v=>!v.ability)}if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(const q of o.q)if(!types[q.k].tech){
@@ -956,11 +957,11 @@ export class World{
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
  if(kind==='build'||kind==='buildPlot'){const retired=liveConstructionReason(k);if(retired)return this.note(i,retired)}
- if(kind==='up'&&(k===domeSurge.KEY||prophetSpells.isOrder(k)))return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&(k===domeSurge.KEY?domeSurge.cast(this,p,a):prophetSpells.cast(this,p,a,k,c))
+ if(kind==='up'&&abilityOrders.isTargeted(k))return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&abilityOrders.order(this,p,a,k,c)
+ if(kind==='up'&&k===domeSurge.KEY)return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&domeSurge.cast(this,p,a)
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
- if(kind==='go'||kind==='stop')for(const u of units){if(u.invocation?.cast)invoker.cancel(this,u);if(u.surgeCast)domeSurge.cancel(this,u)}
+ if(kind==='stop'||kind==='go'&&!c.queue)for(const u of units){if(u.abilityOrder)abilityOrders.cancel(this,u);if(u.invocation?.cast)invoker.cancel(this,u);if(u.surgeCast)domeSurge.cancel(this,u)}
  if(kind==='buildPlot')return buildHousing(this,p,units.filter(u=>u.k==='worker'),k,c,N)
- if(kind==='up'&&k==='airstrike'&&a.k==='president')return frontier.callStrike(this,a,x,y)
  if(kind==='up'&&k==='buildPriority')return units.length===1&&setPriority(p,a,c.target)
  if(kind==='up'&&k==='communityWorkday')return startWorkday(this,p,units.length===1?a:null)
  if(kind==='up'&&k==='harvestWild')return frontier.harvestOrder(this,p,units,c.target)
@@ -1133,7 +1134,7 @@ export class World{
      order.offset={x:slot.x-x,y:slot.y-y}
     }
     if(cohort?.wait)order.squadLeg=cohort.leg
-    if(c.queue&&(cohort?.wait||u.route.length||u.sq&&u.patrol||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
+    if(c.queue&&(cohort?.wait||u.route.length||u.invocation?.cast||u.surgeCast||u.sq&&u.patrol||['advance','move','attack','attackTo','build','mine'].includes(u.job)||u.k==='worker'&&['gather','return','blocked'].includes(u.job))){
      if(u.job==='blocked'&&!u.cargo){this.clearRoute(u);this.dispatch(u,order);continue}
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
@@ -1189,7 +1190,7 @@ export class World{
    }
   }
  }
- clearRoute(u){u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
+ clearRoute(u){abilityOrders.clear(u);u.route=[];u.patrol=null;u.escort=null;u.anchor=null}
  // A Shift placement reserves its site immediately but takes its turn
  // with moves and deliveries. Check capacity before buying any foundations.
  canSchedule(workers,queue){
@@ -1259,6 +1260,7 @@ export class World{
   this.finishSite(u)
  }
  dispatch(u,v){
+   if(v.ability)return abilityOrders.dispatch(this,u,v.ability)
    if(v.mode==='mine')return mines.start(this,u,v)
    if(v.patch)return startPatch(this,u,v)
    if(v.sites)return this.startSites(u,v.sites)
@@ -1325,6 +1327,7 @@ export class World{
  }
  // Units that reach their formation slot turn to face the formation.
  idle(u){
+ abilityOrders.clear(u)
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
   u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null
@@ -1478,6 +1481,7 @@ export class World{
    if(u.k==='president')return u.hp>0&&!u.inside&&heroMeleeTarget(t.k)
    if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.buoy)return mines.spotted(u,t)
+   if(excludedFlyingPlane(d,v,t.landed))return false
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
    // Helicopters cannot fire at planes.
@@ -1937,7 +1941,8 @@ export class World{
   return this.moveTo(u,t,Math.max(.72,range))
  }
  fire(u,t){
-  const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
+  const p=this.players[u.i],d=spec(p,u.k);if(excludedFlyingPlane(d,types[t.k],t.landed))return
+  if(d.oneWay)return strategic.detonate(this,u,t)
   if(u.k==='president'&&!this.can(u,t))return
   if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
   if(!air.fixed(u.k)&&!swivels(u,p)){
@@ -1973,6 +1978,7 @@ export class World{
  if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
  if(u.invocationTideUntil&&!invoker.tideActive(this,u))delete u.invocationTideUntil
  if(u.inside)return
+ if(u.abilityOrder&&abilityOrders.advance(this,u))return
  if(u.support)return frontier.flyStrike(this,u,d)
  if(u.job==='hunt')return frontier.hunt(this,u,d)
  if(u.k==='fpv')return strategic.fly(this,u)
@@ -2089,7 +2095,7 @@ export class World{
   if(Math.abs(delta)<.33||!u.ext){u.angle=u.turnTo;u.turnTo=null}else u.angle+=Math.sign(delta)*.32
  }
  if(u.job==='idle'&&!u.b&&!(u.sq&&u.patrol)){
-  if(u.route.length){if(!u.route[0].squadLeg){u.patrol=null;this.dispatch(u,u.route.shift())}}
+  if(u.route.length){if(!u.route[0].squadLeg){u.patrol=null;this.dispatch(u,u.route.shift());if(u.abilityOrder){abilityOrders.advance(this,u);return}if(u.invocation?.cast||u.surgeCast)return}}
   else if(u.patrol){
    u.patrol.reverse()
    const o=u.patrol[0];this.order(u,o.x,o.y,null,true)
@@ -2119,6 +2125,9 @@ export class World{
  // or a closed route may pause it but cannot hand it to auto-acquisition.
  if(manual){
   if(!target||target.hp<=0){this.idle(u);return}
+  // A formerly parked plane is no longer a legal infantry contact after
+  // takeoff. Release the stale attack so the squad can resume its orders.
+  if(excludedFlyingPlane(d,types[target.k],target.landed)){this.idle(u);return}
   if(!this.can(u,target))return
  }
  if(!manual&&!bombard&&acquire){
