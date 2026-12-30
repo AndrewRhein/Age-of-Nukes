@@ -178,6 +178,7 @@ node tools/civilian_depot_anchor_test.mjs
 node tools/civilian_resource_mix_test.mjs
 90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
 node tools/civilian_survey_test.mjs
+90 node tools/ai_civilian_berry_transition_test.mjs | ^Pass: | no errors
 240 node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs | ^Pass: | no errors
 node tools/civilian_epoch_test.mjs
 node tools/workforce_test.mjs
