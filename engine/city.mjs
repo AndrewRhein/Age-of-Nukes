@@ -25,6 +25,7 @@ import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
 import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 import {earlyIslandFishing} from './civilian_early_fishing.mjs'
+import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -971,15 +972,28 @@ function seaFreight(w,p,m,s){
  if(ends.length<2){earlyIslandFishing(w,p,m,s);return}
  const dock=ends.slice().sort((a,b)=>gap(b,p.hq||b)-gap(a,p.hq||a))[0]
  const other=ends.filter(a=>a!==dock&&gap(a,dock)>=8).sort((a,b)=>gap(b,dock)-gap(a,dock))[0]
+ const cargoPlanner=civilianCargoPlanner(w,p,ends,dock,other)
  // Boats that fish keep the city fed without any more land.
  const boats=s.own.filter(u=>u.k==='fishing')
  for(const u of boats)if(u.job==='idle')w.command(p.id,{kind:'up',ids:[u.id],what:'fish',x:0,y:0})
- for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:other.id,x:other.x*100,y:other.y*100})
+ for(const u of s.own)if(u.k==='cargo'&&u.job==='idle'&&other){
+  const target=cargoPlanner?cargoPlanner.destination(u):other
+  if(target)w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:target.id,x:target.x*100,y:target.y*100})
+ }
  if(p.used+p.pending>=p.cap)return
  for(const a of [dock].filter(a=>!a.q.length)){
   if((s.count.fishing||0)<(m.keen?12:8)&&affordable(p,'fishing',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'fishing',x:0,y:0})
-  else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold))w.command(p.id,{kind:'train',ids:[a.id],what:'cargo',x:0,y:0})
-  else continue
+  else if(other&&p.era&&(s.count.cargo||0)<(m.keen?6:4)&&affordable(p,'cargo',m.hold)){
+   const choice=cargoPlanner?cargoPlanner.productionChoice():{port:a,fallback:false}
+   if(!choice)continue
+   const producer=choice.port,before=producer.q.length
+   w.command(p.id,{kind:'train',ids:[producer.id],what:'cargo',x:0,y:0})
+   if(choice.fallback){
+    const q=producer.q.at(-1),cost=price(p,'cargo')
+    if(producer.q.length>before&&q.k==='cargo'&&q.paid?.length===cost.length&&q.paid.every((v,r)=>v===cost[r]))s.count.cargo=(s.count.cargo||0)+1
+    continue
+   }
+  }else continue
   s.count.fishing=(s.count.fishing||0)+1
  }
 }
