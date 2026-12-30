@@ -328,7 +328,7 @@ for(const watch of [false,true]){
 
 // Actual product helper is imported above; only canonical text is used
 // when comparing its private transient Map entries to the old strings.
-const MAX_RECORDS=4096
+const MIN_ROWS=512,MAX_RECORDS=4096
 const textOf=x=>typeof x==='string'||x===undefined?x:x.text
 
 function wire(r){return JSON.stringify(r.news).slice(0,-1)+',"units":['+r.rows.join(',')+']}\n'}
