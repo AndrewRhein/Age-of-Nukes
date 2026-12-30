@@ -33,3 +33,9 @@ unreachable builder, queued worker, legacy/Watch/online/scenario/human,
 existing reachable completed/unfinished drop, and Stop/resume. The simulation
 fixture intentionally disables unrelated bot purchases to measure the exact
 civilian ledger, then invokes the production planner with the actual bot flag.
+
+`node tools/civilian_drop_rescue_legacy_test.mjs [prior-engine-directory]`
+checks ordinary local default, unversioned, Watch, online and old-authored
+marker cases with actual peaceful AI decisions, old saved bytes and resumed
+World graphs. Paired comparison against the exact 88ba438 prior engine
+passed all cases; no ordinary default rules or save marker changed.
