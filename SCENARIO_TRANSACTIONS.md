@@ -65,6 +65,8 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `move_region` | `source,destination,transform,layers` | 1+ (civilian layers 2+) | Relocate selected authored layers, optionally mirror/rotate, preserving owner IDs and rejecting unrelated destination collisions. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
+| `add_resources` | `rows:[[x,y,kind,stock],...]` | 1+ | Add distinct authored neutral deposits without replacing existing tiles. |
+| `remove_resources` | `tiles:[[x,y],...]` | 1+ | Remove distinct existing authored deposits by tile; never removes generated resources. |
 | `remove_generated` | `row:[x,y,expectedKind]` | 2+ | Record a generated neutral removal; exact generated target checked by final World. |
 | `restore_generated` | `row:[x,y,expectedKind]` | 2+ | Remove a matching explicit removal record. |
 | `set_rules` | `changes:{...}` | 1+ | Patch known rules: level, resources, era, pop, victory, minutes, reveal, speed. |
@@ -143,6 +145,29 @@ generated map, explicitly remove the expected generated row and put a new
 resource in the same batch. To move a V4 facility, explicitly remove its
 berths, remove the site, add the replacement site and add its matching
 ready berths as separate ordered operations in the same batch.
+
+## Bulk neutral deposits
+
+For a large, varied resource distribution, use one atomic operation instead
+of one operation per tile. Each bulk operation requires 1–2,048 distinct
+rows; a scenario may contain at most 2,048 authored deposits in total. The
+ordinary 256-operation and 512 KiB transaction limits remain unchanged.
+
+```json
+[
+  {"op":"add_resources","rows":[[80,90,"food",250],[86,90,"timber",900],[92,90,"steel",1800]]},
+  {"op":"remove_resources","tiles":[[80,90],[92,90]]}
+]
+```
+
+Adds reject any already-authored tile (even identical stock/kind); removals
+require every requested tile to be currently authored. Duplicate coordinates,
+invalid version-specific kinds (including oil in V1), bounds, stock and
+final actual World occupancy/protected-start failures reject the entire
+batch. Operations run in order, so explicit remove-then-add is allowed.
+The existing single `put_resource` retains its replace-at-tile behavior.
+Generated deposits still require their separate exact removal operation.
+Preview and Apply remain one undoable edit, regardless of deposit count.
 
 ## Scoped region copy, mirror and rotation
 

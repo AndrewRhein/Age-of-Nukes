@@ -370,6 +370,28 @@ export function applyScenario(input,expectedHash,rawOps){
     const m=makeMask();for(let r=y;r<y+h;r++)m.fill(k,x+r*n,x+r*n+w)
     return
    }
+   case 'add_resources':case 'remove_resources':{
+    const adding=o.op==='add_resources',field=adding?'rows':'tiles',label=adding?'Add resources':'Remove resources'
+    exact(o,['op',field],label)
+    const values=o[field]
+    if(!Array.isArray(values)||!values.length||values.length>MAX_RESOURCES)fail(label+' requires 1–'+MAX_RESOURCES+' rows.')
+    if(adding&&s.resources.length+values.length>MAX_RESOURCES)fail('Too many authored resources.')
+    const key=(x,y)=>x+':'+y
+    const existing=new Set(s.resources.map(r=>key(r[0],r[1]))),seen=new Set(),out=[]
+    for(const [j,r] of values.entries()){
+     let value
+     try{value=adding?resource(r):xy(...row(r,2,'Resource tile'))}
+     catch(e){fail('Row '+j+': '+e.message)}
+     const k=key(value[0],value[1]),at=' at ('+value[0]+', '+value[1]+').'
+     if(seen.has(k))fail('Row '+j+': duplicate resource tile'+at)
+     if(adding&&existing.has(k))fail('Row '+j+': destination already has an authored resource'+at)
+     if(!adding&&!existing.has(k))fail('Row '+j+': no matching authored resource'+at+' Generated resources use explicit removal rows.')
+     seen.add(k);out.push(value)
+    }
+    if(adding)s.resources.push(...out)
+    else s.resources=s.resources.filter(r=>!seen.has(key(r[0],r[1])))
+    return
+   }
    case 'put_resource':{
     exact(o,['op','row'],'Put resource')
     const r=resource(o.row),at=s.resources.findIndex(a=>a[0]===r[0]&&a[1]===r[1])
