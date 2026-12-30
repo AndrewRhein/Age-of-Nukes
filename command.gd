@@ -597,6 +597,7 @@ func spec(k,civ=-1):
  if not specs.has(key):specs[key]=d.merged(d.national[str(c)],true)
  return specs[key]
 func offered(k):
+ if k=="fieldRepair":return false
  if db.types[k].get("municipal",false) and not g.session.get("municipalWorks",false):return false
  if db.types[k].get("freightResearch",false) and not g.session.get("freightResearch",false):return false
  var d=db.types[db.types[k].line] if db.types[k].has("line") else db.types[k]
@@ -605,6 +606,7 @@ func offered(k):
 func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
+ if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
@@ -827,7 +829,7 @@ func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k not in ["hq","fieldRepair"] and d.category==CATEGORIES[category]:slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
  return slots
 

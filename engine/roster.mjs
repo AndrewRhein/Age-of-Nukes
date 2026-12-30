@@ -237,4 +237,7 @@ export const QUEUE_LIMIT=25
 export const members=k=>types[k]?.squad||1
 export const share=k=>(types[k]?.pop||1)/members(k)
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
+// Retired construction options remain in the roster for existing saves and
+// authored scenarios. This rule applies only to new live placement.
+export const liveConstructionReason=k=>k==='fieldRepair'?'Field repair stations are no longer available for construction.':''
 export const canBuild=(u,d)=>u.k==='worker'||u.k==='engineer'&&['Defense','Infrastructure'].includes(d.category)

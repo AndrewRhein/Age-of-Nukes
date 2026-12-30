@@ -68,7 +68,7 @@ export function secondaryDeadlineMinutes(room){
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
-import {types,price,swivels,sight,foot,canBuild,QUEUE_LIMIT,maps} from './roster.mjs'
+import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
@@ -938,6 +938,7 @@ export class World{
  if(kind==='powerbook')return influence.act(this,p,k)
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
+ if(kind==='build'||kind==='buildPlot'){const retired=liveConstructionReason(k);if(retired)return this.note(i,retired)}
  if(kind==='up'&&k===domeSurge.KEY)return units.length===1&&domeSurge.cast(this,p,a)
  if(kind==='up'&&invoker.isOrder(k))return units.length===1&&invoker.invoke(this,p,a,k,c)
  if(kind==='go'||kind==='stop')for(const u of units){if(u.invocation?.cast)invoker.cancel(this,u);if(u.surgeCast)domeSurge.cancel(this,u)}

@@ -40,6 +40,7 @@ node tools/powerbook_expanded_test.mjs
 node tools/recruitment_test.mjs
 node tools/refund_audit_test.mjs
 node tools/plan_refund_test.mjs
+node tools/field_repair_retirement_test.mjs
 node tools/build_priority_test.mjs
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
