@@ -107,6 +107,10 @@ export function employ(w,p,m,s){
  if(p.bot&&localHandicaps(room)&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
   (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))){
   const width=edge(w)
+  // Only an explicitly opted-in new local Standard Solo match uses the
+  // closer-worker planner. Old saves, Watch, rooms and authored maps keep
+  // their previous civilian assignment order.
+  const closerWorkers=room.civilianPlanner===1&&!room.watch&&!room.scenario
   function transfer(to,from){
    const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
    const first=eligible[0]
@@ -124,9 +128,25 @@ export function employ(w,p,m,s){
    // Keep a successful ordinary assignment as before. The extra planning
    // is a fallback, not a reason to reshuffle a working economy.
    const firstWork=workSite(first,to)
-   if(firstWork&&accept(first,firstWork.a))return true
-   const groups=new Map()
    const component=u=>regions(w,u,width,false).labels[Math.floor(u.x)+Math.floor(u.y)*width]
+   if(firstWork){
+    // Keep the original, valid source and exactly the same ordinary order.
+    // A player would usually send an available worker nearby, rather than
+    // the oldest worker on the far side of that same connected district.
+    if(closerWorkers){
+     const bank=component(first)
+     let best=first,distance=gap(first,firstWork.a)
+     if(bank)for(const u of eligible.slice(1)){
+      const d=gap(u,firstWork.a)
+      if((d<distance||d===distance&&u.id<best.id)&&component(u)===bank&&access(w,u,firstWork.a)){
+       best=u;distance=d
+      }
+     }
+     if(best!==first&&accept(best,firstWork.a))return true
+    }
+    if(accept(first,firstWork.a))return true
+   }
+   const groups=new Map()
    const tried=component(first)
    for(const u of eligible.slice(1)){
     const id=component(u)
