@@ -24,6 +24,8 @@ const CATEGORIES=["Economy","Military","Defense","Infrastructure"]
 const STANCES=["aggressive","defensive","stand","passive"]
 const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
+const CIVILIAN_PRODUCTION=["worker","trade","cargo","fishing"]
+const CIVILIAN_PRODUCER_MISSING="Select a completed own producer that offers this order."
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
@@ -623,6 +625,20 @@ func squad_title(k):
 func queue_title(slot):
  var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
  return squad_title(slot[0]) if count>1 else name_for(slot[0])
+# The painted card can survive a selection or snapshot update until the
+# next native draw. Civilian training must use only the currently selected
+# live own completed rows that also offered this action in that card.
+func civilian_producers(k):
+ var eligible=[]
+ if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return eligible
+ for old in producers:
+  var id=int(old[0])
+  if not id in g.selected or not old[17].has(k):continue
+  var u=g.units.get(id)
+  if not u or u.size()<19 or not g.own(u) or u[7]==null or u[7]<=0 or u[9] or not u[17].has(k):continue
+  eligible.append(u)
+ return eligible
+
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -637,8 +653,10 @@ func blocked(k):
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
+  var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
-  if not producers.is_empty() and producers.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
+  if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
  var cost=prices(d)
  var missing=[]
  for i in cost.size():
@@ -1847,6 +1865,7 @@ func tooltip(fields):
   if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
+ if detailed and k in CIVILIAN_PRODUCTION:note=blocked(k)
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="Shared market prices move after each lot. A five-lot trade uses the changing quote and stops if supplies run out."
  # An unavailable order gives its reason under the description.
@@ -1876,7 +1895,7 @@ func tooltip(fields):
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
-   eligible=producers.filter(func(u):return u[17].has(k))
+   eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers.filter(func(u):return u[17].has(k))
    if eligible:
     var used=0
     for u in eligible:used+=u[18].size()
@@ -2804,7 +2823,9 @@ func train(k,count,hero_identity=-2):
  var times={}
  var slots={}
  var space={}
- for old_unit in producers:
+ var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
+ for old_unit in eligible:
   var u=old_unit
   if choosing and hero_identity>=0:
    u=g.units.get(int(old_unit[0]))
