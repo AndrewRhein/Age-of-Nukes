@@ -141,6 +141,7 @@ node tools/alpine_pass_test.mjs
 node tools/squads_test.mjs
 node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs
+node tools/pasture_world_test.mjs | real time
 node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
@@ -247,6 +248,8 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --script tools/transport_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
+45 godot --headless --audio-driver Dummy --script tools/pasture_wildlife_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/pasture_client_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
