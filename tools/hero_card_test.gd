@@ -219,8 +219,26 @@ func run():
  g.units.erase(13)
  await redraw(g)
  check(deck.buttons.size()==1 and not deck.focus_prophet(13),"Removed Prophet still selectable")
+ # Unlimited recruits use bounded pages; every living own Prophet retains
+ # an individual selectable portrait, including the last overflow entry.
+ g.units=g.units.duplicate()
+ for id in range(20,30):g.units[id]=[id,"prophet",0,20.,30.,0.,0.,75,100,0]
+ await redraw(g)
+ check(deck.buttons.size()<=5 and deck.buttons.back()[1]==["prophet_next"],"Large spellbook portrait strip is not bounded")
+ var visited={}
+ for n in 8:
+  var rects=deck.hero_strip_rects()
+  for item in rects:
+   if int(item[1])>0:
+    click.position=item[0].get_center()
+    check(deck.press_hero_strip(click) and g.selected==[item[1]],"Wrong Prophet selected from paged portrait")
+    visited[item[1]]=true
+  click.position=rects.back()[0].get_center()
+  check(deck.press_hero_strip(click),"Portrait pager missing")
+  await redraw(g)
+ check(visited.size()==10,"Not all deployed Prophets reachable")
  g.state.erase("hero")
  check(not deck.hotkey(key),"Old packet without a locator must remain valid")
  g.hud.free()
- if not failures:print("Pass: all 37 generated leader portraits, local Prophet, single and double-click HUD input, health, F7, leadership, transport, queue and isolation")
+ if not failures:print("Pass: all 37 generated leader portraits, local Prophet paging, individual single and double-click HUD input, health, F7, leadership, transport, queue and isolation")
  quit(int(failures>0))

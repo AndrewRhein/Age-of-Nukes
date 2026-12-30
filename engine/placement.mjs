@@ -1,4 +1,5 @@
 import {N,cell,types} from './sim.mjs'
+import {liveConstructionReason} from './roster.mjs'
 import {barrier,lineQuote} from './barriers.mjs'
 import {quote,point,refresh} from './oil.mjs'
 import {housingKind,housingPlanner,housingQuote} from './housing_planner.mjs'
@@ -113,8 +114,10 @@ export class PlacementView{
   return {linked:sections.some(o=>o.linked),pumps:offline.filter(o=>o.linked).length,gain:player.flow-before}
  }
  check({k,x,y,start,turn,request}){
-  this.prepare()
   const pt=this.snap(k,x,y,k==='airport'?turn&3:0),end=cell(pt.x,pt.y)
+  const retired=liveConstructionReason(k)
+  if(retired)return {check:k,request,start:start||0,...pt,valid:false,reason:retired,uncertain:false}
+  this.prepare()
   const hidden=j=>this.vis[j]!==255
   let result,uncertain=false
   if(this.housingPlanner&&housingKind(k)&&start){

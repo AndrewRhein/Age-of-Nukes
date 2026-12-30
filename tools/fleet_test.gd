@@ -13,6 +13,23 @@ class Fleet extends "res://visuals.gd":
   unit_defs={"cargo":{"size":1.,"sea":true},"ship":{"size":1.,"sea":true}}
   db={"catalog":{"cargo":hull,"ship":hull},"types":unit_defs,"nations":[]}
 
+# Stand-ins only for this test; verify the real rig transform path, not a
+# competing aircraft art source. Authored mesh/gear checks remain in kit_test.
+class Airframes extends "res://visuals.gd":
+ func _init(parent):
+  scene=parent
+  roster=[{"civ":0}]
+  var mesh=BoxMesh.new()
+  mesh.size=Vector3(4.,.4,4.)
+  meshes=[mesh]
+  team_mats=[ShaderMaterial.new()]
+  shades=[StandardMaterial3D.new(),StandardMaterial3D.new()]
+  var hull={"kit":true,"s":1.,"footprint":[4.,4.],"turret":false,
+   "frames":[[[0,0,0,0]]],"keys":["body"]}
+  unit_defs={"bomber":{"size":1.,"air":true,"facility":"airport"}}
+  db={"catalog":{"bomber":hull,"airport":{"hangar_mouth":[-2.7,.14,0]}},"types":unit_defs,"nations":[]}
+ func update_kit(_rig,_u,_d,_seat,_air,_time,_action):pass
+
 class Selection extends "res://main.gd":
  func refresh():pass
  func band(u):return [Vector2(u[3],u[4]),0.]
@@ -179,13 +196,18 @@ func check_picking():
   u[3]=x
   u[4]=x
   game.units[id]=u
-  var alt=1. if id==13 else 4.8 # A low approach, still visible.
+  var alt=1. if id==13 else 6. # A low approach, still visible.
   game.vis.objs[id]={"root":{"position":Vector3(x,0.,x)},"body":{"position":Vector3.UP*alt}}
- var click=game.screen(Vector2(107.,107.),4.8)-Vector2(0,.86*24.49*.4*game.zoom)
+ var click=game.screen(Vector2(107.,107.),6.)-Vector2(0,.86*1.15*24.49*.4*game.zoom)
  game.choose(click,true)
  check(game.selected==[10,11,13],"Double click followed aircraft shadows: "+str(game.selected))
  game.select_box(Rect2(Vector2.ZERO,game.size),false)
  check(game.selected==[10,11,13],"Box missed a visible plane")
+ # A click on the enlarged edge must survive the same fast column cull.
+ game.vis.lengths.jet=true
+ var plane_edge=21.*1.15*game.zoom
+ check(game.pick(click+Vector2(plane_edge*.99,0.))==10,"Enlarged aircraft edge missed")
+ check(game.pick(click+Vector2(plane_edge*1.01,0.))==-1,"Aircraft hit area exceeded enlarged size")
  # Camera shortcuts should frame the flying model and the point under it.
  var jet=game.units[10]
  var field=Rect2(0,32,game.size.x,game.size.y-game.panel_y-32)
@@ -193,7 +215,7 @@ func check_picking():
  var rig=game.vis.objs[10]
  # Flight interpolation can put the aircraft ahead of the last snapshot.
  rig.root.position=Vector3(107.25,0.,106.5)
- game.zoom=2.2
+ game.zoom=1.632
  game.center_on(jet)
  var sky=game.band(jet)[0]
  var foot=game.proj(rig.root.position)
@@ -230,8 +252,8 @@ func check_picking():
   jet[14]=pose
   game.center_on(jet)
   var base=Vector2(jet[3],jet[4])
-  check(game.band(jet)[0].is_equal_approx(game.screen(base,2.47)),"Unrendered approach assumed cruise height")
-  check(game.screen(base,2.47*.5).is_equal_approx(mid),"Offscreen approach lost its ground reference")
+  check(game.band(jet)[0].is_equal_approx(game.screen(base,3.07)),"Unrendered approach assumed cruise height")
+  check(game.screen(base,3.07*.5).is_equal_approx(mid),"Offscreen approach lost its ground reference")
  jet[13]=true
  game.center_on(jet)
  check(game.screen(Vector2(jet[3],jet[4])).is_equal_approx(mid),"Lifted a landed jet")
@@ -361,6 +383,30 @@ func check_ships():
   check(not rig.trail.visible,"Wake did not settle")
  for rig in vis.objs.values():rig.root.free()
 
+func check_airframes():
+ var vis=Airframes.new(root)
+ var u=row(1,"bomber")
+ u[13]=true
+ vis.update(u,.016,0.,true)
+ var rig=vis.objs[1]
+ var scale=rig.body.scale.x
+ check(is_equal_approx(rig.body.position.y,.14),"Parked aircraft moved off the apron")
+ check(scale*2.<=1.171,"Larger bomber clips the runway opening")
+ u[13]=false
+ vis.update(u,.016,1.,true)
+ check(absf(rig.body.position.y-6.)<=.05,"Cruising rig did not rise to new height")
+ check(is_equal_approx(rig.body.scale.x,vis.air_size("bomber")/4.),"Larger bomber did not reach full cruise scale")
+ check(rig.body.scale.x>scale,"Larger model never left taxi scale")
+ u[14]=.98
+ vis.update(u,.016,2.,true)
+ check(rig.body.position.y<.18 and is_equal_approx(rig.body.scale.x,scale),"Approaching bomber does not settle into the existing taxi clearance")
+ u[14]=2.
+ u[13]=true
+ vis.update(u,.016,3.,true)
+ check(is_equal_approx(rig.body.position.y,0.) and is_equal_approx(rig.body.scale.x,vis.air_size("bomber")/4.),"Open-ground landing lost full model scale")
+ check(vis.db.catalog.bomber.s==1. and vis.db.catalog.bomber.footprint==[4.,4.],"Shared source model was mutated")
+ rig.root.free()
+
 func _init():
  call_deferred("run")
 
@@ -370,5 +416,6 @@ func run():
  check_tiles()
  check_diagonals()
  check_ships()
+ check_airframes()
  if not failures:print("Pass: pointer hits, flight framing, diagonal gates and walls, ordered selections, static and animated tiles, ship motion, cargo scale and shared wakes")
  quit(1 if failures else 0)

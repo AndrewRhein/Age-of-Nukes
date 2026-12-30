@@ -2,6 +2,8 @@
 // HP only. No real-world force, weapon, or biological model is used.
 import {localInvoker} from './invocation.mjs'
 import {types} from './roster.mjs'
+import {COOLDOWN,owner,cooldown,blocked,startCooldown,eventId} from './prophet_spells.mjs'
+export {COOLDOWN}
 export const KEY='prophetSurge'
 export const RADIUS=14
 export const DOME=5
@@ -11,18 +13,17 @@ export const REACTION=22
 export const PUSH_TICKS=6
 export const PUSH=3
 export const DAMAGE=28
-export const COOLDOWN=240
-const busy=(w,u)=>u?.surgeReaction&&u.surgeReaction.end>w.tick
-const owner=(w,p,u)=>localInvoker(w,p)&&u?.k==='prophet'&&u.i===p.id&&u.hp>0&&!u.inside&&!p.dead&&w.win===-1
 export function report(w,p,u){
  if(!owner(w,p,u))return null
- return {radius:RADIUS,charge:u.surgeCast?Math.max(0,u.surgeCast.release-w.tick):0,cooldown:Math.max(0,(u.surgeReady??0)-w.tick),ready:!u.surgeCast&&(u.surgeReady??0)<=w.tick&&!busy(w,u)}
+ const reason=blocked(w,p,u)
+ return {radius:RADIUS,charge:u.surgeCast?Math.max(0,u.surgeCast.release-w.tick):0,cooldown:cooldown(w,p,u),ready:!reason,reason}
 }
 export function cast(w,p,u){
  if(!owner(w,p,u))return false
- if(!report(w,p,u).ready){w.note(p.id,'Dome Surge is recharging or already charging.');return false}
+ const why=blocked(w,p,u)
+ if(why){w.note(p.id,why);return false}
  const start=w.tick,release=start+WARMUP
- const event={id:u.id+':'+start,caster:u.id,seat:p.id,x:u.x,y:u.y,start,release,end:release+WAVE+REACTION+5,radius:RADIUS,dome:DOME,wave:WAVE,hit:[],canceled:false}
+ const event={id:eventId(w,u),caster:u.id,seat:p.id,x:u.x,y:u.y,start,release,end:release+WAVE+REACTION+5,radius:RADIUS,dome:DOME,wave:WAVE,hit:[],canceled:false}
  // Charged aura is centered on the actual stationary caster; queued
  // movement is not accepted until the local ability is released/canceled.
  w.idle(u)
@@ -76,7 +77,7 @@ export function advance(w,damage){
     e.canceled=true;e.end=w.tick+4;if(caster?.surgeCast?.id===e.id)delete caster.surgeCast;continue
    }
    if(w.tick<e.release)continue
-   delete caster.surgeCast;caster.surgeReady=w.tick+COOLDOWN;e.released=true
+   delete caster.surgeCast;startCooldown(w,caster);e.released=true
    w.note(p.id,'Dome Surge released.')
   }
   if(w.tick>=e.release+WAVE)continue

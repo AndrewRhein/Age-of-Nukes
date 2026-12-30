@@ -48,6 +48,10 @@ var roster
 var local_seat=-1
 var mini
 var forest
+# Use the optional area-filtered texture only for the current, explicitly
+# fully revealed map. The fogged chart keeps its existing texture path.
+var minimap_all_visible=false
+var minimap_source_current=false
 var wells={}
 var scouted_wells=null
 
@@ -58,6 +62,8 @@ class Forest:
  var texture: ImageTexture
  var trees={}
  var canopy_color: Color
+ var filtered: ImageTexture
+ var filter_dirty=true
 
  func _init(terrain,resources,desert):
   image=terrain
@@ -75,7 +81,27 @@ class Forest:
   var color=canopy_color if standing else entry[1]
   if image.get_pixelv(entry[0])==color:return false
   image.set_pixelv(entry[0],color)
+  filter_dirty=true
   return true
+
+ # Native trilinear minification before the diamond transform reduces
+ # fine tree/shore aliasing. Keep the source texture intact for fogged
+ # charts. Build lazily only after actual observed forest changes.
+ static func minified_image(source:Image)->Image:
+  var down=source.duplicate()
+  down.convert(Image.FORMAT_RGBA8)
+  var edge=mini(184,roundi(source.get_width()*.87))
+  down.resize(edge,edge,Image.INTERPOLATE_TRILINEAR)
+  return down
+
+ func prefiltered():
+  if not filter_dirty and filtered:return filtered
+  var down=minified_image(image)
+  # This small texture changes only with the observed source image.
+  # Retained chart draw commands keep the previous image until redrawn.
+  filtered=ImageTexture.create_from_image(down)
+  filter_dirty=false
+  return filtered
 
  func update(packet):
   var changed=false
@@ -349,6 +375,8 @@ var mapn=208
 func resize_map(n):
  mapn=n
  RenderingServer.global_shader_parameter_set("map_edge",float(n))
+ minimap_all_visible=false
+ minimap_source_current=false
  shade=null
  fog.set_image(clear_sky())
 func clear_sky():
@@ -373,9 +401,33 @@ func launcher_length(f):
  if rig and rig.has("length"):return float(rig.length)
  return 1.
 
+# Require both exact current sight and a completely transparent native
+# veil. A single remembered/unexplored cell, invalid/missing map, or
+# inconsistent packet fails closed. The byte count cheaply rejects
+# ordinary partial fog before scanning alpha, and no filtering is done.
+func classify_minimap_visibility(sight,overlay):
+ minimap_all_visible=false
+ if not minimap_source_current:return
+ var dimensions=Vector2i(mapn,mapn)
+ if not sight or not overlay or sight.get_size()!=dimensions or overlay.get_size()!=dimensions:return
+ if sight.get_format()!=Image.FORMAT_L8 or overlay.get_format()!=Image.FORMAT_LA8:return
+ if sight.get_data().count(255)!=mapn*mapn:return
+ minimap_all_visible=not overlay.get_used_rect().has_area()
+
+func minimap_prefilter():
+ if not minimap_source_current or not minimap_all_visible or not forest or forest.image.get_size()!=Vector2i(mapn,mapn):return null
+ return forest.prefiltered()
+
+func install_minimap(terrain_image,resources,dry):
+ minimap_all_visible=false
+ forest=Forest.new(terrain_image,resources,dry)
+ mini=forest.texture
+ minimap_source_current=forest.image.get_size()==Vector2i(mapn,mapn)
+
 # The same maps, already unpacked by intake.gd.
 func show_fog(sight,light,overlay):
  visibility=sight
+ classify_minimap_visibility(sight,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  fog.update(light)
@@ -385,12 +437,15 @@ func set_fog(b64,mask):
  var img=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,Marshalls.base64_to_raw(b64))
  visibility=img
  var overlay=Image.create_from_data(mapn,mapn,false,Image.FORMAT_LA8,Marshalls.base64_to_raw(mask))
+ classify_minimap_visibility(img,overlay)
  if shade:shade.update(overlay)
  else:shade=ImageTexture.create_from_image(overlay)
  img.generate_mipmaps()
  fog.update(img)
 
 const Figures=preload("res://figures.gd")
+const PastureFigures=preload("res://pasture_figures.gd")
+var pasture
 var animals={}
 func walk_figure(actor,moving,time):
  for index in actor[1].size():
@@ -405,15 +460,26 @@ func wildlife(rows,dt,time):
   if not animals.has(id):
    var node=Node3D.new()
    scene.add_child(node)
-   var actor=Figures.new().figure(node,v.k)
+   var actor
+   if v.k in ["horse","cow"]:
+    if not pasture:pasture=PastureFigures.new()
+    actor=pasture.figure(node,v.k,id)
+   else:actor=Figures.new().figure(node,v.k)
    animals[id]=[node,actor]
    node.position=Vector3(v.x,0,v.y)
-   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
+   if v.k=="horse":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.57)
+   elif v.k=="cow":
+    actor[0].rotation.y=-v.angle
+    add_shadow(node,1.55,.76)
+   else:add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
   var animal=animals[id]
   var blend=1.-exp(-dt*18.)
   animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
   animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
-  walk_figure(animal[1],v.move,time+id)
+  if animal[1].size()>2:pasture.animate(animal[1],v.move,time,throttle)
+  else:walk_figure(animal[1],v.move,time+id)
  for id in stale:
   stale[id][0].queue_free()
   animals.erase(id)
@@ -428,6 +494,8 @@ func observe_surge(events:Array,reactions:Array,corrected=false):
  fx.surge.observe(events,corrected)
 
 func reset():
+ minimap_all_visible=false
+ minimap_source_current=false
  surge_reactions.clear()
  surge_tick=0.
 
@@ -502,8 +570,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  hills_usec=Time.get_ticks_usec()-t0
  var mi=Terrain.minimap(raw,mapn,paint,relief)
  Terrain.cliff_marks(mi,info.get("cliffs",[]))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
+ install_minimap(mi,info.nodes,desert)
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -661,7 +728,7 @@ func add_shadow(parent,sx,sz,box=false):
 
 # Keep the contributor's baked sheet at strategic zoom. The same kind and
 # depletion stage select a depth-writing mesh at normal and close zoom.
-var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-sprites.json"))
+var nature=JSON.parse_string(FileAccess.get_file_as_string("res://data/nature-derived-sprites.json"))
 var grove
 var detailed_nature=true
 # A pan retires one strip before drawing the next. Keep a bounded set of
@@ -671,7 +738,7 @@ var spare_plants=[]
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():
- textures.nature=load("res://art/nature.png")
+ textures.nature=load("res://art/%s.png"%str(nature.texture))
  # Match sprite.gdshader's alpha cutoff. Keep one bit per atlas pixel
  # and avoid a texture readback during hover or on each zoom change.
  nature_mask.create_from_image_alpha(textures.nature.get_image(),.32)
@@ -870,14 +937,17 @@ func lot(model,x,y):
 
 # Real overall length in meters, rotors included. Display size grows with
 # the 0.55 power of length so a bomber reads larger than a fighter without
-# covering a city block. Reduce fixed wings together, leaving rotors
-# and drones at their existing scale.
+# covering a city block. Match the playtest's larger fixed-wing silhouettes
+# relative to the previous 85% size ladder; retain rotor/drone sizes.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
  "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
+const FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
+static func air_growth(k):
+ return 1.20 if k in ["bomber","heavyBomber"] else 1.15 if k in FIXED_WINGS else 1.
 static func air_size(k):
- var scale=1. if k in ["apache","lift","drone","strikeDrone"] else .85
- return 2.05*scale*pow(AIR_LENGTH[k]/19.,.55)
+ var scale=.85 if k in FIXED_WINGS else 1.
+ return 2.05*scale*air_growth(k)*pow(AIR_LENGTH[k]/19.,.55)
 
 # Display-only multipliers relative to the previous live rig (not collision).
 # Fishing vessels grow more than the military fleet; cargo remains restrained.
@@ -1103,8 +1173,8 @@ func update(u,dt,time,instant=false):
   if air:altitude=plane_height(approach,altitude)
   var flare=smoothstep(.52,1.,approach)
   var pitch=.105*rotate+.115*flare-.085*sin(PI*approach)
-  if air and not instant and not rig.first and approach==0. and b.position.y<4.72:
-   pitch+=.16*(1.-b.position.y/4.8)
+  if air and not instant and not rig.first and approach==0. and b.position.y<PLANE_HEIGHT-.08:
+   pitch+=.16*(1.-b.position.y/PLANE_HEIGHT)
    q=1.-exp(-dt*3.)
   b.rotation.z=lerpf(b.rotation.z,pitch,ease)
   rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
@@ -1952,7 +2022,7 @@ func lay_gun(rig,f,amount):
  if model.has("trunnion"):
   var ring=rig.parts[model.keys.find("turret")]
   var joint=model.trunnion
-  var target=Vector3(f.tx,f.get("height",PLANE_HEIGHT) if f.get("toAir",false) else .52,f.ty)
+  var target=Vector3(f.tx,event_display_height(f,PLANE_HEIGHT) if f.get("toAir",false) else .52,f.ty)
   var delta=rig.body.to_local(target)-ring.position
   rig.gun=lerp_angle(rig.gun,rig.yaw+atan2(delta.z,delta.x),amount)
   ring.rotation.y=rig.yaw-rig.gun
@@ -1969,7 +2039,7 @@ func lay_gun(rig,f,amount):
  var delta=Vector3(f.tx,0,f.ty)-weapon.global_position
  rig.gun=lerp_angle(rig.gun,atan2(delta.z,delta.x),amount)
  weapon.rotation.y=rig.yaw-rig.gun
- var alt=f.get("height",4.8) if f.get("toAir",false) else .52
+ var alt=event_display_height(f,PLANE_HEIGHT) if f.get("toAir",false) else .52
  var pitch=atan2(alt-weapon.global_position.y,Vector2(delta.x,delta.z).length())
  weapon.rotation.z=lerpf(weapon.rotation.z,clampf(pitch,-.43,.65),amount)
 
@@ -2018,7 +2088,17 @@ func defense_tip(rig,k):
  return null
 
 # Also used by the camera before an offscreen plane has a rendered rig.
-const PLANE_HEIGHT=4.8
+const PLANE_HEIGHT=6.
+# Simulation packets use the old presentation height to identify a cruising
+# fixed-wing plane. Remap it only at the rendering boundary; leave lower
+# helicopters and explicit drone heights as reported. Old replay data and
+# synthetic model-study events continue to work without a protocol change.
+const LEGACY_PLANE_HEIGHT=4.8
+static func event_display_height(f,fallback):
+ var height=float(f.get("height",fallback))
+ if is_equal_approx(height,LEGACY_PLANE_HEIGHT):return PLANE_HEIGHT
+ if f.get("sky",false) and f.get("boom",false) and f.get("k","") in FIXED_WINGS:return PLANE_HEIGHT
+ return height
 static func plane_approach(pose:float)->float:
  return clampf(pose-4. if pose>=3.5 else pose,0.,1.)
 static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:

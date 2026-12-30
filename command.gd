@@ -69,8 +69,8 @@ var illustrations={}
 var engineering=false
 const KEYS="QWERTASDYJZCVKNMU"
 const MARK={"airstrike":9,"standDown":12,"fish":0,"lock":21,"unlock":13,"designate":9,"confirmStrike":3,"disarm":12,"reloadSilo":14,"dive":3,"surface":14,"bombard":9,"layMine":3,"aggressive":9,"defensive":21,"stand":22,"passive":12,"guardUnit":23,"follow":4,"patrol":11,"unload":13,"engineering":10,"orders":9,"vision":14,"armorTech":21,"sensors":14,"hq":15,"army":23,"workers":10,"idle":14,"attack":9,"stop":12,"rally":13,"center":11,"map":11,"guns":18,"tools":19,"ind":16,"avi":17,"homebase":15,"production":16,"trade":5,"next":24,"inspect":14,"clear":12}
-const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Headquarters","map":"Map filter","production":"Next producer","clear":"Clear selection"}
-const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Select your headquarters and center the camera.","map":"Cycle between all, military and economy views.","production":"F8 cycles projects. Shift-click or Shift+F8 locates waiting queues. Ctrl+F8 locates idle facilities.","clear":"Deselect the current group."}
+const NAMES={"fish":"Fish here","army":"Select army","workers":"Select workers","idle":"Next idle worker","attack":"Attack-move","stop":"Stop","rally":"Set rally point","center":"Center selection","homebase":"Town Center / Capital","map":"Map filter","production":"Next producer","clear":"Clear selection"}
+const HINTS={"fish":"Gather 2 Food per second here. Move or stop to end fishing.","army":"Select every military unit on your side.","workers":"Select every worker.","idle":"Jump to the next available worker.","attack":"Click a destination to advance and engage enemies.","stop":"Halt the selected units.","rally":"Click a destination for newly trained units. Right-clicking terrain also sets a rally point.","center":"Move the camera to this selection.","homebase":"Find your capital or a completed town center.","map":"Cycle between all, military and economy views.","production":"F8 cycles projects. Shift-click or Shift+F8 locates waiting queues. Ctrl+F8 locates idle facilities.","clear":"Deselect the current group."}
 var g
 var h
 var db
@@ -86,7 +86,8 @@ var shortcuts={}
 var own=[]
 var hero_snapshot=null
 var hero_seat=-1
-var prophet_id=0
+var prophet_ids=[]
+var prophet_strip_page=0
 var production=[]
 var construction=[]
 var installations=[]
@@ -209,6 +210,9 @@ func reset():
  buttons=[]
  shortcuts={}
  roster_page=0
+ prophet_strip_page=0
+ hero_snapshot=null
+ prophet_ids=[]
  mode=0
  last_tick=-1
  last_idle=0
@@ -443,6 +447,11 @@ func icon(k,r,civ=-1,dim=false):
   rect(r.end.x-13,r.position.y+6,11,4,Color("eb6651"))
   rect(r.end.x-10,r.position.y+3,4,11,Color("eb6651"))
 
+# Common presentation name; the capital and expansion remain distinct
+# authoritative types with their original prices, availability and rules.
+static func civic_center_label(k,fallback:String)->String:
+ return "Town Center (Capital)" if k=="hq" else "Town Center" if k=="townCenter" else fallback
+
 func name_for(k,civ=-1):
  if k=="prophetPage":return "Next spellbook page"
  if k=="prophetSurge":return "Dome Surge"
@@ -461,7 +470,7 @@ func name_for(k,civ=-1):
  if k in InvokerPaint.NAMES:return InvokerPaint.NAMES[k]
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
- return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
+ return civic_center_label(k,db.types[k].names[faction if civ<0 else civ]) if db.types.has(k) else NAMES.get(k,k)
 func update_data():
  # A snapshot can change sight, remove a node or restore one during
  # replay, even at the same tick. Rebuild each layer only when drawn.
@@ -545,7 +554,8 @@ func order_blocked(k):
  if not civic_review() and (k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k=="repeatWorkers"):return "This civic option is disabled pending review."
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
-  return "" if ProphetPaint.selected(g) and group.size()==1 else "Select your own living Prophet in Standard Solo."
+  if not ProphetPaint.selected(g) or group.size()!=1:return "Select your own living Prophet in Standard Solo."
+  return "" if k=="prophetPage" else ProphetPaint.surge_reason(g)
  if k in InvokerPaint.ORDERS:
   var charter=k in ["sanctuaryCharter","sanctuaryCancel","sanctuaryArchive","sanctuaryArchiveCancel"]
   var current=InvokerPaint.selected(g,"university" if charter else "invoker")
@@ -598,6 +608,7 @@ func spec(k,civ=-1):
  if not specs.has(key):specs[key]=d.merged(d.national[str(c)],true)
  return specs[key]
 func offered(k):
+ if k=="fieldRepair":return false
  if db.types[k].get("municipal",false) and not g.session.get("municipalWorks",false):return false
  if db.types[k].get("freightResearch",false) and not g.session.get("freightResearch",false):return false
  var d=db.types[db.types[k].line] if db.types[k].has("line") else db.types[k]
@@ -606,6 +617,7 @@ func offered(k):
 func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
 func blocked(k):
+ if construction_retired(k):return "Field repair stations are no longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
  if g.state.locks.has(k):return g.state.locks[k]
@@ -825,14 +837,63 @@ func chrome():
    h.draw_colored_polygon([pt,pt+v*dist,pt+v.orthogonal()*8.+v*8.],tint)
    h.draw_line(pt+v*dist,pt-v.orthogonal()*8.+v*8.,tint,1.)
 
+# Retired player-facing construction choices keep their authoritative IDs
+# and art for existing saves and authored scenarios. The normal match UI
+# must not offer new placement or let a stale shortcut enter that mode.
+static func construction_retired(k)->bool:
+ return k=="fieldRepair"
+
 # Shared ordering for the worker tabs and the quick finder. Keep replacement
 # headquarters at the end of the Military tab so existing hotkeys do not shift.
 func construction_slots(category,rebuild_hq):
  var slots=[]
  for k in db.types:
   var d=db.types[k]
-  if d.get("b",false) and k!="hq" and d.category==CATEGORIES[category]:slots.append(k)
+  if d.get("b",false) and k!="hq" and not construction_retired(k) and d.category==CATEGORIES[category]:slots.append(k)
  if category==1 and rebuild_hq:slots.append("hq")
+ return slots
+
+# Compress only direct one-successor research chains at the same producer.
+# The full research atlas remains discoverable, and the authoritative order
+# list still decides what a building may actually enqueue. Anchor a chain
+# at its original roster slot rather than moving its next step to the end.
+func production_slots(u):
+ var available=u[17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+ var train_order=spec(u[1]).get("train",[])
+ var successors={}
+ for k in train_order:
+  var d=db.types.get(k,{})
+  var prior=d.get("study","")
+  if not d.get("tech",false) or not prior in train_order:continue
+  var p=db.types.get(prior,{})
+  if not p.get("tech",false) or p.get("facility","")!=d.get("facility",""):continue
+  if not successors.has(prior):successors[prior]=[]
+  successors[prior].append(k)
+ var child_of={}
+ for prior in successors:
+  if successors[prior].size()==1:child_of[successors[prior][0]]=prior
+ var slots=[]
+ var completed=g.state.get("tech",{})
+ for k in train_order:
+  if child_of.has(k):continue
+  var chain=[k]
+  var last=k
+  while successors.get(last,[]).size()==1:
+   var next=successors[last][0]
+   if next in chain:break
+   chain.append(next)
+   last=next
+  if chain.size()==1:
+   if k in available:slots.append(k)
+   continue
+  for step in chain:
+   if completed.get(step,false):continue
+   if step in available:slots.append(step)
+   break
+ # Site-specific dynamic commands (e.g. age advancement or Prophet) remain
+ # in their original received order; never fabricate a backend action.
+ for k in available:
+  if not k in train_order:slots.append(k)
  return slots
 
 func actions():
@@ -874,7 +935,7 @@ func actions():
    slots=["clear","demolition","buildPriority"]
    title="Construction"
   elif group.size()==1 and annex_available(unit):
-   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   slots=production_slots(unit) if unit[17] else ["clear"]
    slots.append("demolition")
    var a=site_annex(unit)
    if a.kind:
@@ -886,7 +947,7 @@ func actions():
    title="Depot services"
    suffix="Installing" if a.left>0 else "Annex open" if a.kind else "Choose one"
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.sanctuary(unit) and not unit[9] and not g.over():
-   slots=unit[17].duplicate() if unit[17] else ["clear"]
+   slots=production_slots(unit) if unit[17] else ["clear"]
    if "invoker" in slots:slots.append("rally")
    slots.append("demolition")
    slots.append("sanctuaryCharter")
@@ -901,14 +962,14 @@ func actions():
    slots=FantasyVFX.orders().slice(prophet_page*8,(prophet_page+1)*8)
    slots.append_array(["prophetSurge","prophetPage","stop","vision"])
    title="Prophet"
-   suffix="Visual tests %d/2"%(prophet_page+1)
+   suffix="Test spells %d/2"%(prophet_page+1)
   elif group.size()==1 and InvokerPaint.local(g) and InvokerPaint.faith(unit) and not g.over():
    slots=InvokerPaint.SPELLS.filter(func(k):return InvokerPaint.faith(unit).options.has(k))+["invokerCancel","stop","vision"]
    title="Invoker"
    suffix="Faith"
   elif unit[1]=="university" and not unit[9] and g.state.has("wonder") and group.size()==1:
    # Keep the command available after the last technology is researched.
-   slots=unit[17].duplicate()
+   slots=production_slots(unit)
    slots.append("wonder")
    slots.append("demolition")
    title="University"
@@ -935,7 +996,7 @@ func actions():
    title="Market"
    suffix="Shift  ×5"
   elif producers:
-   slots=producers[0][17].filter(func(k):return not db.types.get(k,{}).get("freightResearch",false) or g.session.get("freightResearch",false))
+   slots=production_slots(producers[0])
    if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
    if producers[0][1]=="airport":
@@ -1709,7 +1770,7 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
- if FantasyVFX.id_from_order(k)!="":message="Preview the named fantasy effect at visible ground. No damage, healing or gameplay changes."
+ if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Shared 15-second recharge for this Prophet; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
  if k=="prophetSurge":message="Charge and burst a huge circular fantasy wave around the Prophet. Enemy ground units take game damage and are knocked back; riflemen fall and recover."
  if k in CIVIC_POWERS and g.state.has("civic"):
@@ -1738,7 +1799,7 @@ func tooltip(fields):
  if k=="wonder":message=wonder_price()+"   ·   Public site"
  if g.state.has("commandFocus"):
   if k=="army":message="Select all except the crowned tank or its transport."
-  if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
+  if k=="homebase":message="%s finds your capital or town center. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
@@ -1767,6 +1828,10 @@ func tooltip(fields):
   var timing="Base work: %ds"%roundi(spec(k).time)
   if not d.get("b",false) and not d.get("tech",false):timing+=" · Population: %d"%int(d.get("pop",1))
   sections.append({"text":timing,"tone":"body"})
+  var pair=CommandCard.research_pair(d.get("facility",""),db.types)
+  if k in pair and not annex_available(unit):
+   var stage=pair.find(k)+1
+   sections.append({"text":"Research step %d of %d. "%[stage,pair.size()]+("The next step replaces this button after completion." if stage==1 else "Previous step: "+name_for(pair[0])+" (completed). Final step."),"tone":"body"})
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
@@ -2002,8 +2067,12 @@ func tactical_map():
  h.draw_polyline(map_shape,BLACK,7.,true)
  h.draw_polyline(map_shape,BRASS,3.5,true)
  h.draw_set_transform_matrix(Transform2D(Vector2(scale_x,scale_y),Vector2(-scale_x,scale_y),map_shape[0]))
- h.draw_texture(g.vis.mini,Vector2.ZERO)
- if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
+ var filtered=g.vis.minimap_prefilter() if g.vis is Object and g.vis.has_method("minimap_prefilter") else null
+ if filtered:
+  h.draw_texture_rect(filtered,Rect2(Vector2.ZERO,Vector2.ONE*float(g.vis.mapn)),false)
+ else:
+  h.draw_texture(g.vis.mini,Vector2.ZERO)
+  if g.vis.shade:h.draw_texture(g.vis.shade,Vector2.ZERO)
  h.draw_set_transform(Vector2.ZERO)
  if g.state.has("hill"):
   var radius=g.state.hill.radius*sqrt(2.)
@@ -2151,29 +2220,40 @@ static func hero_face_region(number:int)->Rect2:
 
 # Match the current immutable snapshot only once, rather than searching the
 # unit table during every hover/paint. Recheck the row at the instant of use.
-func deployed_prophet():
- if not g.session.get("invoker",false) or g.session.get("online",false):return null
+func deployed_prophets():
+ if not g.session.get("invoker",false) or g.session.get("online",false):return []
  var seat=int(g.session.get("seat",-1))
  if not is_same(hero_snapshot,g.units) or hero_seat!=seat:
   hero_snapshot=g.units
   hero_seat=seat
-  prophet_id=0
+  prophet_ids=[]
   for u in g.units.values():
    if u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9]:
-    prophet_id=int(u[0])
-    break
- var u=g.units.get(prophet_id)
+    prophet_ids.append(int(u[0]))
+  prophet_ids.sort()
+ return prophet_ids.filter(func(id):return eligible_prophet(id)!=null)
+
+func eligible_prophet(id):
+ if not g.session.get("invoker",false) or g.session.get("online",false):return null
+ var u=g.units.get(id)
  return u if u and u[1]=="prophet" and g.own(u) and u[7]>0 and not u[9] else null
 
-# Align the bottom of the larger portraits with the numbered group and
-# camera hotkeys. Reserve no battlefield area if the strip is hidden.
+# Align portraits with the hotkeys. Large numbers use a bounded pager so
+# every Prophet can be selected without covering the battlefield/minimap.
 func hero_strip_rects():
  if not g.has_method("group_controls_allowed") or g.page!="game" or not g.group_controls_allowed() or g.session.get("stress",false):return []
  var y=g.size.y-g.panel_y-80.
  var cards=[]
  if hero_card_available():cards.append([Rect2(300,y,62,74),0])
- var prophet=deployed_prophet()
- if prophet:cards.append([Rect2(300+cards.size()*66,y,62,74),int(prophet[0])])
+ var prophets=deployed_prophets()
+ var available=maxi(2,mini(4,floori((g.size.x-300.-220.)/66.)-cards.size()))
+ var overflow=prophets.size()>available
+ var per_page=available-1 if overflow else available
+ var pages=maxi(1,ceili(float(prophets.size())/per_page))
+ prophet_strip_page=posmod(prophet_strip_page,pages)
+ for id in prophets.slice(prophet_strip_page*per_page,(prophet_strip_page+1)*per_page):
+  cards.append([Rect2(300+cards.size()*66,y,62,74),id])
+ if overflow:cards.append([Rect2(300+cards.size()*66,y,62,74),-1,prophet_strip_page+1,pages])
  return cards
 
 func hero_strip_contains(at):
@@ -2186,13 +2266,14 @@ func press_hero_strip(e):
   if not item[0].has_point(e.position):continue
   if e.button_index==MOUSE_BUTTON_LEFT and not e.alt_pressed:
    if item[1]==0:focus_hero(e.double_click)
+   elif item[1]==-1:prophet_strip_page+=1;g.refresh()
    else:focus_prophet(int(item[1]),e.double_click)
   return true # all mouse buttons here are HUD, never ground orders/pings
  return false
 
 func focus_prophet(id,center=true):
- var u=deployed_prophet()
- if u and int(u[0])==id:
+ var u=eligible_prophet(id)
+ if u:
   focus_id(id,center)
   return true
  return false
@@ -2200,6 +2281,12 @@ func focus_prophet(id,center=true):
 func draw_hero_strip():
  for item in hero_strip_rects():
   if item[1]==0:hero_card(item[0])
+  elif item[1]==-1:
+   var r=item[0]
+   var hot=pressable(r,["prophet_next"],["hero_info","Prophets","Next portrait page · %d/%d"%[item[2],item[3]]])
+   frame(r,hot,false)
+   center("Next",r.position.x+3,r.position.y+31,r.size.x-6,14,IVORY)
+   center("%d/%d"%[item[2],item[3]],r.position.x+3,r.end.y-12,r.size.x-6,10,IVORY)
   else:
    var u=g.units.get(item[1])
    if u:prophet_card(item[0],u)
@@ -2218,7 +2305,9 @@ func card_face(portrait:Rect2,look:Dictionary,health:bool):
 
 func prophet_card(r,u):
  var id=int(u[0])
- var hint="%d / %d HP · Click to select; double-click to center on your Prophet."%[int(u[7]),int(u[8])]
+ var rstatus=ProphetPaint.surge_report(u)
+ var status=" · Spellbook ready" if rstatus.get("ready",false) else " · "+str(rstatus.get("reason","Awaiting spellbook status"))
+ var hint="%d / %d HP%s · Click to select; double-click to center."%[int(u[7]),int(u[8]),status]
  var hot=pressable(r,["prophet_portrait",id],["hero_info","Prophet",hint])
  frame(r,hot,id in g.selected)
  var portrait=Rect2(r.position+Vector2(4,3),Vector2(54,54))
@@ -2295,7 +2384,7 @@ func navigation_hint(k):
  if k=="idle":
   return "%s: next idle worker. %s: select all idle workers. %s: blocked routes."%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL)]
  if k=="homebase":
-  return "Select headquarters and center the camera: "+Hotkeys.label(g,"hq")+"."
+  return "Find your capital or town center and center the camera: "+Hotkeys.label(g,"hq")+"."
  return HINTS.get(k,"")
 
 func map_controls():
@@ -2310,7 +2399,7 @@ func map_controls():
   var tiptext="Map   ·   "+["All","Military","Economy"][mode] if k=="map" else "Production   ·   "+Hotkeys.label(g,"production") if k=="production" else NAMES[k]
   var help=navigation_hint(k)
   if k=="homebase":
-   tiptext="Headquarters   ·   %s   ·   %d producers"%[Hotkeys.label(g,"hq"),g.state.producers]
+   tiptext="Capital / Town Center   ·   %s   ·   %d producers"%[Hotkeys.label(g,"hq"),g.state.producers]
    help=g.desk.victory_help()+"  "+Hotkeys.label(g,"hq",Hotkeys.CTRL)+": visit objective."
   var hot=pressable(r,["do",k],["info",tiptext,help])
   frame(r,hot,k=="map" and mode!=0)
@@ -2471,6 +2560,7 @@ func press(e):
     if cmd[1]=="hero":focus_hero(e.double_click)
     else:activate(cmd[1],e.shift_pressed)
    "prophet_portrait":focus_prophet(int(cmd[1]),e.double_click)
+   "prophet_next":prophet_strip_page+=1;g.refresh()
    "jump":focus_id(cmd[1])
    "page":roster_page+=cmd[1]
    "select":
@@ -2519,7 +2609,7 @@ func activate(k,batch):
    g.dash_age=1.
   else:
    g.intent=k
-   flash("Visual only: choose visible ground. Right-click or Esc cancels.")
+   flash("Choose visible ground. Right-click or Esc cancels.")
   return
  if k in ANNEX_ORDERS:
   var why=order_blocked(k)
@@ -2900,6 +2990,7 @@ func tree_producer(k,sites):
 
 func tree_state(k,sites,queued={}):
  var d=db.types[k]
+ if construction_retired(k):return ["Built",""] if sites.has(k) else ["Unavailable","No longer available for construction."]
  var lock=g.state.locks.get(k,"")
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return ["Unavailable","Local Standard Solo/Watch only."]
  # A later starting era can grant tier flags even on a banned unit line.
@@ -2958,7 +3049,7 @@ func tree_grid(tab):
    var list=[]
    for k in db.types:
     var d=db.types[k]
-    if d.get("b",false) and d.category==group[0] and offered(k):list.append(k)
+    if d.get("b",false) and not construction_retired(k) and d.category==group[0] and offered(k):list.append(k)
    list.sort_custom(func(a,b):return int(db.types[a].age)<int(db.types[b].age))
    cols.append({"title":group[0],"site":"","list":list,"width":group[1]})
  # Rows per band: production tabs keep a building row above the unit row.
@@ -3189,7 +3280,7 @@ func node_box(r):
  return Rect2(Vector2(r.get_center().x-side*.5,r.position.y+(r.size.y-side-22)*.5).round(),Vector2(side,side).round())
 func tree_name(k):
  var d=db.types[k]
- return d.names[faction] if d.has("names") else d.name
+ return civic_center_label(k,d.names[faction] if d.has("names") else d.name)
 # Use drawn checks and dots so the legend works even without symbol fonts.
 func tree_mark(r,state):
  var middle=r.get_center()
@@ -3214,6 +3305,8 @@ func tree_node(k,r,sites,queued):
  var over=tree_tile(k,ib,sites,queued,st[0])
  var d=db.types[k]
  var label=tree_name(k)
+ # Keep the explicit capital distinction readable in narrow technology cells.
+ if k=="hq" and BOLD.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>r.size.x:label="Capital"
  if d.has("line"):label=tree_name(d.line)+"  "+["","II","III"][int(d.tier)]
  center(label,r.position.x,ib.end.y+14,r.size.x,11 if r.size.x<90 else 12,Color("8d9a9c") if st[0] in ["Locked","Unavailable"] else IVORY)
  return over

@@ -30,8 +30,8 @@ const cases={
  squad:async()=>{
   const r=await run(3,18,'squad')
   assert(r.synced,'Squad-token commands diverged between network clients')
-  assert(r.squad.every(q=>q.oneMarker&&q.queuedMarker&&q.anchorGone&&q.survivors===2&&q.moved),'Squad command or formation marker was lost: '+JSON.stringify(r.squad))
-  console.log('Pass: compact squad orders, one destination footprint, casualty, queued move and identical three-client WAN replay')
+  assert(r.squad.every(q=>q.facing&&q.oneMarker&&q.queuedMarker&&q.anchorGone&&q.survivors===2&&q.moved),'Squad command or formation marker was lost: '+JSON.stringify(r.squad))
+  console.log('Pass: compact squad orders, facing preview and destination footprint, casualty, queued move and identical three-client WAN replay')
  },
  wan:async()=>{
   const wan=await run(4,25,'wan')

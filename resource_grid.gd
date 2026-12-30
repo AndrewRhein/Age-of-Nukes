@@ -74,13 +74,13 @@ func visit(area:Rect2,vis,nodes,entering:bool):
     if entering:vis.plant(nodes[id])
     else:vis.remove(id)
 
-# At maximum scale, rotated oak branches and palm fronds can project
-# 51 pixels sideways. Include the full crown and the ground tolerance.
-func nearby(point:Vector2,detailed:bool)->Array:
- var bounds=Rect2(point-Vector2(54,22),Vector2(108,PAD+22))
- # On the distant sheet a felled trunk extends up to 89 pixels left
- # and 26 below its anchor. Look farther right and up for that anchor.
- if not detailed:bounds=bounds.grow_individual(0,6,38,0)
+# Standing crowns and long felled stems use different bounds. Retain the
+# narrow candidate strip for live trees, but scan an extra fringe when a
+# fallen resource can now reach well beyond its original root. This does not
+# alter the position index, visibility, stage or resource accounting.
+func nearby(point:Vector2,detailed:bool,live=null)->Array:
+ var narrow=Rect2(point-Vector2(68,25),Vector2(136,PAD+25))
+ var bounds=narrow.grow_individual(26,20,26,0) if detailed else Rect2(point-Vector2(54,42),Vector2(152,PAD+42))
  var rect=region(bounds.position,bounds.end)
  var candidates=[]
  for y in range(rect.position.y,rect.end.y):
@@ -88,5 +88,10 @@ func nearby(point:Vector2,detailed:bool)->Array:
    var key=Vector2i(x,y)
    if not buckets.has(key):continue
    for id in buckets[key]:
-    if bounds.has_point(positions[id]):candidates.append(id)
+    var at:Vector2=positions[id]
+    if not bounds.has_point(at):continue
+    if detailed and live!=null and not narrow.has_point(at):
+     var node=live.get(id)
+     if not node or node[5]!=1 or node.size()<7 or not node[6]:continue
+    candidates.append(id)
  return candidates

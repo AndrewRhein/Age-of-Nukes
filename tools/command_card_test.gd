@@ -13,7 +13,11 @@ class Game extends "res://main.gd":
 class MeasureDeck extends "res://command.gd":
  var lines=[]
  var panels=[]
+ var icons=[]
  func _init(game):super(game)
+ func icon(k,r,civ=-1,dim=false):
+  icons.append([k,r,dim])
+  super(k,r,civ,dim)
  func txt(s,x,y,fs=14,c=INK,w=-1,font=BOLD,align=HORIZONTAL_ALIGNMENT_LEFT):
   lines.append({"text":str(s),"x":x,"y":y,"width":w,"font":font,"size":fs})
   super(s,x,y,fs,c,w,font,align)
@@ -54,7 +58,7 @@ func action(g,k):
 func text_(g):
  return " ".join(g.deck.lines.map(func(r):return r.text))
 func draw_(g):
- g.deck.lines.clear();g.deck.panels.clear()
+ g.deck.lines.clear();g.deck.panels.clear();g.deck.icons.clear()
  g.hud.queue_redraw()
  await process_frame;await process_frame
 func click(g,b,shift=false):
@@ -78,6 +82,23 @@ func tooltip_check(g,k):
 func _init():run.call_deferred()
 func run():
  var g=make_game()
+ # Every removed caption has a real, dedicated illustrated building crop
+ # in the shipped atlas; we do not remove labels from a generic fallback.
+ var illustrated=["hq","home","flats","office","farm","field","lumber","mine","market","townCenter","university","oil","refinery","port","airport","runway","hospital","road","bridge"]
+ var atlas=Image.new()
+ check(atlas.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://art/illustrated.webp"))==OK,"Actual illustrated atlas could not decode")
+ var seen={}
+ if not atlas.is_empty():
+  for k in illustrated:
+   check(g.db.types.get(k,{}).get("b",false) and Card.caption(k,Deck.BOLD,48.).is_empty(),"Current illustrated building kept a redundant caption: "+k)
+   var a=g.deck.art(k,1)
+   check(a[0]==Deck.ILLUSTRATED and Rect2(Vector2.ZERO,Vector2(atlas.get_size())).encloses(a[1]),"Missing dedicated building art: "+k)
+   var crop=atlas.get_region(Rect2i(a[1]))
+   var fingerprint=hash(crop.get_data())
+   check(crop.get_size()==Vector2i(96,96) and crop.get_used_rect().has_area() and not seen.has(fingerprint),"Empty or repeated building illustration: "+k)
+   seen[fingerprint]=true
+ check(seen.size()==illustrated.size(),"Not all existing building illustrations were verified")
+ check(Card.caption("homebase",Deck.BOLD,48.)=="HQ" and Card.caption("worker",Deck.BOLD,48.)=="Worker" and Card.caption("rally",Deck.BOLD,48.)=="Rally","Non-building control labels changed")
  # New abstract ability labels must be readable through the same concise
  # card helper that the native field uses; no action or order is issued.
  for pair in [["sanctuaryArchive","Archive"],["sanctuaryArchiveCancel","Cancel"],["invokerTide","Tide"],["invokerMend","Mend"]]:
@@ -87,14 +108,27 @@ func run():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.hover=[];g.deck.layout();g.deck.actions()
   if g.deck.hover:g.deck.tooltip(g.deck.hover[2])
  g.hud.draw.connect(draw)
- for size_ in [Vector2(1024,600),Vector2(1920,1080)]:
+ for size_ in [Vector2(1024,600),Vector2(1366,768),Vector2(1920,1080)]:
   root.size=Vector2i(size_);g.size=size_;g.mouse=Vector2(-1,-1)
   # Real worker construction commands retain grid and place/cancel path.
-  select_(g,row("worker"));await draw_(g)
-  check(not action(g,"home").is_empty(),"House command missing")
-  check("House" in text_(g) and "Field" in text_(g),"Civilian captions missing")
+  select_(g,row("worker"));g.deck.page=0;await draw_(g)
+  check(not action(g,"home").is_empty() and not action(g,"field").is_empty(),"Ordinary house/field commands missing")
+  check(not g.deck.lines.any(func(l):return l.text in ["House","Field","Barn","Lumber","Mining","Market","Study"]),"Redundant civilian building label still covers art")
+  check(g.deck.icons.any(func(a):return a[0]=="home") and g.deck.icons.any(func(a):return a[0]=="field"),"Actual native construction grid didn't draw its building icon")
   await tooltip_check(g,"home")
-  check("Cost:" in text_(g) and "Base work:" in text_(g) and "Hold Shift to place several" in text_(g),"Placement quote or gesture missing")
+  check(g.deck.name_for("home") in text_(g) and "Cost:" in text_(g) and "Base work:" in text_(g) and "Hold Shift to place several" in text_(g),"Exact placement name, quote or gesture missing")
+  await tooltip_check(g,"field")
+  check(g.deck.name_for("field") in text_(g),"Field hover lost exact building name")
+  # Airport and road examples retain the same icon, tile and hover order.
+  g.deck.page=1;g.mouse=Vector2(-1,-1);await draw_(g)
+  check(not action(g,"airport").is_empty() and g.deck.icons.any(func(a):return a[0]=="airport") and not g.deck.lines.any(func(l):return l.text=="Airport"),"Airfield art/caption regression")
+  await tooltip_check(g,"airport")
+  check(g.deck.name_for("airport") in text_(g) and "Cost:" in text_(g),"Airfield hover lost exact building name or quote")
+  g.deck.page=3;g.mouse=Vector2(-1,-1);await draw_(g)
+  check(not action(g,"road").is_empty() and g.deck.icons.any(func(a):return a[0]=="road") and not g.deck.lines.any(func(l):return l.text=="Road"),"Road illustration/caption regression")
+  await tooltip_check(g,"road")
+  check(g.deck.name_for("road") in text_(g),"Road hover lost exact building name")
+  g.deck.page=0;g.mouse=Vector2(-1,-1);await draw_(g)
   # Actual native mouse action still toggles ordinary placement.
   click(g,action(g,"home"));check(g.place=="home","House click routing changed")
   click(g,action(g,"home"));check(g.place=="","House toggle changed")
@@ -125,6 +159,43 @@ func run():
   g.mouse=Vector2(-1,-1);await draw_(g)
   await tooltip_check(g,"ind")
   check("Complete the required civilian facility first." in text_(g) and "queue one research order" in text_(g),"Research requirement or gesture missing")
+  # Direct linear resource research replaces its exact live card slot.
+  # Both backend orders are present initially; the full research tree is
+  # deliberately unaffected by the production UI collapse.
+  var refinery=row("refinery")
+  refinery[17]=["extractionII","extractionIII"]
+  g.state.locks={};g.state.era=2;g.state.tech={};g.state.stock.fill(1000)
+  select_(g,refinery);g.mouse=Vector2(-1,-1);await draw_(g)
+  var first=action(g,"extractionII")
+  check(not first.is_empty() and action(g,"extractionIII").is_empty(),"Later oil research leaked into the command deck")
+  var first_key=""
+  for key in g.deck.shortcuts:
+   if g.deck.shortcuts[key]=="extractionII":first_key=key
+  refinery[18]=[["extractionII",30,1]];await draw_(g)
+  check(not action(g,"extractionII").is_empty() and action(g,"extractionIII").is_empty(),"Queued research prematurely revealed its successor")
+  refinery[18]=[];refinery[17]=["extractionIII"];g.state.tech.extractionII=true;await draw_(g)
+  var second=action(g,"extractionIII")
+  check(not second.is_empty() and not first.is_empty() and second[0]==first[0] and g.deck.shortcuts.get(first_key)=="extractionIII" and action(g,"extractionII").is_empty(),"Smart Pumps did not replace Pump Controls in the same card and hotkey")
+  if not second.is_empty():
+   var count_before=g.sent.size();click(g,second)
+   check(g.sent.size()==count_before+1 and g.sent[-1].data.kind=="train" and g.sent[-1].data.what=="extractionIII","Successor card did not queue exact research")
+  refinery[17]=[];g.state.tech.extractionIII=true;await draw_(g)
+  check(action(g,"extractionII").is_empty() and action(g,"extractionIII").is_empty(),"Completed chain remained as an active slot")
+  # A non-adjacent successor keeps its original root's position relative
+  # to an unrelated command even when the root drops out of the packet.
+  var original_train=g.db.types.refinery.train
+  g.db.types.refinery.train=["extractionII","tools","extractionIII"]
+  refinery[17]=["extractionII","tools","extractionIII"];g.state.tech={}
+  check(g.deck.production_slots(refinery)==["extractionII","tools"],"Linear chain changed an unrelated card")
+  refinery[17]=["tools","extractionIII"];g.state.tech.extractionII=true
+  check(g.deck.production_slots(refinery)==["extractionIII","tools"],"Non-adjacent successor moved to the end")
+  g.db.types.refinery.train=original_train
+  # Branching research remains discoverable; neither child is a replacement.
+  var university=row("university")
+  university[17]=["tools","sitePlanning","prefabrication","buildingCare"]
+  select_(g,university);g.session.municipalWorks=true;g.state.tech={};await draw_(g)
+  for key in ["tools","sitePlanning","prefabrication","buildingCare"]:check(not action(g,key).is_empty(),"Branching research disappeared: "+key)
+  g.state.era=1;g.state.tech={};g.state.locks={}
   # Market quote and affordability are presentation-only, no fake locked action.
   var market=row("market");select_(g,market)
   g.state.stock=[50,100,100,100,100]
@@ -150,4 +221,4 @@ func run():
   g.state.locks.clear()
  g.hud.draw.disconnect(draw);g.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: actual native two-size command grid, long measured descriptions/quotes/requirements, true queue and market costs, civilian placements and training, repeat modifier, configured navigation, 12-seat ownership/Watch isolation");quit(0)
+ else:print("Pass: actual 19 distinct illustrated building crops, exact native hover names/quotes at three sizes, civilian placement/training, repeat modifier, configured navigation, same-slot linear and branching research, market costs and 12-seat ownership/Watch isolation");quit(0)
