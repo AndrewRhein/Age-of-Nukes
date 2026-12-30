@@ -62,6 +62,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
 | `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
 | `copy_region` | `source,destination,transform,layers,terrainMode,seatMap` | 1+ (civilian layers 2+) | Copy, mirror or rotate selected authored layers from a source rectangle into a destination. See below. |
+| `move_region` | `source,destination,transform,layers` | 1+ (civilian layers 2+) | Relocate selected authored layers, optionally mirror/rotate, preserving owner IDs and rejecting unrelated destination collisions. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
 | `remove_generated` | `row:[x,y,expectedKind]` | 2+ | Record a generated neutral removal; exact generated target checked by final World. |
@@ -237,6 +238,47 @@ remains available to the caller as one undo step. No live match simulation state
 A native editor can offer drag-selection, layer/owner choices and a
 transformed destination rectangle preview before submitting the local
 transaction. This backend does not itself provide that native UI.
+
+## Relocate a district without duplicating it
+
+Use `move_region` to shift, mirror or rotate a selected authored region
+as one atomic edit. For example, move an already-authored civilian district
+one tile east even when source and destination overlap:
+
+```json
+{
+  "op": "move_region",
+  "source": [79,79,18,20],
+  "destination": [80,79],
+  "transform": "copy",
+  "layers": ["terrain","resources","civilian-sites","civilian-units"]
+}
+```
+
+Bounds and the six transform coordinate mappings are identical to
+`copy_region` above; `transform:"copy"` means translation without rotation,
+not duplication. The selected source layers are snapshotted, their old
+rows or paint are cleared, and the transformed snapshot is placed at the
+new location. Overlapping source/destination is supported, including a
+same-anchor no-op. Explicit owner IDs, resource stocks, and versioned
+civilian row suffixes are retained; `seatMap` and `terrainMode` are not
+accepted. Resource/site/unit anchors outside the selected source rows are
+never overwritten. Incoming authored paint refuses any existing authored
+paint outside the source rectangle at the same destination cell (even the
+same material); moving an empty source cell does not erase unrelated
+paint in the destination. If deliberate replacement is intended, clear
+that target layer explicitly in an earlier operation. Generated terrain,
+generated resources/removal records, custom starts, non-civilian objects,
+groups, facility berths and trigger/region documents are not relocated.
+Ordinary full World validation still decides terrain occupancy, footprint
+snapping, ownership, population and cross-layer placement constraints.
+
+A terrain move consumes four times the source area from the shared brush
+budget (snapshot read, destination check, source clear, destination write).
+Existing `copy_region` behavior/budget are unchanged. The result is the
+same portable file as an equivalent explicit remove/erase/add batch;
+Preview/Apply remains one native undoable edit. No source document or
+active match changes if any operation or final World validation fails.
 
 ## Limits, diagnostics and side effects
 
