@@ -130,14 +130,27 @@ func test():
  game.lobby.seat=1
  game.lobby_ui()
  if not check(find(Button,"Start Game")==null and find(Button,"Cancel Ready")!=null and not find(CheckBox,"Allow Cheats").disabled and find(Button,"2 teams")!=null,"A guest can change the settings"):return
- # Host asks for a room at once, open to everyone, cheats off.
- game.open_lobby()
- game.busy=true
+ # Hosting now requires an explicit shared-rule confirmation. Keep the
+ # synthetic busy lobby used above: any actual room request queues locally,
+ # never makes a public relay request during this test.
+ game.page="lobby";game.lobby={};game.opening=false;game.busy=true
+ game.pending=[];game.poll=10000.;game.from_setup=false;game.lobby_stale=false
+ game.status="";game.lobby_ui()
  game.profile.seats[2].bot=true
  await press(find(Button,"Host a Game"))
- if not check(game.opening and find(Button,"Host a Game").disabled and game.pending.size()==1 and game.pending[0][0]=="create","Host opens the room at once"):return
+ var rules=game.local_playtest_panel
+ if not check(is_instance_valid(rules) and rules.shared_mode==1 and not game.opening and game.pending.is_empty(),"Host first opens rule selection without requesting a room"):return
+ if not check(rules.checks.size()==3 and rules.checks.values().all(func(n):return not n.button_pressed),"Shared host options begin with exact legacy defaults"):return
+ await press(rules.enable_button)
+ await press(rules.cancel_button)
+ if not check(not is_instance_valid(game.local_playtest_panel) and not game.opening and game.pending.is_empty(),"Cancel creates no room and sends no request"):return
+ await press(find(Button,"Host a Game"))
+ rules=game.local_playtest_panel
+ if not check(is_instance_valid(rules) and rules.checks.values().all(func(n):return not n.button_pressed),"Next host begins with legacy defaults, not canceled choices"):return
+ await press(rules.apply_button)
+ if not check(game.opening and find(Button,"Host a Game").disabled and game.pending.size()==1 and game.pending[0][0]=="create","Confirmed legacy Host opens the room once"):return
  var o=game.pending[0][1]
- if not check(o.seats.size()==12 and not o.seats.any(func(s):return s.bot or s.team) and not o.cheats,"A new room is open to eleven friends"):return
+ if not check(o.seats.size()==12 and not o.seats.any(func(s):return s.bot or s.team) and not o.cheats and not o.has("sharedRules"),"A new default room is open to eleven friends without a shared marker"):return
  # Enter sends a line and closes the box. The same key must not reopen it.
  game.lobby={}
  game.profile=game.DEFAULTS.duplicate(true)

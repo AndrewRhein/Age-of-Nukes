@@ -70,6 +70,22 @@ func run():
  var host=await setup_client(port,"Host QA")
  var guest=await setup_client(port,"Guest QA")
  if not host or not guest:await clean_up();quit(1);return
+ # The default Host confirmation is a real all-zero room, not just a
+ # mocked packet. Leave it before the enabled-room regression below.
+ await activate(host)
+ await button_click(named(host,"Host a Game"))
+ var legacy=host.local_playtest_panel
+ check(is_instance_valid(legacy) and legacy.checks.size()==3 and legacy.checks.values().all(func(n):return not n.button_pressed),"Actual default rules unchecked before host")
+ if not is_instance_valid(legacy):await clean_up();quit(1);return
+ await button_click(legacy.apply_button)
+ if not await until(func():return host.in_room() and not host.busy,"actual default room creation"):await clean_up();quit(1);return
+ var legacy_creates=host.sent.filter(func(p):return p.get("op","")=="room" and p.get("action","")=="create")
+ check(legacy_creates.size()==1 and not legacy_creates[0].args.has("sharedRules") and not host.lobby.room.options.has("sharedRules") and not host.lobby.room.has("sharedRulesVersion"),"Actual default confirmation creates exactly one ordinary room without a shared marker")
+ await button_click(named(host,"Leave"))
+ if not await until(func():return not host.in_room() and not host.busy,"actual leave default room"):await clean_up();quit(1);return
+ if not host.lobby.get("rooms",[]).is_empty():
+  host.request("list")
+  await until(func():return not host.busy and host.lobby.get("rooms",[]).is_empty(),"default room removed")
  var profile=host.profile.duplicate(true)
  for viewport in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   await activate(host,viewport)
@@ -87,7 +103,7 @@ func run():
  await button_click(panel.enable_button);await button_click(panel.apply_button)
  if not await until(func():return host.in_room() and not host.busy,"actual shared room creation"):await clean_up();quit(1);return
  check(int(host.lobby.room.options.sharedRules)==7 and int(host.lobby.room.options.mode)==0,"Authoritative host shared vector")
- var create=host.sent.filter(func(p):return p.get("op","")=="room" and p.get("action","")=="create")
+ var create=host.sent.filter(func(p):return p.get("op","")=="room" and p.get("action","")=="create" and p.args.has("sharedRules"))
  check(create.size()==1 and int(create[0].args.sharedRules)==7,"One exact host packet")
  await activate(guest)
  guest.request("list")
@@ -123,5 +139,5 @@ func run():
  guest.session=valid.duplicate(true);guest.session.online=1;check(not guest.unified_roads(),"Nonboolean online marker fails closed")
  guest.session=valid
  await clean_up()
- if not failures:print("Pass: actual native host and guest, three viewport sizes, explicit legacy defaults/cancel, confirmed read-only rules, real loopback creation/join/ready/agreement, same Willow gameplay init")
+ if not failures:print("Pass: actual native host and guest, three viewport sizes, actual zero-marker default host/cancel, confirmed read-only rules, real loopback creation/join/ready/agreement, same Willow gameplay init")
  quit(int(failures>0))
