@@ -1974,11 +1974,15 @@ func draw_camera_view():
  # If the farthest corner fits, the whole view is inside the diamond.
  var far_corner=(view.get_center()-map_center).abs()+view.size*.5
  if on_map(map_center+far_corner):
+  # Keep the locator readable on bright snow and pale player marks, without
+  # changing the exact one-pixel white frame or touching the chart texture.
+  h.draw_rect(view,Color("101820"),false,3.)
   border(view,Color.WHITE)
   return
  var box_points=PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
  for outline in Geometry2D.intersect_polygons(box_points,map_shape):
   outline.append(outline[0])
+  h.draw_polyline(outline,Color("101820"),3.,true)
   h.draw_polyline(outline,Color.WHITE,1.,true)
 
 func tactical_map():
