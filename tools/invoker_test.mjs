@@ -150,7 +150,7 @@ const server=createServer().listen(0,'127.0.0.1');await once(server,'listening')
 const child=spawn(process.execPath,['engine/bridge.mjs',String(server.address().port),'token'],{stdio:'inherit'}),[socket]=await once(server,'connection'),inbox=[];let wake
 createInterface({input:socket}).on('line',line=>{inbox.push(JSON.parse(line));wake?.()})
 const send=m=>socket.write(JSON.stringify(m)+'\n')
-async function next(test){const end=Date.now()+30000;let last;for(;;){while(inbox.length){const p=inbox.shift();if(p.units)last=p;if(p.error)throw Error(p.error);if(test(p))return p}if(Date.now()>end)throw Error('Timed out in actual Invoker bridge: '+JSON.stringify({note:last?.note,units:last?.units?.filter(u=>u[2]===0&&['worker','port','university','invoker','fishing'].includes(u[1])).map(u=>u.slice(0,17))}));await new Promise(ok=>{wake=ok;setTimeout(ok,50)})}}
+async function next(test){const end=Date.now()+30000;let last;for(;;){while(inbox.length){const p=inbox.shift();if(p.units)last=p;if(p.error)throw Error(p.error);if(test(p))return p}if(Date.now()>end)throw Error('Timed out in actual Invoker bridge: '+JSON.stringify({note:last?.note,units:last?.units?.filter(u=>u[2]===0&&['worker','port','university','invoker','fishing'].includes(u[1])).map(u=>[...u.slice(0,17),u[34]?.invocation])}));await new Promise(ok=>{wake=ok;setTimeout(ok,50)})}}
 const order=(kind,what,ids,x=0,y=0,target=0)=>send({op:'command',data:{kind,what,ids,x:Math.round(x*100),y:Math.round(y*100),target,queue:false,attack:false}})
 async function open(extra={}){send({op:'solo',name:'Invoker',civ:3,count:2,map:0,size:0,seed:198,resources:2,era:1,level:0,reveal:2,god:true,...extra});send({op:'speed',speed:1,pause:true});const init=await next(p=>p.init),state=await next(p=>p.stock&&p.pause);return {init,state}}
 try{
@@ -169,7 +169,7 @@ try{
  const stock=state.stock.slice();order('up',CHARTER,[id]);const paid=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.left===CHARTER_TIME));assert.deepEqual(paid.stock,plus(stock,CHARTER_COST,-1))
  order('up','sanctuaryCancel',[id]);const refunded=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.installed===false));assert.deepEqual(refunded.stock,stock)
  order('chat','/god',[]);await next(p=>p.god);order('up',CHARTER,[id]);send({op:'speed',speed:2,pause:false});await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.active&&u[17].includes('invoker')))
- order('train','invoker',[id]);const trained=await next(p=>p.units?.some(u=>u[1]==='invoker'&&u[2]===0&&u[34]?.invocation));const inv=trained.units.find(u=>u[1]==='invoker'&&u[2]===0);assert(inv[34].invocation.faith>=40&&inv[34].invocation.cap===100);assert(trained.invocationMarkers.includes(inv[0])&&trained.invocationMarkers.includes(id))
+ order('train','invoker',[id]);const trained=await next(p=>p.units?.some(u=>u[1]==='invoker'&&u[2]===0&&u[34]?.invocation));const inv=trained.units.find(u=>u[1]==='invoker'&&u[2]===0);assert(inv[34].invocation.unlimited&&inv[34].invocation.faith===100&&inv[34].invocation.cap===100);assert(trained.invocationMarkers.includes(inv[0])&&trained.invocationMarkers.includes(id))
  order('chat','/god',[]);await next(p=>!p.god&&p.stock);order('go','line',[inv[0]],home[3],home[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&Math.hypot(u[3]-home[3],u[4]-home[4])<7.5&&u[34]?.invocation?.faith>=65))
  order('up','invokerStone',[inv[0]],home[3],home[4]);await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.cast?.kind==='invokerStone'))
  const effect=await next(p=>p.invocationEvents?.some(e=>e.kind==='invokerStone'));assert(effect.units.find(u=>u[0]===home[0])[7]<home[7]);assert(effect.invocationEvents.some(e=>e.x===home[3]&&e.y===home[4]))
@@ -183,7 +183,7 @@ try{
  order('up','sanctuaryArchive',[id]);const archivePaid=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.left===250));assert.deepEqual(archivePaid.stock,plus(prior,[0,90,60,0,180],-1))
  order('up','sanctuaryArchiveCancel',[id]);const archiveRefund=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.installed===false));assert.deepEqual(archiveRefund.stock,prior)
  order('chat','/god',[]);await next(p=>p.god);order('up','sanctuaryArchive',[id]);send({op:'speed',speed:2,pause:false});const upgraded=await next(p=>p.units?.some(u=>u[0]===id&&u[34]?.sanctuary?.archive?.active));assert.equal(upgraded.units.find(u=>u[0]===id)[34].sanctuary.radius,8)
- order('go','line',[inv[0]],quote.x,quote.y);const nearArchive=await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.recharge===2))
+ order('chat','/god',[]);await next(p=>!p.god&&p.stock);order('go','line',[inv[0]],quote.x,quote.y);const nearArchive=await next(p=>p.units?.some(u=>u[0]===inv[0]&&u[34]?.invocation?.recharge===2&&u[34].invocation.faith>=55));order('chat','/god',[]);await next(p=>p.god)
  // Tidemirror through actual generated coast and fishing order. Check legal
  // sites via the same bridge quote used by the game, not fixture injection.
  let portQuote
@@ -193,6 +193,7 @@ try{
  assert(portQuote,'No valid coastal civilian fishing port')
  const crew=nearArchive.units.filter(u=>u[1]==='worker'&&u[2]===0).sort((a,b)=>Math.hypot(a[3]-portQuote.x,a[4]-portQuote.y)-Math.hypot(b[3]-portQuote.x,b[4]-portQuote.y));assert(crew.length);order('build','port',crew.slice(0,3).map(u=>u[0]),portQuote.x,portQuote.y);await next(p=>p.units?.some(u=>u[1]==='port'&&u[2]===0));const dock=await next(p=>p.units?.some(u=>u[1]==='port'&&u[2]===0&&!u[9]));const port=dock.units.find(u=>u[1]==='port'&&u[2]===0&&!u[9]);order('train','fishing',[port[0]])
  const fishState=await next(p=>p.units?.some(u=>u[1]==='fishing'&&u[2]===0)),fish=fishState.units.find(u=>u[1]==='fishing'&&u[2]===0);order('up','fish',[fish[0]]);await next(p=>p.units?.some(u=>u[0]===fish[0]&&u[15]==='fish'))
+ order('chat','/god',[]);await next(p=>!p.god&&p.stock)
  const land=Buffer.from(init.terrain,'base64'),n=init.n,ground=(x,y)=>land[Math.floor(x)+Math.floor(y)*n]>=128,spots=[]
  assert(!ground(fish[3],fish[4]));for(let y=Math.floor(fish[4])-7;y<=fish[4]+7;y++)for(let x=Math.floor(fish[3])-7;x<=fish[3]+7;x++){
   const px=x+.5,py=y+.5,d=Math.hypot(px-fish[3],py-fish[4]);if(d<3||d>7||!ground(px,py)||Math.hypot(px-port[3],py-port[4])<3)continue;spots.push({x:px,y:py,d:Math.hypot(px-home[3],py-home[4])})

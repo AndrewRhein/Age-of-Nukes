@@ -46,12 +46,12 @@ static func panel(desk):
  g.box(p.position.x,y,p.size.x,3,GOLD)
  desk.label("POWERBOOK  /  Influence",x,y+32,w-140,GOLD,24,desk.TITLE)
  desk.button(Rect2(p.end.x-133.,y+12.,115.,29.),"Close  Esc",["page","powerbook"])
- desk.label("%d available  •  %d / %d points earned"%[data.points,data.earned,data.max],x,y+58,w,GOLD,15)
+ desk.label("God mode • Unlimited Influence • Temporary access" if data.get("unlimited",false) else "%d available  •  %d / %d points earned"%[data.points,data.earned,data.max],x,y+58,w,GOLD,15)
  var progress_text="%s / %s raw worker supplies delivered toward next point"%[str(data.raw),str(data.next)] if data.next else "All Influence milestones reached"
  desk.label(progress_text,x,y+80,w,DIM,13)
  g.box(x,y+87,w,5,Color("233844"))
  g.box(x,y+87,w*clampf(float(data.progress),0.,1.),5,GOLD)
- desk.label("Earn from genuine Food, Timber and Steel worker deliveries. Unlock once; cast on cooldown.",x,y+110,w,DIM,13)
+ desk.label("All powers available until God mode ends; normal Influence is preserved." if data.get("unlimited",false) else "Earn from genuine Food, Timber and Steel worker deliveries. Unlock once; cast on cooldown.",x,y+110,w,DIM,13)
  for i in KEYS.size():
   var key=KEYS[i]
   var d=data.powers[key]
@@ -67,20 +67,20 @@ static func panel(desk):
   MagicIcons.draw(g.hud,key,Rect2(bx+4.,yy+4.,33.,33.),art_dim)
   desk.label(NAMES[key],bx+39.,yy+18.,bw-186.,color,15)
   desk.label(EFFECTS[key],bx+39.,yy+35.,bw-46.,TEXT,12)
-  desk.label(TIMES[key]+("  ·  Requires Harvest Blessing" if i else ""),bx+39.,yy+51.,bw-46.,DIM,12)
+  desk.label((TIMES[key].split("  ·  ")[0]+"  ·  Instant recharge" if data.get("unlimited",false) else TIMES[key])+("  ·  Requires Harvest Blessing" if i and not data.get("unlimited",false) else ""),bx+39.,yy+51.,bw-46.,DIM,12)
   var active=d.get("active",0)
   var unlocked=d.unlocked
   var blocked=str(d.castBlocked if unlocked else d.unlockBlocked)
   var text="Cast" if unlocked else "Unlock  %d ◆"%d.cost
   var rect=Rect2(bx+bw-132.,yy+3.,125.,27.)
-  if active>0:blocked="Active: %ds"%seconds(active)
+  if active>0 and not data.get("unlimited",false):blocked="Active: %ds"%seconds(active)
   elif unlocked and d.remaining>0:blocked="Ready in %ds"%seconds(d.remaining)
   if blocked.is_empty():desk.button(rect,text,["powerbook",key,"cast" if unlocked else "unlock"],true,13)
   else:
    g.hud.draw_rect(rect,Color("233742"))
    g.hud.draw_rect(rect,LINE,false,1.)
    g.hud.draw_string(desk.FACE,Vector2(rect.position.x,rect.get_center().y+5),text,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,13,DIM)
-  desk.label(("Unlocked  •  " if unlocked else "Locked  •  ")+(blocked if blocked else "Ready"),bx+39.,yy+67.,bw-46.,GOLD if blocked.is_empty() or active>0 else DIM,12)
+  desk.label(("Temporary  •  " if data.get("unlimited",false) else "Unlocked  •  " if unlocked else "Locked  •  ")+(blocked if blocked else "Active %ds · Recast"%seconds(active) if active>0 and data.get("unlimited",false) else "Ready"),bx+39.,yy+67.,bw-46.,GOLD if blocked.is_empty() or active>0 else DIM,12)
  desk.label("Casting returns to the field. Standard Solo only; no extra supplies or civic credit cost.",x,p.end.y-13.,w,DIM,12)
 
 static func effect(g):
@@ -123,12 +123,12 @@ static func expanded_panel(desk):
  g.box(p.position.x,y,p.size.x,3,GOLD)
  desk.label("POWERBOOK  /  Influence",x,y+29,w-135,GOLD,24,desk.TITLE)
  desk.button(Rect2(p.end.x-133.,y+9.,115.,28.),"Close  Esc",["page","powerbook"])
- desk.label("%d available  •  %d / %d points earned%s"%[data.points,data.earned,data.max,"  •  Observing AI" if data.get("readOnly",false) else ""],x,y+53,w,GOLD,15)
+ desk.label("God mode • Unlimited Influence • Temporary access" if data.get("unlimited",false) else "%d available  •  %d / %d points earned%s"%[data.points,data.earned,data.max,"  •  Observing AI" if data.get("readOnly",false) else ""],x,y+53,w,GOLD,15)
  var progress_text="%s / %s raw worker supplies delivered"%[str(data.raw),str(data.next)] if data.next else "All Influence milestones reached"
  desk.label(progress_text,x,y+72,w,DIM,13)
  g.box(x,y+79,w,5,Color("233844"))
  g.box(x,y+79,w*clampf(float(data.progress),0.,1.),5,GOLD)
- desk.label("Earn from genuine raw worker cargo • Permanent unlocks • Free casts on game-time cooldowns.",x,y+104,w,DIM,12)
+ desk.label("Temporary access • Instant recharge • Normal Influence preserved." if data.get("unlimited",false) else "Earn from genuine raw worker cargo • Permanent unlocks • Free casts on game-time cooldowns.",x,y+104,w,DIM,12)
  # Center root; then split into city-building and civilian welfare paths.
  var half=x+w*.5
  var left=x+cw*.5
@@ -164,7 +164,7 @@ static func expanded_card(desk,key,rect,tier):
  var blocked=str(d.castBlocked if unlocked else d.unlockBlocked)
  var text="Cast" if unlocked else "Unlock %d ◆"%d.cost
  var btn=Rect2(rect.end.x-98.,y+4.,92.,26.)
- if active>0:blocked="Active: %ds"%seconds(active)
+ if active>0 and not data.get("unlimited",false):blocked="Active: %ds"%seconds(active)
  elif unlocked and d.remaining>0:blocked="Ready in %ds"%seconds(d.remaining)
  if blocked.is_empty() and not data.get("readOnly",false):desk.button(btn,text,["powerbook",key,"cast" if unlocked else "unlock"],true,12)
  else:
@@ -173,7 +173,7 @@ static func expanded_card(desk,key,rect,tier):
   g.hud.draw_string(desk.FACE,Vector2(btn.position.x,btn.get_center().y+4),text,HORIZONTAL_ALIGNMENT_CENTER,btn.size.x,12,DIM)
  desk.label(DETAIL_LINES[key][0],x+10,y+39,w-20,TEXT,12)
  desk.label(DETAIL_LINES[key][1],x+10,y+54,w-20,TEXT,12)
- desk.label(TIMES[key],x+10,y+70,w-20,DIM,12)
+ desk.label(TIMES[key].split("  ·  ")[0]+"  ·  Instant recharge" if data.get("unlimited",false) else TIMES[key],x+10,y+70,w-20,DIM,12)
  var need=str(d.need) if d.need!=null else ""
  desk.label("Requires "+NAMES[need] if not need.is_empty() else "Root of both branches",x+10,y+85,w-20,DIM,12)
- desk.label(("Unlocked  •  " if unlocked else "Locked  •  ")+(blocked if not blocked.is_empty() else "Ready"),x+10,y+101,w-20,GOLD if blocked.is_empty() or active>0 else DIM,12)
+ desk.label(("Temporary  •  " if data.get("unlimited",false) else "Unlocked  •  " if unlocked else "Locked  •  ")+(blocked if not blocked.is_empty() else "Active %ds · Recast"%seconds(active) if active>0 and data.get("unlimited",false) else "Ready"),x+10,y+101,w-20,GOLD if blocked.is_empty() or active>0 else DIM,12)

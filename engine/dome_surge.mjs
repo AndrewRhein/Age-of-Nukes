@@ -23,7 +23,7 @@ export function cast(w,p,u){
  const why=blocked(w,p,u)
  if(why){w.note(p.id,why);return false}
  const start=w.tick,release=start+WARMUP
- const event={id:eventId(w,u),caster:u.id,seat:p.id,x:u.x,y:u.y,start,release,end:release+WAVE+REACTION+5,radius:RADIUS,dome:DOME,wave:WAVE,hit:[],canceled:false}
+ const event={id:eventId(w,u),caster:u.id,seat:p.id,x:u.x,y:u.y,start,release,end:release+WAVE+REACTION+5,radius:RADIUS,dome:DOME,wave:WAVE,hit:[],canceled:false,...p.god?{god:true}:{}}
  // Charged aura is centered on the actual stationary caster; queued
  // movement is not accepted until the local ability is released/canceled.
  w.idle(u)
@@ -52,7 +52,7 @@ export function visibleReactions(w,rows){
 }
 function hit(w,e,u,damage){
  if(u.hp<=0||u.inside||u.b||u.i<0||!w.hostile(e.seat,u.i)||types[u.k].air||types[u.k].sea||types[u.k].transient)return
- damage(w,u,DAMAGE,e.seat,e.caster)
+ damage(w,u,DAMAGE,e.seat,e.caster,e.god)
  if(u.hp<=0)return
  const dx=u.x-e.x,dy=u.y-e.y,d=Math.hypot(dx,dy)
  const angle=((u.id*2.399963)%(Math.PI*2))
@@ -77,7 +77,7 @@ export function advance(w,damage){
     e.canceled=true;e.end=w.tick+4;if(caster?.surgeCast?.id===e.id)delete caster.surgeCast;continue
    }
    if(w.tick<e.release)continue
-   delete caster.surgeCast;startCooldown(w,caster);e.released=true
+   delete caster.surgeCast;startCooldown(w,caster);e.released=true;if(p.god)e.god=true
    w.note(p.id,'Dome Surge released.')
   }
   if(w.tick>=e.release+WAVE)continue

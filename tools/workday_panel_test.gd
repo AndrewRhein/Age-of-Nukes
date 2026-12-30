@@ -62,6 +62,11 @@ func run():
  check(button[2][2]=="" and deck.shortcuts.get("Q")=="airstrike" and deck.shortcuts.get("W")=="stop" and deck.shortcuts.get("E")=="vision","Existing keyboard shortcuts changed")
  check(Rect2(0,430,290,170).encloses(button[0]),"Button outside 1024x600 command pane")
  check(game.hud.texts.has("Leadership level 2 required."),"Visible locked state missing")
+ var attacks=deck.buttons.filter(func(b):return b[1]==["do","attack"])
+ check(attacks.size()==1 and deck.shortcuts.get("X")=="attack","Own hero lacks ordinary Attack-move button/hotkey")
+ if attacks:
+  click(deck,attacks[0]);check(game.attack and game.sent.is_empty(),"Attack button did not enter ordinary field intent")
+  game.attack=false
  click(deck,button)
  check(game.sent.is_empty() and deck.local_notice=="Leadership level 2 required.","Locked click sent an order")
  game.state.hero.leadership.level=2
@@ -71,9 +76,9 @@ func run():
  check(game.hud.texts.has("Ready • +50% labor for 20s"),"Ready state missing")
  check(game.hud.clipped.is_empty(),"Ready view clips a label")
  game.hud.texts.clear();deck.tooltip(buttons[0][2])
- check(game.hud.texts.has("Community Workday") and game.hud.texts.any(func(s):return "90s cooldown" in s),"Duration/cooldown tooltip missing")
+ check(game.hud.texts.has("Community Workday") and game.hud.texts.any(func(s):return "150s cooldown" in s),"Duration/cooldown tooltip missing")
  click(deck,buttons[0]);check(game.sent==[["up","communityWorkday"]],"Valid click did not send exactly one ability order")
- day.remaining=127;day.cooldown=827;day.active=true;day.blocked="Community Workday is already underway."
+ day.remaining=127;day.cooldown=1427;day.active=true;day.blocked="Community Workday is already underway."
  buttons=draw_buttons(deck,game,u)
  check(game.hud.texts.has("Active • 13s left"),"Active countdown missing")
  click(deck,buttons[0]);check(game.sent.size()==1,"Active ability could be stacked")

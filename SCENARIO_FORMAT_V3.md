@@ -8,7 +8,7 @@ Use the same V2 metadata, template, rules, seats, terrain, resources, removals, 
 
 Sites retain the existing [seat,kind,x,y] rows. The V3 backend permits additional ordinary, already-existing game buildings with generic placement footprints. The actual engine's site and snap validators, starting era and civilization eligibility, prerequisites, normal per-kind limits and occupied-tile checks remain authoritative. All rows are completed opening assets, not free purchases during play.
 
-A unit row now has five fields: [seat,kind,x,y,group]. The last field is null for individual units (including existing V2 civilian worker/transport rows), or an integer group ID for a unit kind that normally belongs to a squad.
+A unit row now has five fields: [seat,kind,x,y,group]. The last field is null for individual units (including existing V2 civilian worker/transport rows), or an integer group ID for a unit kind that normally belongs to a squad. The expanded specialist infantry palette creates groups for new placements; old V3–V5 specialist rows with null group remain valid individual placements, preserving their canonical bytes and former population.
 
 Example opening excerpt:
 
@@ -44,6 +44,6 @@ V3 preview preserves V2 terrain, removal masks, oil fields, fairness and snapped
 
 ## Compatibility and testing
 
-Scenario V3 uses build token AoN2026123074 and announcement !scenario-v3 followed by the full SHA256 digest. V2 uses 3073 and V1 uses 3072. The canonical documents and ordinary room format are unchanged. Peers must use matching deterministic rules. Preimport the identical scenario file on each computer; no automatic file transfer. Every peer verifies the original full digest before field simulation, and saved matches retain group identities with all other opening/trigger state.
+Scenario V3 uses build token AoN2026123094 and announcement !scenario-v3 followed by the full SHA256 digest. V2 uses 3093 and V1 uses 3092. The canonical documents and ordinary room format are unchanged. Peers must use matching deterministic rules. Preimport the identical scenario file on each computer; no automatic file transfer. Every peer verifies the original full digest before field simulation, and saved matches retain group identities with all other opening/trigger state.
 
 The engine's version-3 tests exercise actual 12-seat scenarios on all six map sizes, a real Colossal authored 2,000-unit opening including 120 groups and civilian workers, legal housing/population, rejected invalid/unsupported objects and groups, canonical twins/save state, and the actual desktop palette/preview/playtest bridge. These are authored opening and consistency tests, not combat or real-world weapon performance tests.

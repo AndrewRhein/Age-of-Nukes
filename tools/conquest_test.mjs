@@ -214,10 +214,11 @@ for(const count of [120,250,500]){
  const vast=new Set(['heavyBomber','superTank','superArty'])
  for(const d of Object.values(types)){
   if(d.b||d.tech||d.transient)continue
-  // A rifle order is a squad of 15 for 10 population. The local-only
+  // A rifle order is a squad of 15 for 10 population; specialist squads
+  // reserve one seat per member. The local-only
   // fictional Invoker takes three seats; the local visual-testing Prophet
   // takes one. Neither is a Conquest offer.
-  const want=d.k==='invoker'?3:d.k==='prophet'?1:d.squad?10:d.hero||d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:vast.has(d.k)?4:2
+  const want=d.k==='invoker'?3:d.k==='prophet'?1:d.k==='rifle'?10:d.specialistSquad?d.squad:d.hero||d.k==='worker'||d.category==='Infantry'||small.has(d.k)?1:vast.has(d.k)?4:2
   assert.equal(d.pop,want,d.k)
  }
  for(const k of ['tank','heavyTank','arty','mlrs','apache','fighter','bomber','carrier','battleship','sub','cargo'])assert.equal(types[k].pop,2,k)

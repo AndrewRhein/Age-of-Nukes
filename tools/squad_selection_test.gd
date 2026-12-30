@@ -501,6 +501,40 @@ func run():
  hero[23]=445
  g.deck.activate("airstrike",false)
  check(not g.intent,"Hero power rearmed while cooling down")
+ g.state.god=true
+ g.deck.activate("airstrike",false)
+ check(g.intent=="airstrike","God hero strike did not bypass recharge")
+ g.state.hero={"strikeBlocked":"Support limit reached."}
+ g.order(Vector2(12.,10.),0)
+ check(not g.intent and g.deck.local_notice=="Support limit reached.","God effect cap ignored")
+ g.state.hero={}
+ g.deck.activate("airstrike",false)
+ g.order(Vector2(12.,10.),0)
+ check(g.sent.data.what=="airstrike" and not g.intent,"God hero strike order missing")
+ g.state.god=false
+ g.deck.activate("airstrike",false)
+ check(not g.intent,"Hero strike retained God recharge after exit")
+ # Specialist squads use the same actual selection, contour, command and
+ # right-drag footprint paths, but their cards must never claim "Rifle squad".
+ var a=g.soldier(40,90,20.);a[1]="flamer"
+ var b=g.soldier(41,90,21.);b[1]="flamer"
+ g.choose(Vector2(40,0));g.deck.selection_rows()
+ check(g.selected==[40,41] and g.deck.group.size()==1 and g.deck.squad_totals[90].count==2,"Specialist squad click/card")
+ g.hud.queue_redraw()
+ await process_frame
+ await process_frame
+ var title=g.deck.squad_title("flamer")
+ check(int(g.db.types.flamer.squad)==6 and int(g.db.types.flamer.pop)==6,"Baked source roster must describe the actual six-person squad, not stale metadata")
+ check("squad of 6" in g.deck.card_gesture("flamer",""),"Production gesture does not explain squad size")
+ check(title!="Rifle squad" and title.ends_with(" squad") and g.deck.buttons[0][2][1]==title,"Specialist portrait has incorrect title")
+ g.order(Vector2(22.,20.),0)
+ check(g.sent.data.ids==[-90],"Specialist squad sent multiple actor orders")
+ g.state.squadRoutes={"90":{"via":null,"turns":[[22,20],[23,20]]}}
+ check(g.deck.waypoint_count(a)==2,"Specialist queued route count")
+ check(g.deck.queue_share(["flamer",30,1,60,1])==.5 and g.deck.queue_title(["flamer",30,1,60,1])==g.deck.name_for("flamer"),"Legacy single specialist queue progress/title")
+ check(g.deck.queue_title(["flamer",30,1,120,6])==title,"New specialist queue title")
+ g.state.erase("squadRoutes")
+
  g.hud.free()
  g.free()
  if not failures:print("Pass: squad clicks, drag facing, box, orders, roster, squad ranges, waypoints and camera, bridge contours, groups, casualties and arrivals")

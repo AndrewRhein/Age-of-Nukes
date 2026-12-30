@@ -1,5 +1,6 @@
 import {types} from './roster.mjs'
 import {exits} from './traffic.mjs'
+import {squadWidth} from './formations.mjs'
 
 // A paid order needs one assembly area. Use the ordinary local exit flood
 // so a free rectangle behind a wall or across water is never enough.
@@ -22,9 +23,9 @@ function assembly(w,site,k,count,n){
   if(!w.block[j]&&w.land[j]&&!occupied.has(j))free.add(j)
  }
  if(free.size<count)return null
- // Prefer five across and three deep for a full rifle squad. Start with
- // the closest rank, extending away from the building. A rally breaks ties.
- const width=Math.ceil(count/3),half=Math.floor(width/2)
+ // Prefer five across and three deep for rifles, and two ranks for
+ // specialists. Start at the nearest rank; a rally breaks ties.
+ const width=squadWidth(k,count),half=Math.floor(width/2)
  const starts=[...free]
  if(site.rally){
   const distance=j=>(j%n+.5-site.rally.x)**2+(Math.floor(j/n)+.5-site.rally.y)**2

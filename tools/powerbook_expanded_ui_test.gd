@@ -102,6 +102,18 @@ func run():
    g.state.powerbook.event={"key":key,"tick":100,"markers":[[80.,80.]]}
    await redraw(g)
   g.state.powerbook=fixture()
+ g.state.powerbook=fixture()
+ g.state.powerbook.unlimited=true
+ g.state.powerbook.points=0
+ for key in UI.EXPANDED_KEYS:
+  g.state.powerbook.powers[key].unlocked=true
+  g.state.powerbook.powers[key].unlockBlocked="Temporarily unlocked in God mode."
+  g.state.powerbook.powers[key].castBlocked=""
+ g.state.powerbook.powers.workshop.active=190
+ await redraw(g);check(click(g,["page","powerbook"]),"God expansion unavailable")
+ await redraw(g);check(click(g,["powerbook","workshop","cast"]),"Active God workshop cannot recast")
+ check(g.writes[-1].data.what=="cast:workshop","Wrong expanded God cast")
+ g.state.powerbook=fixture()
  g.session.watch=true;g.state.powerbook.readOnly=true
  g.size=Vector2(1024,600);await redraw(g)
  check(click(g,["page","powerbook"]),"Read-only AI shortcut missing")

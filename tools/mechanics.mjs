@@ -34,7 +34,8 @@ const cmd=(u,kind,what,options={})=>w.command(0,{ids:[u.id],kind,what,x:10050,y:
 reset()
 {
  const camp=w.add(0,'camp',80,80)
- w.add(0,'flats',76,76);w.add(0,'flats',70,76)
+ // Twenty-five six-person specialist orders need room for 150 members.
+ for(let j=0;j<9;j++)w.add(0,'flats',60+j*5,65)
  w.recount()
  // A producer queues 25 orders, no more.
  for(let i=0;i<25;i++)cmd(camp,'train','mg')

@@ -35,6 +35,12 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
+node tools/power_progression_test.mjs
+node tools/power_progression_bridge_test.mjs | real time
+node tools/god_power_test.mjs
+node tools/god_power_bridge_test.mjs | real time
+node tools/unit_effect_feedback_test.mjs
+90 node tools/unit_effect_bridge_test.mjs | real time
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
 node tools/recruitment_test.mjs
@@ -136,6 +142,7 @@ node tools/results_test.mjs
 node tools/economy_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
+node tools/hero_melee_test.mjs
 node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs
@@ -144,14 +151,19 @@ node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
 node tools/squads_test.mjs
+node tools/infantry_squads_test.mjs
+node tools/infantry_squads_bridge_test.mjs
 node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs
+node tools/wildlife_food_test.mjs
+120 node tools/wildlife_food_bridge_test.mjs | real time
 node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
 node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/wildlife_food_client_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_results_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors
@@ -160,6 +172,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/god_battle_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/powerbook_expanded_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/recruitment_panel_test.gd | ^Pass: | no errors
@@ -243,6 +256,7 @@ godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/magic_vfx_asset_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/unit_effect_paint_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/magic_vfx_capture.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/fireball_vfx_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fantasy_vfx_test.gd | ^Pass: | no errors

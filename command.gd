@@ -31,7 +31,7 @@ const ANNEX_CHOICES=["annexFood","annexTimber","annexSteel"]
 const ANNEX_ORDERS=["annexFood","annexTimber","annexSteel","annexCancel"]
 const ANNEX_NAMES={"annexFood":"Food depot annex","annexTimber":"Timber depot annex","annexSteel":"Steel depot annex","annexCancel":"Cancel depot annex"}
 const ORDER_NAMES={"buildPriority":"Construction priority","repeatWorkers":"Repeat worker recruitment","communityWorkday":"Community Workday","districtHousing":"Residential wing","districtExchange":"Exchange wing","districtCancel":"Cancel wing","civicRelief":"Civilian relief","civicSettlers":"Invite workers","civicRenewal":"Municipal renewal","airstrike":"Bomber strike","designate":"Target missile","confirmStrike":"Launch missile","disarm":"Clear target","reloadSilo":"Rearm silo","dive":"Dive","surface":"Surface","bombard":"Attack ground","layMine":"Lay sea mine","aggressive":"Aggressive","defensive":"Defensive","stand":"Stand ground","passive":"No attack","guardUnit":"Guard","follow":"Follow","patrol":"Patrol","unload":"Unload","line":"Line","box":"Box","staggered":"Staggered","flank":"Flank","engineering":"Field construction","orders":"Return to orders","vision":"Sight and range","demolition":"Demolish","lock":"Lock gate","unlock":"Unlock gate","standDown":"Stand down"}
-const ORDER_INFO={"buildPriority":"Prefer this nearby site after building. Queues and harvesting come first. No reassignment or speed boost.","repeatWorkers":"Off / 10 / 25 / 50 / 100 workers across your economy. Paid, idle site, open exit. Shift-click off.","communityWorkday":"Own workers within 7 tiles: +50% civilian construction for 20s. Pauses if hero is not resting. 90s cooldown.","districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","civicRenewal":"3 credits • restore up to 25% health to the 4 most damaged completed civilian sites (housing, markets, resource camps, universities) • 150s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 45 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
+const ORDER_INFO={"buildPriority":"Prefer this nearby site after building. Queues and harvesting come first. No reassignment or speed boost.","repeatWorkers":"Off / 10 / 25 / 50 / 100 workers across your economy. Paid, idle site, open exit. Shift-click off.","communityWorkday":"Own workers within 7 tiles: +50% civilian construction for 20s. Pauses if hero is not resting. 150s cooldown.","districtHousing":"+16 population, +60 Money/min; supports offices like two homes.","districtExchange":"Every 10 genuine worker resources delivered here earns 1 Money.","districtCancel":"Cancel this service and return its paid supplies before opening.","civicRelief":"2 civic credits • 140 Food and 100 Timber • 90s cooldown.","civicSettlers":"1–3 credits • up to 3 workers via normal exits • 120s cooldown.","civicRenewal":"3 credits • restore up to 25% health to the 4 most damaged completed civilian sites (housing, markets, resource camps, universities) • 150s cooldown.","airstrike":"Call two heavy bombers within personal sight. Recharges in 120 seconds.","standDown":"Stop sending planes out. Planes in the hangar stay there; planes already flying finish, come home and stay. Launch again with Send.","lock":"Keep the door shut. Nobody gets in or out, your own units and allies included.","unlock":"Let your units and allies through again.","sortie":"Right-click a destination or target. Every plane based here attack-moves there; planes in the hangar take off in turn.","sortieFighters":"Right-click a destination or target for this field's fighters and strike fighters.","sortieBombers":"Right-click a destination or target for this field's bombers and ground attack aircraft.","designate":"Click a strike point. A separate confirmation is required.","confirmStrike":"First use gives you eight minutes to win or be eliminated, even if intercepted. Friendly fire applies.","disarm":"Clear the designated strike point.","reloadSilo":"1800 steel, 1300 oil, 4000 Money. Takes 60 seconds.","dive":"Submerge for up to 30 seconds. Attacking reveals your position.","surface":"Surface to recharge. Firing is unavailable until ready.","bombard":"Choose a point to shell until ordered to stop. Moving targets can dodge.","layMine":"35 steel, 15 Money. Click the water where the ship should leave a mine; hold Shift for more. It explodes against enemy hulls, and ships that come close can shoot it.","aggressive":"Close with enemies inside sight range and engage.","defensive":"Intercept nearby enemies, then return to your post.","stand":"Hold a choke point. Stationary units block gates and bridges and fire within range.","passive":"Only fire on an explicit attack order.","guardUnit":"Choose a friendly unit to protect.","follow":"Trail a friendly unit without initiating combat.","patrol":"Choose an endpoint to patrol from the current position.","unload":"Release passengers onto nearby open ground.","line":"Re-form the selection in broad ranks where it stands. Units keep their formation for later moves; Line is the default.","box":"Re-form the selection in compact ranks where it stands and keep Box for later moves.","staggered":"Re-form with wider spacing between ranks to reduce area damage, and keep it for later moves.","flank":"Re-form in left and right wings where they stand, and keep it for later moves.","engineering":"Build defenses and field infrastructure.","orders":"Return to combat commands.","vision":"Show selected unit sight in white and attack range in gold. Toggle with O.","demolition":"Destroy this structure. An unstarted plan is refunded. Delete removes one selected unit or building; hold it to keep deleting."}
 const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrike":"FIRE","disarm":"OFF","reloadSilo":"ARM","lightTank":"LT","tank":"MB","heavyTank":"HT","destroyer":"TD","garage":"VEH","works":"ART","mill":"TNK","lift":"LFT","carrier":"CV","frigate":"FF","drone":"ISR","layMine":"MINE","superTank":"SHT","superArty":"SHA","heavyBomber":"HB","shahed":"HD","kamikaze":"KMZ","strikeDrone":"ATK","aa":"AA","sam":"SAM","samSite":"SAM","mg":"MG","mlrs":"MRL","special":"SF","scout":"REC","apc":"APC","bradley":"IFV","lav":"LAV","humvee":"REC","sub":"SS","missileSub":"MS","bomber":"B","airlift":"TR","awacs":"AEW","manpad":"AA","rocket":"AT","cas":"CAS","fighter":"F","jet":"ST","sniper":"SN","mortar":"MO","engineer":"EN","guard":"G","repair":"R","watch":"W","bunker":"MG","atGun":"AT","flak":"AA","coastal":"SEA","fort":"HQ","gate":"GT","reinforced":"R","bridge":"BR","road":"RD","runway":"RW","fishing":"F","cargo":"C","truck":"TR","trade":"$","lookout":"OBS","outpost":"OP","farm":"B","lumber":"L","mine":"M","market":"$","heliport":"H","academy":"AC","research":"RC","droneBase":"UAV","shipyard":"ADV","hospital":"+","tender":"+","recovery":"+","medic":"+","fieldRepair":"+","radar":"RAD","power":"P","refinery":"RF","townCenter":"TC","flamer":"FL","flameTank":"FT","guardUnit":"G","follow":"F","patrol":"P","unload":"OUT"}
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
@@ -544,8 +544,13 @@ func site_recruitment(u):
 func priority_available(u):
  return u and u.size()>37 and u[37] is bool and u[9]>0 and u[7]>0 and g.own(u) and not g.watch.on() and not g.state.get("dead",false) and g.state.get("win",-1)==-1
 
+func strike_reason(u):
+ if g.state.get("god",false):return str(g.state.get("hero",{}).get("strikeBlocked",""))
+ return "Ready in %d seconds"%ceili(u[23]*.1) if u and u.size()>23 and u[23]>0 else ""
+
 func order_blocked(k):
  if not civic_review() and (k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS or k=="repeatWorkers"):return "This civic option is disabled pending review."
+ if k=="airstrike":return strike_reason(unit)
  if k=="prophetSurge":return ProphetPaint.surge_reason(g)
  if k=="prophetPage" or FantasyVFX.id_from_order(k)!="":
   if not ProphetPaint.selected(g) or group.size()!=1:return "Select your own living Prophet in Standard Solo."
@@ -610,6 +615,13 @@ func offered(k):
 # Seconds of work still to do, as a share of the whole job.
 func done_share(left,k):
  return clampf(1.-left/maxf(1.,spec(k).time*10.),0.,1.)
+func queue_share(slot):
+ return clampf(1.-float(slot[1])/maxf(1.,float(slot[3])),0.,1.) if slot.size()>3 else done_share(slot[1],slot[0])
+func squad_title(k):
+ return "Rifle squad" if k=="rifle" else name_for(k)+" squad"
+func queue_title(slot):
+ var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
+ return squad_title(slot[0]) if count>1 else name_for(slot[0])
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -751,7 +763,7 @@ func group_summary(members):
  for kind in kinds:
   var is_squad=kind.ends_with(" squad")
   var key=kind.trim_suffix(" squad") if is_squad else kind
-  var label="Hero" if key=="president" else "Rifle squad" if is_squad and key=="rifle" else name_for(key)+(" squad" if is_squad else "")
+  var label="Hero" if key=="president" else squad_title(key) if is_squad else name_for(key)
   pieces.append("%d× %s"%[kinds[kind],label])
  return {"count":count,"composition":", ".join(PackedStringArray(pieces))}
 
@@ -970,7 +982,8 @@ func actions():
    title="Hero abilities"
    slots=["airstrike","stop","vision"]
    if group.size()==1 and hero_card_available() and hero_rank_for(unit) and g.state.hero.has("workday"):slots.append("communityWorkday")
-   suffix="Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
+   slots.append("attack")
+   suffix="Support busy" if g.state.get("hero",{}).get("strikeBlocked","") else "Strike ready" if unit[23]==0 else "Strike %ds"%ceili(unit[23]*.1)
   elif unit[1] in ["fishing","trade","cargo"]:
    slots=["fish","stop","vision"] if unit[1]=="fishing" else ["stop","vision"]
    title="Civilian orders"
@@ -1103,10 +1116,10 @@ func actions():
    return
   if title=="Invoker":
    var f=InvokerPaint.faith(unit)
-   txt("Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
+   txt("Faith: Unlimited (God mode)" if f.get("unlimited",false) else "Faith %d / %d"%[int(f.faith),int(f.cap)],20,top+111,16,GOLD,260,TEXT)
    bar(Rect2(20,top+118,258,7),clampf(float(f.faith)/maxf(1.,f.cap),0.,1.),BLACK,InvokerPaint.INDIGO)
    if f.cast:txt("Concentrating · %.1fs left"%maxf(0.,float(f.cast.end-g.state.tick)*.1),20,top+147,13,IVORY,260,TEXT)
-   else:txt("Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
+   else:txt("Instant recharge · select an invocation" if f.get("unlimited",false) else "Faith recharge +%d/s · select an invocation"%int(f.get("recharge",1)),20,top+147,13,IVORY,260,TEXT)
    return
   if title=="Sanctuary":
    var sanctum=InvokerPaint.sanctuary(unit)
@@ -1241,7 +1254,7 @@ func overview():
    var wing=site_installation(u) if j>=ordinary_count else {}
    var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
-   var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else done_share(u[18][0][1] if u[18] else u[9],k)
+   var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else queue_share(u[18][0]) if u[18] else done_share(u[9],k)
    var waiting=j<held.size()
    var status=job(u) if waiting else "%d%%"%int(progress*100)
    var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
@@ -1292,7 +1305,7 @@ func single(u):
  var hint="Click to center the camera."
  if command_cargo:hint="Your command tank is inside. "+hint
  var squad=squad_totals.get(g.squad_of(u))
- var title="Rifle squad" if squad else g.unit_name(u)
+ var title=squad_title(u[1]) if squad else g.unit_name(u)
  var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ,int(u[2]))
@@ -1408,9 +1421,9 @@ func queue_panel(u,x,y,w):
  if q:
   var k=q[0][0]
   var d=db.types[k]
-  var v=done_share(q[0][1],k)
+  var v=queue_share(q[0])
   var waiting=q[0][1]<=0
-  txt(("Ready   ·   " if waiting else "Researching " if d.get("tech",false) else "Creating ")+name_for(k),x,y+27,19,INK,w-64,TITLE)
+  txt(("Ready   ·   " if waiting else "Researching " if d.get("tech",false) else "Creating ")+queue_title(q[0]),x,y+27,19,INK,w-64,TITLE)
   right("%d%%"%int(v*100),x+w-63,y+27,62,17)
   bar(Rect2(x,y+34,w,8),v,Color("67563f"),RED if waiting else Color("528040"))
   txt(job(u) if waiting else "%ds remaining"%ceili(q[0][1]/rate),x,y+60,13,RED if waiting else FAINT,w*.55)
@@ -1435,13 +1448,13 @@ func queue_panel(u,x,y,w):
   var note="Click to locate this facility (read-only Watch)." if g.watch.on() else "Click or right-click: cancel this queued order and refund its paid cost."
   if not g.watch.on() and k=="worker" and site_recruitment(u).get("target",0)>0:note="Click or right-click: cancel, refund paid cost, and turn repeat off here."
   var eta=job(u) if slot[1]<=0 else "%ds"%ceili(slot[1]/rate)
-  var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",name_for(k)+"   ·   "+eta,note],enabled)
+  var over=pressable(r,["jump",int(u[0])] if g.watch.on() else ["cancel",int(u[0]),int(slot[2])],["info",queue_title(slot)+"   ·   "+eta,note],enabled)
   frame(r,over,j==0)
   icon(k,r.grow(-3))
   if over and enabled and not g.watch.on():
    box(r.grow(-2),Color("9527179e"))
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
-  elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),done_share(slot[1],k),BLACK,GOLD)
+  elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),queue_share(slot),BLACK,GOLD)
  var info="Rally point set" if u[19] else "No rally point"
  if u[1]=="airport" and u.size()>34 and u[34]:
   var t=u[34]
@@ -1482,7 +1495,7 @@ func queue_panel(u,x,y,w):
 func waypoint_count(u):
  # A squad portrait represents everyone, including when the first
  # soldier has an extra order to rejoin the formation.
- if u[1]=="rifle" and g.selected.size()>1 and g.squad_of(u):
+ if g.selected.size()>1 and g.squad_of(u):
   var route=g.squad_route(u)
   return route.turns.size() if route else 0
  return u[30].size() if u[30] else 0
@@ -1492,9 +1505,9 @@ func stats(u,x,y,w,civ,friendly):
  var d=spec(k,civ)
  var list=[]
  if d.get("damage",0)>0:
-  var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and g.state.tech.get("guns",false) else 1.)
+  var dmg=(u[33] if u.size()>33 and u[33]>0 else d.damage)*(1.25 if friendly and k!="president" and g.state.tech.get("guns",false) else 1.)
   list.append([9,"Attack",str(snappedf(dmg,.01))])
-  list.append([22,"Range",str(snappedf(d.range,.01))])
+  list.append([22,"Range","Contact" if k=="president" else str(snappedf(d.range,.01))])
   list.append(["attackRate","Reload","%.1fs"%(d.delay*.1)])
  if not d.get("b",false):
   list.append([11,"Speed","%.2f"%(d.speed)])
@@ -1548,7 +1561,9 @@ func stats(u,x,y,w,civ,friendly):
  if friendly and u.size()>34 and u[34] and k in ["pipe","oil"]:
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
- if not d.get("b",false) and d.get("damage",0):
+ if k=="president" and d.get("melee",false):
+  tail="Basic melee · Right-click hostile ground personnel"
+ elif not d.get("b",false) and d.get("damage",0):
   tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
  if d.get("sub",false) and friendly and u.size()>34 and u[34]:
   var sub=u[34]
@@ -1556,7 +1571,19 @@ func stats(u,x,y,w,civ,friendly):
   if sub.exposed:tail+="    ·    Contact   %ds"%ceili(sub.exposed*.1)
  if friendly and u.size()>34 and u[34]:
   if k=="operator":
-   tail="1 / 1 airborne" if u[34].active else "Reloading   %ds"%ceili(u[23]*.1) if u[23] else "Ready   ·   Right-click a surface target"
+   var sq=g.squad_of(u)
+   if sq:
+    var total=0
+    var active=0
+    var ready=0
+    for id in g.selected:
+     var member=g.units.get(id)
+     if not member or not g.own(member) or g.squad_of(member)!=sq:continue
+     total+=1
+     if member.size()>34 and member[34] and member[34].get("active",false):active+=1
+     elif not member[23]:ready+=1
+    tail="%d/%d airborne · %d ready · %d reloading"%[active,total,ready,total-active-ready]
+   else:tail="1 / 1 airborne" if u[34].active else "Reloading   %ds"%ceili(u[23]*.1) if u[23] else "Ready   ·   Right-click a surface target"
   if k=="silo" and not u[9]:
    tail="Launch in progress" if u[23] and u[34].spent else "Rearming   %ds"%ceili(u[23]*.1) if u[23] else "Empty   ·   Rearm for %d steel, %d oil, %d Money"%[g.state.rearm[2],g.state.rearm[3],g.state.rearm[4]] if u[34].spent else "Missile ready"
    if u[34].has("aim"):tail="Confirm strike   ·   Friendly fire" if db.nations[faction][0]=="Iran" else "Confirm strike   ·   Friendly fire   ·   First user must win in 8 min or lose"
@@ -1581,7 +1608,7 @@ func formation():
  for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
  var n=group.size()
  var title=name_for(group[0][1]) if counts.size()==1 else "Task force"
- if squad_totals:title="Rifle squad" if squad_totals.size()==n else "Task force"
+ if squad_totals:title=squad_title(group[0][1]) if squad_totals.size()==n and counts.size()==1 else "Task force"
  if producers:title="Production sites"
  txt("%s   ×%d"%[title,n],x,y+35,22,INK,room-145,TITLE)
  var cols=maxi(1,floori(room/40.))
@@ -1604,7 +1631,7 @@ func formation():
   var hp=squad.hp if squad else u[7]
   var capacity=squad.max if squad else u[8]
   var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[hp,capacity,job(u)]
-  var over=pressable(r,["select",int(u[0])],["info","Rifle squad" if squad else g.unit_name(u),info])
+  var over=pressable(r,["select",int(u[0])],["info",squad_title(u[1]) if squad else g.unit_name(u),info])
   frame(r,over)
   icon(u[1],r.grow(-2))
   health_bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
@@ -1871,6 +1898,7 @@ func card_gesture(k,slot):
   if d.get("b",false):pieces.append("Click: choose placement · Right-click or Esc: cancel · Hold Shift to place several.")
   elif d.get("tech",false):pieces.append("Click: queue one research order.")
   elif k=="invoker":pieces.append("Click: queue one Invoker.")
+  elif d.get("squad",0)>1:pieces.append("Click: train a squad of %d · Shift-click: queue up to five squads."%int(d.squad))
   else:pieces.append("Click: train one · Shift-click: queue up to five.")
  elif k=="production":pieces.append("Click: next active project · Shift-click: waiting queues.")
  elif k=="idle":pieces.append("Click: next idle worker · Shift-click: all idle workers.")
@@ -2306,9 +2334,10 @@ func hero_card(rectangle):
    color=IVORY
    hint=hp+"   ·   Click to select the transport; double-click to center."
   else:
-   caption="Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
-   color=GREEN if int(info.cd)==0 else GOLD
+   caption="Busy" if info.get("strikeBlocked","") else "Ready" if int(info.cd)==0 else "%ds"%ceili(info.cd*.1)
+   color=GREEN if int(info.cd)==0 and not info.get("strikeBlocked","") else GOLD
    hint=hp+"   ·   Click to select; double-click to center on your hero."
+   if info.get("strikeBlocked",""):hint+="   ·   "+str(info.strikeBlocked)
  elif status=="training":
   caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
   color=GOLD
@@ -2628,8 +2657,9 @@ func activate(k,batch):
  if k=="airstrike":
   var a=g.one()
   if not a or a[1]!="president":return
-  if a[23]:
-   flash("Ready in %d seconds"%ceili(a[23]*.1))
+  var why=strike_reason(a)
+  if why:
+   flash(why)
    return
   g.set_place("")
   g.intent="airstrike"

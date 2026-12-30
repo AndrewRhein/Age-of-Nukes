@@ -413,10 +413,35 @@ func wildlife(rows,dt,time):
   var blend=1.-exp(-dt*18.)
   animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
   animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
-  walk_figure(animal[1],v.move,time+id)
+  var dead=float(v.get("food",0))>0
+  if dead:
+   # Freeze the existing gait after setting neutral legs. Future model
+   # animation controllers must also stay paused on a fallen body.
+   if not animal[1][0].has_meta("carcass_pose"):walk_figure(animal[1],false,time+id)
+   pose_carcass(animal[1][0],true)
+  else:
+   pose_carcass(animal[1][0],false)
+   walk_figure(animal[1],v.move,time+id)
  for id in stale:
   stale[id][0].queue_free()
   animals.erase(id)
+
+# Repose the existing animal material and geometry when it dies; no new
+# model or placeholder resource art. Use the mesh bounds to rest it on
+# its side above the map, including when first sighted under fog.
+func pose_carcass(body,dead):
+ if dead==body.has_meta("carcass_pose"):return
+ if not dead:
+  body.rotation.x=0.
+  body.position.y=float(body.get_meta("carcass_pose"))
+  body.remove_meta("carcass_pose")
+  return
+ body.set_meta("carcass_pose",body.position.y)
+ body.rotation.x=PI*.5
+ var bottom=INF
+ for mesh in body.find_children("*","MeshInstance3D",true,false):
+  if mesh.mesh:bottom=minf(bottom,(mesh.global_transform*mesh.get_aabb()).position.y)
+ if is_finite(bottom):body.position.y+=.025-bottom
 
 var surge_reactions={}
 var surge_tick=0.
@@ -1336,7 +1361,9 @@ func damaged_material(base,tile,slot,seat,level,tiles):
 
 func advance_fire(rig,u,model,angle,dt):
  if u[16]!=rig.last:
-  rig.fire=0.
+  # Native leader sheets have no authored melee clip yet. Preserve their
+  # real idle/run poses instead of using the generic rifle recoil pose.
+  if u[1]!="president":rig.fire=0.
   rig.last=u[16]
   rig.shots=rig.get("shots",0)+1
  if model and model.get("kit",false) and rig.fire==0. and not model.turret:rig.yaw=angle
