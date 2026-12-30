@@ -1,0 +1,163 @@
+name: Isolated bounded objective QA
+on:
+  push:
+    branches: ['dot/qa-next-batch-objective-isolation-20261230']
+permissions:
+  contents: read
+jobs:
+  objective:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 40839635d1f254cda6fa30e5eaaff2a7326e1bfe
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '40839635d1f254cda6fa30e5eaaff2a7326e1bfe'
+          test "$(git -C current rev-parse HEAD^{tree})" = '08efe6cc500df4165a0ec775b20da234e2de0e70'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Native Gate 1 — scenario_objective_id_native_tcp_qa
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-0-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-0-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-0-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_objective_id_native_tcp_qa.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_objective_id_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_objective_id_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_objective_id_native_tcp_qa.log"; then exit 1; fi
+      - name: Native Gate 2 — scenario_trigger_reference_native_tcp_qa
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-1-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-1-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-1-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_trigger_reference_native_tcp_qa.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_trigger_reference_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_trigger_reference_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_trigger_reference_native_tcp_qa.log"; then exit 1; fi
+      - name: Native Gate 3 — scenario_append_trigger_rows_native_tcp_qa
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-2-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-2-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-2-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_append_trigger_rows_native_tcp_qa.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_append_trigger_rows_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_append_trigger_rows_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_append_trigger_rows_native_tcp_qa.log"; then exit 1; fi
+      - name: Native Gate 4 — scenario_objective_lint_native_tcp_qa
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-3-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-3-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-3-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_objective_lint_native_tcp_qa.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_objective_lint_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_objective_lint_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_objective_lint_native_tcp_qa.log"; then exit 1; fi
+      - name: Native Gate 5 — scenario_trigger_editor_test
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-4-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-4-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-4-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_trigger_editor_test.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_trigger_editor_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_trigger_editor_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_trigger_editor_test.log"; then exit 1; fi
+      - name: Native Gate 6 — scenario_objectives_ui_test
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-5-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-5-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-5-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_objectives_ui_test.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_objectives_ui_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_objectives_ui_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_objectives_ui_test.log"; then exit 1; fi
+      - name: Native Gate 7 — scenario_region_ui_test
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-6-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-6-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-6-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_region_ui_test.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_region_ui_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_region_ui_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_region_ui_test.log"; then exit 1; fi
+      - name: Native Gate 8 — scenario_region_picker_test
+        if: ${{ !cancelled() }}
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-7-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-7-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-7-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 180 godot --headless --audio-driver Dummy --script "tools/scenario_region_picker_test.gd" 2>&1 | tee "$RUNNER_TEMP/scenario_region_picker_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_region_picker_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_region_picker_test.log"; then exit 1; fi
+      - name: Independent direct scenario references, validation, region and World regressions
+        if: ${{ !cancelled() }}
+        working-directory: current
+        run: |
+          set -euo pipefail
+          for f in scenario_triggers_test scenario_trigger_reference_edits_test scenario_objective_scope_test scenario_objective_reachability_test scenario_lint_test scenario_region_copy_test scenario_region_copy_bridge_test scenario_append_trigger_rows_test; do
+            timeout 120 node "tools/$f.mjs"
+          done
