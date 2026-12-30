@@ -5,10 +5,11 @@ class MockGame extends Node:
  var size=Vector2(1280,720)
  var vis={"textures":{}}
  var db={}
- var inspect_keys=["tank","home","flats","office","market","ship","cargo"]
+ var inspect_keys=["tank","home","flats","office","market","ship","cargo","worker"]
  var inspect_idx=0
  var inspect_calls=0
  var study_civ=1
+ var study_job=0
  func home():page="home"
  func inspect():inspect_calls+=1
 
@@ -114,5 +115,38 @@ func test():
   fail("View in 3D did not open a national model with its nation",73)
   return
 
- print("Pass: model library totals, search, usage, styles, filters and 3D handoff")
+ # All seven worker families have four independently indexed job sources.
+ # A source chosen in the library must open its own job, not the prior one.
+ var workers=[
+  ["United States",["C-001","C-005","C-007","C-003"]],
+  ["Russia",["RU-081","RU-082","RU-083","RU-084"]],
+  ["France",["FR-081","FR-082","FR-083","FR-084"]],
+  ["Israel",["IL-081","IL-082","IL-083","IL-084"]],
+  ["Iran",["IR-081","IR-082","IR-083","IR-084"]],
+  ["China",["CN-061","CN-062","CN-063","CN-064"]],
+  ["Japan",["JP-061","JP-062","JP-063","JP-064"]]
+ ]
+ var seen=0
+ for family in workers:
+  for i in family[1].size():
+   var m=find_model(lib,family[1][i])
+   if not m or lib.target(m).get("key","")!="worker":
+    fail("Worker job source missing: "+family[1][i],82)
+    return
+   lib.chosen=m.id
+   game.study_job=(i+2)%5
+   game.vis.study_skin=5
+   var calls=game.inspect_calls
+   lib.view()
+   if game.inspect_calls!=calls+1 or game.inspect_keys[game.inspect_idx]!="worker" or game.study_job!=i+1 or game.vis.study_skin!=0 or game.db.nations[game.study_civ][0]!=family[0] or lib.root.visible:
+    fail("Worker job opened the wrong preview: "+m.id,83)
+    return
+   seen+=1
+ # Switching to a non-worker model must leave the chosen worker job intact.
+ lib.chosen="RU-045"
+ lib.view()
+ if game.study_job!=4 or game.inspect_keys[game.inspect_idx]!="ship" or seen!=28:
+  fail("Worker job handoff affected an unrelated model",84)
+  return
+ print("Pass: model library totals, search, usage, styles, filters, 3D handoff and 28 exact worker job previews")
  quit(0)

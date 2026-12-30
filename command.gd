@@ -2021,9 +2021,15 @@ func tactical_map():
  if g.state.has("wonder"):
   for site in g.state.wonder.sites:
    wonder_star(h,map_point(Vector2(site.x,site.y)),6.,g.vis.palette[int(site.i)])
+# Only existing public totals can create an input or layout region.
+func score_rows():
+ return preload("res://score_display.gd").received(g.state.get("playerScores",[]),g.session.get("players",[]),g.vis.get("palette"))
+
 func toggle_scores():
+ if score_rows().is_empty():return
  scores_open=not scores_open
  g.dash_age=1.
+ g.set_player_scores_visible(scores_open)
 
 # Reserve the four dispatch buttons above the panel, even before the first
 # alert arrives. This keeps the F6 target fixed during a busy fight.
@@ -2031,8 +2037,9 @@ func score_row_height(count):
  var room=g.size.y-g.panel_y-1.-SCORE_HEADER-204.
  return clampf(floorf(room/maxi(1,count)),16.,SCORE_ROW)
 
-func score_area():
- var rows=g.state.get("playerScores",[])
+func score_area(rows=null):
+ if rows==null:rows=score_rows()
+ if rows.is_empty():return Rect2()
  var height=SCORE_HEADER+(rows.size()*score_row_height(rows.size()) if scores_open else 0.)
  var w=328. if scores_open else 114.
  var r=Rect2(g.size.x-5.-w,g.size.y-g.panel_y-height-1.,w,height)
@@ -2041,9 +2048,9 @@ func score_area():
  return r
 
 func draw_scores():
- var rows=g.state.get("playerScores",[])
+ var rows=score_rows()
  if rows.is_empty():return
- var r=score_area()
+ var r=score_area(rows)
  var x=r.position.x
  var y=r.position.y
  box(r,Color("10181ae8"))
@@ -2056,18 +2063,20 @@ func draw_scores():
  y+=SCORE_HEADER
  var row_height=score_row_height(rows.size())
  var statuses=g.state.get("statusRows",[])
- for i in rows.size():
+ for row_index in rows.size():
+  var row=rows[row_index]
+  var i=int(row[0])
   var tint=g.vis.palette[i]
-  var mine=i==int(g.session.seat)
-  var dead=i<statuses.size() and statuses[i][0]
+  var mine=i==int(g.session.get("seat",-1))
+  var dead=statuses is Array and i<statuses.size() and statuses[i] is Array and not statuses[i].is_empty() and statuses[i][0]==true
   if mine:rect(x+1,y,r.size.x-2,row_height,Color(tint,.20))
-  elif i%2:rect(x+1,y,r.size.x-2,row_height,Color(1,1,1,.045))
+  elif row_index%2:rect(x+1,y,r.size.x-2,row_height,Color(1,1,1,.045))
   var ink=Color("99a6a6") if dead else GOLD if mine else IVORY
   rect(x+9,y+(row_height-10.)*.5,10,10,tint)
   var baseline=y+floorf(row_height*.5)+5.
   txt(g.session.players[i].name,x+26,baseline,13,ink,132)
-  right(str(int(rows[i][0])),x+159,baseline,78,13,ink)
-  right(str(int(rows[i][1])),x+241,baseline,78,13,ink)
+  right(str(int(row[1])),x+159,baseline,78,13,ink)
+  right(str(int(row[2])),x+241,baseline,78,13,ink)
   y+=row_height
 
 # The leader locator in the private snapshot also describes the outer

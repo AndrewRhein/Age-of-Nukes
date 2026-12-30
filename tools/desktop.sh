@@ -135,6 +135,7 @@ node tools/hero_status_test.mjs
 node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs
+120 node tools/worker_sheets_test.mjs | ^Pass: | no errors
 node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
@@ -170,11 +171,14 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objectives_ui_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/dispatch_test.gd | Field desk verified | no errors
-35 godot --headless --script tools/library_test.gd
+45 godot --headless --script tools/library_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/unit_models_test.gd | ^Pass: | no errors
 godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
+120 godot --headless --audio-driver Dummy --script tools/placement_native_tcp_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
+45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
@@ -248,6 +252,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors

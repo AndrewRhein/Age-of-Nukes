@@ -2,6 +2,8 @@ extends CanvasLayer
 # One atlas for setup, online lobbies and live matches. The graph is read only.
 const Turntable=preload("res://tech_turntable.gd")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
+const BODY=preload("res://ui/OpenSans-Regular.ttf")
+const SEMI=preload("res://ui/OpenSans-Semibold.ttf")
 const GOLD=Color("edc783")
 const PALE=Color("fff0cd")
 const INK=Color("19282b")
@@ -39,6 +41,16 @@ var empty=Label.new()
 var visible_keys:Array=[]
 var sidebar=Control.new()
 var stage=Turntable.new()
+# Reserve the turntable above a real scrollable inspector: the compact
+# display must never silently drop the final stat, prerequisite or note.
+var detail_scroll=ScrollContainer.new()
+var detail_list=VBoxContainer.new()
+var detail_fields={}
+var detail_headings={}
+var detail_footer=Label.new()
+var last_live_context=[]
+var last_live_era=-1
+var opened_page=""
 var strip=Control.new()
 var page=Control.new()
 var jumps={}
@@ -56,7 +68,6 @@ var tile_h=77.
 var band=190.
 var band_count=3
 var live_clock=0.
-var last_tick=-1
 var noise=NoiseTexture2D.new()
 var close_btn=Button.new()
 var reset=Button.new()
@@ -73,7 +84,71 @@ var drag_scroll=0
 var theme_font=ThemeDB.fallback_font
 
 func live():
- return host!=null and host.page=="game" and host.state and selected_nation==host.deck.faction
+ if host==null or host.page!="game" or not host.state:return false
+ var seat=int(host.session.get("seat",-1))
+ var players=host.session.get("players",[])
+ if seat<0 or seat>=players.size():return false
+ # Never show one seat's live data beneath another nation's header, even
+ # while the followed seat/layout is changing during a replay.
+ return selected_nation==int(players[seat].civ) and selected_nation==host.deck.faction
+
+func live_context():
+ if not host or host.page!="game" or not host.state:return []
+ return [live(),int(host.session.get("seat",-1)),host.deck.faction,host.watch.on()]
+
+func details_label(parent,font,pts,tint):
+ var label=Label.new()
+ label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ label.add_theme_font_override("font",font)
+ label.add_theme_font_size_override("font_size",pts)
+ label.add_theme_color_override("font_color",tint)
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ parent.add_child(label)
+ return label
+
+func make_inspector():
+ sidebar.add_child(detail_scroll)
+ detail_scroll.mouse_filter=Control.MOUSE_FILTER_STOP
+ detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ detail_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+ detail_scroll.focus_mode=Control.FOCUS_CLICK
+ detail_scroll.tooltip_text="Scroll to read the complete catalogue. Pin a card to keep it open."
+ detail_scroll.add_child(detail_list)
+ detail_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ detail_list.add_theme_constant_override("separation",5)
+ for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
+  var heading=details_label(detail_list,SEMI,12,GOLD)
+  heading.text=pair[1]
+  detail_headings[pair[0]]=heading
+  detail_fields[pair[0]]=details_label(detail_list,BODY,14,PALE)
+ sidebar.add_child(detail_footer)
+ detail_footer.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ detail_footer.add_theme_font_override("font",SEMI)
+ detail_footer.add_theme_font_size_override("font_size",12)
+ detail_footer.add_theme_color_override("font_color",SILT)
+ detail_footer.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+
+func arrange_inspector():
+ var w=sidebar.size.x
+ var h=sidebar.size.y
+ var model_height=clampf(h*(.28 if small else .32),98.,226.)
+ rect(stage,13,65,w-26,model_height)
+ var top=85. if selected_key=="" else stage.position.y+stage.size.y+9.
+ rect(detail_scroll,14,top,w-28,maxf(24.,h-top-65.))
+ for field in detail_fields.values():field.add_theme_font_size_override("font_size",13 if small else 15)
+ rect(detail_footer,13,h-22,w-26,19)
+ rect(locate,14,sidebar.position.y+h-59,w-28,30)
+
+func inspect_first_match(_text=""):
+ if visible_keys.is_empty() or groups.is_empty():return
+ var col=groups[0]
+ pinned=true
+ inspect(str(col.keys[0]),col)
+ unpin.show()
+ scroll.scroll_horizontal=int(col.node.position.x)
+ search.release_focus()
+ refresh_details()
 
 func style(bg,edge):
  var box=StyleBoxFlat.new()
@@ -113,6 +188,7 @@ func rect(n,x,y,w,h):
 
 func open(data,civ):
  db=data
+ opened_page=str(host.page) if host else ""
  layer=60
  add_child(page)
  page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -130,6 +206,7 @@ func open(data,civ):
  search.placeholder_text="Search the tree    Ctrl+F"
  search.clear_button_enabled=true
  search.text_changed.connect(func(_t):refresh())
+ search.text_submitted.connect(inspect_first_match)
  control(era_picker)
  era_picker.add_item("All eras")
  for era in db.ages:era_picker.add_item(era)
@@ -148,6 +225,7 @@ func open(data,civ):
  page.add_child(sidebar)
  sidebar.draw.connect(draw_sidebar)
  sidebar.add_child(stage)
+ make_inspector()
  page.add_child(strip)
  strip.draw.connect(draw_eras)
  page.add_child(scroll)
@@ -207,12 +285,10 @@ func arrange():
  rect(prev,w-104,h-36,42,30)
  rect(next,w-56,h-36,42,30)
  rect(unpin,side-80,head+5,70,26)
- rect(locate,14,h-foot-40,side-28,30)
  if match_tree:
   rect(research,12,h-36,side-107,30)
   rect(nation,side-89,h-36,77,30)
- var model_height=clampf(sidebar.size.y*.32,98.,226.)
- rect(stage,13,65,side-26,model_height)
+ arrange_inspector()
  band_count=1 if era_picker.selected>0 else 3
  var available=scroll.size.y-maxf(14.,scroll.get_h_scroll_bar().get_combined_minimum_size().y)
  band=available/band_count
@@ -243,9 +319,14 @@ func switch_mode(to_research):
  else:host.deck.open_branch(host.deck.NATION)
 
 func locate_site():
- if active_id and live() and host.units.has(active_id):
-  dismiss()
-  host.deck.focus_id(active_id)
+ # Revalidate the actual current own site, not a sticky cached id from
+ # the last frame: a replay/seat change or demolition may invalidate it.
+ sync_live()
+ if not active_id or not live() or host.watch.on():return
+ var row=host.units.get(active_id)
+ if not row or not host.own(row) or float(row[7])<=0 or int(row[9])>0:return
+ dismiss()
+ host.deck.focus_id(active_id)
 
 func reset_filters():
  search.text=""
@@ -312,6 +393,7 @@ func refresh():
  selected_key=""
  selected_site=""
  stage.clear()
+ detail_scroll.scroll_vertical=0
  unpin.hide()
  locate.hide()
  for child in columns.get_children():
@@ -434,29 +516,49 @@ func update_navigation():
    nav[n].add_theme_stylebox_override("normal",style(Color("77532c"),GOLD) if n==key else style(Color("1d323a"),Color("50616a")))
 
 func sync_live():
- built.clear()
- queued.clear()
- tags.clear()
+ var prior_built=built
+ var prior_queued=queued
+ var prior_tags=tags
+ var context=live_context()
+ var context_changed=context!=last_live_context
+ last_live_context=context
+ var era=int(host.state.era) if live() else -1
+ built={}
+ queued={}
+ tags={}
  if live():
-  for u in host.deck.own:
-   if not u[9] and db.types[u[1]].get("b",false):built[u[1]]=int(u[0])
-   for task in u[18]:queued[task[0]]=int(u[0])
+  # This modal needs only completed own facilities and queued studies.
+  # The current row dictionary is authoritative, including same-tick
+  # corrections; do not trust the last draw's cached selection rows.
+  for u in host.units.values():
+   if not host.own(u) or int(u[9])>0 or float(u[7])<=0 or not db.types.get(u[1],{}).get("b",false):continue
+   var id=int(u[0])
+   if not built.has(u[1]) or id<int(built[u[1]]):built[u[1]]=id
+   for task in u[18]:
+    if not queued.has(task[0]) or id<int(queued[task[0]]):queued[task[0]]=id
   for k in visible_keys:tags[k]=host.deck.tree_state(k,built,queued)
- for col in groups:col.node.queue_redraw()
- sidebar.queue_redraw()
+ if context_changed:
+  art_cache.clear()
+  refresh_preview()
+ if context_changed or prior_tags!=tags or prior_built!=built or prior_queued!=queued:
+  for col in groups:col.node.queue_redraw()
+  sidebar.queue_redraw()
+ if last_live_era!=era or context_changed:strip.queue_redraw()
+ last_live_era=era
+ refresh_details()
 
 func _process(dt):
- if not match_tree or not host:return
- if host.page!="game" or not host.deck.tree_open or host.over():
+ if not host:return
+ if opened_page=="game" and (host.page!="game" or host.over() or match_tree and not host.deck.tree_open):
   dismiss()
   return
+ if host.page!="game":return
  live_clock+=dt
- if live_clock>.25:
+ # Seat changes or replay corrections can arrive at the same simulation
+ # tick. The status panel is small; sync its live fields even when paused.
+ if live_context()!=last_live_context or live_clock>.25:
   live_clock=0.
-  if last_tick!=int(host.state.tick):
-   last_tick=int(host.state.tick)
-   sync_live()
-   strip.queue_redraw()
+  sync_live()
 
 func point(e,col):
  if not e is InputEventMouse:return
@@ -474,6 +576,7 @@ func point(e,col):
   pinned=true
   inspect(key,col)
   unpin.show()
+  refresh_details()
   sidebar.queue_redraw()
 
 func leave_group(col):
@@ -485,25 +588,33 @@ func release_pin():
  inspect("",null)
 
 func inspect(k,col):
- if selected_key==k and hover_group==col:return
+ if selected_key==k and hover_group==col:
+  refresh_details()
+  return
  if hover_group: hover_group.node.queue_redraw()
  selected_key=k
  hover_group=col
  selected_site=col.site if col else ""
  if col:col.node.queue_redraw()
- if k and host:
-  var d=db.types[k]
-  var role=d.get("line",selected_site if d.get("tech",false) else k)
-  stage.show_role(host.vis,role,selected_nation,host.deck.owner if live() else -1)
- else:stage.clear()
+ detail_scroll.scroll_vertical=0
+ arrange_inspector()
+ refresh_preview()
+ refresh_details()
  sidebar.queue_redraw()
+
+func refresh_preview():
+ if selected_key and host:
+  var d=db.types[selected_key]
+  var role=d.get("line",selected_site if d.get("tech",false) else selected_key)
+  stage.show_role(host.vis,role,selected_nation,int(host.session.seat) if live() else -1)
+ else:stage.clear()
 
 func _input(e):
  if e is InputEventKey and e.pressed:
   if e.keycode==KEY_ESCAPE or e.keycode==KEY_F2:
    get_viewport().set_input_as_handled()
    dismiss()
-  elif e.keycode==KEY_F and e.ctrl_pressed:
+  elif e.keycode==KEY_F and (e.ctrl_pressed or e.meta_pressed) and not e.alt_pressed:
    get_viewport().set_input_as_handled()
    search.grab_focus()
    search.select_all()
@@ -543,10 +654,6 @@ func line(h,t,x,y,w,fs,c,align=HORIZONTAL_ALIGNMENT_LEFT,font=theme_font):
 func mid(h,t,x,y,w,fs,c,font=theme_font):
  line(h,t,x,y,w,fs,c,HORIZONTAL_ALIGNMENT_CENTER,font)
 
-func wrapped_text(h,t,x,y,w,fs,c,limit):
- var flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
- h.draw_multiline_string(theme_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,w,fs,limit,c,flags)
- return minf(limit*theme_font.get_height(fs),theme_font.get_multiline_string_size(str(t),HORIZONTAL_ALIGNMENT_LEFT,w,fs,-1,flags).y)
 
 func background():
  var h=page
@@ -672,41 +779,85 @@ func tile(h,k,r,hot):
    h.draw_circle(Vector2(r.end.x-10,y+8),9,Color("772d23") if blocked else DEEP)
    mid(h,mark,r.end.x-19,y+13,18,13,PALE if state!="Researched" else Color("99ffac"))
 
+func field(key,value,tint=PALE):
+ var body=detail_fields[key]
+ var title_node=detail_headings[key]
+ var shown=value!=""
+ if body.visible!=shown:body.visible=shown
+ if title_node.visible!=shown:title_node.visible=shown
+ if body.text!=value:body.text=value
+ if body.get_theme_color("font_color")!=tint:body.add_theme_color_override("font_color",tint)
+
+func refresh_details():
+ if not db or not is_instance_valid(detail_scroll):return
+ active_id=0
+ if selected_key=="":
+  locate.hide()
+  field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
+  field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if live() else ""))
+  for key in ["context","cost","stats","requires","desc"]:field(key,"")
+  detail_footer.text="Hover a card to inspect its model"
+  return
+ field("overview","")
+ field("legend","")
+ var k=selected_key
+ var d=spec(k)
+ var state=tags.get(k,["",""])
+ var site=k if d.get("b",false) else selected_site
+ if live() and site:active_id=queued.get(k,built.get(site,0))
+ # Keep the native button focus stable on a paused or unchanged snapshot.
+ locate.visible=active_id!=0 and not host.watch.on()
+ var status=str(state[0])
+ var availability=title(site) if site and site!=k else d.get("category","Building")
+ if status:availability+=" · "+status
+ else:availability+=" · Catalogue reference"
+ if not live() and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
+ if state[1]:availability+="\n"+str(state[1])
+ field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
+ var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
+ if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ var values=[]
+ for i in mini(db.res.size(),cost.size()):
+  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
+ if not values:values.append("No resource cost")
+ field("cost","  ·  ".join(values))
+ var base=spec(d.get("line",k))
+ var age=int(d.get("tier",d.get("age",0)))
+ if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
+ var stats=["Time  ·  "+str(d.get("time",0))+" game s"]
+ if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append("Population  ·  "+str(int(base.pop)))
+ for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
+  if base.get(item[0],0)>0:stats.append(item[1]+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ field("stats","\n".join(stats))
+ var needs=[]
+ if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
+ if d.get("facility","")!="" and db.types.has(d.facility):needs.append("Producer · "+title(d.facility))
+ for req in [d.get("requires",""),d.get("study","")]:
+  if req and db.types.has(req):needs.append("Requires · "+title(req))
+ field("requires","\n".join(needs) if needs else "")
+ var desc=str(d.get("desc",""))
+ var effect=str(d.get("effect",""))
+ if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
+ field("desc",desc)
+ detail_footer.text=("Pinned · scroll details" if pinned else "Click card to pin & scroll")
+ detail_footer.tooltip_text=("Rotating 3D model" if stage.active else "Illustration shown when a 3D model is unavailable")
+
 func draw_sidebar():
  var h=sidebar
  var w=h.size.x
  var ht=h.size.y
- var fs=13 if small else 15
  h.draw_rect(Rect2(0,0,w,ht),Color("16292e"))
  h.draw_rect(Rect2(6,3,w-12,ht-7),Color("876944"),false,1.)
  h.draw_line(Vector2(w-1,0),Vector2(w-1,ht),GOLD,2.)
- locate.hide()
- active_id=0
  if not selected_key:
-  if host:
+  if host and host.vis.textures.has("flags"):
    h.draw_texture_rect_region(host.vis.textures.flags,Rect2(17,17,47,47),Rect2(0,selected_nation*160,160,160))
   line(h,db.nations[selected_nation][0],72,36,w-90,22,PALE,HORIZONTAL_ALIGNMENT_LEFT,TITLE)
   line(h,doctrine.text,72,58,w-90,14,GOLD)
   h.draw_line(Vector2(19,76),Vector2(w-19,76),BORDER)
-  var y=99.
-  for text in doctrine.tooltip_text.split("\n",false):
-   if y>ht-187:break
-   h.draw_circle(Vector2(22,y-4),2.2,GOLD)
-   y+=wrapped_text(h,text,33,y,w-53,fs-1,PALE,2)+9
-  y=ht-132
-  h.draw_line(Vector2(19,y-17),Vector2(w-19,y-17),BORDER)
-  for j in 4:
-   var x=19+(j%2)*(w-26)*.5
-   var top=y+floori(j/2.)*25
-   h.draw_rect(Rect2(x,top,14,14),COLORS[j])
-   h.draw_rect(Rect2(x,top,14,14),Color("e0c69780"),false,1.)
-   line(h,["Building","Unit","Research","Exclusive"][j],x+21,top+12,w*.5-38,13,PALE)
-  if live():line(h,"✓ Complete    ◆ Locked    × Unavailable",19,ht-65,w-38,12,GOLD)
-  mid(h,"Hover a card to inspect its model",14,ht-27,w-28,14,SILT)
   return
  var k=selected_key
  var d=spec(k)
- var state=tags.get(k,["",""])
  var kind=["BUILDING","UNIT","RESEARCH","EXCLUSIVE"][category(d)]
  line(h,kind+"   /   "+str(db.ages[int(d.age)]),18,24,w-106,12,GOLD)
  line(h,title(k),18,53,w-36,22,PALE,HORIZONTAL_ALIGNMENT_LEFT,TITLE)
@@ -722,41 +873,3 @@ func draw_sidebar():
  if not stage.active:
   var span=minf(area.size.y,area.size.x)
   picture(h,k,Rect2(area.get_center()-Vector2.ONE*span*.5,Vector2.ONE*span))
- var y=area.end.y+20
- var site=k if d.get("b",false) else selected_site
- if live() and site:
-  active_id=queued.get(k,built.get(site,0))
-  if active_id and not host.watch.on():locate.show()
- var note=title(site) if site and site!=k else d.get("category","Building")
- if state[0]:note+="   ·   "+state[0]
- line(h,note,18,y,w-36,fs,GOLD)
- y+=22
- var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
- if live():cost=host.state.get("researchPrices",{}).get(k,cost)
- var values=[]
- for i in mini(db.res.size(),cost.size()):
-  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
- if not values:values.append("No resource cost")
- y+=wrapped_text(h,"  ·  ".join(values),18,y,w-36,fs-1,PALE,2)+8
- var base=spec(d.get("line",k))
- var age=int(d.get("tier",d.get("age",0)))
- if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
- var stats=[["Time",str(d.get("time",0))+" s"]]
- for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
-  if base.get(item[0],0)>0:stats.append([item[1],str(snappedf(float(base[item[0]]),.01))])
- var cells=3 if w>270 else 2
- var cw=(w-36)/float(cells)
- for i in mini(cells*2,stats.size()):
-  var x=18+i%cells*cw
-  var top=y+floori(i/float(cells))*34.
-  line(h,stats[i][0],x,top,cw-2,11,SILT)
-  line(h,stats[i][1],x,top+16,cw-2,14,PALE)
- y+=minf(2.,ceilf(stats.size()/float(cells)))*34.
- var needs=[]
- for req in [d.get("requires",""),d.get("study","")]:
-  if req and db.types.has(req):needs.append(title(req))
- var reason=state[1] if state[1] else ("Requires "+" and ".join(needs) if needs else "")
- var bottom=ht-(46 if locate.visible else 14)
- if reason and y<bottom-15:y+=wrapped_text(h,reason,18,y,w-36,fs-1,GOLD,2)+6
- var lines=floori((bottom-y)/theme_font.get_height(fs-1))+1
- if lines>0:wrapped_text(h,d.get("desc",""),18,y,w-36,fs-1,PALE,lines)

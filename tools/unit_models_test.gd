@@ -27,7 +27,8 @@ func check(game):
    if not art.universal(k):continue
    if not art.offers_model(i,k):return false
    art.unit_models[k]=i
-   if not is_same(art.model_for(k,1),art.art_of(i)[k]):return false
+   for civ in int(db.built_in):
+    if not is_same(art.model_for(k,civ),art.art_of(i)[k]):return false
    art.unit_models.erase(k)
  var old=db.types.duplicate(true)
  for i in int(db.built_in):
@@ -89,32 +90,113 @@ func workers(art):
   if art.worker_trade(c,u)!=0:return false
  return true
 
-# The individual preview and batched battlefield should show the same tool.
-func animations(art,game):
- var model=art.db.catalog.worker
+# Both the individual preview and batched battlefield must recover the right
+# tool and carried load from the current row, even after a stale prior trade.
+func animations(art,game,model=null):
+ if model==null:model=art.db.catalog.worker
+ var c=model.clips
  art.palette=[Color.RED]
  for look in model.looks:
   var path="res://art/"+look.texture+".png"
-  art.textures[look.texture]=load(path) if ResourceLoader.exists(path) else ImageTexture.new()
+  if not ResourceLoader.exists(path):return false
+  var texture=load(path)
+  if not texture is Texture2D or texture.get_width()<=0 or texture.get_height()<=0:return false
+  art.textures[look.texture]=texture
  var sprite=MeshInstance3D.new()
  game.add_child(sprite)
  var rig={"sprite":sprite,"model":model,"look":7,"frame":-1,"civ":1,"yaw":0.,"fire":1.}
  var crowd=preload("res://crowd.gd").new(art)
  game.add_child(crowd)
  var p=crowd.Place.new()
- p.clips=model.clips
+ p.clips=c
  var u=[7,"worker",0,0,0,0,0,52,52,0,0.,2,false,false,0,"build",-100]
  u.resize(27)
- for job in [["build",-1,0],["gather",1,1],["gather",2,2],["gather",0,3],["build",-1,0]]:
-  u[15]=job[0]
-  u[26]=job[1]
-  var key=model.looks[job[2]].texture
-  art.update_soldier(rig,u,0,.3,2)
+ # job, assigned resource, action, carrying, carried resource, expected sheet.
+ # A reassigned worker may still be walking home with the previous load.
+ var phases=[
+  ["idle",-1,0,false,-1,0],
+  ["gather",1,1,false,-1,1],["gather",1,2,false,-1,1],
+  ["gather",2,1,true,1,1],
+  ["gather",2,1,false,-1,2],["gather",2,2,false,-1,2],
+  ["gather",2,1,true,2,0],
+  ["gather",0,1,false,-1,3],["gather",0,2,false,-1,3],
+  ["build",-1,1,true,0,0],["build",-1,2,false,-1,0],
+  ["idle",-1,0,false,-1,0]
+ ]
+ for step in phases:
+  u[15]=step[0]
+  u[26]=step[1]
+  u[11]=step[2]
+  u[12]=step[3]
+  u[22]=step[4]
+  var trade=int(step[5])
+  var action=int(u[11])
+  var key=model.looks[trade].texture
+  rig.trade=(trade+1)%4
+  art.update_soldier(rig,u,0,.3,action)
   if sprite.material_override.get_shader_parameter("sheet")!=art.textures[key]:return false
-  rig.erase("trade")
+  var pose=c.carry if action==1 and u[12] else c.run if action==1 else c.work if action==2 else c.idle
+  var stride=int(c.strides) if action==1 else int(c.workFrames) if action==2 else 1
+  var individual_pose=int(pose)+(trade*int(c.workFrames) if action==2 else 0)
+  if int(rig.pose)<individual_pose or int(rig.pose)>=individual_pose+stride:return false
+  rig.trade=(trade+2)%4
   crowd.dress(rig,p,u,u,7,0.)
-  if p.sheet!=crowd.sheets.get(key) or p.pose_mode!=2:return false
+  if p.sheet!=crowd.sheets.get(key):return false
+  if p.pose_mode!=(1 if action==1 else 2 if action==2 else 3) or p.base_pose!=pose:return false
  return true
+
+# Exercise the actual worker selector, its five job previews, and the local
+# model preference; a custom pack and gameplay definitions must not change.
+func worker_choice(game):
+ var art=game.vis
+ var db=game.db
+ var nation=db.nations.find_custom(func(n):return n[0]=="France")
+ if nation<0 or not art.offers_model(nation,"worker"):return false
+ var expected=art.art_of(nation).worker
+ var old=db.types.duplicate(true)
+ var custom=int(db.built_in)
+ var own={"source":"custom-worker"}
+ art.nation_art[custom]["worker"]=own
+ var before=game.saves
+ game.clear()
+ game.study_civ=nation
+ game.study_job=0
+ game.study_controls("worker")
+ var jobs:OptionButton
+ var apply:Button
+ for control in game.ui.get_children():
+  if control is OptionButton:jobs=control
+  elif control is Button:apply=control
+ var labels=["Walk","Build and repair","Cut timber","Mine steel","Gather food"]
+ if not jobs or not apply or apply.disabled or jobs.item_count!=labels.size():return false
+ for i in labels.size():
+  if jobs.get_item_text(i)!=labels[i]:return false
+  jobs.select(i)
+  jobs.item_selected.emit(i)
+  if game.study_job!=i:return false
+ if apply.text!="Use for all regular nations":return false
+ apply.pressed.emit()
+ if game.saves!=before+1 or art.unit_models.get("worker")!=nation:return false
+ for i in int(db.built_in):
+  if not is_same(art.model_for("worker",i),expected):return false
+ if not is_same(art.model_for("worker",custom),own):return false
+ var cfg=ConfigFile.new()
+ art.save_models(cfg)
+ if cfg.get_value("unit_models","worker")!="france":return false
+ art.unit_models.clear()
+ art.load_models(cfg)
+ if not is_same(art.model_for("worker",1),expected):return false
+ if not animations(art,game,art.model_for("worker",1)):return false
+ game.study_civ=1
+ game.study_controls("worker")
+ var restore:Button
+ for control in game.ui.get_children():
+  if control is Button and not control is OptionButton:restore=control
+ if not restore or restore.disabled or restore.text!="Restore default":return false
+ restore.pressed.emit()
+ for i in int(db.built_in):
+  if not is_same(art.model_for("worker",i),db.catalog.worker):return false
+ return game.saves==before+2 and not art.unit_models.has("worker") and is_same(art.model_for("worker",custom),own) and db.types==old
 
 func _init():
  var game=Study.new()
@@ -122,11 +204,11 @@ func _init():
  if is_instance_valid(game.civ_files):game.add_child(game.civ_files)
  game.vis=Catalog.new()
  game.db=game.vis.db
- var ok=check(game) and workers(game.vis) and animations(game.vis,game)
+ var ok=check(game) and workers(game.vis) and animations(game.vis,game) and worker_choice(game)
  game.free()
  if not ok:
   printerr("Unexpected shared appearance, saved choice or worker tool")
   quit(1)
   return
- print("Pass: shared roles, national previews, local choices, custom art and worker tools")
+ print("Pass: shared roles across regular nations, national previews, local choices, custom art and real worker job/load transitions")
  quit()
