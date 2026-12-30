@@ -1,4 +1,4 @@
-// Ordinary QA opt-in only. Actual civilian mixed road/bridge transaction,
+// Opt-in local Standard Solo. Actual civilian mixed road/bridge transaction,
 // old command compatibility, deterministic typed quote, bank construction,
 // completed freight connectivity and save/clone receipt preservation.
 import assert from 'node:assert/strict'
@@ -41,7 +41,11 @@ function crossing(w){
  throw Error('No actual inland clear crossing on '+n+' seed '+w.room.seed)
 }
 function fingerprint(w,ids){return {stock:w.players[0].stock,room:w.room.unifiedRoads,sites:ids.map(id=>{const o=w.ids[id];return [id,o.k,o.x,o.y,o.build,o.plan,o.planPaid,o.roadCorridor]}),workers:w.owned.filter(o=>o.k==='worker'&&o.i===0).map(o=>[o.id,o.job,o.target,o.follow,o.route])}}
-assert(!unifiedRoads({})&&!unifiedRoads({unifiedRoads:true,code:'old'})&&!unifiedRoads({unifiedRoads:true,scenario:{version:5}}));assert(unifiedRoads({unifiedRoads:true}))
+assert(!unifiedRoads({})&&!unifiedRoads({unifiedRoads:'true'}))
+assert(unifiedRoads({unifiedRoads:true})&&unifiedRoads({mode:0,unifiedRoads:true}))
+for(const flags of [{code:'old'},{watch:true},{scenario:{version:5}},{authored:true},{city:true},{front:true},{stress:true},{conquest:true},{regicide:true},{deathMatch:true},{mode:1},{mode:4},{mode:'0'}]){
+ assert(!unifiedRoads({unifiedRoads:true,...flags}), 'Excluded local infrastructure scope: '+JSON.stringify(flags))
+}
 let openings=0,roads=0,bridges=0,largest=0
 for(const seed of [194,731])for(const size of [0,2,5])for(const count of [2,4,12]){
  const w=new World(room(count,size,seed+count,(size+count)%9)),p=w.players[0],n=w.n

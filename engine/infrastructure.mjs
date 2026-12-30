@@ -1,12 +1,12 @@
-// Opt-in ordinary civilian road/bridge corridor prototype. The network
-// activation is deliberately deferred until an ordinary build token is
-// coordinated. All old commands, saves and immutable scenarios keep their
-// original road and bridge rules.
+// Opt-in local Standard Solo road/bridge corridors. The validated new-match
+// rule is frozen in the room; all old default saves, online and immutable
+// scenarios keep their original road and bridge commands.
 import {types,price} from './roster.mjs'
 import {REACH,nearest,detour,bridgeAxis} from './barriers.mjs'
 import {planReceipt} from './plan_receipts.mjs'
 
-export const unifiedRoads=room=>room?.unifiedRoads===true&&!room.code&&!room.scenario&&!room.city&&!room.front&&!room.stress
+export const unifiedRoads=room=>room?.unifiedRoads===true&&(room.mode==null||room.mode===0)&&
+ !room.code&&!room.watch&&!room.scenario&&!room.authored&&!room.city&&!room.front&&!room.stress&&!room.conquest&&!room.regicide&&!room.deathMatch
 const empty=reason=>({infrastructure:true,valid:false,reason,route:[],segments:[],path:[],roadCount:0,bridgeCount:0,cost:[0,0,0,0,0]})
 const HORIZONTAL=1,VERTICAL=0
 const axis=d=>d%2===0?HORIZONTAL:VERTICAL

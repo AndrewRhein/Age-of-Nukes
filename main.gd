@@ -3467,7 +3467,14 @@ func preview_site(s):
 # A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
 # still enter the existing single-building path. The anchor is tile+1 so
 # zero remains the shared no-drag sentinel.
-func unified_roads():return session.get("unifiedRoads",false) and not watch.on()
+func unified_roads():
+ # Only an actual local human Standard Solo init may advertise the frozen
+ # room capability. The setup selection or malformed/stale network field
+ # is never enough to change the ordinary construction commands.
+ var init_flag=session.get("init",false)
+ var road_flag=session.get("unifiedRoads",false)
+ if not init_flag is bool or not init_flag or not road_flag is bool or not road_flag:return false
+ return int(session.get("seat",-1))==0 and not watch.on() and not session.get("watch",false) and not session.get("online",false) and not session.has("scenarioHash") and not session.get("stress",false) and not session.get("front",false) and not session.get("conquest",false) and not session.get("deathMatch",false)
 func housing_planner(k):
  return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
 func housing_centers(site):

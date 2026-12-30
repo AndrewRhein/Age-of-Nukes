@@ -1,7 +1,7 @@
 extends SceneTree
-# Native ordinary QA opt-in, actual local TCP quotes and paid construction.
-# The production bridge must reject an opt-in packet without its isolated QA
-# environment flag. No remote relay, no new art, no ordinary token change.
+# Native normal local Standard Solo opt-in, real TCP quotes and paid construction.
+# Only the versioned player setup rule activates the immutable match rule;
+# no QA environment, remote relay, art changes or ordinary token change.
 const Deck=preload("res://command.gd")
 const Corridor=preload("res://road_corridor_view.gd")
 class Game extends "res://main.gd":
@@ -58,7 +58,7 @@ func close_bridge():
  if socket:socket.disconnect_from_host()
  if pid>0:OS.kill(pid)
  server.stop();socket=null;pid=-1;bytes=PackedByteArray();inbox=[]
-func launch(qa):
+func launch():
  close_bridge()
  if server.listen(0,"127.0.0.1")!=OK:check(false,"TCP listen");return false
  var node=OS.get_environment("AON_QA_NODE")
@@ -66,8 +66,7 @@ func launch(qa):
  var token="civilian-road-bridge-trial"
  var deny="globalThis.fetch=async()=>{throw Error('Remote fetch disabled by infrastructure QA')}"
  var old=OS.get_environment("AON_UNIFIED_ROADS_QA")
- if qa:OS.set_environment("AON_UNIFIED_ROADS_QA","1")
- else:OS.unset_environment("AON_UNIFIED_ROADS_QA")
+ OS.unset_environment("AON_UNIFIED_ROADS_QA")
  pid=OS.create_process(node,["--import","data:text/javascript,"+deny.uri_encode(),ProjectSettings.globalize_path("res://engine/bridge.mjs"),str(server.get_local_port()),token],false)
  if old.is_empty():OS.unset_environment("AON_UNIFIED_ROADS_QA")
  else:OS.set_environment("AON_UNIFIED_ROADS_QA",old)
@@ -83,11 +82,12 @@ func update(g,p):
  g.units={}
  for u in rows(g,p):g.units[int(u[0])]=u
  g.state=p.duplicate(true)
-func open(g,count,size_,seed,trial)->Dictionary:
+func open(g,count,size_,seed,feature)->Dictionary:
  var players=[];var handicaps=[]
  for i in count:players.append({"civ":i%9,"color":i,"team":0});handicaps.append(400)
  var opts={"op":"solo","name":"Road Trial QA","civ":0,"map":12,"size":size_,"count":count,"seed":seed,"level":0,"resources":3,"handicaps":handicaps,"era":0,"speed":1,"reveal":2,"pop":200,"victory":"conquest","minutes":30,"seats":players}
- if trial:opts.unifiedRoads=true
+ if feature=="enabled":opts.localPlaytestRules={"version":1,"unifiedRoads":true}
+ elif feature=="legacy":opts.unifiedRoads=true
  request(opts)
  var init=await read(func(p):return p.has("init"))
  if init.is_empty():return {}
@@ -156,21 +156,27 @@ func run():
  root.add_child(g)
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.size=Vector2(1024,600);g.sound=false;g.vis=Art.new();g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"));g.deck=Deck.new(g);g.wire=request
- if not await launch(false):finish(g);return
- var denied=await open(g,2,0,194,true)
+ if not await launch():finish(g);return
+ var denied=await open(g,2,0,194,"legacy")
  if denied.is_empty():finish(g);return
- check(not denied.init.has("unifiedRoads") and not g.unified_roads(),"Production bridge accepted forged prototype capability")
+ check(not denied.init.has("unifiedRoads") and not g.unified_roads(),"Normal bridge accepted a retired unversioned prototype flag")
  check(g.deck.construction_slots(3,false).has("bridge"),"Old ordinary bridge option changed")
  g.set_place("bridge");check(g.place=="bridge","Legacy separate bridge remapped")
- if not await launch(true):finish(g);return
- var defaults=await open(g,2,0,194,false)
+ var defaults=await open(g,2,0,194,"default")
  if defaults.is_empty():finish(g);return
- check(not defaults.init.has("unifiedRoads"),"QA environment alone silently activated default Road")
+ check(not defaults.init.has("unifiedRoads"),"Ordinary default silently activated Road corridor")
+ var known_route=[]
  for entry in [[2,0,194,Vector2(1024,600)],[4,2,731,Vector2(1600,900)],[12,5,246,Vector2(1920,1080)]]:
   g.size=entry[3];g.zoom=.75
-  var o=await open(g,int(entry[0]),int(entry[1]),int(entry[2]),true)
+  var o=await open(g,int(entry[0]),int(entry[1]),int(entry[2]),"enabled")
   if o.is_empty():finish(g);return
-  check(o.init.get("unifiedRoads",false) and g.unified_roads(),"Actual isolated trial capability missing")
+  check(o.init.get("unifiedRoads",false) and g.unified_roads(),"Actual normal player local rule capability missing")
+  # A malformed/stale or foreign client session cannot revive a local rule.
+  var actual_session=g.session.duplicate(true)
+  var rejected=[{"init":false},{"unifiedRoads":"true"},{"seat":1},{"online":true},{"watch":true},{"scenarioHash":"old"},{"stress":true},{"front":true},{"conquest":true},{"deathMatch":true}]
+  for wrong in rejected:
+   g.session=actual_session.merged(wrong,true);check(not g.unified_roads(),"Native capability escaped local init scope: "+str(wrong))
+  g.session=actual_session
   var slots=g.deck.construction_slots(3,false)
   check(slots.has("road") and not slots.has("bridge"),"Two separate ordinary build options remained")
   check(g.deck.prices(g.db.types.road)==g.db.types.road.cost,"Per-plate Road ordinary fixed cost differs")
@@ -184,6 +190,7 @@ func run():
   var route=await find_crossing(g,o.init)
   if route.is_empty():finish(g);return
   var from=route.a;var to=route.b;var q=route.quote
+  if int(entry[0])==2:known_route=[from,to]
   var before=sections(g,o.opening).size();var stock_before=o.opening.stock.duplicate();var commands=builds(g).size()
   # Actual mouse anchor + pending quote, then ordinary Stop cancellation.
   g.set_place("road");g.focus=from;event(g,from,true,true);check(g.pipe_start>0,"Road drag anchor missing")
@@ -224,8 +231,20 @@ func run():
    var file=FileAccess.open(evidence,FileAccess.WRITE)
    if file:file.store_string(JSON.stringify({"n":o.init.n,"map":o.init.map,"seed":o.init.seed,"terrain":o.init.terrain,"quote":p,"from":[from.x,from.y],"to":[to.x,to.y],"beforeStock":canceled.stock,"afterStock":paid.stock,"viewport":[g.size.x,g.size.y]}));file.close()
   print("Actual ",entry[0]," seats, ",o.init.n," tiles: ",p.roadCount," roads + ",p.bridgeCount," bridges, exact quote ",p.cost,", stale Stop debit zero")
+ # Reopen the same actual map without the opt-in. A prior enabled match
+ # cannot silently carry the rule forward; the known-valid mixed route's
+ # explicit new command is rejected by the ordinary bridge with zero debit.
+ var again=await open(g,2,0,194,"default")
+ if again.is_empty():finish(g);return
+ check(not again.init.has("unifiedRoads") and not g.unified_roads(),"Next default match inherited previous rule")
+ if known_route:
+  var start:Vector2=known_route[0];var end:Vector2=known_route[1]
+  request({"op":"command","data":{"kind":"buildInfrastructure","what":"road","ids":g.selected,"target":int(start.x)+int(start.y)*int(again.init.n),"x":roundi(end.x*100),"y":roundi(end.y*100),"queue":false}})
+  request({"op":"speed","speed":1,"pause":true})
+  var refused=await read(func(p):return p.has("units") and p.get("pause",false))
+  check(not refused.is_empty() and refused.stock==again.opening.stock and sections(g,refused).size()==sections(g,again.opening).size(),"Default next match accepted the known mixed command or charged resources")
  finish(g)
 func finish(g):
  close_bridge();g.queue_free();await process_frame
- if not failures:print("Pass: disabled ordinary default, isolated native Road trial, 2/4/12 actual typed TCP quote/paid bridge parity, exact CanvasItem preview and Stop/Shift cancellation")
+ if not failures:print("Pass: disabled ordinary default/legacy flag, player-accessible local Road rule without QA environment, 2/4/12 actual typed TCP quote/paid bridge parity, exact CanvasItem preview and Stop/Shift cancellation")
  quit(int(failures>0))
