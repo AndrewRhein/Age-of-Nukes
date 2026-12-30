@@ -48,6 +48,31 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
+// One bounded initial choice for the opt-in local civilian planner. The
+// caller supplies the ordinary work-site quote and issues the actual order;
+// this helper neither changes a worker nor reserves a resource.
+export const IDLE_LOOKAHEAD=6
+export function initialIdleChoice(idle,ranked,workSite,tick){
+ const pool=[]
+ for(const u of idle){
+  if(u.job!=='idle'||u.task||u.move||u.busy||u.cargo||u.route?.length||u.fled>tick||u.defending)continue
+  pool.push(u)
+  if(pool.length===IDLE_LOOKAHEAD)break
+ }
+ if(pool.length<2)return null
+ // First keep the same resource-deficit ordering. Within that resource,
+ // prefer the existing haul/travel/crowding quote over arbitrary roster ID.
+ for(const r of ranked){
+  let best=null
+  for(const u of pool){
+   const work=workSite(u,r)
+   if(work&&(!best||work.rank<best.rank||work.rank===best.rank&&u.id<best.u.id))best={u,r,a:work.a,rank:work.rank}
+  }
+  if(best)return best
+ }
+ return null
+}
+
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const localRecovery=localContinuity(w,p)
@@ -97,6 +122,16 @@ export function employ(w,p,m,s){
   blocked.delete(u.id)
   assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
+ }
+ // Opt-in Standalone Standard Solo only: one better initial idle
+ // assignment, then the ordinary loop handles everyone else. At most
+ // six workers x three resources are quoted; no quadratic matching.
+ const idleRoom=w.room
+ if(idle.length>1&&p.bot&&idleRoom.localPlaytestRulesVersion===1&&idleRoom.civilianPlanner===1&&idleRoom.mode===0&&!idleRoom.watch&&!idleRoom.scenario&&localHandicaps(idleRoom)&&
+  !idleRoom.conquest&&!idleRoom.regicide&&
+  (idleRoom.victory==null||['conquest','hq','time','prosperity'].includes(idleRoom.victory))){
+  const choice=initialIdleChoice(idle,[0,1,2].sort((a,b)=>short(b)-short(a)),workSite,w.tick)
+  if(choice&&send(choice.u,choice.r,choice.a))idle.splice(idle.indexOf(choice.u),1)
  }
  for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
  if(w.tick-(m.moved||0)<40)return

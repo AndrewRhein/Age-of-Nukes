@@ -22,6 +22,7 @@ node tools/civilians_test.mjs
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
+90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
