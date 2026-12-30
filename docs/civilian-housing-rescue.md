@@ -37,7 +37,12 @@ more than enough Timber and a legal reachable House lot.
 
 In the same current fixed 2/4/12 fixtures, cap actually rose 46→54 only upon
 ordinary completion of a single 55-Timber House, and actual civilian worker
-count grew beyond the old one vacant slot (14–15 workers by tick 320). The
+count grew beyond the old one vacant slot. On the earlier isolated core
+14–15 workers had completed by tick 320. In the latest combined core the
+additional ordinary paid worker was still in the queue at tick 320 (6 or
+26 labor ticks remaining), so the integrated test verifies its actual
+receipt and allows at most 120 additional simulated ticks to confirm
+completion. No production timing or cost was changed. The
 old paid apartment and its 600 labor ticks remained untouched. The normal
 recruitment ceiling of 50 remained in force despite the discrete eight-place
 House top-up.

@@ -66,13 +66,30 @@ for(const count of [2,4,12]){
  assert.deepEqual(orphan.planPaid,receipt);assert.equal(orphan.build,oldBuild);assert(!access(w,r.crew[0],orphan,buildDistance))
  const saved=decode(encode(w)),copied=clone(w)
  assert(isDeepStrictEqual(graph(w),graph(saved))&&isDeepStrictEqual(graph(w),graph(copied)))
- while(w.tick<320)for(const a of [w,saved,copied])a.step()
+ const workerCount=()=>w.owned.filter(o=>o.i===0&&o.k==='worker'&&o.hp>0).length
+ const observedPaid=new Set()
+ const paidQueue=()=>{
+  const queue=w.owned.filter(o=>o.i===0&&o.b&&o.hp>0).flatMap(o=>o.q.filter(q=>q.k==='worker'))
+  for(const q of queue){assert.deepEqual(q.paid,price(p,'worker'),'ordinary exact paid worker receipt');observedPaid.add(q.serial)}
+  return queue
+ }
+ const advance=()=>{for(const a of [w,saved,copied])a.step();paidQueue()}
+ paidQueue();while(w.tick<320)advance()
+ // The latest ordinary producer timing can leave the next already-paid
+ // worker in its legitimate queue at t320. Require that real receipt (or
+ // already completed additional workers), then allow at most 120 more
+ // actual ticks. Capacity, payment and replay checks remain unchanged.
+ const pendingAt320=paidQueue()
+ assert(workerCount()>workers+1||pendingAt320.length>0,'ordinary paid recruitment already resumed by t320')
+ const deadline=w.tick+120
+ while(workerCount()<=workers+1&&w.tick<deadline)advance()
  assert(isDeepStrictEqual(graph(w),graph(saved))&&isDeepStrictEqual(graph(w),graph(copied)),'actual housing and recruitment saved replay')
  assert.equal(p.cap,cap+types.home.capacity);assert(!newHome.build);assert.equal(homes(w,p).length,originalHomes+1)
  assert.equal(orphan.build,oldBuild);assert.deepEqual(orphan.planPaid,receipt);assert(orphan.hp>0)
- assert(w.owned.filter(o=>o.i===0&&o.k==='worker'&&o.hp>0).length>workers+1,'normal worker recruitment resumed beyond the one existing spare slot')
+ assert(workerCount()>workers+1,'normal worker recruitment completed beyond the one existing spare slot')
+ assert(observedPaid.size>=2,'at least two normal paid worker queue identities observed')
  assert(p.used+p.pending<=p.mind.limit);assert(p.mind.limit===50)
- console.log('Pass:',count,'actual bot paid reachable House, cap 46→54 only after labor, old apartment paid and untouched, worker growth resumed, exact save/clone')
+ console.log('Pass:',count,'actual bot paid reachable House, cap 46→54 only after labor, old apartment paid and untouched, worker growth resumed and completed by tick',w.tick,', exact save/clone')
 }
 
 function pure(r){return housingRecoveryBuilders(r.w,r.p,r.m,r.s)}

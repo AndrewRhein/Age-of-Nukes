@@ -135,7 +135,8 @@ node tools/civilian_research_test.mjs
 90 node tools/ai_civilian_study_threshold_test.mjs | ^Pass: | no errors
 90 node tools/ai_civilian_market_shortfall_test.mjs | ^Pass: | no errors
 node tools/economic_personality_test.mjs
-180 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
+# Exact office 2/4/12 replay ran ~203s alongside other local regressions; only the outer timeout is longer.
+360 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
 180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
