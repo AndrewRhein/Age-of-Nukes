@@ -2,6 +2,7 @@ extends Node3D
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
+const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
 const WorkdayPaint=preload("res://workday_paint.gd")
 var unit_effect_paint=preload("res://unit_effect_paint.gd").new()
@@ -548,6 +549,7 @@ func receive(p):
   if page=="setup" and p.has("seed") and int(p.seed)!=local_map_seed():return
   if page=="setup" or in_room():show_preview(p)
  elif p.has("init"):
+  close_hero_choice()
   surge_packet_active=false
   prophet_seen.clear()
   park_scenario_playtest(p)
@@ -613,6 +615,8 @@ func receive(p):
   elapsed=0.
   update_scene=true
  elif p.has("tick") and page=="game":
+  if is_instance_valid(hero_choice_modal) and hero_choice_modal.replacement and (p.get("dead",false) or p.get("win",-1)!=-1):close_hero_choice()
+  update_hero_choice(p)
   if session.get("watch",false):
    p.dead=false
    watch.record(p.fx,p.tick)
@@ -1304,6 +1308,8 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if is_instance_valid(local_playtest_panel) and page!="setup":close_local_playtest_panel()
+ if is_instance_valid(hero_choice_modal) and page not in ["setup","game"]:close_hero_choice()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -1540,6 +1546,7 @@ func preset_load(i):
  var slot=match_presets[i]
  if slot==null:return
  var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ reset_local_playtest_rules()
  profile.merge(restored.settings,true)
  if profile.map_seed=="":randomize_map_seed()
  status="Loaded "+slot.name
@@ -1774,6 +1781,7 @@ func apply_setup_share():
   share_validated={}
   share_feedback_update(checked.error)
   return
+ reset_local_playtest_rules()
  profile.merge(checked.settings,true)
  if profile.map_seed=="":randomize_map_seed()
  status="Shared setup applied."
@@ -1862,6 +1870,8 @@ func restore_scenario_playtest():
  hud.queue_redraw()
 
 func home():
+ reset_local_playtest_rules()
+ close_hero_choice()
  battle_flights.reset()
  battle_book.cancel()
  if civs_waiting:
@@ -2118,6 +2128,124 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
+const HeroChoice=preload("res://hero_choice.gd")
+var hero_choice_modal
+var starting_hero_choice=-1
+var hero_choice_entry:Button
+const LocalPlaytestPanel=preload("res://local_playtest_panel.gd")
+var local_playtest_panel
+var local_playtest_entry:Button
+# Match-local draft only. Never merged into profile, presets, room codes or
+# authored scenario files.
+var local_playtest_rules={}
+
+func local_playtest_setup_allowed():
+ return page=="setup" and not watching and match_mode()==0
+
+func reset_local_playtest_rules():
+ close_local_playtest_panel()
+ local_playtest_rules={}
+ starting_hero_choice=-1
+
+func open_local_playtest_panel():
+ if not local_playtest_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
+ local_playtest_panel=LocalPlaytestPanel.new(self)
+ add_child(local_playtest_panel)
+
+func close_local_playtest_panel():
+ if is_instance_valid(local_playtest_panel):
+  local_playtest_panel.hide()
+  local_playtest_panel.queue_free()
+ local_playtest_panel=null
+ if page=="setup" and is_instance_valid(local_playtest_entry) and local_playtest_entry.is_inside_tree():local_playtest_entry.grab_focus()
+
+func apply_local_playtest_rules(draft:Dictionary):
+ if not local_playtest_setup_allowed():return
+ local_playtest_rules={}
+ for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner"]:
+  if draft.get(key,false)==true:local_playtest_rules[key]=true
+ if not local_playtest_rules.get("heroChoice",false):starting_hero_choice=-1
+ setup_ui()
+ if is_instance_valid(local_playtest_entry):local_playtest_entry.grab_focus()
+
+func local_playtest_packet():
+ if not local_playtest_setup_allowed() or local_playtest_rules.is_empty():return {}
+ var packet={"version":1}
+ for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner"]:
+  if local_playtest_rules.get(key,false):packet[key]=true
+ if packet.get("heroChoice",false) and starting_hero_choice>=0 and not hero_choice_model(starting_hero_choice).is_empty():packet.startingHero=starting_hero_choice
+ return packet if packet.size()>1 else {}
+
+func hero_choice_setup_allowed():
+ return local_playtest_setup_allowed() and local_playtest_rules.get("heroChoice",false)
+
+func local_rule_active(key:String):
+ if page!="game":return false
+ var rules=session.get("localPlaytestRules")
+ var init_flag=session.get("init",false)
+ var seat_number=session.get("seat",-1)
+ if not rules is Dictionary or not init_flag is bool or not init_flag:return false
+ var version=rules.get("version",0)
+ var value=rules.get(key,false)
+ if not (version is int or version is float) or float(version)!=1. or not value is bool or not value:return false
+ if not (seat_number is int or seat_number is float) or float(seat_number)!=0.:return false
+ return not watch.on() and not session.get("watch",false) and not session.get("online",false) and not session.has("scenarioHash") and not session.get("stress",false) and not session.get("front",false) and not session.get("conquest",false) and not session.get("deathMatch",false)
+
+func hero_choice_active():
+ var flag=session.get("heroChoice",false)
+ return flag is bool and flag and local_rule_active("heroChoice")
+
+func hero_choice_model(id:int):
+ for m in vis.presidents:
+  if int(m.get("heroModel",-2))==id:return m
+ return {}
+
+func hero_choice_current():
+ if session.get("players",[]).is_empty():return -2
+ return int(session.players[0].get("heroModel",-2))
+
+func hero_choice_available(id:int):
+ if hero_choice_model(id).is_empty():return false
+ for i in range(1,session.get("players",[]).size()):
+  if int(session.players[i].get("heroModel",-2))==id:return false
+ return true
+
+func open_hero_choice(replacement=false):
+ if is_instance_valid(hero_choice_modal) or is_instance_valid(local_playtest_panel) or is_instance_valid(guide):return
+ if replacement and (not hero_choice_active() or state.get("dead",false) or state.get("win",-1)!=-1) or not replacement and not hero_choice_setup_allowed():return
+ if replacement:squad_drag={}
+ hero_choice_modal=HeroChoice.new(self,replacement,hero_choice_current() if replacement else starting_hero_choice)
+ add_child(hero_choice_modal)
+
+func close_hero_choice():
+ if is_instance_valid(hero_choice_modal):
+  hero_choice_modal.hide()
+  hero_choice_modal.queue_free()
+ hero_choice_modal=null
+ if page=="setup" and is_instance_valid(hero_choice_entry) and hero_choice_entry.is_inside_tree():hero_choice_entry.grab_focus()
+
+func apply_starting_hero_choice(id:int):
+ if not hero_choice_setup_allowed() or id!=-1 and hero_choice_model(id).is_empty():return
+ starting_hero_choice=id
+ setup_ui()
+ if is_instance_valid(hero_choice_entry):hero_choice_entry.grab_focus()
+
+func recruit_chosen_hero(id:int):
+ if not hero_choice_active() or not hero_choice_available(id) or state.get("dead",false) or state.get("win",-1)!=-1:return
+ deck.train("president",1,id)
+
+func update_hero_choice(packet):
+ if not hero_choice_active() or not packet.has("heroChoiceModel"):return
+ var raw=packet.heroChoiceModel
+ if not (raw is int or raw is float) or not is_finite(float(raw)) or float(raw)!=float(int(raw)):return
+ var id=int(raw)
+ if not hero_choice_available(id):return
+ if hero_choice_current()==id:return
+ session.players[0].heroModel=id
+ if vis.roster and not vis.roster.is_empty():vis.roster[0].heroModel=id
+ dash_age=1.
+ if is_instance_valid(hero_choice_modal):hero_choice_modal.rebuild()
+
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
  guide=preload("res://guide.gd").new()
@@ -2135,6 +2263,26 @@ func setup_ui():
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ if local_playtest_setup_allowed():
+  note.size.x=maxf(60,note.size.x-(350 if hero_choice_setup_allowed() else 184))
+  note.text="Playtest rules: %d / 4"%local_playtest_rules.size()
+  note.clip_text=true
+  note.tooltip_text="Optional local new-match rules. Legacy defaults if none selected."
+  local_playtest_entry=button("Playtest rules"+(" (%d)"%local_playtest_rules.size() if not local_playtest_rules.is_empty() else ""),size.x-188,14,166,36,open_local_playtest_panel)
+  local_playtest_entry.focus_mode=Control.FOCUS_ALL
+  local_playtest_entry.tooltip_text="Choose new local Standard Solo rules, or keep legacy defaults."
+  if hero_choice_setup_allowed():
+   var selected_model=hero_choice_model(starting_hero_choice)
+   hero_choice_entry=button("Choose hero",size.x-354,14,156,36,open_hero_choice)
+   hero_choice_entry.focus_mode=Control.FOCUS_ALL
+   hero_choice_entry.tooltip_text="Starting hero: "+str(selected_model.get("name","Random"))+" · existing identities only."
+   note.text="Hero: "+str(selected_model.get("name","Random"))
+   note.tooltip_text+=" "+hero_choice_entry.tooltip_text
+  else:hero_choice_entry=null
+ else:
+  reset_local_playtest_rules()
+  local_playtest_entry=null
+  hero_choice_entry=null
  seat_table()
  settings_panel()
  request_preview()
@@ -2986,6 +3134,7 @@ func draw_home():
 
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
+ var playtest=local_playtest_packet() if not city and not stress and not conquest and not front and mode==0 and not viewing else {}
  var local_count=seat_count()
  var seed=local_map_seed() if page=="setup" else -1
  clear()
@@ -2998,6 +3147,7 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
+ if not playtest.is_empty():options.localPlaytestRules=playtest
  if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
   options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.
@@ -3025,6 +3175,8 @@ func play(city,stress,conquest=false,front=false,mode=0):
   options.watch=true
  options.merge({"op":"solo","mode":mode,"front":front,"conquest":conquest,"city":city,"stress":stress})
  send(options)
+ # The selected rule vector now belongs to that match, not a later setup.
+ reset_local_playtest_rules()
 
 func inspect():
  demo_windup=0.
@@ -3505,6 +3657,9 @@ func preview_site(s):
 # A Ctrl-drag only changes local housing; ordinary clicks and Shift repeat
 # still enter the existing single-building path. The anchor is tile+1 so
 # zero remains the shared no-drag sentinel.
+func unified_roads():
+ var flag=session.get("unifiedRoads",false)
+ return flag is bool and flag and local_rule_active("unifiedRoads")
 func housing_planner(k):
  return k in ["home","flats"] and session.get("housingPlanner",false) and not session.get("online",false) and not watch.on()
 func housing_centers(site):
@@ -3530,6 +3685,7 @@ func place_build(site,queued):
   if housing_planner(place) and pipe_start:
    if housing_centers(site):give("buildPlot",place,site,pipe_start,0,queued)
    else:deck.flash("Housing block limit is 16 sites.")
+  elif place=="road" and unified_roads():give("buildInfrastructure",place,site,target,0,queued)
   else:give("build",place,site,target,0,queued)
   last_build=[place,site,target,selected.duplicate()]
   repeat_until=now+250
@@ -3557,6 +3713,7 @@ func turn_place():
 func set_place(k):
  squad_drag={}
  if watch.on():k=""
+ elif k=="bridge" and unified_roads():k="road"
  intent=""
  choosing_rally=false
  pipe_start=0
@@ -4440,6 +4597,12 @@ func send_move(pt,id,what,queued):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if is_instance_valid(local_playtest_panel):
+  get_viewport().set_input_as_handled()
+  return
+ if is_instance_valid(hero_choice_modal):
+  get_viewport().set_input_as_handled()
+  return
  if page=="scenario":
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
@@ -4658,6 +4821,12 @@ func facing_input(e)->bool:
  return false
 
 func _input(e):
+ if is_instance_valid(local_playtest_panel):
+  if local_playtest_panel.key(e):get_viewport().set_input_as_handled()
+  return
+ if is_instance_valid(hero_choice_modal):
+  if hero_choice_modal.key(e):get_viewport().set_input_as_handled()
+  return
  if squad_drag and facing_input(e):
   get_viewport().set_input_as_handled()
   return
@@ -5224,6 +5393,7 @@ func paint():
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
+  if place=="road" and unified_roads() and not RoadCorridorView.matches(check,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
   var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
@@ -5237,6 +5407,7 @@ func paint():
     deck.ghost(spots[j],answer,doubtful)
   elif place!="gate" or not check.get("route",[]):diamond(s,Vector2(d.size,d.span) if can_turn(place) and place_turn%2 else Vector2(d.get("span",d.size),d.size),tint)
   if housing_planner(place) and pipe_start:pass
+  elif place=="road" and unified_roads():RoadCorridorView.draw(self,check,s,pipe_start,tint,ok)
   elif place in ["wall","reinforced","gate","pipe","road"]:
    for j in check.get("route",[]):
     # A road plate is two tiles wide and lies around the corner of its cell.
@@ -5257,8 +5428,12 @@ func paint():
    note=why if why else "%s · %d Faith · Left-click %s · Esc cancels"%[InvokerPaint.NAMES[intent],int(f.options[intent].cost),"water" if f.options[intent].get("water",false) else "ground"]
  if not state.reconnecting and place in ["wall","reinforced","gate","pipe","road"]:
   note="Drag from pump to refinery   /   Click to repair a gap" if place=="pipe" else "Click a wall or drag to align a six-tile gate" if place=="gate" else "Drag a road   /   Shift to add bends   /   Connect market edges" if place=="road" else "Drag straight or diagonally   /   Shift to repeat"
+ if not state.reconnecting and place=="road" and unified_roads():note="Drag road · water becomes a bridge · Shift to queue"
  if place and not state.reconnecting:
-  if housing_planner(place) and pipe_start:
+  if place=="road" and unified_roads():
+   var site=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+   note=RoadCorridorView.caption(check) if RoadCorridorView.matches(check,site,pipe_start) else "Checking road and bridge sections…"
+  elif housing_planner(place) and pipe_start:
    var spots=housing_centers(snap_pos(at(on_field(mouse))))
    if spots.is_empty():note="Housing block limit: 16 sites. Drag a smaller area."
    elif not check or not check.has("spots") or Vector2(check.x,check.y)!=snap_pos(at(on_field(mouse))):note="Checking %d housing sites…"%spots.size()
@@ -5274,13 +5449,20 @@ func paint():
   var action="Right-click to repair" if state.stock[1]>=n*cost[1] and state.stock[2]>=n*cost[2] else "Need supplies"
   note="%s   ·   %d pipe%s   ·   %d Timber   %d Steel"%[action,n,"s" if n!=1 else "",n*cost[1],n*cost[2]]
  var forecast=pipeline_caption(check) if place=="pipe" and not state.reconnecting else ""
+ var mixed_note=place=="road" and unified_roads() and not state.reconnecting
+ if mixed_note:
+  var site=snap_pos(at(on_field(mouse) if pipe_start else mouse))
+  if RoadCorridorView.matches(check,site,pipe_start):forecast=RoadCorridorView.cost(check,db.res)
  var extra=22 if forecast else 0
  if not note and state.has("commandFocus") and state.tick<150 and not watch.on() and not over():note="Regicide   ·   %s finds your command tank"%Hotkeys.label(self,"hq",Hotkeys.CTRL)
  if state.has("wonder"):draw_wonders(not note.is_empty())
  if note:
-  box(12,42,470,34+extra,INK)
-  caption(note,Vector2(23,65),15,GOLD,450)
-  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,450)
+  # A mixed quote has three resource prices instead of the old two. Keep
+  # the full actual line readable at the ordinary native viewports.
+  var note_width=minf(size.x-24.,maxf(470.,ThemeDB.fallback_font.get_string_size(forecast,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+30.)) if mixed_note else 470.
+  box(12,42,note_width,34+extra,INK)
+  caption(note,Vector2(23,65),15,GOLD,note_width-20.)
+  if forecast:caption(forecast,Vector2(23,86),14,LIGHT,note_width-20.)
  if state.get("god",false):
   box(12,78+extra,205,24,INK)
   caption("GOD MODE" if session.online else "GOD MODE   ·   Solo",Vector2(22,95+extra),14,GOLD)

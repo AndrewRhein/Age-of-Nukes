@@ -17,6 +17,7 @@ import {localHandicaps} from './handicaps.mjs'
 import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
+import {finiteFarms,exhaustedField} from './finite_farms.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -48,6 +49,31 @@ const risky=(m,a)=>m.threats.some(t=>groundDanger(t)&&gap(t,a)<12)
 
 // Share the crews out by what the city is short of. Move people only when
 // there is a vacancy, and never throw away a load.
+// One bounded initial choice for the opt-in local civilian planner. The
+// caller supplies the ordinary work-site quote and issues the actual order;
+// this helper neither changes a worker nor reserves a resource.
+export const IDLE_LOOKAHEAD=6
+export function initialIdleChoice(idle,ranked,workSite,tick){
+ const pool=[]
+ for(const u of idle){
+  if(u.job!=='idle'||u.task||u.move||u.busy||u.cargo||u.route?.length||u.fled>tick||u.defending)continue
+  pool.push(u)
+  if(pool.length===IDLE_LOOKAHEAD)break
+ }
+ if(pool.length<2)return null
+ // First keep the same resource-deficit ordering. Within that resource,
+ // prefer the existing haul/travel/crowding quote over arbitrary roster ID.
+ for(const r of ranked){
+  let best=null
+  for(const u of pool){
+   const work=workSite(u,r)
+   if(work&&(!best||work.rank<best.rank||work.rank===best.rank&&u.id<best.u.id))best={u,r,a:work.a,rank:work.rank}
+  }
+  if(best)return best
+ }
+ return null
+}
+
 export function employ(w,p,m,s){
  const crew=s.workers,counts=[0,0,0],assigned=new Map(),idle=[]
  const localRecovery=localContinuity(w,p)
@@ -76,6 +102,17 @@ export function employ(w,p,m,s){
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
+ // Finite plots remain real buildings after harvest, but sourceFor must
+ // not advertise them as ordinary food. Only a bot's idle allocation may
+ // reclaim an orphaned plot. Budget for already committed farmers before
+ // assigning another, with no up-front purchase or persistent reservation.
+ const reclaim=p.bot&&finiteFarms(w.room)
+ const renewals=reclaim?new Set(fields.filter(f=>exhaustedField(w,f)&&fieldOwner(w,f)).map(f=>f.id)):null
+ const renewCost=reclaim?price(p,'field'):null
+ const priorClaim=u=>reclaim&&renewals.has(u.task?.field)&&fieldOwner(w,w.ids[u.task.field])===u
+ const renew=(u,f)=>reclaim&&['idle','blocked'].includes(u.job)&&!u.cargo&&!u.route.length&&
+  f.i===p.id&&exhaustedField(w,f)&&!fieldOwner(w,f)&&
+  renewCost.every((v,j)=>v*(renewals.size+1-(priorClaim(u)?1:0))<=p.stock[j])
  function workSite(u,r,rawOnly=false){
   if(!drops[r].some(d=>access(w,u,d)))return null
   let best=null,score=Infinity
@@ -83,8 +120,11 @@ export function employ(w,p,m,s){
    if(rawOnly&&a.k!=='supply')return
    const crowd=assigned.get(a.id)||0
    if(a.k==='field'?crowd||fieldOwner(w,a)&&fieldOwner(w,a)!==u:crowd>=(a.r===2?6:a.r===0?3:1))return
-   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)
-   if(rank<score&&sourceFor(u,a,r)&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
+   const renewing=r===0&&a.k==='field'&&renew(u,a)
+   // Prefer available food to bare soil when the ordinary haul is equal,
+   // while retaining the same reachable food-drop and plot requirements.
+   const rank=haul*2.2+gap(a,u)*.4+crowd*4+(a.k==='field'?6:0)+(renewing?12:0)
+   if(rank<score&&(renewing||sourceFor(u,a,r))&&!risky(m,a)&&access(w,u,a)){best=a;score=rank}
   }
   for(const {a,haul} of m.sources[r])if(haul*2.2<score)consider(a,haul)
   if(r===0&&!rawOnly)for(const f of fields)consider(f,Math.min(...drops[0].map(d=>gap(d,f))))
@@ -92,11 +132,24 @@ export function employ(w,p,m,s){
  }
  function send(u,r,best=workSite(u,r)?.a){
   if(!best)return false
+  const renewing=renew(u,best),oldField=priorClaim(u)?u.task.field:0
   w.order(u,best.x,best.y,best)
   if(u.job!=='gather')return false
+  if(oldField&&oldField!==best.id)renewals.delete(oldField)
+  if(renewing)renewals.add(best.id)
   blocked.delete(u.id)
   assigned.set(best.id,(assigned.get(best.id)||0)+1);counts[r]++
   return true
+ }
+ // Opt-in Standalone Standard Solo only: one better initial idle
+ // assignment, then the ordinary loop handles everyone else. At most
+ // six workers x three resources are quoted; no quadratic matching.
+ const idleRoom=w.room
+ if(idle.length>1&&p.bot&&idleRoom.localPlaytestRulesVersion===1&&idleRoom.civilianPlanner===1&&idleRoom.mode===0&&!idleRoom.watch&&!idleRoom.scenario&&localHandicaps(idleRoom)&&
+  !idleRoom.conquest&&!idleRoom.regicide&&
+  (idleRoom.victory==null||['conquest','hq','time','prosperity'].includes(idleRoom.victory))){
+  const choice=initialIdleChoice(idle,[0,1,2].sort((a,b)=>short(b)-short(a)),workSite,w.tick)
+  if(choice&&send(choice.u,choice.r,choice.a))idle.splice(idle.indexOf(choice.u),1)
  }
  for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
  if(w.tick-(m.moved||0)<40)return
@@ -107,6 +160,10 @@ export function employ(w,p,m,s){
  if(p.bot&&localHandicaps(room)&&!room.conquest&&!room.regicide&&(room.mode==null||room.mode===0)&&
   (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))){
   const width=edge(w)
+  // Only an explicitly opted-in new local Standard Solo match uses the
+  // closer-worker planner. Old saves, Watch, rooms and authored maps keep
+  // their previous civilian assignment order.
+  const closerWorkers=room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario
   function transfer(to,from){
    const eligible=crew.filter(u=>u.resource===from&&u.job==='gather'&&!u.busy&&!u.cargo&&!u.route.length&&!(u.fled>w.tick)&&!u.defending)
    const first=eligible[0]
@@ -124,9 +181,25 @@ export function employ(w,p,m,s){
    // Keep a successful ordinary assignment as before. The extra planning
    // is a fallback, not a reason to reshuffle a working economy.
    const firstWork=workSite(first,to)
-   if(firstWork&&accept(first,firstWork.a))return true
-   const groups=new Map()
    const component=u=>regions(w,u,width,false).labels[Math.floor(u.x)+Math.floor(u.y)*width]
+   if(firstWork){
+    // Keep the original, valid source and exactly the same ordinary order.
+    // A player would usually send an available worker nearby, rather than
+    // the oldest worker on the far side of that same connected district.
+    if(closerWorkers){
+     const bank=component(first)
+     let best=first,distance=gap(first,firstWork.a)
+     if(bank)for(const u of eligible.slice(1)){
+      const d=gap(u,firstWork.a)
+      if((d<distance||d===distance&&u.id<best.id)&&component(u)===bank&&access(w,u,firstWork.a)){
+       best=u;distance=d
+      }
+     }
+     if(best!==first&&accept(best,firstWork.a))return true
+    }
+    if(accept(first,firstWork.a))return true
+   }
+   const groups=new Map()
    const tried=component(first)
    for(const u of eligible.slice(1)){
     const id=component(u)
