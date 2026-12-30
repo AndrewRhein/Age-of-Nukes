@@ -1,0 +1,106 @@
+name: Coherent current-core transport/native proof (economic final gate separate)
+on:
+  push:
+    branches:
+      - 'dot/qa-coherent-civilian-transport-native-20261230'
+permissions:
+  contents: read
+jobs:
+  coherent-transport-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CIVS: none
+    steps:
+      - name: Checkout exact original current core
+        uses: actions/checkout@v4
+        with:
+          ref: '2ca172fd1630a647cd0104fd5174fbded3ff55c8'
+          path: core
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact unchanged five-opt economic baseline
+        uses: actions/checkout@v4
+        with:
+          ref: '54bd8530c01592dc188f3ae61f8d604756c51c5d'
+          path: economic
+          persist-credentials: false
+          lfs: false
+      - name: Checkout exact coherent candidate
+        uses: actions/checkout@v4
+        with:
+          ref: '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          path: candidate
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact coherent source and unchanged economic blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C core rev-parse HEAD)" = "2ca172fd1630a647cd0104fd5174fbded3ff55c8"
+          test "$(git -C core rev-parse HEAD^{tree})" = "a8426f5c1a259f44067318f1e68af740967c7038"
+          test "$(git -C economic rev-parse HEAD)" = "54bd8530c01592dc188f3ae61f8d604756c51c5d"
+          test "$(git -C economic rev-parse HEAD^{tree})" = "bc7558e7743bf958e5f466b6aa4f862f36e670b5"
+          test "$(git -C candidate rev-parse HEAD)" = "942f7f77ea6ec06894fd5b4eb434689e64cbb941"
+          test "$(git -C candidate rev-parse HEAD^{tree})" = "26e4800b9a68d32bc86c0652b075dc7f8e92d039"
+          test "$(git -C candidate cat-file -p HEAD | sed -n 's/^parent //p' | paste -sd ' ' -)" = "54bd8530c01592dc188f3ae61f8d604756c51c5d 6b71a2a9d1d8681b0e490565fed27a6e767bc51c"
+          for p in engine/economy.mjs engine/sim.mjs engine/city.mjs engine/civilian_depots.mjs engine/frontier.mjs tools/desktop.sh; do
+            test "$(git hash-object economic/$p)" = "$(git hash-object candidate/$p)"
+          done
+          test "$(git hash-object economic/command.gd)" = "9d1805c56e07408467421790f4d6f37219f7fd58"
+          test "$(git hash-object candidate/command.gd)" = "6c58fd313e5c1287991ec99a6f7ac8f754117575"
+          test "$(git hash-object candidate/engine/bridge.mjs)" = "ffdc11249da2e864561cdb0d465ffd0178823c53"
+          test "$(git hash-object candidate/engine/fog_transport.mjs)" = "030fbde44d68b2e8471825b8669b3ff367d64414"
+          test "$(git hash-object candidate/engine/civilian_row_cache.mjs)" = "33589133777449718cb39050144523497c477e92"
+          test "$(node --version)" = "v22.17.0"
+          node --check candidate/engine/bridge.mjs
+          node --check candidate/tools/fog_transport_test.mjs
+          node --check candidate/tools/civilian_row_cache_test.mjs
+          lscpu | grep -E 'Model name|CPU\(s\)' | head -6
+      - name: Existing exact fog bytes TCP and current core paired timing
+        working-directory: candidate
+        run: node tools/fog_transport_test.mjs "$GITHUB_WORKSPACE/core"
+      - name: Existing exact worker row TCP and current core paired CPU/heap
+        working-directory: candidate
+        run: node --expose-gc tools/civilian_row_cache_test.mjs "$GITHUB_WORKSPACE/core"
+      - name: Existing actual local V5 TCP and Watch privacy
+        working-directory: candidate
+        run: node tools/scenario_v5_local_bridge_test.mjs
+      - name: Existing actual local civilian V5 saved peer replay
+        working-directory: candidate
+        run: node tools/scenario_v5_peer_gate.mjs
+      - name: Install exact repository-pinned native engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Generate actual coherent civilian bridge native data
+        working-directory: candidate
+        env:
+          AON_QA_DELTA_FIXTURE: '1'
+          AON_QA_HUD_SUMMARY: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/civilian-hud"
+          echo "AON_MINIMAP_FIXTURE_DIR=$RUNNER_TEMP/civilian-hud" >> "$GITHUB_ENV"
+          echo "AON_HUD_BASELINE_COMMAND=$GITHUB_WORKSPACE/economic/command.gd" >> "$GITHUB_ENV"
+      - name: Prepare existing native dependencies only (no export)
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --audio-driver Dummy --editor --import --quit
+      - name: Actual coherent native civilian summary 2 4 12 parity/timings
+        working-directory: candidate
+        run: godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd
