@@ -134,7 +134,9 @@ class NativeChart extends Game:
   if glass.size!=fit:
    glass.size=fit;dash_age=1.;chart_age=1.
   dash_age+=dt;chart_age+=dt
-  var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey,battle_book.opened]
+  # Both synthetic timing arms share the current selection signature, so
+  # switching schedulers is not itself a neutral-selection change.
+  var now=[page,size,showing_menu,deck.tree_open,place,intent,attack,selected.duplicate(),survey,neutral_selection.duplicate(),battle_book.opened]
   if now!=dash_view:
    dash_view=now;dash_age=1.;chart_age=1.
   if chart_age>=.1:
