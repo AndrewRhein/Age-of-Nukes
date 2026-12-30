@@ -42,6 +42,44 @@ export function scenarioLint(w){
  try{w.regions={...prior};return inspect(w)}
  finally{if(had)w.regions=prior;else delete w.regions}
 }
+// Optimistic objective reachability. Audience controls visibility, not the
+// actual completion predicate. Treat every non-objective condition as
+// potentially satisfiable; this detects structural dead ends only, never
+// predicts whether a timer, stock, site or region goal will be achieved.
+function objectiveDependencies(document,add){
+ if(!document)return
+ const {objectives,triggers}=document,producers=new Set(),reachable=new Set()
+ const rows=triggers.map(t=>({trigger:t,requires:[...new Set(t.when.filter(c=>c.kind==='objectiveComplete').map(c=>c.objective))],completes:[...new Set(t.effects.filter(e=>e.kind==='complete').map(e=>e.objective))]}))
+ for(const row of rows)for(const id of row.completes)producers.add(id)
+ // A trigger may have an alternative producer for the same objective. Use
+ // a least fixed point rather than walking one arbitrarily chosen producer.
+ // Every successful pass adds at least one of the at-most-16 objectives.
+ let changed=true
+ while(changed){
+  changed=false
+  for(const row of rows)if(row.requires.every(id=>reachable.has(id)))for(const id of row.completes)if(!reachable.has(id)){reachable.add(id);changed=true}
+ }
+ for(const o of objectives)if(!producers.has(o.id)){
+  const audience=o.audience==='all'?'all players':'Player '+(o.audience+1)
+  add('objective-no-completion','warning',null,null,'Objective "'+o.title+'" ['+o.id+'] ('+audience+') has no trigger that completes it.','Add a Complete objective effect in an appropriate trigger, or remove the unused objective.',{objectiveId:o.id,audience:o.audience},[o.id])
+ }
+ // Group triggers that share the same unsatisfiable prerequisites. A blocked
+ // alternative producer does not make an objective unreachable if another
+ // trigger can complete it. Effects other than completion are still blocked.
+ const groups=new Map()
+ for(const row of rows){
+  const missing=row.requires.filter(id=>!reachable.has(id)).sort()
+  if(!missing.length)continue
+  const key=missing.join(',');if(!groups.has(key))groups.set(key,{missing,rows:[]})
+  groups.get(key).rows.push(row)
+ }
+ for(const {missing,rows:blocked} of groups.values()){
+  const affected=[...new Set(blocked.flatMap(row=>row.completes).filter(id=>!reachable.has(id)))].sort()
+  const labels=blocked.map(row=>'"'+row.trigger.name+'" ['+row.trigger.id+']').join(', ')
+  const triggerIds=blocked.map(row=>row.trigger.id)
+  add('objective-dependency-blocked','warning',null,null,(blocked.length===1?'Trigger ':'Triggers ')+labels+' require'+(blocked.length===1?'s':'')+' objective'+(missing.length===1?' ':'s ')+missing.join(', ')+' that cannot be completed from any reachable trigger. Their effects cannot run.','Complete the required objective through a reachable trigger, or revise these prerequisites. Other conditions have not been judged.',{triggerIds,requiredObjectives:missing,unreachableCompletions:affected},[...new Set([...missing,...affected])])
+ }
+}
 function inspect(w){
  const s=w.room.scenario,nearby=w.scenarioLayout?.fairness??scenarioFairness(w,false),{groups,seatGroups}=startLandGroups(w)
  const issues=[],seats=[],alliances=new Set(w.alliance)
@@ -97,9 +135,11 @@ function inspect(w){
   const fields=nearby.rows.map(r=>r.fields),lo=Math.min(...fields),hi=Math.max(...fields)
   if(hi>3*lo)add('nearby-field-imbalance','warning',null,null,'Nearby reachable completed fields vary by more than 3× between starts.','Review uneven field counts if balanced renewable food is intended.',{minimum:lo,maximum:hi,fieldsBySeat:fields})
  }
- // Canonical trigger validator already handles references and cycles. Only
- // flag completed-site goals beyond an actual permanent eligibility/cap;
- // never guess whether future stock or timer conditions are achievable.
+ // Canonical trigger validator already handles references and cycles.
+ // Structural reachability is independent of current stock/timer/capacity;
+ // check it separately from the existing actual permanent site limits.
+ objectiveDependencies(s.triggers,add)
+ // Never guess whether future stock or timer conditions are achievable.
  for(const tr of s.triggers?.triggers??[]){
   const ids=tr.effects.filter(e=>e.kind==='complete').map(e=>e.objective)
   for(const c of tr.when)if(c.kind==='completedSite'){

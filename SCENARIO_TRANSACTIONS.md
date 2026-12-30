@@ -62,6 +62,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
 | `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
 | `copy_region` | `source,destination,transform,layers,terrainMode,seatMap` | 1+ (civilian layers 2+) | Copy, mirror or rotate selected authored layers from a source rectangle into a destination. See below. |
+| `move_region` | `source,destination,transform,layers` | 1+ (civilian layers 2+) | Relocate selected authored layers, optionally mirror/rotate, preserving owner IDs and rejecting unrelated destination collisions. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
 | `remove_generated` | `row:[x,y,expectedKind]` | 2+ | Record a generated neutral removal; exact generated target checked by final World. |
@@ -70,8 +71,12 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `set_metadata` | `changes:{...}` | 1+ | Patch name; V2+ also description and tags. |
 | `set_seat` | `seat,changes:{...}` | 1+ | Patch civ/team/color/bot/stock/era; V2+ also start. |
 | `set_seats` | `seats:[...]` | 1+ | Replace the entire version-correct seat array. |
+| `append_seats` | `seats:[...]` | 2+ | Append 1–10 new explicit-start seats without altering existing seat IDs on an unchanged-size blank/minimal map (12 total maximum). |
 | `set_template` | `template:{...}` | 1+ | Replace the whole version-correct map/size/seed and (V2+) kind/opening/fairStarts. |
 | `set_triggers` | `document` | 2+ | Replace with a canonically validated declarative trigger document or null. |
+| `rename_objective` | `from,to` | 2+ | Rename one existing objective ID and update only its typed condition/effect references. |
+| `rename_region` | `from,to` | 5 (regional trigger document V3) | Rename one existing named region ID and update only matching `civilianRegion` conditions. |
+| `set_region_rect` | `region,x,y,width,height` | 5 (regional trigger document V3) | Set a named region’s explicit bounded rectangle, retaining its ID, name and references. |
 | `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
 | `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3+ include required group ID/null. |
 | `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
@@ -89,7 +94,33 @@ removing its dependent authored berths in the same batch; no implicit
 deletion occurs. Changing dimensions or seat count requires clearing existing
 authored geometry and custom starts first, even if a map dimensions change
 would appear to leave some edits in bounds. Same-size reseeding retains
-the rows explicitly; the new actual World must still validate. Existing
+the rows explicitly; the new actual World must still validate. The separate `append_seats` operation is an explicit safe exception for
+expanding an already-authored **blank, minimal-opening** scenario without
+changing the actual dimensions. All existing and appended seats must have
+explicit legal starts; supply only the new version-correct seat rows, in
+the desired order. It does not modify existing seat records, custom starts,
+terrain, resources, owned placements, berth rows, metadata or trigger
+references. Existing seat IDs stay stable. Ordinary color uniqueness,
+human-prefix roles, start separation and footprint constraints still apply;
+the final actual World must validate. Generated or standard-opening
+scenarios, null starts, resizing, removal and renumbering are not supported
+by this operation. `set_seats` retains its original clearing guard.
+
+For example, append one human seat to a two-human authored scenario, then
+place a civilian worker for that new seat in the same batch (V2 row shape):
+
+```json
+[
+  {"op":"append_seats","seats":[{"civ":"builtin:france","team":0,"color":2,"bot":false,"stock":null,"era":null,"start":[140,40]}]},
+  {"op":"add_units","rows":[[2,"worker",142,45]]}
+]
+```
+
+Choose a free color and genuinely legal unused start in the actual map;
+these coordinates are illustrative. In V3–V5 the worker row ends with
+`null` for its group. Later operations may explicitly add the new seat's
+resources, sites or objectives while retaining all ordinary constraints.
+Existing
 trigger references are preserved unless explicitly replaced or cleared,
 and are validated for the final seat count. Seat color swaps can use
 multiple individually well-formed patches in one transaction; uniqueness
@@ -211,6 +242,87 @@ A native editor can offer drag-selection, layer/owner choices and a
 transformed destination rectangle preview before submitting the local
 transaction. This backend does not itself provide that native UI.
 
+## Relocate a district without duplicating it
+
+Use `move_region` to shift, mirror or rotate a selected authored region
+as one atomic edit. For example, move an already-authored civilian district
+one tile east even when source and destination overlap:
+
+```json
+{
+  "op": "move_region",
+  "source": [79,79,18,20],
+  "destination": [80,79],
+  "transform": "copy",
+  "layers": ["terrain","resources","civilian-sites","civilian-units"]
+}
+```
+
+Bounds and the six transform coordinate mappings are identical to
+`copy_region` above; `transform:"copy"` means translation without rotation,
+not duplication. The selected source layers are snapshotted, their old
+rows or paint are cleared, and the transformed snapshot is placed at the
+new location. Overlapping source/destination is supported, including a
+same-anchor no-op. Explicit owner IDs, resource stocks, and versioned
+civilian row suffixes are retained; `seatMap` and `terrainMode` are not
+accepted. Resource/site/unit anchors outside the selected source rows are
+never overwritten. Incoming authored paint refuses any existing authored
+paint outside the source rectangle at the same destination cell (even the
+same material); moving an empty source cell does not erase unrelated
+paint in the destination. If deliberate replacement is intended, clear
+that target layer explicitly in an earlier operation. Generated terrain,
+generated resources/removal records, custom starts, non-civilian objects,
+groups, facility berths and trigger/region documents are not relocated.
+Ordinary full World validation still decides terrain occupancy, footprint
+snapping, ownership, population and cross-layer placement constraints.
+
+A terrain move consumes four times the source area from the shared brush
+budget (snapshot read, destination check, source clear, destination write).
+Existing `copy_region` behavior/budget are unchanged. The result is the
+same portable file as an equivalent explicit remove/erase/add batch;
+Preview/Apply remains one native undoable edit. No source document or
+active match changes if any operation or final World validation fails.
+
+## Maintain objective and named-region references
+
+For targeted edits to a current canonical trigger document, use the typed
+operations instead of replacing the entire document with `set_triggers`.
+For example, after relocating an authored district, explicitly move its
+civilian objective area and rename the relevant objective/region IDs:
+
+```json
+[
+  {"op":"move_region","source":[79,79,18,20],"destination":[80,79],"transform":"copy","layers":["terrain","resources","civilian-sites","civilian-units"]},
+  {"op":"rename_objective","from":"yard","to":"arrival"},
+  {"op":"rename_region","from":"yard","to":"town_yard"},
+  {"op":"set_region_rect","region":"town_yard","x":81,"y":80,"width":8,"height":6}
+]
+```
+
+Objective and region IDs are independent namespaces, so identical IDs can
+legitimately exist in both. `rename_objective` updates only the matching
+`objectiveComplete` conditions and `complete` effects. `rename_region`
+updates only matching `civilianRegion` conditions, not objective IDs.
+Neither renames trigger IDs, names, titles, descriptions, literal message
+text, audiences, owners, grant amounts or other conditions/effects.
+The source must exist, and the destination must be a valid unused ID in
+that same namespace (1–32 lowercase letters/digits/underscore/hyphen,
+starting with a letter). Renaming to the identical existing ID is a no-op;
+no deletion or merging is performed. Named-region edits require a V5
+scenario and regional trigger document version 3. Rectangle coordinates
+must be explicit whole tiles and fit the current actual map dimensions;
+setting an identical rectangle is a no-op. Region overlap remains allowed
+by the existing canonical parser. `move_region` does not implicitly move
+any objective region; use an explicit `set_region_rect` when needed.
+
+Each operation checks the current trigger document using the normal
+canonical parser, then the final transaction checks the entire resulting
+scenario and actual World. For a shrinking map, fix any affected region
+rectangles before reducing its dimensions; the existing resize and all
+other validation constraints remain unchanged. Preview/Apply is one
+undoable edit, and a missing ID, collision, invalid rectangle or later
+failed operation does not adopt partial content.
+
 ## Limits, diagnostics and side effects
 
 One transaction permits 1–256 operations, at most 512 KiB of operation JSON
@@ -241,3 +353,54 @@ arbitrary files, or changes an active match. Explicit import, export and
 playtest remain separate user/editor actions. The base is copied; no partial
 state is committed. No arbitrary scenario version upgrades, custom unit
 stats, scripts, orders, or unsupported fields are allowed.
+
+## Native resource and clear controls
+
+In the Paint tab, **Resource stock per node** is editable for every resource
+brush supported by the current file version, including Oil in V2–V5. Enter
+a stock value from 1–20,000 and confirm it before painting. Terrain, removal
+and erase brushes do not need a resource stock value. V1 does not expose
+Oil. The preview still validates actual placement and footprint rules.
+
+**Clear authored edits** removes all authored map layers in one undoable
+operation. Its confirmation lists the exact terrain-cell, resource-addition,
+removal-record, site, unit and berth-row counts for the current version.
+Generated-removal records are cleared, revealing the underlying generated
+resources again. Custom starts, template, metadata, player settings, rules
+and objectives/triggers remain unchanged. Cancel leaves the exact draft
+untouched. Undo and Redo restore the full prior or cleared document, and
+ordinary validation remains required before saving, playtesting or hosting.
+
+## Verified local save and export
+
+Save locally and Export JSON use the same bounded native file writer.
+It never opens the destination in a truncating mode. Same-content saves
+leave the existing file and modification time alone. New canonical bytes
+are written and flushed to a uniquely named sibling stage, then read back
+and checked against the exact validated bytes and SHA-256. For an explicit
+replacement, the existing bounded file is checked for write access, and
+its exact bytes and digest are saved to a separately verified sibling
+backup before replacement. The destination is checked again before the
+same-directory rename and verified again afterward. Content-addressed
+local library saves never replace another file; they use the full-digest
+filename on a short-name conflict or report a conflict.
+
+If staging or backup fails, the prior destination has not been replaced.
+If replacement cannot be verified, a definitely absent destination may
+be restored from another verified stage; unknown destination bytes
+are not overwritten in recovery. A retained recovery backup's exact
+path is reported when needed. A failed export does not mark the new
+revision saved. Linked/directory destinations and existing files larger
+than the scenario limit are rejected; choose a different location.
+An abrupt process interruption may leave a recognizable hidden sibling
+`.aon-scenario-*.stage` or `.aon-scenario-*.backup`; these are not local
+library JSON files. Keep a recovery backup until the destination is
+verified. This does not claim filesystem crash-atomicity on every
+platform or guarantee persistence through power loss.
+
+The permanent actual native/TCP gate is
+`tools/scenario_export_durable_native_tcp_qa.gd`. On Linux, the separate
+`bash tools/scenario_export_failure_test.sh` verifies that a real process
+file-size failure during either the stage or backup write leaves the
+original exact scenario bytes intact. It uses only private temporary
+fixtures and does not modify any user export.
