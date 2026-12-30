@@ -4,18 +4,20 @@ import {isDeepStrictEqual} from 'node:util'
 import {deserialize} from 'node:v8'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {World} from '../engine/sim.mjs'
+import {World,useSize} from '../engine/sim.mjs'
 import {upkeep} from '../engine/city.mjs'
 import {workTicks} from '../engine/gathering.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {clone} from '../engine/clone.mjs'
 import {price} from '../engine/roster.mjs'
-import {access,dropFor} from '../engine/economy.mjs'
+import {access,dropFor,deliver} from '../engine/economy.mjs'
 const state=(w,p)=>{const own=w.owned.filter(u=>u.i===p.id&&u.hp>0),s={own,sites:own.filter(u=>u.b),workers:own.filter(u=>u.k==='worker'),hired:new Set()};s.hands=s.workers.filter(u=>!u.cargo&&['idle','gather'].includes(u.job));return s}
 const old=process.argv[2]?(await import(new URL('city.mjs',pathToFileURL(resolve(process.argv[2])+'/')))).upkeep:null
 const graph=w=>deserialize(encode(w))
+const restore=bytes=>{const w=decode(Buffer.from(bytes));useSize(w.n);return w}
+const priorSim=process.argv[2]?await import(new URL('sim.mjs',pathToFileURL(resolve(process.argv[2])+'/'))):null
 function priorDecision(w,p,s){
- if(old)return old(w,p,p.mind,s)
+ if(old){priorSim.useSize(Math.sqrt(w.land.length));return old(w,p,p.mind,s)}
  const marker=w.room.civilianPlanner;delete w.room.civilianPlanner
  upkeep(w,p,p.mind,s)
  if(marker!==undefined)w.room.civilianPlanner=marker
@@ -51,17 +53,17 @@ function fixture(seats,seed){
 let saved,ids
 for(const [seats,seed] of [[2,151],[4,81],[12,198]]){
  const f=fixture(seats,seed),{w}=f,p=w.players[0],market=w.ids[f.market],u=w.ids[f.u],v=w.ids[f.v]
- const snapshot=encode(w),before=p.stock.slice(),other=decode(snapshot),s=state(w,p)
+ const snapshot=encode(w),before=p.stock.slice(),other=restore(snapshot),s=state(w,p)
  if(seats===2){saved=snapshot;ids={market:f.market,u:f.u,v:f.v}}
  const repairRoute=structuredClone(u.route),busy=v.busy
  upkeep(w,p,p.mind,s);assert(!s.hired.size);assert.equal(v.job,'gather');assert.equal(v.busy,busy);assert.deepEqual(u.route,repairRoute);assert.deepEqual(p.stock,before)
  const prior=state(other,other.players[0]);priorDecision(other,other.players[0],prior)
  assert(prior.hired.has(v.id));assert.equal(other.ids[v.id].target,market.id);assert.deepEqual(other.players[0].stock,before)
- for(const g of [clone(decode(snapshot)),decode(snapshot)]){
+ for(const g of [clone(restore(snapshot)),restore(snapshot)]){
   const state1=state(g,g.players[0]);upkeep(g,g.players[0],g.players[0].mind,state1)
   assert(isDeepStrictEqual(graph(g),graph(w)),'exact save/clone planning')
  }
- {const a=decode(snapshot),b=decode(snapshot);delete a.room.civilianPlanner;delete b.room.civilianPlanner
+ {const a=restore(snapshot),b=restore(snapshot);delete a.room.civilianPlanner;delete b.room.civilianPlanner
   const pa=a.players[0],pb=b.players[0];upkeep(a,pa,pa.mind,state(a,pa));priorDecision(b,pb,state(b,pb));assert(isDeepStrictEqual(graph(a),graph(b)),'complete exact disabled prior graph')}
  for(const g of [w,other])for(const q of g.players)q.bot=false
  const results=[]
@@ -83,22 +85,22 @@ for(const [label,change] of [
  ['critical health',w=>w.ids[ids.market].hp=w.ids[ids.market].max*.49],
  ['no matching source',w=>w.ids[ids.u].source=-1],['blocked',w=>{w.land.fill(0);w.layoutChanged()}]
 ]){
- console.log('Guard:',label);const a=decode(saved),b=decode(saved);change(a);change(b);const p=a.players[0],q=b.players[0]
+ console.log('Guard:',label);const a=restore(saved),b=restore(saved);change(a);change(b);const p=a.players[0],q=b.players[0]
  const s=state(a,p),t=state(b,q);upkeep(a,p,p.mind,s);priorDecision(b,q,t)
  assert.deepEqual([...s.hired],[...t.hired],label);assert(isDeepStrictEqual(graph(a),graph(b)),label+' exact prior graph')
 }
 // Existing active repair coverage and three-job limit stay authoritative.
 {
- const w=decode(saved),p=w.players[0],a=w.ids[ids.market]
+ const w=restore(saved),p=w.players[0],a=w.ids[ids.market]
  w.order(w.ids[ids.v],a.x,a.y,a)
  const s=state(w,p);upkeep(w,p,p.mind,s);assert.equal(s.hired.size,0)
 }
 {
- const w=decode(saved),p=w.players[0],hq=p.hq
+ const w=restore(saved),p=w.players[0],hq=p.hq
  hq.hp=hq.max*.5
  const sites=[w.add(0,'farm',78,97),w.add(0,'lumber',88,97),w.add(0,'home',104,97),w.add(0,'mine',113,97)]
  for(const a of sites){a.hp=a.max*.5;w.add(0,'worker',a.x+a.size/2+.5,a.y)}
- w.recount()
+ w.recount();deliver(w,w.ids[ids.u]);assert(w.ids[ids.u].route[0]?.repair)
  const s=state(w,p);upkeep(w,p,p.mind,s)
  const targets=[...s.hired].map(id=>w.ids[id].target)
  assert.equal(targets.length,3);assert(targets.includes(hq.id));assert(!targets.includes(ids.market))
