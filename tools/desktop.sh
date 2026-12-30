@@ -35,6 +35,8 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
+node tools/unit_effect_feedback_test.mjs
+90 node tools/unit_effect_bridge_test.mjs | real time
 node tools/powerbook_test.mjs
 node tools/powerbook_expanded_test.mjs
 node tools/recruitment_test.mjs
@@ -243,6 +245,7 @@ godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/magic_vfx_asset_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/unit_effect_paint_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/magic_vfx_capture.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/fireball_vfx_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fantasy_vfx_test.gd | ^Pass: | no errors
