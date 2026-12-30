@@ -1551,13 +1551,15 @@ func apply_preset_change(i,record):
  if save_match_presets()!=OK:
   match_presets[i]=old
   presets_notice="Could not save preset. No changes made."
-  return
+  return false
  presets_notice="Preset deleted." if record==null else "Preset saved: "+record.name
+ return true
 
 func preset_save(i,name):
  var title=MatchPresets.clean_name(name)
  if title=="":title="Preset %d"%(i+1)
- apply_preset_change(i,{"name":title,"setup":MatchPresets.capture(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)})
+ if apply_preset_change(i,{"name":title,"setup":MatchPresets.capture(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)}) and not local_playtest_rules.is_empty():
+  presets_notice+=" • Playtest rules omitted; current draft unchanged."
  presets_ui()
 
 func preset_rename(i,name):
@@ -1575,10 +1577,11 @@ func preset_load(i):
  var slot=match_presets[i]
  if slot==null:return
  var restored=MatchPresets.restore(slot.setup,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ var reset_playtest=not local_playtest_rules.is_empty()
  reset_local_playtest_rules()
  profile.merge(restored.settings,true)
  if profile.map_seed=="":randomize_map_seed()
- status="Loaded "+slot.name
+ status=("Playtest rules reset • " if reset_playtest else "")+"Loaded "+slot.name
  if not restored.missing.is_empty():status+=" • Missing map/nation replaced by default"
  # Loading deliberately changes the setup, but not identity/options. The
  # existing setup save happens only when the player leaves or starts.
@@ -1634,7 +1637,8 @@ func setup_overview(saved):
 func setup_details_text(saved,missing):
  var lines=[setup_overview(saved),
   "Saved choices: %s map · %s difficulty · %s resources · %s · %d population"%[SIZES[saved.size],LEVELS[saved.level],PLENTY[saved.resources],ERAS[saved.era],POPS[saved.pop]],
-  "%s visibility · %s speed · God mode %s (subject to match restrictions)"%[REVEAL[saved.reveal],SPEEDS[saved.speed],"On" if saved.god else "Off"]]
+  "%s visibility · %s speed · God mode %s (subject to match restrictions)"%[REVEAL[saved.reveal],SPEEDS[saved.speed],"On" if saved.god else "Off"],
+  "Playtest rules are one-match only and not included in saved or shared setups."]
  if watching and saved.mode in [2,4]:lines.append("Watch uses Standard mode for this saved opening.")
  if not missing.is_empty():
   lines.append("WARNING — Missing map/nation uses default. Unavailable installed content:")
@@ -1702,7 +1706,7 @@ func presets_ui():
  var y=size.y*.5-244
  heading("Match presets",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
  label("Save your current local setup, or load a saved roster and match rules.",x+26,y+53,760,24,14,FADE)
- label("Commander name and personal display options are not saved here.",x+26,y+77,760,22,13,FADE)
+ label("Commander name, display options and one-match Playtest rules are not saved.",x+26,y+77,760,22,13,FADE)
  for i in MatchPresets.SLOT_COUNT:
   var slot=match_presets[i]
   var row=y+113+i*44
@@ -1751,7 +1755,7 @@ func refresh_share_summary():
    var saved=share_validated.settings
    var warning=" • Missing map/nation uses default" if not share_validated.missing.is_empty() else ""
    if watching and saved.mode in [2,4]:warning+=" • Watch uses Standard mode"
-   share_feedback.text="Validated — ready to apply"+warning+"\n"+setup_rule_summary(saved)+" · %d players"%saved.count
+   share_feedback.text="Validated — ready to apply"+warning+"\n"+("Playtest rules reset on Apply · " if not local_playtest_rules.is_empty() else "")+setup_rule_summary(saved)+" · %d players"%saved.count
   else:share_feedback.text=share_notice
  if is_instance_valid(share_detail):
   share_detail.text=setup_details_text(share_validated.settings,share_validated.missing) if valid else ""
@@ -1779,7 +1783,7 @@ func copy_current_setup():
  var value=SetupShare.export_code(profile,DEFAULTS,preset_limits(),preset_nations(),db.maps)
  set_share_text(value)
  DisplayServer.clipboard_set(value)
- share_feedback_update("Current setup copied. You can also select and copy the text.")
+ share_feedback_update("Setup copied. Playtest rules omitted; current draft unchanged." if not local_playtest_rules.is_empty() else "Current setup copied. You can also select and copy the text.")
 
 func paste_setup():
  var value=DisplayServer.clipboard_get()
@@ -1810,10 +1814,11 @@ func apply_setup_share():
   share_validated={}
   share_feedback_update(checked.error)
   return
+ var reset_playtest=not local_playtest_rules.is_empty()
  reset_local_playtest_rules()
  profile.merge(checked.settings,true)
  if profile.map_seed=="":randomize_map_seed()
- status="Shared setup applied."
+ status="Playtest rules reset • Setup applied." if reset_playtest else "Shared setup applied."
  if not checked.missing.is_empty():status+=" • Missing map/nation replaced by default"
  preview_key=""
  share_validated={}
@@ -1827,7 +1832,7 @@ func share_setup_ui():
  var y=size.y*.5-244
  heading("Share a match setup",x+18,y+12,776,28,HORIZONTAL_ALIGNMENT_CENTER)
  label("Copy the current match setup, or paste a shared code below.",x+26,y+55,760,24,14,FADE)
- label("Local setup only; commander identity, display options and installed art are not included.",x+26,y+79,760,24,13,FADE)
+ label("Local only: identity, display, installed art and one-match Playtest rules are not included.",x+26,y+79,760,24,13,FADE)
  share_box=mount(TextEdit.new(),x+26,y+112,760,180)
  share_box.focus_mode=Control.FOCUS_ALL
  share_box.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
@@ -2206,6 +2211,7 @@ func close_local_playtest_panel():
 
 func apply_local_playtest_rules(draft:Dictionary):
  if not local_playtest_setup_allowed():return
+ if status.begins_with("Playtest rules reset • "):status=status.trim_prefix("Playtest rules reset • ")
  local_playtest_rules={}
  for key in ["heroChoice","finiteFarms","unifiedRoads","civilianPlanner"]:
   if draft.get(key,false)==true:local_playtest_rules[key]=true
@@ -2372,7 +2378,11 @@ func setup_ui():
  menu_button("Back",size.x-446,by,150,52,leave_setup)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
  button("Presets & share",26,by+8,136,36,open_presets).tooltip_text="Save, inspect, load or share a local match setup."
- if problem!="" or status!="":label(problem if problem!="" else status,172,by+12,size.x-792,28,14,GOLD)
+ if problem!="" or status!="":
+  var setup_status=label(problem if problem!="" else status,172,by+12,size.x-792,28,14,GOLD)
+  if problem=="" and status.begins_with("Playtest rules reset"):
+   setup_status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   setup_status.tooltip_text=status+". One-match rules reset to legacy defaults."
  elif viewer():label("Click a team number to change it, right-click to clear it.   Hover over a nation for its bonuses.",172,by+12,size.x-792,28,14,FADE)
  else:
   own_bonuses=label("",172,by-2,size.x-792,56,13,FADE)
