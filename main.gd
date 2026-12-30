@@ -86,6 +86,7 @@ var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
 const HealthDisplay=preload("res://health_display.gd")
+const ModeRulesPanel=preload("res://mode_rules_panel.gd")
 var high_contrast_health=false
 var session={}
 var last_wonder=null
@@ -1264,6 +1265,7 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
+ if is_instance_valid(mode_rules_panel) and page!="setup" and not in_room():close_mode_rules()
  benchmark_controls.clear()
  for node in ui.get_children():
   ui.remove_child(node)
@@ -2075,6 +2077,7 @@ func watch_ui():
  setup_ui()
 func viewer():return watching and page=="setup"
 var guide
+var mode_rules_panel
 func open_guide(civ=-1,match_tree=false):
  if is_instance_valid(guide):return
  guide=preload("res://guide.gd").new()
@@ -2082,6 +2085,20 @@ func open_guide(civ=-1,match_tree=false):
  guide.host=self
  guide.match_tree=match_tree
  guide.open(db,int(profile.civ) if civ<0 else civ)
+
+func open_mode_rules():
+ if page!="setup" and not in_room():return
+ if not is_instance_valid(mode_rules_panel):
+  mode_rules_panel=ModeRulesPanel.new(self)
+  add_child(mode_rules_panel)
+ mode_rules_panel.refresh()
+ mode_rules_panel.close_button.grab_focus()
+
+func close_mode_rules():
+ if not is_instance_valid(mode_rules_panel):return
+ mode_rules_panel.hide()
+ mode_rules_panel.queue_free()
+ mode_rules_panel=null
 
 func setup_ui():
  page="setup"
@@ -2092,6 +2109,7 @@ func setup_ui():
  heading(("Watch a Match   ·   " if watching else "Single Player   ·   ")+MODES[mode],26,14,size.x*.6,28)
  var note=label("Every seat is a computer player. You see the whole map and can look in on anyone." if viewer() else mode_info(mode),size.x*.40,20,size.x*.6-26,28,14,FADE)
  note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ note.tooltip_text=mode_info(mode)
  seat_table()
  settings_panel()
  request_preview()
@@ -2441,7 +2459,11 @@ func settings_panel():
   var x=r.position.x+14+(width+12)*(j-9 if narrow else j%3)
   var y=settings_top()+int(j/3)*SETTING_ROW
   if narrow:y=settings_top()+3*SETTING_ROW
-  label(row[0],x,y,width,18,12,FADE)
+  label(row[0],x,y,width-66. if j==0 else width,18,12,FADE)
+  if j==0:
+   var help=button("Rules",x+width-60.,y,60.,18.,open_mode_rules)
+   help.add_theme_font_size_override("font_size",12)
+   help.tooltip_text="Read the current win condition and how all five special game modes work."
   var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
@@ -2467,6 +2489,7 @@ func settings_panel():
  var about=label(MAP_INFO[shown_map] if shown_map<MAP_INFO.size() else "",r.position.x+16,r.position.y+34,r.size.x-32,20,13,FADE)
  about.tooltip_text=about.text
  if local_seed_control():seed_controls(r)
+ if is_instance_valid(mode_rules_panel):mode_rules_panel.refresh()
 
 # Advanced local setup. A draft never changes the real profile until Save.
 var handicap_draft={}
@@ -4269,6 +4292,9 @@ func order(pt,id):
  intent=""
  attack=false
 func _unhandled_input(e):
+ if is_instance_valid(mode_rules_panel):
+  get_viewport().set_input_as_handled()
+  return
  if page=="scenario":
   if is_instance_valid(scenario_editor):scenario_editor.key(e)
   return
@@ -4475,6 +4501,9 @@ func finish_drag(e):
    refresh()
 
 func _input(e):
+ if is_instance_valid(mode_rules_panel):
+  if mode_rules_panel.key(e):get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(guide):return
  if page=="game" and battle_book.input(self,e):
   get_viewport().set_input_as_handled()
