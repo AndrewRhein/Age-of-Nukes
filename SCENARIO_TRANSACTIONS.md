@@ -62,6 +62,7 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `paint` | `x,y,width,height,brush` | 1+ | Rectangular land, water or deep-water authored paint; last paint wins. |
 | `erase_paint` | `x,y,width,height` | 1+ | Remove authored paint, revealing underlying template. |
 | `copy_region` | `source,destination,transform,layers,terrainMode,seatMap` | 1+ (civilian layers 2+) | Copy, mirror or rotate selected authored layers from a source rectangle into a destination. See below. |
+| `paste_region` | `sourceScenario,sourceHash,source,destination,transform,layers,seatMap` | 1+ (civilian layers 2+) | Paste selected authored layers from an independent exact same-version canonical document, with explicit owner mapping and no overwrites. |
 | `move_region` | `source,destination,transform,layers` | 1+ (civilian layers 2+) | Relocate selected authored layers, optionally mirror/rotate, preserving owner IDs and rejecting unrelated destination collisions. |
 | `put_resource` | `row:[x,y,kind,stock]` | 1+ | Add or replace an authored neutral resource at that tile; V1 excludes oil. |
 | `remove_resource` | `x,y` | 1+ | Remove a matching authored addition (not a generated resource). |
@@ -81,6 +82,8 @@ endpoint for available authored placement IDs, not arbitrary type names.
 | `set_region_rect` | `region,x,y,width,height` | 5 (regional trigger document V3) | Set a named region’s explicit bounded rectangle, retaining its ID, name and references. |
 | `add_sites` | `rows:[...]` | 2+ | Add author-allowed completed site rows; V4+ includes required quarter turn. |
 | `add_units` | `rows:[...]` | 2+ | Add author-allowed unit rows; V3+ include required group ID/null. |
+| `remove_civilian_sites` | `rows:[...]` | 2+ | Remove exact distinct version-correct authored civilian site rows, without cascading other placements. |
+| `remove_civilian_units` | `rows:[...]` | 2+ | Remove exact distinct version-correct authored civilian unit rows, without affecting other owned rows. |
 | `remove_site`, `remove_unit` | `seat,x,y` | 2+ | Remove one matching owned authored row. |
 | `remove_group` | `seat,group` | 3+ | Remove exactly that owner-scoped authored squad group. |
 | `add_berths` | `rows:[...]` | 4+ | Add allowed ready berth rows at owned authored facilities. |
@@ -168,6 +171,80 @@ batch. Operations run in order, so explicit remove-then-add is allowed.
 The existing single `put_resource` retains its replace-at-tile behavior.
 Generated deposits still require their separate exact removal operation.
 Preview and Apply remain one undoable edit, regardless of deposit count.
+
+## Bulk civilian placements
+
+Existing `add_sites` and `add_units` already accept multiple rows in one
+operation. To selectively remove a large authored civilian district or
+working population, use `remove_civilian_sites` or `remove_civilian_units`.
+Supply the **full existing canonical rows**, with owner, civilian kind,
+anchor tile and the version's required rotation or null group suffix. For
+example (V4/V5):
+
+```json
+[
+  {"op":"remove_civilian_units","rows":[[0,"worker",45,45,null],[1,"worker",145,145,null]]},
+  {"op":"remove_civilian_sites","rows":[[0,"home",34,36,0],[1,"home",134,136,0]]}
+]
+```
+
+Use only authored civilian palette rows, not generated opening placements.
+Each nonempty operation is bounded by the existing 1,024-site or 4,096-unit
+cap, and the transaction still has its ordinary byte and operation limits.
+An incorrect owner, kind, anchor, version suffix, missing or repeated row
+rejects the whole batch. Dependent berth rows are never implicitly deleted.
+Removing necessary housing without providing sufficient capacity in the
+final World also rejects the entire batch. Existing single-row remove
+operations retain their original behavior; other authored geometry,
+starts, metadata, rules and objectives are left untouched. A validated
+batch can be applied and undone in one step.
+
+## Reuse a district from an independent scenario
+
+Unlike `copy_region`, `paste_region` reads only the supplied literal source
+document rather than the current draft. Obtain that document's exact
+canonical string and SHA-256 from its own preview. No filename, library
+ID, generated map state or script is read. Use the same scenario version
+in both documents; the actual map dimensions and seat counts may differ.
+
+```json
+{
+  "op":"paste_region",
+  "sourceScenario":"<exact canonical JSON returned for the source>",
+  "sourceHash":"<source canonical SHA-256>",
+  "source":[70,70,16,16],
+  "destination":[100,100],
+  "transform":"copy",
+  "layers":["terrain","resources","civilian-sites","civilian-units"],
+  "seatMap":[[0,11]]
+}
+```
+
+Source coordinates are bounded by the **source** actual dimensions;
+destination coordinates and the transformed rectangle are bounded by the
+current draft's dimensions. Transform and layer names match region copy
+below. Each owner mapping is explicitly one-to-one from the source seat
+array into the destination seat array, with every pasted civilian asset
+covered. Neutral-only pastes use an empty mapping. Starts, generated
+terrain/resources/removals, objectives, berth rows, non-civilian placements,
+source metadata and rules never transfer.
+
+Paste is overlay-only: empty source brush cells leave destination authored
+paint alone, and a nonempty source brush cell colliding with any authored
+destination brush (even the same material) rejects the operation. Existing
+resource or authored site/unit anchor collisions also reject; actual World
+validation catches cross-layer footprints, protected starts and all other
+ordinary opening constraints. There is no `terrainMode` override.
+
+The supplied canonical string counts toward the existing 512 KiB encoded
+operation budget. The requested rectangle is subject to the existing
+cumulative brush work limit (three touches per cell for paste: read,
+collision check and write); paste uses bounded source-run intersections
+and an independent snapshot, never a source World construction or mutable
+store. The source hash confirms canonical content, not a separate claim of
+playability: preview the source first if that matters. The final destination
+always receives the existing real World validation. Apply/Undo/Redo remain
+one edit and the source scenario is never modified.
 
 ## Scoped region copy, mirror and rotation
 

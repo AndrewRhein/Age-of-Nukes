@@ -66,6 +66,8 @@ node tools/refund_audit_test.mjs
 node tools/plan_refund_test.mjs
 node tools/field_repair_retirement_test.mjs
 node tools/build_priority_test.mjs
+300 node --max-old-space-size=1024 tools/civilian_queued_field_harvest_test.mjs | ^Pass: | no errors
+300 node tools/civilian_queued_field_isolated_test.mjs | ^Pass: | no errors
 node tools/districts_test.mjs
 node tools/objectives_test.mjs
 node tools/prosperity_test.mjs
@@ -112,6 +114,7 @@ node tools/scenario_v4_local_bridge_test.mjs
 node tools/scenario_v4_peer_gate.mjs | real time
 node tools/scenario_transactions_test.mjs
 node tools/scenario_bulk_resources_test.mjs
+node tools/scenario_bulk_civilian_test.mjs
 node tools/scenario_append_seats_test.mjs
 node tools/scenario_transactions_bridge_test.mjs
 node tools/scenario_templates_test.mjs
@@ -120,6 +123,7 @@ node tools/scenario_lint_test.mjs
 node tools/scenario_objective_reachability_test.mjs
 node tools/scenario_lint_bridge_test.mjs
 node tools/scenario_region_copy_test.mjs
+node tools/scenario_paste_region_test.mjs
 node tools/scenario_move_region_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
@@ -157,6 +161,7 @@ node tools/economic_personality_test.mjs
 360 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
 node tools/civilian_continuity_test.mjs
 180 node --max-old-space-size=1024 tools/ai_civilian_elective_upkeep_test.mjs | ^Pass: | no errors
+180 node --max-old-space-size=512 tools/civilian_market_repair_queue_test.mjs | ^Pass: | no errors
 node tools/civilian_depots_test.mjs
 180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
 120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
@@ -190,6 +195,8 @@ node tools/chat_test.mjs
 node tools/dispatch_test.mjs
 node tools/results_test.mjs
 node tools/economy_results_test.mjs | real time
+120 node tools/freight_results_test.mjs | real time
+90 node tools/market_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
 node tools/hero_melee_test.mjs
@@ -271,6 +278,7 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/preset_playtest_notice_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_players_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_player_starts_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_map_setup_test.gd | ^Pass: | no errors
@@ -301,8 +309,10 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_compare_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_authoring_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_bulk_resources_native_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_bulk_civilian_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_append_seats_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_objective_lint_native_tcp_qa.gd | ^Pass: | no errors

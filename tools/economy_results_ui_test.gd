@@ -49,10 +49,10 @@ func layout(g):
   check(p.frame.encloses(n.get_rect()),"Control outside results frame: "+str(n.text if n is Label or n is Button else n))
   if n is Label and n.mouse_filter==Control.MOUSE_FILTER_STOP and (n.tooltip_text.begins_with("Match-wide") or n.tooltip_text.begins_with("Exit stockpile") or n.tooltip_text.begins_with("Artificial")):
    check(fits(n),"Market or unavailable label clipped")
- for name in ["Income","Accounts","Stockpiles"]:
+ for name in ["Income","Accounts","Stockpiles","Freight","Market"]:
   var b=button(g,name)
   if b:check(fits(b) and b.get_rect().end.y<=p.sort_headers["Commander"].position.y,"Subview overlaps sortable table")
- var cells=g.ui.get_children().filter(func(n):return n is Label and n.mouse_filter==Control.MOUSE_FILTER_STOP and (n.tooltip_text.begins_with("Total recorded") or n.tooltip_text.begins_with("Net recorded") or n.tooltip_text.begins_with("Assigned freight") or n.tooltip_text.begins_with("Unspent civic") or "at this commander's exit" in n.tooltip_text))
+ var cells=g.ui.get_children().filter(func(n):return n is Label and n.mouse_filter==Control.MOUSE_FILTER_STOP and (n.tooltip_text.begins_with("Total recorded") or n.tooltip_text.begins_with("Net recorded") or n.tooltip_text.begins_with("Assigned freight") or n.tooltip_text.begins_with("Unspent civic") or n.tooltip_text.begins_with("Loaded truck") or n.tooltip_text.begins_with("Loaded ship") or n.tooltip_text.begins_with("Steel credited") or n.tooltip_text.begins_with("Total Steel credited") or n.tooltip_text.begins_with("Complete freight delivery") or n.tooltip_text.begins_with("Completed bought") or n.tooltip_text.begins_with("Completed sold") or n.tooltip_text.begins_with("Money actually") or n.tooltip_text.begins_with("Net market Money") or n.tooltip_text.begins_with("Complete market exchange") or "at this commander's exit" in n.tooltip_text))
  for n in cells:check(fits(n),"Numeric economic label clipped: "+n.text)
 
 func _init():run.call_deferred()
@@ -84,6 +84,19 @@ func run():
    "timeValue":25000.25 if i%2==0 else 24500.5,"investment":100.25,"civilian":data})
   raw.append({"spent":70}) # Existing final dispatch record for legacy worlds.
   for sample in report.history:sample.append(15)
+ for i in 12:
+  report.rows[i].freightDelivered={"truckTrips":0,"truckSteel":0,"shipTrips":0,"shipSteel":0}
+ report.rows[0].freightDelivered={"truckTrips":2,"truckSteel":22,"shipTrips":1,"shipSteel":46}
+ report.rows[1].freightDelivered={"truckTrips":1,"truckSteel":31,"shipTrips":2,"shipSteel":100}
+ report.rows[2].erase("freightDelivered") # Legacy complete match is unknown.
+ report.rows[3].freightDelivered={"truckTrips":1,"truckSteel":11,"shipTrips":0,"shipSteel":0} # God stock remains unavailable, actual recorder credit is known.
+ report.rows[6].freightDelivered={"truckTrips":0,"truckSteel":7,"shipTrips":0,"shipSteel":0} # Invalid record must not masquerade as completed deliveries.
+ for i in 12:report.rows[i].marketExchange={"bought":[0,0,0,0],"sold":[0,0,0,0],"moneySpent":0,"moneyReceived":0}
+ report.rows[0].marketExchange={"bought":[0,0,5,0],"sold":[1,0,0,0],"moneySpent":856,"moneyReceived":85}
+ report.rows[1].marketExchange={"bought":[0,0,1,0],"sold":[0,0,5,0],"moneySpent":161,"moneyReceived":648}
+ report.rows[2].erase("marketExchange")
+ report.rows[3].marketExchange={"bought":[0,1,0,0],"sold":[0,0,0,0],"moneySpent":115,"moneyReceived":0}
+ report.rows[6].marketExchange={"bought":[0,0,0,0],"sold":[0,0,0,0],"moneySpent":5,"moneyReceived":0}
  report.rows[0].civilian.spent=120.121
  report.rows[1].civilian.spent=120.124
  report.rows[0].civilian.assignedFreight=2
@@ -144,6 +157,33 @@ func run():
  await process_frame
  p=panel(g)
  check(p.row_order.find(1)<p.row_order.find(0) and p.row_order.slice(-3)==[2,3,6],"Stockpile sort lost raw precision or put unknown before actual")
+ click(g,"Freight")
+ await process_frame
+ p=panel(g)
+ layout(g)
+ check(p.economy_view==3 and p.sort_column=="" and p.column_names().has("Truck trips") and p.column_names().has("Total Steel"),"Freight view or independent column names missing")
+ check(p.values(0)==[2,22,1,46,68] and p.values(1)==[1,31,2,100,131],"Freight mode-specific and total values wrong")
+ check(p.values(3)==[1,11,0,0,11] and p.values(4)==[0,0,0,0,0],"God recorded credit or genuine zero lost")
+ for i in [2,6]:check(p.values(i)==[null,null,null,null,null] and "not recorded" in p.economy_tooltip(i,0,null),"Legacy/invalid unknown converted to zero")
+ check("not remaining stock or profit" in p.economy_note(),"Freight credit description overstates profit")
+ p.sort_headers["Total Steel"].pressed.emit()
+ await process_frame
+ p=panel(g)
+ check(p.row_order[0]==1 and p.row_order[1]==0 and p.row_order[-2]==2 and p.row_order[-1]==6,"Total credited steel sorting or unknown handling incorrect")
+ click(g,"Market")
+ await process_frame
+ p=panel(g)
+ layout(g)
+ check(p.economy_view==4 and p.sort_column=="" and p.column_names().has("Lots bought") and p.column_names().has("Net Money"),"Market view or separate columns missing")
+ check(p.values(0)==[5,1,856,85,-771] and p.values(1)==[1,5,161,648,487],"Actual per-seat exchange counts and negative cash flow wrong")
+ check(p.values(3)==[1,0,115,0,-115] and p.values(4)==[0,0,0,0,0],"God actual market events and known zero lost")
+ for i in [2,6]:check(p.values(i)==[null,null,null,null,null] and "not recorded" in p.economy_tooltip(i,0,null),"Missing or invalid market record converted to zero")
+ check("Steel: 5" in p.economy_tooltip(0,0,5) and "Food: 1" in p.economy_tooltip(0,1,1),"Commodity counts absent")
+ check("not profit" in p.economy_note(),"Net Money mislabeled profit")
+ p.sort_headers["Net Money"].pressed.emit()
+ await process_frame
+ p=panel(g)
+ check(p.row_order[0]==1 and p.row_order.find(0)>p.row_order.find(3) and p.row_order[-2]==2 and p.row_order[-1]==6,"Market sort lost negative numeric values or unknown handling")
  # Preserve per-view preferences through tabs/resize, and do not alter
  # the underlying rows or issue gameplay orders.
  var saved=report.duplicate(true)
@@ -165,10 +205,18 @@ func run():
  await process_frame
  layout(g)
  check(panel(g).sort_column=="Food","Stockpile sort lost on larger viewport")
+ click(g,"Freight")
+ await process_frame
+ layout(g)
+ check(panel(g).sort_column=="Total Steel","Freight sort lost on larger viewport")
+ click(g,"Market")
+ await process_frame
+ layout(g)
+ check(panel(g).sort_column=="Net Money","Market sort lost on larger viewport")
  check(report==saved and g.sent.is_empty(),"Browsing mutated results or sent an order")
  report.erase("marketLots")
  g.show_results(2);await process_frame
  check(panel(g).market_readout().is_empty(),"Missing historical market total fabricated as zero")
- if not failures:print("Pass: 12-seat sortable Income/Accounts/Stockpiles, real native clicks, exact raw values, independent sorts, frozen/God/legacy data, market privacy and compact/larger layouts")
+ if not failures:print("Pass: 12-seat sortable Income/Accounts/Stockpiles/Freight/Market, real native clicks, exact raw values, independent sorts, frozen/God/legacy data, market privacy and compact/larger layouts")
  g.free()
  quit(1 if failures else 0)
