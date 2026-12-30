@@ -118,6 +118,7 @@ node tools/seat_eras_test.mjs
 node tools/deposit_abundance_test.mjs
 node tools/housing_planner_test.mjs
 node tools/infrastructure_trial_test.mjs
+node tools/ai_mixed_freight_test.mjs
 node tools/depot_annex_test.mjs
 node tools/invoker_test.mjs
 node tools/invoker_depth_test.mjs
@@ -131,10 +132,17 @@ node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
+90 node tools/ai_civilian_study_threshold_test.mjs | ^Pass: | no errors
+90 node tools/ai_civilian_market_shortfall_test.mjs | ^Pass: | no errors
 node tools/economic_personality_test.mjs
+180 node tools/ai_civilian_tax_investment_test.mjs | ^Pass: | no errors
 node tools/civilian_continuity_test.mjs
 node tools/civilian_depots_test.mjs
+180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
+120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_housing_test.mjs
+180 node tools/civilian_housing_rescue_test.mjs | ^Pass: | no errors
+120 node tools/civilian_housing_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_recovery_test.mjs
 node tools/civilian_resource_mix_test.mjs
 node tools/civilian_epoch_test.mjs

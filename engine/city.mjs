@@ -6,18 +6,21 @@ import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
 import {buildDistance} from './construction.mjs'
 import {access,fieldOwner,sourceFor,dropFor,deliver} from './economy.mjs'
-import {quote,BASE} from './market.mjs'
+import {quote,BASE,LOT} from './market.mjs'
 import {linked} from './trade.mjs'
 import {foes,gap,armed} from './intel.mjs'
 import {depotDemand} from './civilian_depots.mjs'
 import {observeDropLoss,recoverDropWork} from './civilian_recovery.mjs'
 import {projectedGather,queueScarceShift} from './civilian_resource_mix.mjs'
-import {civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
+import {CIVILIAN_STUDIES,civilianResearchGoal,localCivilianResearch} from './civilian_research.mjs'
 import {localHandicaps} from './handicaps.mjs'
-import {BUILDER,MERCHANT,electiveReserve} from './economic_personality.mjs'
+import {BUILDER,MERCHANT,SCHOLAR,SCHOLAR_FOOD,electiveReserve} from './economic_personality.mjs'
 import {localContinuity,laborPenalty,canDefer,nearComplete,queuedCivilianSites} from './civilian_continuity.mjs'
 import {regions} from './regions.mjs'
 import {finiteFarms,exhaustedField} from './finite_farms.mjs'
+import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
+import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
+import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -372,7 +375,18 @@ function goal(w,p,m,s){
  return null
 }
 
-function agenda(w,p,m,s){
+// A capped town can have two real untaxed housing shares even though its
+// usual three-per-office target is satisfied. Only invest surplus goods
+// for this partial office when its economy actually needs Money.
+function partialOffice(w,p,m,s,liveRoom,pendingRoof){
+ const r=w.room
+ if(!localCivilianResearch(w,p)||r.localPlaytestRulesVersion!==1||r.civilianPlanner!==1||r.mode!==0||r.watch||r.scenario)return false
+ if(!p.era||m.economy===BUILDER||!Number.isFinite(m.limit)||m.limit<=0||p.cap<m.limit||liveRoom<=8||pendingRoof||p.stock[TAX]>=300)return false
+ const completed=(s.done.home||0)+3*(s.done.flats||0),offices=s.done.office||0
+ if(offices>=14||(s.count.office||0)!==offices||completed-3*offices!==2||income(p,'office')-income(p)<=0)return false
+ return elective(p,'office',m)
+}
+export function agenda(w,p,m,s){
  const list=[],c=s.count,has=k=>c[k]||0,n=s.workers.length,era=p.era
  const home=m.towns[0],front=m.facing,back=front+Math.PI
  const span=Math.min(m.radius,13+Math.sqrt(s.city)*2.5)
@@ -440,6 +454,7 @@ function agenda(w,p,m,s){
  if(m.siloWarning&&s.sites.filter(a=>a.k==='samSite'&&gap(a,p.hq)<=12).length<2&&era===2)add('samSite',{at:p.hq,lo:4,hi:11,must:true})
  if(era){
   if(!builderOffice&&has('office')<Math.floor(homes/3)&&has('office')<14)suburb('office',{hi:Math.min(span,16)})
+  else if(!builderOffice&&partialOffice(w,p,m,s,liveRoom,pendingRoof))suburb('office',{hi:Math.min(span,16),economyExtra:true})
   if(!has('mill'))add('mill',{dir:front,spread:1.2})
   if(!has('armory'))add('armory')
   if(!w.wonder&&!has('university')&&n>22)add('university',{dir:back,spread:2})
@@ -546,7 +561,26 @@ function plot(w,p,m,s){
  return best
 }
 
-function develop(w,p,m,s){
+// A disconnected paid housing plan cannot serve the current population
+// bottleneck. Try one normal House near a genuinely eligible existing
+// worker, preserving the old paid lot and the existing essential reserve.
+export function recoverHousing(w,p,m,s){
+ for(const u of housingRecoveryBuilders(w,p,m,s)){
+  const spot=lot(w,p,m,s,'home',u,3,10,{tries:24,ok:site=>access(w,u,site,buildDistance)&&!risky(m,site)&&!m.rivalLand?.(site)})
+  if(spot&&raise(w,p,m,{...s,hands:[u]},'home',spot,true))return true
+ }
+ return false
+}
+
+// This decision only selects an actually idle empty builder. The same
+// ordinary paid construction routine is used; laden workers stay assigned.
+export function rescueDropOff(w,p,m,s){
+ const plan=strandedDropPlan(w,p,s,spot=>!risky(m,spot)&&!m.rivalLand?.(spot))
+ if(!plan)return false
+ return raise(w,p,m,{...s,hands:[plan.builder]},plan.k,plan.spot,true)
+}
+
+export function develop(w,p,m,s){
  if(!s.hands.length)return
  upkeep(w,p,m,s)
  const local=localContinuity(w,p)
@@ -556,6 +590,8 @@ function develop(w,p,m,s){
  // all busy. Urgent sites (a missing headquarters, air defense for a silo
  // under threat) still start then; everything else waits its turn.
  const urgent=jobs()>=most
+ if(!urgent&&recoverHousing(w,p,m,s))return
+ if(!urgent&&rescueDropOff(w,p,m,s))return
  if(!urgent&&w.tick-(m.oilAt||0)>=40){m.oilAt=w.tick;if(oilworks(w,p,m,s))return}
  let raised=0
  const tried=new Set()
@@ -669,9 +705,12 @@ function expand(w,p,m,s){
 }
 
 // ---- Trade ----------------------------------------------------------------
+// A failed original dry lot search can spend a few typed mixed quotes,
+// but never launch hundreds of extra corridor searches per planner pulse.
+const MIXED_LOT_QUOTES=8
 // Two markets a good distance apart, a road between them and a column of
 // trucks. The far end sits in another town, or out behind the city.
-function freight(w,p,m,s){
+export function freight(w,p,m,s){
  if(w.islands)return seaFreight(w,p,m,s)
  const merchant=m.economy===MERCHANT
  if(!p.era||s.workers.length<(merchant?20:24)||s.age<4||m.hold===types.ind.cost)return
@@ -690,7 +729,9 @@ function freight(w,p,m,s){
  const home=m.towns[0]
  // The market the city already has is as good an end as any.
  if(b&&!t.a){
-  a=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b)).find(v=>roadway(w,p,v,b))
+  const partners=s.sites.filter(v=>v.k==='market'&&v!==b&&gap(v,b)>=22).sort((v,u)=>gap(v,b)-gap(u,b))
+  a=partners.find(v=>roadway(w,p,v,b))
+  if(!a&&mixedFreightAllowed(w,p))a=partners.find(v=>mixedRoadway(w,p,v,b))
   if(a)t.a=a.id
  }
  if((!t.b||!t.a)&&(w.tick<(t.wait||0)||!affordable(p,'market',m.hold)))return
@@ -716,7 +757,15 @@ function freight(w,p,m,s){
   // Work down the list over successive tries, so a few blocked favourites
   // can't keep the road from ever being built.
   const ranked=spots.sort((x,y)=>y.v-x.v),from5=((t.tries=(t.tries||0)+1)-1)%4*5
-  for(const {at} of ranked.slice(from5,from5+5))if((t.b=place(at,0,9,{tries:24,ok})))break
+  const shortlist=ranked.slice(from5,from5+5)
+  for(const {at} of shortlist)if((t.b=place(at,0,9,{tries:24,ok})))break
+  // Try the exact old market search first; only a failed dry search may
+  // consider a mixed alternative in the explicit local bot scope.
+  if(!t.b&&ok&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   const mixedOk=spot=>from.some(v=>left>0&&(--left,mixedRoadway(w,p,v,spot)))
+   for(const {at} of shortlist){if(!left||(t.b=place(at,0,9,{tries:24,ok:mixedOk})))break}
+  }
   if(t.b)t.tries=0
   // Walled in: next time start from a market somewhere else.
   if(!t.b&&a)t.a=0
@@ -726,7 +775,12 @@ function freight(w,p,m,s){
  if(!t.a){
   const dir=Math.atan2(b.y-home.y,b.x-home.x)
   t.wait=w.tick+100
-  t.a=place(home,9,Math.max(14,Math.min(34,gap(home,b)-23)),{dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home),ok:v=>!!roadway(w,p,v,b)})
+  const hi=Math.max(14,Math.min(34,gap(home,b)-23)),options={dir,spread:1.4,tries:120,rank:v=>gap(v,b)*.35+gap(v,home)}
+  t.a=place(home,9,hi,{...options,ok:v=>!!roadway(w,p,v,b)})
+  if(!t.a&&mixedFreightAllowed(w,p)){
+   let left=MIXED_LOT_QUOTES
+   t.a=place(home,9,hi,{...options,ok:v=>left>0&&(--left,!!mixedRoadway(w,p,v,b))})
+  }
   // No reachable lot at home for this partner: give it up and look again.
   if(t.a)t.miss=0
   else if((t.miss=(t.miss||0)+1)>3){t.miss=0;t.b=0}
@@ -735,14 +789,30 @@ function freight(w,p,m,s){
  if(!a||a.build||b.build)return
  if(!linked(w,a,b)){
   if(w.tick<(t.wait||0)||m.threats.some(groundDanger))return
-  if(s.sites.some(o=>o.k==='road'&&o.build)){t.wait=w.tick+50;return}
+  if(s.sites.some(o=>o.build&&(o.k==='road'||mixedFreightAllowed(w,p)&&o.k==='bridge'&&o.roadCorridor))){t.wait=w.tick+50;return}
   t.wait=w.tick+400
-  const path=roadway(w,p,a,b)
+  const path=freightRoadway(w,p,a,b)
   // No way through, or it keeps getting cut: look for another pair of sites.
   // With no way at all, a pipeline or the city has walled one end in.
   if(!path||(t.failed||0)>4){t.failed=0;t.b=0;t.a=0;return}
   const fresh=path.fresh
   const roadReserve=merchant?electiveReserve(m):m.hold
+  if(path.mixed){
+   // The complete, actual typed corridor must be affordable over the same
+   // existing elective reserve. A blocked/short quote is not a failed
+   // purchase; wait without replacing partners or reserving foundations.
+   if(!path.quote.valid||!path.quote.cost.every((c,r)=>p.stock[r]>=c+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
+   const idle=s.hands.filter(u=>u.i===p.id&&u.k==='worker'&&u.job==='idle'&&!u.busy&&!u.task&&!u.move&&!u.cargo&&!u.route?.length&&!u.follow?.length&&!u.project&&!u.fieldReplantWait&&!(u.fled>w.tick)&&!u.defending)
+   const crew=builders(w,{...s,hands:idle},a,Math.max(2,Math.min(5,Math.ceil(fresh/12))),'road')
+   if(!crew.length){t.wait=w.tick+60;return}
+   const n=edge(w),to=path.to
+   // One ordinary authoritative plan, not a sequence that can charge a
+   // partial corridor. Existing builder access/labor/receipt paths own it.
+   if(!w.command(p.id,{kind:'buildInfrastructure',what:'road',ids:crew.map(u=>u.id),target:path.from,x:(to%n+.5)*100,y:(Math.floor(to/n)+.5)*100,queue:false})){t.wait=w.tick+60;return}
+   t.failed=(t.failed||0)+1
+   for(const u of crew)s.hired.add(u.id)
+   return
+  }
   if(!types.road.cost.every((c,r)=>p.stock[r]>=c*fresh+(roadReserve?.[r]||0))){t.wait=w.tick+60;return}
   t.failed=(t.failed||0)+1
   const crew=builders(w,s,a,Math.max(2,Math.min(5,Math.ceil(fresh/12))))
@@ -763,6 +833,22 @@ function freight(w,p,m,s){
  for(const u of trucks)if(u.job==='idle')w.command(p.id,{kind:'go',ids:[u.id],what:'line',target:b.id,x:b.x*100,y:b.y*100})
  if((s.count.trade||0)<most&&!a.q.length&&(merchant?elective(p,'trade',m):affordable(p,'trade',m.hold))&&p.used+p.pending<(merchant?Math.min(p.cap,m.limit):p.cap))
   w.command(p.id,{kind:'train',ids:[a.id],what:'trade',x:0,y:0})
+}
+// Both explicit local rules and an actual computer player are required.
+// The original dry plan remains the first choice, even with both enabled.
+export const mixedFreightAllowed=(w,p)=>!!p?.bot&&!p.god&&unifiedRoads(w.room)&&w.room.civilianPlanner===1
+export function freightRoadway(w,p,a,b){
+ const dry=roadway(w,p,a,b)
+ return dry||!mixedFreightAllowed(w,p)?dry:mixedRoadway(w,p,a,b)
+}
+function mixedRoadway(w,p,a,b){
+ const n=edge(w),cell=o=>Math.floor(o.x)+Math.floor(o.y)*n,from=cell(a),to=cell(b)
+ const quote=infrastructureQuote(w,p.id,from,to,n)
+ // A prospective pair may not yet have funds or a clear plate. Retain its
+ // genuine geometrical route; the completed-market attempt will re-quote.
+ // Never change the dry-only route planner or add a new dry alternative.
+ if(!quote.bridgeCount||!quote.segments.length||!(quote.valid||quote.reason==='supplies'||quote.reason==='occupied'))return null
+ return {mixed:true,from,to,fresh:quote.segments.length,quote}
 }
 // Cheapest route for a road: open ground, few bends, off the city's lanes.
 export function roadway(w,p,a,b){
@@ -842,11 +928,29 @@ function seaFreight(w,p,m,s){
  }
 }
 
+// The opt-in local civilian planner may finish a legal current study
+// with one ordinary market lot, retaining the complete study and cash
+// reserves. No general cash-floor relaxation or speculative sales.
+function studyShortfall(w,p,m,s,market){
+ const room=w.room,key=m.studyGoal
+ if(!localCivilianResearch(w,p)||room.localPlaytestRulesVersion!==1||room.civilianPlanner!==1||room.mode!==0||room.watch||room.scenario)return
+ if(!CIVILIAN_STUDIES.includes(key)||m.studyPlan?.key!==key||m.studyPlan.last!==w.tick||p.tech[key]||s.count[key]||market.i!==p.id||market.hp<=0||market.plan||market.ghost)return
+ const cost=price(p,key),hold=m.hold
+ if(!Array.isArray(hold)||hold.length!==cost.length||!hold.every((v,r)=>v===cost[r]+(r===0&&m.economy===SCHOLAR?SCHOLAR_FOOD:0)))return
+ if(!s.sites.some(a=>a.k===types[key].facility&&a.i===p.id&&a.hp>0&&!a.build&&!a.plan&&!a.ghost&&!a.q.length&&w.orders(a).includes(key)))return
+ const missing=[0,1,2,3].filter(r=>p.stock[r]<hold[r])
+ if(missing.length!==1)return
+ const r=missing[0],q=quote(w.market,r)
+ if(hold[r]-p.stock[r]>LOT||w.market.price[r]>=BASE[r]*2.2||p.stock[TAX]-q.buy<(hold[TAX]||0)+80)return
+ return r
+}
 // The shared market: sell what piles up, buy what holds the plan back.
-function exchange(w,p,m,s){
+export function exchange(w,p,m,s){
  const market=s.sites.find(a=>a.k==='market'&&!a.build)
  if(!market)return
  const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}
+ const shortfall=studyShortfall(w,p,m,s,market)
+ if(shortfall!==undefined){trade('buy'+shortfall);return}
  const saving=m.hold&&m.hold[TAX]>p.stock[TAX]
  const floor=[0,1,2,3].map(r=>Math.max(saving?m.want[r]*.6:m.want[r]*1.15,(m.hold?.[r]||0)+60))
  for(let i=0;i<(m.keen?4:3);i++){
