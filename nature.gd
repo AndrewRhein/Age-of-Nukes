@@ -400,14 +400,21 @@ func oak(k:int,cut:bool):
   var p=radial(i*2.4,radius*(.94-.65*t),h*(.47+.39*t))
   if i<6:limb(Vector3.UP*h*.27,p,.063,.025)
   var r=radius*rng.randf_range(.45,.64)
-  var leaf=OAK[k]*(.83+t*.24)
-  clump(p,Vector3(r,r*.93,r),leaf,.35+t*.58)
+  var leaf=OAK[k]*(.77+t*.30)*(1.+.055*sin(i*2.4))
+  # Rounded substantial foliage lobes instead of conspicuous faceted
+  # balls. Spend the previous tiny-spray triangles on smoother geometry:
+  # eight-sided body, six-sided buds, a few irregular leafy tips.
+  clump(p,Vector3(r*.90,r*.87,r*.90),leaf,.35+t*.58,8)
   for j in 3:
-   var bud=p+radial(j*2.1+i,r*.74,r*.38)
-   clump(bud,Vector3.ONE*r*.41,leaf*1.08,.42+t*.58,4)
-   for side in [-1,0,1]:
-    var a=j*2.1+i+side*.99
-    spray(bud+radial(a,r*.26,r*(.12 if side else -.15)),a,r*.4,leaf*1.22,.42+t*.58)
+   var angle=j*2.1+i
+   var bud=p+radial(angle,r*.74,r*(.31+.085*sin(angle*1.7)))
+   var lobe=r*(.45+.045*sin(angle*2.3))
+   clump(bud,Vector3(lobe,lobe*.88,lobe*.96),leaf*(1.03+.07*cos(angle)),.42+t*.58,6)
+   var a=angle+.43*sin(i+j*1.8)
+   spray(bud+radial(a,r*.25,r*.09),a,r*.39,leaf*1.20,.42+t*.58)
+   if j==1:
+    a+=1.07
+    spray(bud+radial(a,r*.21,-r*.12),a,r*.35,leaf*1.13,.42+t*.58)
  # Species 1 is already broad along X: extend chiefly across Z so it
  # remains inside the existing <3-tile mesh envelope.
  var width=[Vector2(1.27,1.27),Vector2(1.03,1.20),Vector2(1.37,1.37),Vector2(1.20,1.20),Vector2(1.22,1.22)][k]
@@ -443,20 +450,20 @@ func pine(k:int,cut:bool):
   var r=[.69,.79,.60][k]*(1.-.82*t)
   var ring=[]
   for j in 18:
-   ring.append(radial(j*TAU/18.+i*.94,r*rng.randf_range(.91,1.08)*(1. if j%2 else .63),y+(.04 if j%2==0 else -.086)))
+   ring.append(radial(j*TAU/18.+i*.94,r*rng.randf_range(.95,1.12)*(1. if j%2 else .77),y+(.042 if j%2==0 else -.110)))
   for j in 18:
    var col=PINE[k]*rng.randf_range(.82,1.13)*(.85+.22*t)
    var tip=Vector3.UP*minf(h,y+r*.83+.16)
    face(ring[j],tip,ring[(j+1)%18],col,.2+.75*t,LEAVES)
-   face(ring[j],ring[(j+1)%18],Vector3.UP*(y-.045),col*.65,.2+.75*t,LEAVES)
+   face(ring[j],ring[(j+1)%18],Vector3.UP*(y-.045),col*.54,.2+.75*t,LEAVES)
    if j%2:
     # Drooping sprays of needles along the ridges of each whorl.
     var a=j*TAU/18.+i*.94
     for step in 4:
      var p=ring[j].lerp(tip,.13+.155*step)
      for side in [-1,1]:
-      var end=p+radial(a+side*.56,r*(.43-.045*step),-r*.19)
-      var wing=radial(a+PI*.5,r*.205,-r*.062)
+      var end=p+radial(a+side*.63,r*(.49-.043*step),-r*.21)
+      var wing=radial(a+PI*.5,r*.245,-r*.075)
       face(p,p+wing,end,col*1.08,.2+.75*t,LEAVES)
       face(p,end,p+Vector3(-wing.x,wing.y,-wing.z),col,.2+.75*t,LEAVES)
 
@@ -479,16 +486,16 @@ func palms(kind:int,cut:bool):
    crown=p
   if cut:continue
   clump(crown-Vector3.UP*.063,Vector3.ONE*.14,Color("a5672c"))
-  for j in 14:
+  for j in 18:
    var a=j*2.4
-   var reach=1.035-.028*j
-   var side=radial(a+PI/2.,.178)
-   var green=Color("739433")*(.73+.025*j)
+   var reach=1.075-.027*j
+   var side=radial(a+PI/2.,.219)
+   var green=Color("779a38")*(.70+.024*j)*(1.+.048*sin(j*2.4))
    var last=crown
    var edge=Vector3.ZERO
    for l in 6:
     var t=(l+1)/6.
-    var p=crown+radial(a,reach*t,.25*sin(PI*t)+t*(j*.049-.39))
+    var p=crown+radial(a,reach*t,.27*sin(PI*t)+t*(j*.036-.43))
     var width=side*sin(PI*t)*.72
     for sign_x in [-1,1]:
      var old=last+edge*sign_x-Vector3.UP*.54*edge.length()
