@@ -4,6 +4,7 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
+import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION} from './scenario_triggers.mjs'
 import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
@@ -481,6 +482,24 @@ export function applyScenario(input,expectedHash,rawOps){
    case 'rename_objective':renameReference(o,false);return
    case 'rename_region':renameReference(o,true);return
    case 'set_region_rect':setRegionRect(o);return
+   case 'append_trigger_rows':{
+    const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION
+    const fields=['objectives','triggers',...regional?['regions']:[]]
+    exact(o,['op','version',...fields],'Append trigger rows')
+    if(o.version!==doc.version)fail('Append requires the existing trigger document version.')
+    let added=0
+    for(const field of fields){
+     const rows=o[field]
+     if(!Array.isArray(rows)||doc[field].length+rows.length>TRIGGER_LIMITS[field])fail('Append exceeds the existing '+field+' limit or is not an array.')
+     added+=rows.length
+    }
+    if(!added)fail('Append requires at least one new objective, trigger or region.')
+    // Validate the combined document, not the fragment in isolation.
+    // Existing private audiences, IDs and ordered objective/trigger rows
+    // are retained; references may point to prior or newly added rows.
+    for(const field of fields)doc[field]=doc[field].concat(o[field])
+    storeTriggers(doc);return
+   }
    case 'set_triggers':
     has(VERSION2,'Declarative triggers');exact(o,['op','document'],'Set triggers')
     s.triggers=o.document===null?null:canonicalScenarioTriggers(typeof o.document==='string'?o.document:JSON.stringify(o.document),s.seats.length,v,n).document;return
