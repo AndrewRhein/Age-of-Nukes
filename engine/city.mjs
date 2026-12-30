@@ -24,6 +24,7 @@ import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
 import {housingRecoveryBuilders} from './civilian_housing_recovery.mjs'
 import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
+import {earlyIslandFishing} from './civilian_early_fishing.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -963,11 +964,11 @@ export function roadway(w,p,a,b){
  return null
 }
 function seaFreight(w,p,m,s){
- if(s.workers.length<18)return
+ if(s.workers.length<18){earlyIslandFishing(w,p,m,s);return}
  const ends=s.sites.filter(a=>a.k==='port'&&!a.build)
  // With the fishing dock folded into the naval yard, the warship yard nearest
  // home keeps building the navy; the farthest one fishes and ships freight.
- if(ends.length<2)return
+ if(ends.length<2){earlyIslandFishing(w,p,m,s);return}
  const dock=ends.slice().sort((a,b)=>gap(b,p.hq||b)-gap(a,p.hq||a))[0]
  const other=ends.filter(a=>a!==dock&&gap(a,dock)>=8).sort((a,b)=>gap(b,dock)-gap(a,dock))[0]
  // Boats that fish keep the city fed without any more land.
