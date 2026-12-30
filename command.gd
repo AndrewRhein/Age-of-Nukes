@@ -1494,6 +1494,14 @@ func waypoint_count(u):
   return route.turns.size() if route else 0
  return u[30].size() if u[30] else 0
 
+# Show the restricted rifle role honestly rather than promising all aircraft.
+func target_caption(d,short=false):
+ if d.get("only","")=="air":return "Air only"
+ if d.get("only","")=="sea":return "Sea only" if short else "Ships only"
+ if d.get("anti",false) and d.get("category","")=="Infantry" and d.get("k","")!="manpad":return "Low air" if short else "Surface + helicopters/drones"
+ if d.get("anti",false):return "Air + land" if short else "Air + surface"
+ return "Surface" if short else "Surface targets"
+
 func stats(u,x,y,w,civ,friendly):
  var k=u[1]
  var d=spec(k,civ)
@@ -1529,7 +1537,7 @@ func stats(u,x,y,w,civ,friendly):
   list.append([2,"Per trip",int(u[34].value)])
  list.append([14,"Sight",int(u[27])])
  if d.get("carry",0):list.append([4,"Aboard","%d/%d"%[u[29],d.carry]])
- if list.size()<6 and d.get("damage",0)>0:list.append([23,"Targets","Air only" if d.get("only","")=="air" else "Sea only" if d.get("only","")=="sea" else "Air + land" if d.get("anti",false) else "Surface"])
+ if list.size()<6 and d.get("damage",0)>0:list.append([23,"Targets",target_caption(d,true)])
  var spacing=floor(w*.5)
  for j in list.size():
   var v=list[j]
@@ -1556,7 +1564,7 @@ func stats(u,x,y,w,civ,friendly):
   tail="Refinery connected" if u[34].linked else "Disconnected   ·   Drag a pipeline to a refinery under Roads."
   if k=="oil" and not u[34].remaining:tail="Spent   ·   Still gives a quarter of the flow"
  if not d.get("b",false) and d.get("damage",0):
-  tail=ORDER_NAMES[u[28]]+"   ·   "+("Air only" if d.get("only","")=="air" else "Ships only" if d.get("only","")=="sea" else "Air + surface" if d.get("anti",false) else "Surface targets")
+  tail=ORDER_NAMES[u[28]]+"   ·   "+target_caption(d)
  if d.get("sub",false) and friendly and u.size()>34 and u[34]:
   var sub=u[34]
   tail=("Recharge   %ds"%ceili(sub.charge*.1) if sub.charge else ("Submerged   ·   Nuclear, no need to surface" if sub.get("nuclear",false) else "Submerged   %ds"%ceili(sub.air*.1)) if sub.submerged else "Surfaced   ·   Dive ready")

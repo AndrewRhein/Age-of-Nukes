@@ -69,7 +69,7 @@ export function secondaryDeadlineMinutes(room){
 // Player colours, one per seat. Seats use them in order unless the setup screen picks others.
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
-import {types,price,swivels,sight,foot,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
+import {types,price,swivels,sight,foot,excludedFlyingPlane,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
 import {slots,fit,formations,common} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
@@ -1472,6 +1472,7 @@ export class World{
    if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
    if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.buoy)return mines.spotted(u,t)
+   if(excludedFlyingPlane(d,v,t.landed))return false
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
    // Helicopters cannot fire at planes.
@@ -1929,7 +1930,8 @@ export class World{
   return this.moveTo(u,t,Math.max(.72,range))
  }
  fire(u,t){
-  const p=this.players[u.i],d=spec(p,u.k);if(d.oneWay)return strategic.detonate(this,u,t)
+  const p=this.players[u.i],d=spec(p,u.k);if(excludedFlyingPlane(d,types[t.k],t.landed))return
+  if(d.oneWay)return strategic.detonate(this,u,t)
   if(d.melee&&this.gap(u,t)>this.meleeReach(u,t))return
   if(!air.fixed(u.k)&&!swivels(u,p)){
    const aim=d.melee?meleePoint(u,t):t
@@ -2110,6 +2112,9 @@ export class World{
  // or a closed route may pause it but cannot hand it to auto-acquisition.
  if(manual){
   if(!target||target.hp<=0){this.idle(u);return}
+  // A formerly parked plane is no longer a legal infantry contact after
+  // takeoff. Release the stale attack so the squad can resume its orders.
+  if(excludedFlyingPlane(d,types[target.k],target.landed)){this.idle(u);return}
   if(!this.can(u,target))return
  }
  if(!manual&&!bombard&&acquire){

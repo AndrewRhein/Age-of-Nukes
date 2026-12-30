@@ -25,7 +25,7 @@ func check(ok,why):
  if not ok:failures+=1;printerr(why)
 func row(k,id=1,seat=0):
  var u=[];u.resize(38)
- u[0]=id;u[1]=k;u[2]=seat;u[3]=94.;u[4]=100.;u[7]=100;u[8]=100;u[9]=0;u[14]=0;u[15]="idle";u[17]=[];u[18]=[];u[19]=[];u[21]=0;u[23]=0;u[24]=[];u[27]=13;u[28]="";u[29]=0;u[30]=[];u[31]="";u[36]=0;u[37]=false
+ u[0]=id;u[1]=k;u[2]=seat;u[3]=94.;u[4]=100.;u[7]=100;u[8]=100;u[9]=0;u[14]=0;u[15]="idle";u[17]=[];u[18]=[];u[19]=[];u[21]=0;u[23]=0;u[24]=[];u[27]=13;u[28]="defensive";u[29]=0;u[30]=[];u[31]="";u[32]=-1;u[33]=0;u[36]=0;u[37]=false
  return u
 func make_game():
  var g=Game.new()
@@ -85,10 +85,28 @@ func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
  var draw=func():
   g.deck.buttons.clear();g.deck.shortcuts.clear();g.deck.hover=[];g.deck.layout();g.deck.actions()
+  if g.deck.unit and g.deck.unit[1] in ["rifle","mortar","manpad"]:g.deck.stats(g.deck.unit,20,20,340.,0,true)
   if g.deck.hover:g.deck.tooltip(g.deck.hover[2])
  g.hud.draw.connect(draw)
  for size_ in [Vector2(1024,600),Vector2(1920,1080)]:
   root.size=Vector2i(size_);g.size=size_;g.mouse=Vector2(-1,-1)
+  # Live production tooltip uses the baked gameplay roster, not a hardcoded
+  # promise that riflemen shoot all aircraft. The inspected unit also shows
+  # its truthful target class and the mortar's actual reload duration.
+  g.state.locks={};g.state.era=1;g.state.stock.fill(1000)
+  var camp=row("camp");camp[17]=["rifle","mortar","manpad"]
+  select_(g,camp);await draw_(g)
+  await tooltip_check(g,"rifle")
+  check("not flying planes" in text_(g),"Rifle tooltip still promises all aircraft")
+  await tooltip_check(g,"mortar")
+  check("Slower reload and a smaller area of effect" in text_(g),"Mortar tooltip has stale balance text")
+  g.mouse=Vector2(-1,-1);select_(g,row("rifle"));await draw_(g)
+  check("Surface + helicopters/drones" in text_(g),"Selected rifle target class is misleading")
+  g.mouse=Vector2(-1,-1);select_(g,row("manpad"));await draw_(g)
+  check("Air only" in text_(g),"Dedicated anti-air lost its target caption")
+  g.mouse=Vector2(-1,-1);select_(g,row("mortar"));await draw_(g)
+  check("3.0s" in text_(g),"Selected mortar has stale reload duration")
+  g.mouse=Vector2(-1,-1)
   # Real worker construction commands retain grid and place/cancel path.
   select_(g,row("worker"));await draw_(g)
   check(not action(g,"home").is_empty(),"House command missing")
