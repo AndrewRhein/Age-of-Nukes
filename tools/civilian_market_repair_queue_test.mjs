@@ -29,6 +29,9 @@ function fixture(seats,seed){
  const p=w.players[0];w.objs=[];w.owned=[];w.ids={};w.army=[];w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.layoutChanged();w.wild=[];w.carcasses=[]
  const hq=w.add(0,'hq',76,84);p.hq=hq;p.stock=[1000,3000,1500,0,1000]
  const u=w.add(0,'worker',89,84),a=w.snap('market',90,84)
+ // Match-start recorder must exist before ordinary paid labor: a recorder
+ // first created midgame intentionally cannot know prior receipts.
+ assert.equal(w.tick,0);w.recount();w.results=new Results(w)
  assert(w.site('market',a,0));const paid=p.stock.slice()
  w.command(0,{kind:'build',ids:[u.id],what:'market',x:a.x*100,y:a.y*100})
  const market=w.owned.find(o=>o.k==='market');assert(market?.build&&market.planPaid)
@@ -47,8 +50,6 @@ function fixture(seats,seed){
  w.command(0,{kind:'go',ids:[u.id],what:'line',target:market.id,x:market.x*100,y:market.y*100,queue:true})
  assert(u.route[0]?.repair&&u.route[0]?.id===market.id)
  w.recount();p.bot=true;p.mind={threats:[]};Object.assign(w.room,{localPlaytestRulesVersion:1,civilianPlanner:1})
- // Real final-only observer, just as a normal match starts with one.
- w.results=new Results(w)
  const money=p.stock[4],food=p.stock[0],cost=quote(w.market,0).buy
  w.command(0,{kind:'up',ids:[market.id],what:'buy0'})
  assert.equal(p.stock[4],money-cost);assert.equal(p.stock[0],food+LOT,'damaged market remains functional')
