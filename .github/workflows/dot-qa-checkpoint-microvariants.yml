@@ -13,7 +13,7 @@ jobs:
         with:
           path: harness
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: actions/checkout@v4
         with:
           ref: 942f7f77ea6ec06894fd5b4eb434689e64cbb941
@@ -27,8 +27,8 @@ jobs:
           set -eu
           test "$(git -C candidate rev-parse HEAD)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
           test "$(git -C candidate rev-parse HEAD^{tree})" = '26e4800b9a68d32bc86c0652b075dc7f8e92d039'
-          test "$(git -C harness rev-parse HEAD~2)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
-          test "$(git -C harness rev-parse HEAD^)" = '982707f10965c8aadcf05f3e3ab95d48febf5c6a'
+          test "$(git -C harness rev-parse HEAD~3)" = '942f7f77ea6ec06894fd5b4eb434689e64cbb941'
+          test "$(git -C harness rev-parse HEAD^)" = '479e4eb6aa6ed6775570d368268cc8cb860cc2a6'
           test "$(node --version)" = 'v22.17.0'
           git -C candidate hash-object engine/clone.mjs engine/save.mjs
           lscpu | grep -E 'Model name|CPU\(s\):' || true

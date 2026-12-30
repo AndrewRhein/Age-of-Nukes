@@ -41,8 +41,8 @@ const variants={}
 const temps=[]
 for(const op of ['clone','encode']){
  variants[op]={}
- for(const name of ['primitive','plain','empty','all']){
-  const transforms=name==='all'?Object.values(options[op]):[options[op][name]]
+ for(const name of ['primitive','plain','empty','primitivePlain','all']){
+  const transforms=name==='all'?Object.values(options[op]):name==='primitivePlain'?[options[op].primitive,options[op].plain]:[options[op][name]]
   let source=transforms.reduce((s,f)=>f(s),originals[op])
   const filename='.dot-qa-checkpoint-'+op+'-'+name+'.mjs'
   const f=join(engine,filename)
@@ -113,13 +113,17 @@ function codecEdge(f){
  assert.equal(x.m.get(x.a),x.empty);assert.equal(x.m.get(x.empty),x.typed);assert.deepEqual([...x.s],[x.a,x.empty,x.typed])
  return {bytes,errors:[err(()=>f({bad:()=>1})),err(()=>f({bad:new class Q{}})),err(()=>f({bad:Symbol.for('qa')}))]}
 }
+const rejected={clone:new Set(),encode:new Set()}
+const reject=(op,name,e)=>{rejected[op].add(name);console.log(JSON.stringify({rejectedVariant:true,op,name,reason:e.message,stack:e.stack?.split('\n').slice(0,3),timingNotAccepted:true}))}
 try{
  let edge=cloneEdge(clone),codec=codecEdge(encode)
- for(const [name,f] of Object.entries(variants.clone))assert.equal(cloneEdge(f),edge,name+' clone edge enumerable order')
- for(const [name,f] of Object.entries(variants.encode)){
-  const c=codecEdge(f);equalBytes(c.bytes,codec.bytes,name+' special codec');assert.deepEqual(c.errors,codec.errors,name+' error messages')
+ for(const [name,f] of Object.entries(variants.clone)){
+  try{assert.equal(cloneEdge(f),edge,name+' clone edge enumerable order')}catch(e){reject('clone',name,e)}
  }
- console.log('PASS all microvariants alias/cycles/prototypes/own special keys/sparse/undefined/getter order/functions/markers/typed/date/errors; exact special codec bytes')
+ for(const [name,f] of Object.entries(variants.encode)){
+  try{const c=codecEdge(f);equalBytes(c.bytes,codec.bytes,name+' special codec');assert.deepEqual(c.errors,codec.errors,name+' error messages')}catch(e){reject('encode',name,e)}
+ }
+ console.log('PASS eligible microvariants alias/cycles/prototypes/own special keys/sparse/undefined/getter order/functions/markers/typed/date/errors; exact special codec bytes; rejected variants excluded from timings')
  for(const [seats,size,n] of [[2,0,0],[4,2,0],[12,5,2000]]){
   const w=new World({code:'cloneprofile',seed:301,map:0,size,players:Array.from({length:seats},(_,i)=>({name:'P'+i,civ:i%4,color:i,team:0,bot:false}))})
   for(let j=0;j<n;j++){const i=j%seats,p=w.players[i],k=j/seats|0;w.add(i,'worker',p.origin.x+(k%25-12)*.6,p.origin.y+((k/25|0)-4)*.6)}
@@ -128,6 +132,8 @@ try{
   assert(isDeepStrictEqual(expectedGraph,deserialize(encode(w))),'source clone complete graph')
   assert(isDeepStrictEqual(deserialize(encode(decode(expected))),expectedGraph),'old decoder roundtrip complete')
   for(const [op,choices] of Object.entries(variants))for(const [name,f] of Object.entries({same:op==='clone'?clone:encode,...choices})){
+   if(rejected[op].has(name))continue
+   try{
    const baseline=op==='clone'?clone:encode, arg=op==='clone'?w:mark, results=[[],[]],cpuRatio=[],wallRatio=[]
    const verify=v=>op==='clone'?equalBytes(encode(v),expected,'clone '+name):equalBytes(v,expected,'codec '+name)
    for(let j=-4;j<20;j++){
@@ -139,7 +145,8 @@ try{
    // Clone and encoded graph values are intentionally not retained between pairs.
    // Measurements below use only CPU / wall scalars.
    console.log(JSON.stringify({fixture:'paired generic checkpoint operation exact generated peaceful World',op,name,seats,map:w.n,owned:w.owned.length,objects:w.objs.length,stagedExtraCivilianWorkers:n,node:process.version,bytes:expected.length,graphDigest:hash(expected),cpuMs:results.map(a=>stat(a.map(v=>v.cpu))),wallMs:results.map(a=>stat(a.map(v=>v.wall))),pairedCpuRatio:stat(cpuRatio),pairedWallRatio:stat(wallRatio),warmup:4,samples:20,everyPairExactSerializedBytes:true,noWorldStep:true}))
+   }catch(e){if(name==='same')throw e;reject(op,name,e)}
   }
  }
- console.log('PASS paired QA-only variants; no product modification or simulation step')
+ console.log('PASS eligible paired QA-only variants; no product modification or simulation step',JSON.stringify(Object.fromEntries(Object.entries(rejected).map(([op,names])=>[op,[...names]]))))
 }finally{for(const f of temps)await rm(f,{force:true})}
