@@ -126,10 +126,12 @@ export class PlacementView{
    result=housingQuote(this,k,start,x,y,N,this.players[this.seat])
    for(const spot of result.spots)this.footprint(this.snap(k,spot.x,spot.y),j=>{if(hidden(j))uncertain=true})
   }else if(k==='road'&&this.unifiedRoads){
-   result=infrastructureQuote(this,this.seat,start,end,N)
    uncertain=hidden(start||end)||hidden(end)
-   // Each two-by-two plate must be fully observed. Missing sight is an
-   // estimate only; do not query live hidden buildings or occupants.
+   // Include rejected bends, endpoint candidates and detour probes, not
+   // only the chosen visible route. All reads remain on this detached
+   // owner-filtered frame; only the estimate bit is reported.
+   result=infrastructureQuote(this,this.seat,start,end,N,j=>{if(hidden(j))uncertain=true})
+   // Keep the final footprint check for the displayed route.
    for(const j of result.path)this.footprint(this.snap('road',j%N,Math.floor(j/N)),tile=>{if(hidden(tile))uncertain=true})
   }else if(k==='pipe'||barrier(k)||k==='road'){
    result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)

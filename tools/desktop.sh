@@ -304,6 +304,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/housing_planner_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/infrastructure_trial_ui_test.gd | ^Pass: | no errors
+120 node tools/road_fog_uncertainty_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/depot_annex_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/invoker_ui_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/magic_icons_test.gd | ^Pass: | no errors

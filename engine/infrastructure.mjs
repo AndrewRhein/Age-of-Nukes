@@ -51,7 +51,7 @@ function corridorDetour(open,stepAllowed,start,end,g){
 // Quote exactly the same way on the detached observed PlacementView and
 // authoritative World. The caller marks fog uncertainty; no live hidden
 // obstacle is ever consulted by the cursor view.
-export function infrastructureQuote(w,i,start,end,n){
+export function infrastructureQuote(w,i,start,end,n,observe=null){
  start=start||end
  const valid=j=>Number.isInteger(j)&&j>=0&&j<n*n
  if(!valid(start)||!valid(end)||n%2)return empty('bounds')
@@ -63,7 +63,12 @@ export function infrastructureQuote(w,i,start,end,n){
   const x=b%g,y=Math.floor(b/g)
   let s=null
   if(x>=2&&y>=2&&x<g-2&&y<g-2){
-   const cells=four(b),v=w.ids[w.fields[cells[0]]]
+   const cells=four(b)
+   // Cursor quotes may report precisely the detached candidate footprints
+   // inspected, including rejected alternatives. Authoritative construction
+   // supplies no observer and never exposes these cells to a client.
+   if(observe)for(const j of cells)observe(j)
+   const v=w.ids[w.fields[cells[0]]]
    if(cells.every(j=>{const o=w.ids[w.block[j]];return o?.k==='market'&&o.i===i&&(o.id===from||o.id===to)}))s={kind:'market',existing:true}
    else if(v?.i===i&&v.hp>0&&paved(v.k)&&cells.every(j=>w.fields[j]===v.id))s={kind:v.k,existing:true,site:v}
    else if(cells.every(j=>!w.block[j]&&!w.fields[j]&&!w.oilLand[j]))s={kind:cells.every(j=>w.land[j])?'road':'bridge',existing:false}
