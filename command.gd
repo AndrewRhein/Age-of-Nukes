@@ -1967,6 +1967,10 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if k=="field":
+  var flag=g.session.get("finiteFarmRules",0)
+  var finite=(flag is int or flag is float) and float(flag)==1. and ((g.has_method("local_rule_active") and g.local_rule_active("finiteFarms")) or (g.has_method("shared_rule_active") and g.shared_rule_active(1)))
+  message="One farmer per plot. The assigned worker automatically replants at the current Field cost, or waits if you lack supplies." if finite else "One farmer per plot. Begins farming automatically; no paid replanting."
  if k=="road" and g.has_method("unified_roads") and g.unified_roads():message="Drag a road. Water needs expensive, slower bridge sections. Turn on dry land."
  if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Moves into range before casting if needed. Shared 15-second recharge; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
