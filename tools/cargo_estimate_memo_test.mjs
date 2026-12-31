@@ -83,6 +83,18 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
   id(f,'pending').i=1;assert(dispatch(f));assert.notEqual(target(f),f.ids.pending)
   id(f,'pending').i=0;assert(dispatch(f));assert.equal(target(f),f.ids.pending)
  })
+ run('same worker changes owner between same-tick haul scans',f=>{
+  const u=id(f,'worker');u.i=1
+  assert(dispatch(f));assert.equal(f.w.ids[target(f)].i,1)
+  u.i=0;assert(dispatch(f));assert.equal(f.w.ids[target(f)].i,0)
+ })
+ run('same tick staged duplicate depot reference preserves ordered choice',f=>{
+  const o=id(f,'pending');f.w.owned.push(o)
+  assert(dispatch(f));assert.equal(target(f),o.id)
+  const at=f.w.owned.lastIndexOf(o);assert(at>=0)
+  f.w.owned=f.w.owned.filter((_,j)=>j!==at)
+  assert(dispatch(f));assert.equal(target(f),o.id)
+ })
  run('same tick live footprint changed in place',f=>{
   const w=f.w,o=id(f,'pending')
   w.footprint(o,j=>{if(w.block[j]===o.id)w.block[j]=0})
@@ -128,6 +140,15 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
   w.work(u)
   assert.equal(u.cargo,0);assert.equal(p.stock[2],stock+17.5);assert.equal(p.delivered[2],credit+17.5)
   u.x=40.5;u.y=40.5
+ })
+ run('worker changes disconnected components between same-tick hauls',f=>{
+  const w=f.w,u=id(f,'worker')
+  w.land.fill(0)
+  for(const cx of [32,50])for(let y=35;y<=45;y++)for(let x=cx-5;x<=cx+5;x++)w.land[x+y*w.n]=1
+  w.layoutChanged()
+  u.x=28.5;u.y=40.5;assert(dispatch(f));assert.equal(target(f),f.ids.west)
+  u.x=54.5;u.y=40.5;assert(dispatch(f));assert.equal(target(f),f.ids.east)
+  w.land.fill(1);w.layoutChanged();u.x=40.5;u.y=40.5
  })
  run('blocked disconnected cargo retained',f=>{
   const w=f.w;w.land.fill(0)

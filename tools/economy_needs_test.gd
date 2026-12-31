@@ -113,7 +113,7 @@ func _init():run.call_deferred()
 func run():
  var units=fixture()
  var counts=Needs.collect(units,0)
- check(counts=={"workers":4,"idle":1,"blocked":1,"housing":2,"exit":2,"supplies":2,"population":1},"Actual category facts not deduplicated: "+str(counts))
+ check(counts=={"workers":4,"idle":1,"blocked":1,"housing":2,"exit":2,"supplies":2,"population":1,"field_supplies":0},"Actual category facts not deduplicated: "+str(counts))
  var empty=Needs.summary()
  var rival=Needs.collect(units,1)
  check(rival.workers==1 and rival.idle==1 and rival.housing==1 and rival.supplies==1 and rival.exit==0,"Seat isolation failed")

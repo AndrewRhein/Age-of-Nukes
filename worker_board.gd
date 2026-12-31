@@ -1,11 +1,14 @@
 extends RefCounted
 # One exclusive category per living field worker. The snapshot intentionally
 # omits units inside transports; only the current player's map rows count.
-const LABELS=["Food assignment","Timber assignment","Steel assignment","Other gathering","Delivering","Building / repairs","Blocked route","Idle","Travel / boarding","Other orders"]
-const ALL=10
+const LABELS=["Food assignment","Timber assignment","Steel assignment","Other gathering","Delivering","Building / repairs","Blocked route","Idle","Travel / boarding","Other orders","Field supplies wait"]
+# Preserve the original 1–0 categories; field supplies is click-only.
+const FIELD_SUPPLIES=10
+const ALL=11
 
 static func category(u):
  var job=u[15]
+ if u[31]=="Waiting for field supplies":return FIELD_SUPPLIES
  if job=="blocked" or u[31]=="Route blocked":return 6
  if job=="return":return 4
  if job=="gather":

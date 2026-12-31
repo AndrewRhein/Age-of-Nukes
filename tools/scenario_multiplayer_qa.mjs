@@ -1177,11 +1177,13 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
 // Actual preceding desktop release with SAME installed civ mark, not a
 // fabricated title. Both directions reject before relay join or World.
 if(only==='civilization-previous-build')await runCase('civilization-previous-build',async()=>{
- const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207 or PC212 backend')
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207, PC212 or civilization-calibration backend')
  const text=readFileSync(join(resolve(old),'engine/bridge.mjs'),'utf8')
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
- const known=['AoN202612319','AoN202612320'].some(prefix=>JSON.stringify(previousTokens)===JSON.stringify([prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]))
- assert(known,'expected exact PC207 or PC212 protocol block, got '+previousTokens.join(','))
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105']]
+ const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
+ assert(known,'expected exact PC207, PC212 or civilization-calibration protocol block, got '+previousTokens.join(','))
+ const currentTokens=['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
@@ -1197,7 +1199,7 @@ if(only==='civilization-previous-build')await runCase('civilization-previous-bui
    const leave=async c=>version?ok(await c.room('leave'),'scenario leave'):await c.ordinary('leave')
    const a=await open(p.host);assert(a.lobby&&!a.error)
    const currentTitle=p.relay.scene().title,joins=p.relay.count('join')
-   assert(currentTitle.startsWith(roomToken('AoN202701010'+version,civMark)+' '))
+   assert(currentTitle.startsWith(roomToken(currentTokens[version],civMark)+' '))
    assert.equal((await list(p.guest)).length,0)
    await join(p.guest,a.lobby.room.code)
    assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)

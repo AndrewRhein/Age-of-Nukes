@@ -38,7 +38,7 @@ async function run(options,enabled=false,full=false){
   const first=await read(p=>ownedField(p)&&ownedField(p,1))
   const f=ownedField(first),other=ownedField(first,1)
   assert.equal(other[34],null,'no private enemy field remaining yield')
-  if(!enabled){assert.equal(f[34],null,'legacy/default/non-Standard rule must not expose finite fields');return {legacy:f,enemy:other}}
+  if(!enabled){assert.equal(f[34],null,'legacy/default/non-Standard rule must not expose finite fields');return {legacy:f,enemy:other,legacyInit:init,legacyWorker:first.units.find(u=>u[1]==='worker'&&u[2]===0),legacyState:first}}
   assert.deepEqual(f[34].field,{remaining:300,capacity:300,assigned:false,waiting:false})
   if(!full)return {planted:f}
   const worker=first.units.filter(u=>u[1]==='worker'&&u[2]===0).sort((a,b)=>((a[3]-f[3])**2+(a[4]-f[4])**2)-((b[3]-f[3])**2+(b[4]-f[4])**2))[0]
@@ -64,9 +64,9 @@ async function run(options,enabled=false,full=false){
   send({op:'reset'});send(local);await read(p=>p.init)
   const next=await read(p=>ownedField(p));assert.equal(ownedField(next)[34],null,'new legacy Solo does not inherit prior opt-in')
   send({op:'reset'});send({op:'scenario_play',scenario:legacyScenario,watch:false,seat:0,requestId:101,localPlaytestRules:rules})
-  await read(p=>p.init&&p.scenarioHash)
+  const scenarioInit=await read(p=>p.init&&p.scenarioHash)
   const scene=await read(p=>ownedField(p));assert.equal(ownedField(scene)[34],null,'immutable scenario must ignore new Solo rules')
-  return {planted:f,planting,newlyBuilt,scenario:ownedField(scene)}
+  return {planted:f,planting,newlyBuilt,scenario:ownedField(scene),scenarioInit,scenarioWorker:scene.units.find(u=>u[1]==='worker'&&u[2]===0),scenarioState:scene,finiteInit:init,finiteWorker:worker,finiteState:first}
  }finally{clearTimeout(timer);if(socket)socket.destroy();child.kill();server.close();rmSync(home,{recursive:true,force:true})}
 }
 // A full ordinary crop requires several minutes of real-time TCP. Exact
@@ -94,8 +94,8 @@ const defaults={version:1,heroChoice:true,finiteFarms:true,unifiedRoads:true,sta
 const captured=process.env.AON_LOCAL_DEFAULT_PACKET
 const launch=captured?JSON.parse(readFileSync(captured,'utf8')).localPlaytestRules:defaults
 assert.deepEqual(launch,defaults)
-await run({localPlaytestRules:launch},true,true)
+const actualDefaults=await run({localPlaytestRules:launch},true,true)
 for(const opts of [{localPlaytestRules:{version:2,finiteFarms:true}},{finiteFarmRules:1},{localPlaytestRules:{version:1,finiteFarms:'true'}},{watch:true,localPlaytestRules:rules}])await run(opts)
 const direct=directLifecycle()
-if(process.env.AON_FINITE_FARM_NATIVE_FIXTURE)writeFileSync(process.env.AON_FINITE_FARM_NATIVE_FIXTURE,JSON.stringify({...legacy,...active,...direct}))
+if(process.env.AON_FINITE_FARM_NATIVE_FIXTURE)writeFileSync(process.env.AON_FINITE_FARM_NATIVE_FIXTURE,JSON.stringify({...legacy,...active,...direct,defaultInit:actualDefaults.finiteInit,defaultWorker:actualDefaults.finiteWorker,defaultState:actualDefaults.finiteState}))
 console.log('Pass: real Standard Solo TCP opt-in and three-rule defaults with chosen hero, paid legal field construction/completion, owner/enemy/default/Watch/unversioned/scenario isolation; direct actual partial crop deposit, waiting and abandoned plot UI state')
