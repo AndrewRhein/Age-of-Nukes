@@ -45,8 +45,10 @@ func verify_pose(e,p,at,heading,rendered):
 func native_region_facing(g,e,at,heading):
  var before=e.model.serialized().duplicate(true);var history=e.model.past.duplicate(true);var hash=e.validated.hash
  if e.relocation_active():await button_click(move_controls(e).cancel)
- var r=await start_region(e)
- if not is_instance_valid(r):return false
+ await button_click(e.tools_button);await process_frame
+ await visible_click(e,named_button(e.sidebar_items,"Region copy & transform…"));await process_frame
+ var r=e.region_panel
+ if not is_instance_valid(r):check(false,"Actual visible Tools region panel unavailable");return false
  await locate(e,at);await select_rect(e,r,at,at)
  await locate(e,Vector2i(125,130));await select_target(e,r,Vector2i(125,130))
  await choose(r.transform_picker,4)
@@ -75,20 +77,30 @@ func facing_case(g,e,dims,rendered):
  var at=Vector2i(142,145);var token=await select_worker(e,at);var palette=e.asset_seat
  check(int(token.row[0])==1 and palette==0 and Move.heading(token)==-1,"Initial authored selection owner/default facing mismatch")
  await verify_pose(e,initial,at,-1,rendered)
- var result=initial
+ var result=initial;var previous_heading_hash=""
  for h in [0,1,2,3]:
   result=await choose_facing(g,e,h)
   if not result.get("ok",false):return false
   check(e.asset_seat==palette,"Facing selection changed placement palette")
   await verify_pose(e,result,at,h,rendered)
+  check(move_controls(e).rotate.selected==h+1 and int(e.relocation_guide(at).get("heading",-1))==h,"Current Facing control/map guide did not match accepted heading")
+  if h==2:previous_heading_hash=result.hash
   if rendered and dims==Vector2i(1920,1080) and h in [0,3]:
-   c.world_view.scale=1.5;c.world_view.sync_camera();await locate(e,at)
+   c.world_view.scale=2.8;c.world_view.sync_camera();await locate(e,at)
    await until(func():return c.world_view.pending_ids.is_empty(),"Actual close-up rendered worker facing")
    await screenshot("Future-V7-Worker-Facing-East" if h==0 else "Future-V7-Worker-Facing-North")
+ var final_heading=result.hash
+ await button_click(e.undo_button);var heading_undo=await validate(g,e);check(heading_undo.hash==previous_heading_hash and not e.relocation_active(),"One Undo failed exact previous heading or retained stale selection")
+ var before_stale=g.sent.size();e.begin_relocation_facing(0);check(g.sent.size()==before_stale,"Stale old selection could still author a heading")
+ await button_click(e.redo_button);result=await validate(g,e);check(result.hash==final_heading,"One Redo failed exact accepted heading")
+ await button_click(e.objects_button);await process_frame;token=await select_worker(e,at);await verify_pose(e,result,at,3,rendered)
  var frozen=e.model.serialized().duplicate(true);var history=e.model.past.duplicate(true);var digest=e.validated.hash;var sent=g.sent.size()
  e.begin_relocation_facing(3);check(g.sent.size()==sent and e.model.past==history and e.validated.hash==digest,"Same facing selection was not a no-op")
  var held=await choose_facing(g,e,1,true)
  if not held.has("request"):return false
+ var blocked_before=g.sent.size();var blocked_path=ProjectSettings.globalize_path("user://v7-facing-blocked-export.json")
+ e.undo();e.host_room();e.playtest(false);e.import_text(initial.canonical)
+ check(not e.write_file(blocked_path) and not FileAccess.file_exists(blocked_path) and g.sent.size()==blocked_before,"Pending facing escaped exact draft lock")
  await button_click(move_controls(e).cancel);g.release(held.request);await process_frame
  expect_unchanged(e,frozen,history,"Cancelled facing response mutated document")
  check(e.validated.hash==digest and not e.relocation_active(),"Cancelled facing retained pending state")
@@ -123,6 +135,7 @@ func facing_case(g,e,dims,rendered):
  if not generated.is_empty():
   await move_hit(e,Vector2i(floori(generated[3]),floori(generated[4])))
   check(e.move_inspected.get("generated",false) and move_controls(e).rotate.disabled,"Generated opening exposed heading editing")
+  var denied=g.sent.size();e.begin_relocation_facing(1);check(g.sent.size()==denied and e.move_selection.is_empty(),"Generated opening stale heading bypassed read-only guard")
  await move_hit(e,Vector2i(34,36))
  check(move_controls(e).rotate.disabled and e.move_selection.get("layer")=="site","Civilian building exposed unsupported rotation")
  # Actual own worker heading persists into portable file/Playtest.

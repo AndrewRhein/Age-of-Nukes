@@ -167,6 +167,7 @@ export async function registerV7Cases(h){
    s.template.size=count===12?'colossal':'medium'
    const starts=count===4?[[40,140],[140,40]]:[[240,40],[340,40],[40,140],[240,140],[340,140],[40,240],[140,240],[240,240],[340,240],[40,340]]
    for(let j=2;j<count;j++)s.seats.push({...s.seats[0],color:j,team:j%2+1,bot:true,start:starts[j-2]})
+   s.seats.forEach((seat,j)=>seat.color=j)
   }
   return s
  }
