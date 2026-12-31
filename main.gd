@@ -2349,7 +2349,13 @@ func shared_hero_current_draft():
 # opening choice. The existing bridge, Ready proof and Random fallback
 # remain unchanged; confirming the portrait never queues Ready/Start.
 func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int,scope:Dictionary={}):
- if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
+ if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat:return
+ if scope.is_empty():scope=room_action_context()
+ var positive=action=="start" or args.get("ready")==true
+ if not room_action_same_context(scope,positive):
+  if positive:room_action_reprompt(action)
+  return
+ if shared_hero_pending or shared_hero_starting:return
  var players=lobby.room.get("players",[])
  if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
  if action=="start":
@@ -2359,8 +2365,6 @@ func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,
   if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
   if not ready:request(action,args,scope);return
  else:return
- if scope.is_empty():scope=room_action_context()
- if not room_action_same_context(scope,true):room_action_reprompt(action);return
  if not shared_hero_confirmed_draft():
   if shared_hero_setup_allowed():open_hero_choice()
   return

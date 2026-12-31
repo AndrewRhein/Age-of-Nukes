@@ -104,6 +104,20 @@ func run():
  await activate(host);host.request("poll")
  if not await until(func():return not host.busy and not host.room_ready(),"host cannot start unconfirmed new map"):await clean_up();quit(1);return
  check(named(host,"Start Game").disabled,"host Start remains disabled")
+ # Real retained old button while a native dropdown keeps the page from
+ # rebuilding despite a newly accepted setup. The bound displayed
+ # context, not the current state at callback time, must win.
+ await activate(guest)
+ var retained=named(guest,"Ready Up")
+ var popup=map_picker(guest).get_popup();popup.popup();await process_frame
+ var old_picker=map_picker(host);old_picker.select(0);old_picker.item_selected.emit(0)
+ if not await until(func():return not host.busy and int(host.lobby.room.options.map)==0,"actual second host map edit"):await clean_up();quit(1);return
+ guest.request("poll")
+ if not await until(func():return not guest.busy and int(guest.lobby.room.options.map)==0,"current new map received while popup holds old controls"):await clean_up();quit(1);return
+ check(guest.lobby_stale and is_instance_valid(retained) and retained==named(guest,"Ready Up"),"actual rendered old Ready control retained")
+ before=count_action(guest,"ready")
+ popup.hide();retained.pressed.emit()
+ check(count_action(guest,"ready")==before and not guest.lobby.room.players[1].ready and notice(guest,"Ready again")!=null,"old displayed Ready callback without queue rejected")
  # Same-context delayed action remains ordinary and succeeds.
  before=count_action(guest,"ready")
  if not await queued_ready(guest):await clean_up();quit(1);return
@@ -141,9 +155,10 @@ func run():
  if not await hold_poll(host):await clean_up();quit(1);return
  await button_click(named(host,"Start Game"))
  check(host.pending.any(func(p):return p[0]=="start") and count_action(host,"start")==starts,"actual displayed Start queued")
- if not await edit_map(guest,0):release_poll();await clean_up();quit(1);return
+ var new_host_map=14 if int(host.lobby.room.options.map)==0 else 0
+ if not await edit_map(guest,new_host_map):release_poll();await clean_up();quit(1);return
  release_poll()
- if not await until(func():return not host.busy and host.pending.is_empty() and int(host.lobby.room.options.map)==0,"accepted changed host setup"):await clean_up();quit(1);return
+ if not await until(func():return not host.busy and host.pending.is_empty() and int(host.lobby.room.options.map)==new_host_map,"accepted changed host setup"):await clean_up();quit(1);return
  check(count_action(host,"start")==starts and host.page=="lobby" and notice(host,"Start again")!=null,"stale Start canceled and actionable notice")
  # Actual leave/rejoin same code/seat clears queued old positive scope.
  await activate(guest)
@@ -186,6 +201,22 @@ func run():
  check(not guest.lobby.room.has("openingHeroChoices") and not host.lobby.room.has("openingHeroChoices"),"private hero vector absent")
  if not await ready_fresh(guest):await clean_up();quit(1);return
  check(count_action(guest,"ready")==before+1,"explicit current hero Ready sends once")
+ # Hero-enabled host retained Start button is also bound to old displayed
+ # setup; current missing readiness must not silently swallow the reason.
+ await activate(host)
+ if not await choose(host,189):await clean_up();quit(1);return
+ host.request("poll")
+ if not await until(func():return not host.busy and host.room_ready(),"hero host sees explicit guest Ready"):await clean_up();quit(1);return
+ var old_start=named(host,"Start Game")
+ var host_popup=map_picker(host).get_popup();host_popup.popup();await process_frame
+ var guest_picker=map_picker(guest);var hero_map=14 if int(guest.lobby.room.options.map)==0 else 0
+ guest_picker.select(hero_map);guest_picker.item_selected.emit(hero_map)
+ if not await until(func():return not guest.busy and int(guest.lobby.room.options.map)==hero_map,"actual guest map edit after hero Ready"):await clean_up();quit(1);return
+ host.request("poll")
+ if not await until(func():return not host.busy and int(host.lobby.room.options.map)==hero_map,"hero host accepted new map before redraw"):await clean_up();quit(1);return
+ check(host.lobby_stale and is_instance_valid(old_start) and old_start==named(host,"Start Game"),"actual old hero Start retained")
+ starts=count_action(host,"start");host_popup.hide();old_start.pressed.emit()
+ check(count_action(host,"start")==starts and host.page=="lobby" and notice(host,"Start again")!=null,"old displayed hero Start callback rejected with re-prompt")
  print("Pass: actual two independent native clients queued displayed map/slot/rules/nation/hero Ready invalidation, host queued Start, valid same-context delay, legacy same-room cancel, leave/rejoin and private hero ack, no automatic positive action")
  for suffix in [".waiting",".hold",".release"]:DirAccess.remove_absolute(port_path+suffix)
  await clean_up();quit(1 if failures else 0)
