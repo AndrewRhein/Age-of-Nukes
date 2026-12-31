@@ -6,6 +6,7 @@ import {encode,decode} from '../engine/save.mjs'
 import {canonicalScenario,canonicalScenarioTriggers,scenarioRoom,scenarioAnnouncement,announcedHash,hashPrefix,surfaceBytes,VERSION7} from '../engine/scenario_data.mjs'
 import {scenarioTemplate} from '../engine/scenario_templates.mjs'
 import {scenarioPreview} from '../engine/scenario_world.mjs'
+import {scenarioLint} from '../engine/scenario_lint.mjs'
 import {applyScenario} from '../engine/scenario_transactions.mjs'
 import {canonicalTriggers,validScenarioTriggerProgress,report,advance,FLOW_VERSION,FLOW_LIMITS} from '../engine/scenario_triggers.mjs'
 const copy=structuredClone,start={kind:'start'},timer=ticks=>({kind:'timer',ticks}),enable=(trigger,enabled)=>({kind:'setTriggerEnabled',trigger,enabled})
@@ -47,6 +48,9 @@ assert.equal(applyScenario(renamed.canonical,renamed.hash,[{op:'rename_trigger',
 assert.throws(()=>applyScenario(canonical.canonical,canonical.hash,[{op:'rename_trigger',from:'a',to:'later'}]),/already exists/)
 const port=applyScenario(canonical.canonical,canonical.hash,[{op:'append_trigger_rows',version:4,objectives:[],regions:[],triggers:[trigger('new',[timer(1)],[enable('later',false)])]}])
 assert.equal(port.scenario.triggers.length,3)
+const unreachable=scenario(doc([trigger('off_a',[timer(1)],[enable('off_b',true)],false),trigger('off_b',[timer(1)],[enable('off_a',true)],false)]))
+const lintRoom=scenarioRoom(unreachable,{server:{code:'FLOW-LINT',start:1000},members:[{name:'One'},{name:'Two'}],seat:0})
+assert.deepEqual(scenarioLint(new World(lintRoom)).issues.filter(i=>i.code==='trigger-never-enabled').map(i=>i.detail?.triggerId??i.data?.triggerId??i.message).length,2)
 console.log('Pass: V7 exact canonical, V4-only gate, named forward references, strict bounded policy, rename/append/inverse, V6 appearance inheritance')
 const opening=scenario(doc([trigger('noop',[timer(99999)],[msg('noop')])]))
 const worker=opening.units.find(r=>r[0]===0&&r[1]==='worker')
