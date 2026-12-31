@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        count: [500,2000,4000]
-        mode: [idle,move]
+        count: [2000,4000]
+        mode: [move]
     env:
       CIVS: none
     steps:

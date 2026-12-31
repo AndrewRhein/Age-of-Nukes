@@ -77,5 +77,7 @@ for(const id of profile.samples){
  while(node){const p=key(node);if(p&&!visited.has(p)){visited.add(p);inclusive.set(p,(inclusive.get(p)||0)+1)}node=map.get(parents.get(node.id))}
 }
 const out=m=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([name,count])=>({name,count,pct:+(100*count/sampled).toFixed(2)}))
+const positions={};for(const o of profile.nodes){const k=key(o);if(!['traffic.mjs:steer','traffic.mjs:neighbors','traffic.mjs:indexTraffic','traffic.mjs:resetBuckets'].includes(k))continue;for(const p of o.positionTicks||[]){const q=positions[k]??={};q[p.line]=(q[p.line]||0)+p.ticks}}
+console.log(JSON.stringify({phase:'position-ticks',n,mode,positions}))
 console.log(JSON.stringify({phase:'profile',n,mode,sampled,gc,gcPct:+(100*gc/sampled).toFixed(2),profileMoving:moving(f),profileChanged:changed(before,f),self:out(self),inclusive:out(inclusive)}))
 console.log('Pass: actual neutral worker movement baseline, exact same-source saved World state, measured separate profiler')
