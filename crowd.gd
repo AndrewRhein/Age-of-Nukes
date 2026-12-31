@@ -278,6 +278,7 @@ class Place:
 var vis
 var hulls={}
 var sheets={}
+var treads=preload("res://treads.gd").new()
 var shadows:Batch
 var casters={}
 var marks:Batch
@@ -349,7 +350,7 @@ func adopt(rig,u,d):
   p.armor=rig.model.turret and u[1] in vis.ARMOR
   p.carry=d.get("carry",0)>0
   p.scans=fixed and p.turret>=0 and p.armor
-  p.tracks=vis.treads.tracked(str(rig.model.get("source","")),u[1] in vis.WHEELED)
+  p.tracks=treads.tracked(str(rig.model.get("source","")),u[1] in vis.WHEELED)
   p.raise=float(vis.ELEVATE.get(u[1],0.))
   p.half=float(rig.model.footprint[0])*.5
   p.wide=float(rig.model.footprint[1])*float(rig.model.get("s",1.))
@@ -421,7 +422,7 @@ func drop(rig):
  var p=rig.get("place")
  if p==null:return
  rig.erase("place")
- vis.treads.forget(int(rig.look))
+ treads.forget(int(rig.look))
  followers.erase(rig.look)
  if benchmark:
   benchmark_soldiers.erase(rig.look)
@@ -752,13 +753,13 @@ func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float,id:int=0)
   batch.set_custom(p.spots[i],tilt)
  # Dust and cabin lights are nodes of their own.
  var dusty:bool=absf(p.speed)>.35 and not vis.throttle
- if not vis.throttle:
+ if (away or absf(now)>.15) and not vis.throttle:
   if away:
    # Black diesel smoke as the driver opens the throttle.
    var stern:=Vector3(first.x-cos(last.z)*p.half*.95,p.ground0+.28,first.y-sin(last.z)*p.half*.95)
    for i in 3:vis.fx.puff(stern,Vector3(-cos(last.z)*.35,.55+.15*i,-sin(last.z)*.35),vis.fx.clock+.11*i,1.9,.18,.85,Color(.15,.14,.13,.58),1.4,.34)
   if absf(now)>.15 and p.ground1==0. and p.ground0==0.:
-   vis.treads.roll(vis,id,Vector2(last.x,last.y),p.wide,p.tracks,vis.fx.clock)
+   treads.roll(vis,id,Vector2(last.x,last.y),p.wide,p.tracks,vis.fx.clock)
  if dusty or rig.has("trail"):
   var back:=Vector3(-cos(last.z),0.,-sin(last.z))
   vis.leave_trail(rig,dusty,false,Vector3(first.x,p.ground0,first.y)+back*p.half,back)

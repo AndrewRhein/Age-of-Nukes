@@ -537,7 +537,6 @@ func reset():
  Atmosphere.apply("daylight")
  animals.clear()
  falling.clear()
- treads.clear()
  studying=false
  outlines=null
  crowd=null
@@ -789,7 +788,6 @@ var detailed_nature=true
 const SPARE_PLANT_LIMIT=128
 var spare_plants=[]
 var falling=preload("res://tree_fall.gd").new()
-var treads=preload("res://treads.gd").new()
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():

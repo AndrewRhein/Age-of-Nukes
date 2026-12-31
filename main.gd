@@ -1355,7 +1355,7 @@ func _process(dt):
   if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
   battle_flights.advance(vis,state.get("battleEvents",[]),units)
   vis.falling.advance(vis,vis.fx.clock)
-  vis.treads.advance(vis.fx.clock)
+  vis.crowd.treads.advance(vis.fx.clock)
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
@@ -1384,7 +1384,7 @@ func _process(dt):
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
   vis.falling.advance(vis,vis.fx.clock)
-  vis.treads.advance(vis.fx.clock)
+  vis.crowd.treads.advance(vis.fx.clock)
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:

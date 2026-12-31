@@ -13,12 +13,6 @@ var node:MultiMeshInstance3D
 var next=0
 var last={}
 
-func clear():
- # The scene that owned the node is going away.
- node=null
- next=0
- last.clear()
-
 func ensure(vis):
  var plane=PlaneMesh.new()
  plane.size=Vector2.ONE

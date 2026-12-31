@@ -22,7 +22,7 @@ func run():
  var field={"players":[{"civ":1}],"stress":false,"init":true,"terrain":Marshalls.raw_to_base64(terrain),"nodes":[]}
  vis.battlefield(field)
  var crowd=vis.crowd
- var prints=vis.treads
+ var prints=crowd.treads
  var drive=func(tick,far):
   vis.fx.set_clock(tick*.1)
   var a=row(1,"tank",60.+far,60.,1)
@@ -93,7 +93,7 @@ func run():
  for i in 30:site.call(0.,115.+i*.1)
  check(vis.fx.puffs.size()==done,"Finished building keeps throwing dust")
  vis.battlefield(field)
- check(prints.node==null and prints.last.is_empty(),"Prints survived a new map")
+ check(vis.crowd.treads!=prints and vis.crowd.treads.node==null,"Prints survived a new map")
  stage.queue_free()
  await process_frame
  if not failures:print("Pass: tread marks, exhaust, scanning turrets, building sites, jumps, bounds and map reset")
