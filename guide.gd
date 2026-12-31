@@ -810,6 +810,7 @@ func refresh_details():
    var alternate=host.deck.tree_producer(k,built)
    if built.has(alternate):site=alternate
   active_id=queued.get(k,built.get(site,0))
+  if k=="fighter" and active_id and host.deck.carrier_producer_row(host.units.get(active_id)):site="carrier"
  # Keep the native button focus stable on a paused or unchanged snapshot.
  locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()

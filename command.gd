@@ -699,7 +699,7 @@ func blocked(k):
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
   var current=fighter_producers() if k=="fighter" else producers
   if k=="fighter" and current.is_empty():return "Select a completed owned carrier or airfield offering fighters."
-  var bases=current.filter(func(a):return a[1] in ["airport","carrier"] and a.size()>34 and a[34])
+  var bases=current.filter(func(a):return (a[1]=="airport" or k=="fighter" and a[1]=="carrier") and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):
    if bases.any(func(a):return a[1]=="carrier"):return "Carrier berths full. Choose an airfield or carrier with space."
    return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
