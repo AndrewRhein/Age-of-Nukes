@@ -1058,7 +1058,7 @@ func cursor_feedback(p):
  if not is_instance_valid(canvas_hint):return
  var label_text="%d × %d tiles"%[model.n,model.n] if model.n else "Awaiting template"
  if model.in_bounds(p):label_text+=" · %d,%d"%[p.x,p.y]
- label_text+=" · %d%%"%roundi(map_canvas.zoom*100.)
+ label_text+=" · %d%%"%roundi(map_canvas.display_zoom()*100.)
  canvas_hint.text=label_text
  var tip="Generated starts shown as numbered circles. Wheel zoom; right/middle drag pan. Red mask is the last validated restriction map."
  if model.in_bounds(p):

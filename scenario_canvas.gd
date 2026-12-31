@@ -91,13 +91,14 @@ func set_rendered(enabled:bool)->bool:
   if is_rendered():world_view.set_extent(size);world_view.sync_camera()
  elif is_instance_valid(world_view):world_view.suspend()
  if is_instance_valid(view_button):view_button.text="Overhead" if is_rendered() else "World view"
- queue_redraw()
+ editor.cursor_feedback(hover_tile);queue_redraw()
  return is_rendered()
 func visible_tiles()->Rect2:
  if is_rendered():return world_view.visible_bounds()
  var r=rect_map();var view=r.intersection(Rect2(Vector2.ZERO,size))
  if view.size.x<=0 or view.size.y<=0 or r.size.x<=0:return Rect2()
  return Rect2((view.position-r.position)*model.n/r.size,view.size*model.n/r.size)
+func display_zoom()->float:return world_view.scale if is_rendered() else zoom
 func camera_signature():return [is_rendered(),world_view.focus,world_view.scale] if is_rendered() else [false,zoom,pan]
 func world_ground(p):return world_view.project(Vector2(p))
 func world_poly(r:Rect2)->PackedVector2Array:
@@ -140,11 +141,12 @@ func remember_world():
 func update_world_pending(p):
  if not pending_image or pending_image.get_width()!=model.n:return
  var c=Color.TRANSPARENT
- for key in ["terrain","resources","removals"]:
+ for key in ["terrain","resources","removals","sites","units"]:
   var old=world_values.get(key,{}).get(p);var current=model.get(key).get(p)
   if current==old:continue
   if key=="terrain" and current!=null:c=Color(color_for(current),.65)
   elif key=="resources" and current!=null:c=Color(RESOURCE_COLORS.get(current[0],GOLD),.7)
+  elif key in ["sites","units"] and current!=null:c=Color(GOLD,.45)
   else:c=Color("ed746e99")
  pending_image.set_pixelv(p,c)
 
@@ -198,7 +200,7 @@ func clamp_pan():
  pan=pan.clamp(-limit,limit)
 func zoom_by(factor,point):
  cancel_shape(true)
- if is_rendered():world_view.zoom_by(factor,point);queue_redraw();return
+ if is_rendered():world_view.zoom_by(factor,point);hover_tile=tile_at(point);editor.cursor_feedback(hover_tile);queue_redraw();return
  var before=rect_map()
  var uv=(point-before.position)/before.size
  zoom=clampf(zoom*factor,1.,20.)
@@ -207,14 +209,14 @@ func zoom_by(factor,point):
  clamp_pan();queue_redraw()
 func fit():
  cancel_shape();zoom=1.;pan=Vector2.ZERO
- if is_rendered():world_view.fit()
+ if is_rendered():world_view.fit();editor.cursor_feedback(tile_at(size*.5))
  elif is_instance_valid(world_view) and base_texture==null:
   world_view.valid=false;world_view.suspend();latest_world_packet.clear();latest_world_bytes.clear();view_button.hide()
  queue_redraw()
 func center_on_tile(tile:Vector2i):
  if not model.in_bounds(tile):return
  cancel_shape()
- if is_rendered():world_view.center_on(tile);queue_redraw();return
+ if is_rendered():world_view.center_on(tile);editor.cursor_feedback(tile);queue_redraw();return
  pan=Vector2.ZERO;pan=size*.5-point_at(tile);clamp_pan();queue_redraw()
 func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
@@ -366,6 +368,14 @@ func draw_rendered():
   if Rect2(Vector2.ZERO,size).has_point(p):
    draw_circle(p,9.,Color("0b1720"));draw_circle(p,7.,editor.seat_color(i))
    draw_string(FACE,p+Vector2(-3,4),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+ if not editor.is_valid():
+  for i in model.config.seats.size():
+   var draft_start=model.config.seats[i].get("start")
+   if draft_start==null:continue
+   var p=point_at(Vector2i(int(draft_start[0]),int(draft_start[1])))
+   if Rect2(Vector2.ZERO,size).grow(-12).has_point(p):
+    draw_arc(p,12.,0.,TAU,24,editor.seat_color(i),2.,true)
+    draw_string(FACE,p+Vector2(12,4),"Seat %d (draft)"%(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,12,GOLD)
  # Generic non-rendered entries and unvalidated local changes keep owner
  # markers, bounded to visible spatial buckets. Overview remains cheap.
  var marker_count=0
@@ -395,10 +405,20 @@ func draw_rendered():
     var rr=Rect2(span.y,span.x,span.z-span.y+1,1)
     if rr.intersects(bounds):draw_colored_polygon(world_poly(rr),Color(.55,.9,.8,.25))
    world_outline(Rect2(shape_guide.bounds),GOLD,false,2.)
+   var title="%s · %d × %d · %d requested tiles"%[str(shape_capture[3]).capitalize(),shape_guide.bounds.size.x,shape_guide.bounds.size.y,shape_guide.count]
+   var title_width=minf(size.x-16.,FACE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+18.)
+   draw_rect(Rect2(9,47,title_width,26),Color("0d2631dd"))
+   draw_string(FACE,Vector2(17,65),title,HORIZONTAL_ALIGNMENT_LEFT,title_width-12.,13,GOLD)
  elif model.in_bounds(hover_tile):
   var p=point_at(hover_tile)
   if editor.can_click_map():
    if not editor.start_placing.is_empty():draw_arc(p,12.,0.,TAU,24,editor.seat_color(editor.start_placing[0]),2.,true)
+   elif model.v4() and editor.asset_layer=="berth":
+    var at=authored_at(hover_tile,"site",editor.asset_seat)
+    var value=model.sites.get(at,[])
+    if not value.is_empty() and value[0]==editor.asset_seat:
+     draw_arc(world_ground(actual_point(at,value,"site")),maxf(10.,40.*world_view.scale),0.,TAU,24,editor.seat_color(editor.asset_seat),2.,true)
+    else:draw_arc(p,10.,0.,TAU,24,Color("ff7768"),2.,true)
    elif model.v3() and editor.asset_layer=="unit" and not editor.asset_erase:
     var entry=editor.catalog_entry(editor.asset_kind,"unit")
     for tile in model.group_tiles(hover_tile,editor.asset_count,clampi(int(entry.get("spacing",1)),1,4)):

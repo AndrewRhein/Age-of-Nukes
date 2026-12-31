@@ -29,8 +29,21 @@ func screenshot(name):
  await process_frame;await RenderingServer.frame_post_draw
  var image=root.get_texture().get_image()
  check(image!=null and image.save_png(out.path_join(name+".png"))==OK,"Actual native viewport screenshot failed")
-func globals_snapshot():
- return [RenderingServer.global_shader_parameter_get("map_edge"),RenderingServer.global_shader_parameter_get("field_atmosphere"),RenderingServer.global_shader_parameter_get("view_zoom")]
+# Godot prohibits reading rendering globals from a running game via its
+# editor-only getter. An actual tiny rendered shader witnesses values instead.
+func globals_probe():
+ if DisplayServer.get_name()=="headless":return PackedByteArray()
+ var vp=SubViewport.new();vp.size=Vector2i(4,4);vp.disable_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+ root.add_child(vp)
+ var rect=ColorRect.new();rect.size=Vector2(4,4);vp.add_child(rect)
+ var shader=Shader.new()
+ shader.code="shader_type canvas_item; global uniform float map_edge; global uniform int field_atmosphere; global uniform float view_zoom; void fragment(){ COLOR=vec4(map_edge/1024.,float(field_atmosphere)/4.,view_zoom/4.,1.); }"
+ var mat=ShaderMaterial.new();mat.shader=shader;rect.material=mat
+ await process_frame;await RenderingServer.frame_post_draw
+ var im=vp.get_texture().get_image();var pixels=im.get_data()
+ vp.queue_free();await process_frame
+ check(not pixels.is_empty() and im.get_pixel(1,1).r>.1 and im.get_pixel(1,1).g>.2 and im.get_pixel(1,1).b>.1,"Actual shader sentinel probe failed to render")
+ return pixels
 func lifecycle(source,p):
  var host=LifecycleHost.new();host.size=Vector2(640,400);root.add_child(host)
  var view=WorldView.new(source);host.add_child(view);view.set_extent(host.size)
@@ -44,7 +57,11 @@ func run():
  if not await until(func():return g.ready_net and g.page=="home","actual editor world TCP handshake"):g.queue_free();quit(1);return
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.vis=Renderer.new(g.world);g.vis.configure_models();g.db=g.vis.db
- var globals=globals_snapshot()
+ if DisplayServer.get_name()!="headless":
+  RenderingServer.global_shader_parameter_set("map_edge",317.)
+  RenderingServer.global_shader_parameter_set("field_atmosphere",2)
+  RenderingServer.global_shader_parameter_set("view_zoom",1.31)
+ var globals=await globals_probe()
  g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor;var p=await validate(g,e);var c=e.map_canvas
  check(c.is_rendered() and is_instance_valid(c.world_view) and c.world_view.viewport.own_world_3d,"Actual default rendered editor not isolated")
@@ -60,8 +77,15 @@ func run():
   var t=Time.get_ticks_usec();w.pan_by(Vector2(12 if i%2==0 else -12,5 if i%2==0 else -5));cpu.append(Time.get_ticks_usec()-t)
   await process_frame
  cpu.sort()
- check(w.vis.objs.size()<=w.MAX_VISIBLE,"Max visible renderer rig budget exceeded")
+ check(w.vis.objs.size()<=w.MAX_VISIBLE and cpu[94]<33000,"Max visible renderer rig budget or camera CPU fallback target exceeded")
  print("Pass actual generated 448 world metadata ",p.editorVisual.nodes.size()," camera CPU p95/max µs ",cpu[94],"/",cpu.back()," active rigs ",w.vis.objs.size())
+ # Show the genuine generated 448 map too, not only the hand-painted fixture.
+ await button_click(e.tabs[0]);await process_frame
+ e.grid_button.button_pressed=false;e.mask_button.button_pressed=false
+ w.scale=1.15;await locate(e,Vector2i(int(p.bases[0][0])+3,int(p.bases[0][1])+3))
+ await until(func():return w.pending_ids.is_empty(),"actual generated scenery")
+ await screenshot("Scenario-Editor-Generated-World")
+ await button_click(e.tabs[2]);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1);p=await validate(g,e)
  check(e.model.n==448 and c.is_rendered() and w.edge==448,"Actual blank colossal rendered preview not 448")
  await button_click(e.tabs[1]);await process_frame;await choose(e.player_panel.human_picker,1);await validate(g,e)
@@ -133,12 +157,18 @@ func run():
  e.undo();p=await validate(g,e);check(p.hash!=delta_hash and w.current_hash==p.hash,"Rendered Undo not exact")
  e.redo();p=await validate(g,e);check(p.hash==delta_hash and w.current_hash==p.hash,"Rendered Redo not exact")
  check(w.vis.editor_terrain_rebuilds<=after_rebuild+1,"Recent accepted terrain LRU failed")
- check(globals_snapshot()==globals,"Actual editor changed shared rendering shader globals")
+ if DisplayServer.get_name()!="headless":
+  check(await globals_probe()==globals,"Actual rendering shader globals changed during isolated editor")
+  RenderingServer.global_shader_parameter_set("map_edge",208.)
+  RenderingServer.global_shader_parameter_set("field_atmosphere",0)
+  RenderingServer.global_shader_parameter_set("view_zoom",1.)
+ check(w.vis.editor_only and w.vis.surface.material_override.get_shader_parameter("editor_map_edge")==448. and g.vis.mapn==208,"Editor map dimension leaked into game renderer")
  var r=await start_region(e)
  if not is_instance_valid(r):g.queue_free();quit(1);return
  await locate(e,Vector2i(56,55));await select_rect(e,r,Vector2i(51,49),Vector2i(60,60))
  check(r.source==Rect2i(51,49,10,12),"Actual rendered region bounds incorrect")
  e.set_paint_mode(0);e.set_brush("land");e.grid_button.button_pressed=false;e.mask_button.button_pressed=false
+ p=await validate(g,e);check(p.hash==delta_hash,"Region selection changed authoring digest")
  w.scale=1.35;await locate(e,Vector2i(54,55));w.sync_camera();await until(func():return w.pending_ids.is_empty(),"settled actual native render")
  await screenshot("Scenario-Editor-Rendered-World")
  await button_click(c.view_button);await screenshot("Scenario-Editor-Overhead-Comparison");await button_click(c.view_button)
@@ -152,7 +182,7 @@ func run():
  for i in 20:await lifecycle(g.vis,p)
  var node_end=Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
  var mem_end=Performance.get_monitor(Performance.MEMORY_STATIC)
- check(node_end<=node_count+10,"Repeated isolated world lifecycle retained scene nodes")
+ check(node_end<=node_count+10 and mem_end<=mem*1.10,"Repeated isolated world lifecycle retained scene nodes or excessive memory")
  print("Pass 20 reopened actual renderer components, node/memory before and after ",node_count,"/",node_end," and ",mem,"/",mem_end)
  var old_editor=e
  g.vis=Art.new()
