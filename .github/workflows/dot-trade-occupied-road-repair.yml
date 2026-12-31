@@ -1,0 +1,61 @@
+name: Dot civilian occupied road repair verification
+on:
+  push:
+    branches: ['dot/qa-trade-occupied-road-repair-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 3
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '28030cfeacdafabbe7614ca04125a0ae2488cd72'
+          test "$(git rev-parse "HEAD^1^{tree}")" = 'ae8f889c228156821e6e21e82b890c4b537e56dc'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual paid occupied-road, old saves, clone and local desktop TCP
+        run: |
+          mkdir -p /tmp/freight-old
+          git archive 06181621baccae4ec5c994fd1cacec32ff429240 engine | tar -x -C /tmp/freight-old
+          AON_FREIGHT_BASELINE=/tmp/freight-old/engine node tools/trade_occupied_road_test.mjs
+          node tools/trade_occupied_road_tcp_test.mjs
+      - name: Existing paid trade and old normal graph parity
+        run: |
+          node tools/trade_test.mjs
+          AON_FREIGHT_BASELINE=/tmp/freight-old/engine node tools/freight_results_test.mjs
+          node tools/freight_report_test.mjs
+          node tools/freight_research_test.mjs
+          node --max-old-space-size=512 tools/civilian_loaded_freight_recall_test.mjs
+          node tools/timeline_test.mjs
+      - name: Existing real two-peer freight checkpoint rejoin
+        run: |
+          AON_SCENARIO_CASE=v2-freight-rejoin node tools/scenario_multiplayer_qa.mjs
+      - name: Existing native private freight dashboard
+        run: |
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          /tmp/godot/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+          set -o pipefail
+          /tmp/godot/Godot_v4.8-stable_linux.x86_64 --headless --audio-driver Dummy --path . --script tools/freight_board_test.gd 2>&1 | tee /tmp/freight-board.log
+          ! grep -E '(^ERROR:|SCRIPT ERROR)' /tmp/freight-board.log
+
