@@ -83,6 +83,33 @@ function resume(e,w,g,i){
  e.E.resumeGather(w,u,h(w,g,'a'))
  return u
 }
+// An appended reference to an existing worker counts twice in a full
+// scan. Its two claims must move together when the worker changes jobs.
+{
+ const worlds=api.map(e=>{
+  const {w,groups:[g]}=prepare(e,2)
+  const a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
+  for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
+  for(const id of g.warm)order(w,w.ids[id],d)
+  d.stock=0
+  const claimant=w.ids[g.crew[1]],picker=w.ids[g.crew[2]]
+  function expectSource(node){
+   // Equal distances favor b unless it has more live claims than c.
+   order(w,picker,d)
+   e.E.resumeGather(w,picker,d)
+   assert.equal(picker.source,node.id)
+  }
+  expectSource(b)
+  w.owned.push(claimant)
+  expectSource(c)
+  order(w,claimant,c)
+  expectSource(b)
+  order(w,claimant,b)
+  expectSource(c)
+  return w
+ })
+ check(...worlds,'appended duplicate claimant and source changes')
+}
 function phase(e,w,groups,n){
  if(n===6)w.tick++ // Exact derived-cache epoch boundary; no other match hooks.
  for(const g of groups){
