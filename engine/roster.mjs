@@ -106,7 +106,7 @@ unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[450,0,0,0,36],18,'Squ
 unit('mg','Machine gunner','rifle','camp',98,2.6,11,5.3,8,4,[75,0,0,0,6],5,'Rapid fire against groups of infantry.',{against:'foot'})
 unit('rocket','Anti-tank infantry','rocket','camp',73,2.6,11,6.3,38,22,[90,0,6,0,9],6,'Strong against armor and structures.',{age:1})
 unit('manpad','Anti-air infantry','rocket','camp',71,2.6,14,8,40,16,[100,0,7,0,10],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
-unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'Long-range anti-infantry specialist. Armored vehicles take 30% of normal damage.',{against:'foot'})
+unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'Long-range anti-infantry specialist. Armored ground vehicles take much less damage.',{against:'foot'})
 unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,30,[105,0,7,0,10],8,'Long-range indirect support against infantry and structures. Slower reload and a smaller area of effect.',{age:1,splash:1.2})
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
@@ -219,6 +219,24 @@ for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,
  d.cost=d.cost.map(v=>v*count);d.pop=count;d.time=Math.ceil(d.time*count*.65)
  d.desc='Squad of '+count+'; listed combat statistics are per member. '+d.desc
 }
+// Dec 31 playtest: squad members are individual attacking game actors. Reduce
+// per-member attack while retaining paid squad size, HP, and support roles.
+// Specialists keep more of their game attack budget so their counter classes
+// remain meaningful. This adjusts fictional game values, not physical models.
+for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b&&d.damage){
+ const factor=d.k==='manpad'?.9:['rifle','rocket','mortar','operator'].includes(d.k)?.72:.60
+ d.damage=Math.round(d.damage*factor*10)/10
+ // Riflemen retain a distinctly stronger individual hit than a worker,
+ // but their squad has a smaller attack budget per game second.
+ if(d.k==='rifle')d.delay=Math.round(d.delay*1.25)
+}
+// Give armed ground vehicles more game attack and less recharge time, and
+// expand existing area effects. Unarmed scouts/repair units remain unarmed.
+for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b&&d.damage){
+ d.damage=Math.round(d.damage*1.4*10)/10
+ d.delay=Math.max(1,Math.round(d.delay*.64))
+ if(d.splash)d.splash=Math.round(d.splash*1.35*10)/10
+}
 for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
 addGathering(types)
 addMunicipal(types)
@@ -242,7 +260,10 @@ export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 export const excludedFlyingPlane=(d,v,landed=false)=>!landed&&v?.air&&v.facility==='airport'&&d?.category==='Infantry'&&d.k!=='manpad'
 // Tanks fire high-explosive rounds that hurt every soldier near the burst
 // (engine/ballistics.mjs land): blast radius in tiles.
-for(const [k,r] of [['lightTank',1.1],['tank',1.4],['heavyTank',1.7],['superTank',2.2],['destroyer',1.2]])if(types[k])types[k].blast=r
+for(const [k,r] of [['lightTank',1.9],['tank',2.5],['heavyTank',2.9],['superTank',3.5],['destroyer',2.1]])if(types[k])types[k].blast=r
+// Surface-only crowd reach for armed ground vehicles that otherwise have
+// no area effect. No additional effect on structures or other vehicles.
+for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b&&d.damage&&!d.splash&&!d.blast&&d.only!=='air')d.blast=.85
 // Planes (everything flown from an airport, Iran's kamikaze planes too)
 // have twice the health they had.
 for(const d of Object.values(types))if(d.air&&d.facility==='airport')d.hp*=2

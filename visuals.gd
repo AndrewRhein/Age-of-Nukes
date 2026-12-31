@@ -1499,7 +1499,7 @@ func update_infantry(rig,u,seat,dt,time,instant):
 func update_soldier(rig,u,seat,time,action):
  var c=rig.model.clips
  var pose=c.idle
- if u[1]=="rifle" and surge_reactions.has(int(u[0])):
+ if c.has("fall") and c.has("fallFrames") and surge_reactions.has(int(u[0])):
   var reaction=surge_reactions[int(u[0])]
   if surge_tick>=reaction.x and surge_tick<reaction.y:
    infantry_frame(rig,seat,SurgeAnimation.frame(reaction.x,reaction.y,surge_tick,int(c.fall),int(c.fallFrames)))

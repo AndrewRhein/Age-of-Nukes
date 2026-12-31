@@ -703,7 +703,7 @@ export class World{
    if(a.patrol&&a.job==='idle')patrolWaiting=true
   }
   for(const [sq,m] of squads){
-   if(this.surgeEvents&&m.some(a=>a.surgeReaction?.end>this.tick))continue
+   if(m.some(a=>a.surgeReaction?.end>this.tick))continue
    if(!this.players[m[0].i].bot)releaseQueued(this,m)
    if(patrolWaiting)this.turnPatrol(m)
    if(m.length===1){m[0].rankPace=1;m[0].closeRanks=0;continue}
