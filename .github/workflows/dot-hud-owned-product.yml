@@ -1,0 +1,52 @@
+name: Dot native HUD owned-row index verification
+on:
+  push:
+    branches: ['dot/qa-hud-owned-product-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '0fbcac0fd20dc8f21daf32762127e2a5b2fcd130'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '706d7d88a8c0cbbd58778842d2b051fc5d975d92'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo '/tmp/godot' >> "$GITHUB_PATH"
+      - name: Actual 2, 4, 12-seat TCP game snapshots
+        run: CIVS=none AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 AON_QA_SCORE_PRIVACY=1 node tools/minimap_resource_fixture.mjs /tmp/hud
+      - name: Actual native owned-row index + paired baseline
+        run: |
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+          AON_HUD_PROFILE=1 AON_MINIMAP_FIXTURE_DIR=/tmp/hud godot --headless --audio-driver Dummy --path . --script tools/hud_owned_rows_test.gd
+      - name: Adjacent actual native HUD, privacy and selection
+        run: |
+          for test in economy_needs_test worker_dashboard_test command_card_test field_manual_test watch_ui_test; do godot --headless --audio-driver Dummy --path . --script tools/$test.gd; done
+          AON_MINIMAP_FIXTURE_DIR=/tmp/hud godot --headless --audio-driver Dummy --path . --script tools/snapshot_reconcile_performance.gd
+          AON_MINIMAP_FIXTURE_DIR=/tmp/hud godot --headless --audio-driver Dummy --path . --script tools/resource_geometry_invalidation_test.gd
+          mkdir -p /tmp/score-profile
+          XDG_DATA_HOME=/tmp/score-profile AON_SCORE_PROFILE_ROOT=/tmp/score-profile AON_MINIMAP_FIXTURE_DIR=/tmp/hud godot --headless --audio-driver Dummy --path . --script tools/minimap_score_test.gd
