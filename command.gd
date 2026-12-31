@@ -1952,7 +1952,7 @@ func tooltip(fields):
   right("+%s delivered   /   last 60s"%resource_amount(s.delivered[r]),x+180,y+26,212,14,Color("a3edae"))
   rect(x+15,y+39,378,1,BRASS)
   txt("%d working     ·     %s in transit     ·     %d blocked"%[totals[r],resource_amount(hauling[r]),held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
-  txt("%.1fs base labor     ·     %s per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
+  txt("%.1fs current labor · %s/load · F2 Tech tree"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
   txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
   return
  if fields[0]=="flight":
