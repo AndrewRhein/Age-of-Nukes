@@ -1,0 +1,125 @@
+name: Exact neutral claim membership experiment
+on:
+  push:
+    branches: ['dot/qa-neutral-claim-membership-runs-jan01']
+permissions:
+  contents: read
+jobs:
+  neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [burst,spread,cargo,strict,peer]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/desktop.sh
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ae69d3eee728dac0dbbf89d052b3ddc40726572f
+          path: candidate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/desktop.sh
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_claim_spread_experiment.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Strict exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v22.17.0
+          test "$(git -C baseline rev-parse HEAD)" = 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          test "$(git -C baseline rev-parse HEAD^{tree})" = e6d4fa26cdfab54fd1e813309e60e6066e1636b2
+          test "$(git -C candidate rev-parse HEAD)" = ae69d3eee728dac0dbbf89d052b3ddc40726572f
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 104fb58bc82ff08896066a911aac6ebc02de381a
+          cmp baseline/tools/desktop.sh candidate/tools/desktop.sh
+          diff -qr baseline/engine candidate/engine > "$RUNNER_TEMP/engine-diff" || test "$?" = 1
+          grep -F 'economy.mjs differ' "$RUNNER_TEMP/engine-diff"
+          test "$(wc -l < "$RUNNER_TEMP/engine-diff")" = 1
+          test "$(git -C candidate hash-object engine/economy.mjs)" = 8e9395083e3cb59b65317a74c533dd300d4eecbb
+          test "$(git -C candidate hash-object tools/civilian_claim_buckets_test.mjs)" = b16c473e63beda7a6e35abdcfd8f78f157809f83
+      - name: Actual isolated neutral QA
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          a="$GITHUB_WORKSPACE/baseline"; b="$GITHUB_WORKSPACE/candidate"
+          paired () {
+            local script="$1"; shift
+            echo "COMPARISON A/A baseline same engine control"
+            (cd "$a"; timeout 1300s node "$script" "$@" "--baseline-engine=$a/engine")
+            echo "COMPARISON AB exact candidate vs baseline"
+            (cd "$b"; timeout 1300s node "$script" "$@" "--baseline-engine=$a/engine")
+            echo "COMPARISON BA exact baseline vs candidate"
+            (cd "$a"; timeout 1300s node "$script" "$@" "--baseline-engine=$b/engine")
+          }
+          case "$SHARD" in
+            burst) paired tools/civilian_burst_benchmark.mjs --only=reassign --warmup=6 --samples=20;;
+            cargo) paired tools/civilian_burst_benchmark.mjs --only=cargo --warmup=6 --samples=12;;
+            spread)
+              cp qa/tools/qa_claim_spread_experiment.mjs "$a/tools/"
+              cp qa/tools/qa_claim_spread_experiment.mjs "$b/tools/"
+              echo "COMPARISON A/A baseline same engine control"
+              (cd "$a"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$a/engine")
+              echo "COMPARISON AB exact candidate vs baseline"
+              (cd "$b"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$a/engine")
+              echo "COMPARISON BA exact baseline vs candidate"
+              (cd "$a"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$b/engine")
+              ;;
+            strict)
+              cd "$b"
+              node tools/civilian_claim_buckets_test.mjs --audit-only
+              timeout 1000s node tools/civilian_claim_buckets_test.mjs "$a/engine"
+              # Additional QA-only V6 authored exact graph on genuine scenario surface.
+              python - <<'PY'
+              from pathlib import Path
+              s=Path('tools/civilian_claim_buckets_test.mjs').read_text()
+              a=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n return s"
+              b=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n if(version>=6)s.surfaces=[[25,25,4,'grass']]\n return s"
+              assert s.count(a)==1 and s.count("for(let v=1;v<=5;v++){")==1
+              s=s.replace(a,b).replace("for(let v=1;v<=5;v++){","for(let v=6;v<=6;v++){")
+              Path('tools/qa_claim_v6_graph.mjs').write_text(s)
+              PY
+              timeout 1000s node tools/qa_claim_v6_graph.mjs "$a/engine"
+              timeout 1000s node tools/depleted_patch_test.mjs "$a/engine"
+              timeout 1000s node tools/cargo_estimate_memo_test.mjs "$a/engine"
+              for n in civilian_recovery_test civilian_haul_reallocation_test civilian_depots_test worker_queued_drop_rescue_test civilian_cargo_pair_test civilian_cargo_pair_legacy_test gather_pace_test workers_test ai_civilian_idle_assignment_test scenario_v6_surface_test; do
+                timeout 480s node "tools/$n.mjs"
+              done
+              ;;
+            peer)
+              cd "$b"
+              timeout 600s node tools/worker_queued_drop_rescue_tcp_test.mjs
+              timeout 600s node tools/freight_same_route_tcp_test.mjs
+              AON_SCENARIO_CASE=v2-freight-rejoin AON_FREIGHT_PEER_BASELINE="$a" timeout 600s node tools/scenario_multiplayer_qa.mjs
+              AON_SCENARIO_CASE=v2-market-rejoin AON_MARKET_PEER_BASELINE="$a" timeout 600s node tools/scenario_multiplayer_qa.mjs
+              timeout 1000s node tools/scenario_v6_peer_gate.mjs
+              ;;
+          esac
