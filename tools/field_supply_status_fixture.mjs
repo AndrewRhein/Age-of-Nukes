@@ -25,9 +25,10 @@ assert.equal(afterStop[15],'idle');assert.equal(afterStop[31],'')
 // islet is ordered to the same exhausted plot, with no supplies wait.
 const x=Math.floor(f.x)+(f.x<w.n/2?19:-19),y=Math.floor(f.y)
 for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=x+dx+(y+dy)*w.n;w.land[j]=0;w.terrain[j]=-5}
-w.land[x+y*w.n]=1;w.terrain[x+y*w.n]=1
+w.land[x+y*w.n]=1;w.terrain[x+y*w.n]=1;w.block[x+y*w.n]=0
 w.layoutChanged();const blocked=w.add(0,'worker',x+.5,y+.5);w.recount()
 w.order(blocked,f.x,f.y,f)
+for(let i=0;i<20&&blocked.job!=='blocked';i++)w.step()
 assert.equal(blocked.job,'blocked');assert(!blocked.fieldReplantWait);assert(blocked.retryAt>w.tick&&blocked.retryLayout===w.layout)
 const route=row(blocked,'Route blocked')
 writeFileSync(process.env.AON_FIELD_SUPPLY_FIXTURE||'field-wait-status.json',JSON.stringify({init,packet,farmer,field,rival,afterStop,route}))
