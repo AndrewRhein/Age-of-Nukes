@@ -50,4 +50,4 @@ for(const id of heroModels){
  assert.equal(p.heroModel,id,'Hero identity changed while testing '+id)
 }
 
-console.log('Pass: no basic hero attack across %d identities and 11 civilizations; two-bomber strike, own-vision target, 45-second recharge and cooldown guard'%heroModels.length)
+console.log('Pass: no basic hero attack across '+heroModels.length+' identities and 11 civilizations; two-bomber strike, own-vision target, 45-second recharge and cooldown guard')
