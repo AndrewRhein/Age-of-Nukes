@@ -28,6 +28,7 @@ const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
 const CIVILIAN_PRODUCTION=["worker","trade","cargo","fishing"]
 const CIVILIAN_PRODUCER_MISSING="Select a completed own producer that offers this order."
+const BULK_RECRUITMENT_ORDERS=25
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
@@ -650,9 +651,9 @@ func queue_title(slot):
  var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
  return squad_title(slot[0]) if count>1 else name_for(slot[0])
 # The painted card can survive a selection or snapshot update until the
-# next native draw. Civilian training must use only the currently selected
+# next native draw. Civilian and bulk training must use only current selected
 # live own completed rows that also offered this action in that card.
-func civilian_producers(k):
+func live_recruitment_producers(k):
  var eligible=[]
  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return eligible
  for old in producers:
@@ -662,6 +663,13 @@ func civilian_producers(k):
   if not u or u.size()<19 or not g.own(u) or u[7]==null or u[7]<=0 or u[9] or not u[17].has(k):continue
   eligible.append(u)
  return eligible
+func civilian_producers(k):
+ return live_recruitment_producers(k)
+# Only ordinary repeatable recruitment can use the larger mouse batch.
+func bulk_recruitment(k):
+ if not db.types.has(k):return false
+ var d=db.types[k]
+ return not d.get("b",false) and not d.get("tech",false) and not d.get("magicLocal",false) and not d.get("limit",0) and k not in ["president","prophet","invoker"]
 
 # Alternative local recruitment is still a live authority-provided card.
 # Revalidate the selected completed civic rows at click/confirmation time.
@@ -686,7 +694,15 @@ func fighter_producers():
   var u=g.units.get(id)
   if carrier_producer_row(u):eligible.append(u)
  return eligible
-func blocked(k):
+# Bulk uses current rows, including the carrier's authoritative berth
+# report. Ordinary click keeps the existing carrier-aware selection route.
+func selected_recruitment_producers(k,live_bulk):
+ if not live_bulk:return fighter_producers() if k=="fighter" else producers
+ var current=live_recruitment_producers(k)
+ if db.types[k].get("facility","")=="airport":
+  current=current.filter(func(u):return (u[1]=="airport" or k=="fighter" and carrier_producer_row(u)) and u.size()>34 and u[34] is Dictionary and u[34].get("planes") is Array and u[34].has("limit") and u[34].has("reserved"))
+ return current
+func blocked(k,live_bulk=false):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
@@ -696,15 +712,17 @@ func blocked(k):
   for u in production:
    for q in u[18]:
     if q[0]==k:return "Already researching"
+ var selected_producers=selected_recruitment_producers(k,live_bulk)
+ if live_bulk and selected_producers.is_empty():return "Select a completed owned carrier or airfield offering fighters." if k=="fighter" else CIVILIAN_PRODUCER_MISSING
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
-  var current=fighter_producers() if k=="fighter" else producers
+  var current=selected_producers
   if k=="fighter" and current.is_empty():return "Select a completed owned carrier or airfield offering fighters."
   var bases=current.filter(func(a):return (a[1]=="airport" or k=="fighter" and a[1]=="carrier") and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):
    if bases.any(func(a):return a[1]=="carrier"):return "Carrier berths full. Choose an airfield or carrier with space."
    return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else selected_producers
   if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
   if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
@@ -2067,6 +2085,7 @@ func card_gesture(k,slot):
   elif k=="invoker":pieces.append("Click: queue one Invoker.")
   elif d.get("squad",0)>1:pieces.append("Click: train a squad of %d · Shift-click: queue up to five squads."%int(d.squad))
   else:pieces.append("Click: train one · Shift-click: queue up to five.")
+  if bulk_recruitment(k):pieces.append("Ctrl+Shift-click: up to 25 orders total across selected producers.")
  elif k=="production":pieces.append("Click: next active project · Shift-click: waiting queues.")
  elif k=="idle":pieces.append("Click: next idle worker · Shift-click: all idle workers.")
  elif k=="repeatWorkers":pieces.append("Click: cycle worker target · Shift-click off.")
@@ -2734,7 +2753,7 @@ func press(e):
      else:flash("No workers gathering this resource.")
    "do":
     if cmd[1]=="hero":focus_hero(e.double_click)
-    else:activate(cmd[1],e.shift_pressed)
+    else:activate(cmd[1],e.shift_pressed,e.button_index==MOUSE_BUTTON_LEFT and e.ctrl_pressed and e.shift_pressed)
    "prophet_portrait":focus_prophet(int(cmd[1]),e.double_click)
    "prophet_next":prophet_strip_page+=1;g.refresh()
    "jump":focus_id(cmd[1])
@@ -2770,7 +2789,7 @@ func press(e):
   elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
-func activate(k,batch):
+func activate(k,batch,bulk=false):
  if k=="bridge" and g.has_method("unified_roads") and g.unified_roads():k="road"
  if k=="prophetSurge":
   var why=ProphetPaint.surge_reason(g)
@@ -2883,11 +2902,14 @@ func activate(k,batch):
   g.intent={"guardUnit":"guard","layMine":"mine"}.get(k,k)
   return
  if db.types.has(k):
-  var reason=blocked(k)
+  var live_bulk=bulk and bulk_recruitment(k)
+  var reason=blocked(k,live_bulk)
   if reason!="":flash(reason);return
   if db.types[k].get("b",false):
    g.set_place("" if g.place==k else k)
-  else:train(k,5 if batch and not db.types[k].get("tech",false) else 1)
+  else:
+   var count=BULK_RECRUITMENT_ORDERS if live_bulk else 5 if batch and not bulk and not db.types[k].get("tech",false) else 1
+   train(k,count,-2,live_bulk)
   return
  g.set_place("")
  match k:
@@ -2974,9 +2996,11 @@ func market_cancel_order(id,serial):
  g.dash_age=1.
 
 func market_policy_order(id,k):
- # A button can outlive a snapshot (defeat, sell a market or change
- # followed seat). Recheck the current own completed market before sending.
+ # A painted standing-policy button can survive the next selection,
+ # snapshot or queue-view switch. Never enable automatic spending or
+ # sales from a Market the player is no longer inspecting.
  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return
+ if g.selected.size()!=1 or int(g.selected[0])!=id or market_queue_site==id:return
  var site=g.units.get(id)
  if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
  order_for(id,"up",k,0)
@@ -2986,10 +3010,10 @@ func order_for(id,kind,k,target,hero_identity=-2):
  var data={"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}
  if hero_identity>=0:data.heroModel=hero_identity
  g.send({"op":"command","data":data})
-func train(k,count,hero_identity=-2):
+func train(k,count,hero_identity=-2,live_bulk=false):
  var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
  var common=common_civic_recruitment(k)
- var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else fighter_producers() if k=="fighter" else producers
+ var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else selected_recruitment_producers(k,live_bulk)
  if common and eligible.is_empty():flash("Select a completed owned Headquarters or Town center offering this recruit.");return
  if choosing:
   var reason=blocked(k)
@@ -3003,8 +3027,8 @@ func train(k,count,hero_identity=-2):
  var times={}
  var slots={}
  var space={}
- if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
  if k=="fighter" and eligible.is_empty():flash("Select a completed owned carrier or airfield offering fighters.");return
+ if (k in CIVILIAN_PRODUCTION or live_bulk) and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
  for old_unit in eligible:
   var u=old_unit
   if not u[17].has(k):continue
