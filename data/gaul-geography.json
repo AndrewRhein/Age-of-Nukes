@@ -1,0 +1,272 @@
+{
+  "edge": 448,
+  "bounds": [
+    -7.2,
+    40.7,
+    10.8,
+    52.7
+  ],
+  "source": "Natural Earth 1:10m v5.1.2",
+  "sourceSHA256": {
+    "land": "1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416",
+    "minor_islands": "8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f",
+    "lakes": "2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9",
+    "rivers_lake_centerlines": "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+    "populated_places_simple": "fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f",
+    "bathymetry_K_200": "5c6c182da8608153ea2dce22dfb32c987e5390e0bd4a122266143ba181a7b636"
+  },
+  "projection": "local equirectangular standard parallel approximately 46.7°N",
+  "sourceLandTiles": 129851,
+  "playableLandTiles": 130154,
+  "resources": {
+    "food": 420,
+    "timber": 1110,
+    "steel": 330,
+    "oil": 20
+  },
+  "starts": [
+    [
+      119,
+      171
+    ],
+    [
+      320,
+      224
+    ],
+    [
+      204,
+      332
+    ],
+    [
+      236,
+      112
+    ],
+    [
+      294,
+      327
+    ],
+    [
+      177,
+      266
+    ],
+    [
+      192,
+      217
+    ],
+    [
+      256,
+      194
+    ],
+    [
+      306,
+      112
+    ],
+    [
+      353,
+      153
+    ],
+    [
+      386,
+      291
+    ],
+    [
+      185,
+      153
+    ]
+  ],
+  "cities": {
+    "Limonum": [
+      187.49,
+      228.36
+    ],
+    "Aquae Sextiae": [
+      314.84,
+      342.72
+    ],
+    "Nemetocenna": [
+      248.47,
+      90.22
+    ],
+    "Vesontio": [
+      329.28,
+      204.21
+    ],
+    "Cenomanum": [
+      184.24,
+      175.3
+    ],
+    "Nemausus": [
+      287.47,
+      331.13
+    ],
+    "Avaricum": [
+      238.93,
+      209.67
+    ],
+    "Cenabum": [
+      226.49,
+      179.18
+    ],
+    "Durocortorum": [
+      279.5,
+      128.79
+    ],
+    "Condate": [
+      137.64,
+      171.73
+    ],
+    "Tolosa": [
+      215.24,
+      338.92
+    ],
+    "Burdigala": [
+      164.34,
+      292.99
+    ],
+    "Massalia": [
+      312.93,
+      351.23
+    ],
+    "Lutetia": [
+      237.76,
+      143.43
+    ],
+    "Narbo Martius": [
+      253.87,
+      355.41
+    ],
+    "Bibracte": [
+      279.63,
+      215.64
+    ]
+  },
+  "islands": [
+    {
+      "name": "Corsica",
+      "center": [
+        405,
+        386
+      ],
+      "sourceTiles": 914,
+      "adaptedTiles": 914,
+      "growthTiles": 0,
+      "dryRadius": 11.18,
+      "componentTiles": 914,
+      "launchWater": [
+        419,
+        386
+      ],
+      "localResources": 19
+    },
+    {
+      "name": "Belle-Île",
+      "center": [
+        99,
+        205
+      ],
+      "sourceTiles": 13,
+      "adaptedTiles": 316,
+      "growthTiles": 12,
+      "dryRadius": 8.0,
+      "componentTiles": 316,
+      "launchWater": [
+        97,
+        215
+      ],
+      "localResources": 19
+    }
+  ],
+  "zones": [
+    {
+      "name": "Armorican Village",
+      "center": [
+        119,
+        171
+      ],
+      "rect": [
+        105,
+        157,
+        29,
+        29
+      ],
+      "localResources": 19
+    },
+    {
+      "name": "Compendium",
+      "center": [
+        149,
+        158
+      ],
+      "rect": [
+        139,
+        148,
+        21,
+        21
+      ],
+      "localResources": 19
+    },
+    {
+      "name": "Laudanum",
+      "center": [
+        151,
+        187
+      ],
+      "rect": [
+        141,
+        177,
+        21,
+        21
+      ],
+      "localResources": 19
+    },
+    {
+      "name": "Totorum",
+      "center": [
+        136,
+        211
+      ],
+      "rect": [
+        126,
+        201,
+        21,
+        21
+      ],
+      "localResources": 19
+    },
+    {
+      "name": "Aquarium",
+      "center": [
+        92,
+        176
+      ],
+      "rect": [
+        82,
+        166,
+        21,
+        21
+      ],
+      "localResources": 19
+    }
+  ],
+  "detailCrop": [
+    69,
+    134,
+    175,
+    236
+  ],
+  "waterReferences": {
+    "Atlantic": [
+      50,
+      239
+    ],
+    "Channel": [
+      122,
+      101
+    ],
+    "Mediterranean": [
+      304,
+      399
+    ]
+  },
+  "limits": "Original 50 BCE-inspired geography from modern coastline vectors, not an ancient coastline reconstruction. Reference rivers and mountain bands only; no continuous elevation brush. Fictional resources and four fictional region locations. Standard existing game roster. Edge-water gutter isolates immutable outer land."
+}
