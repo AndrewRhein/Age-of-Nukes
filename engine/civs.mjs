@@ -47,14 +47,14 @@ export const stats={
 const lower=new Set(['cost','buildTime','reload'])
 // Nation-wide perks: how the number becomes the trait the engine reads, and its text.
 export const perks={
- income:[n=>['income',1+n/100],n=>`All Money income is ${n}% higher`],
+ income:[n=>['income',1+n/100],n=>`Building tax and enabled civic commissions earn ${n}% more Money`],
  trade:[n=>['trade',1+n/100],n=>`Trade and market sales pay ${n}% more`],
  oil:[n=>['oil',1+n/100],n=>`Oil pumps deliver ${n}% more`],
  oilLasts:[n=>['drain',1/(1+n/100)],n=>`Oil wells last ${n}% longer`],
- factorySpeed:[n=>['factory',1+n/100],n=>`All factories, airfields and shipyards produce ${n}% faster`],
- moneyPerBuilding:[n=>['building',n],n=>`Every building earns ${n} Money per minute`],
- peoplePerBuilding:[n=>['crowd',n],n=>`Buildings that house nobody add ${n} population`],
- copiedResearch:[n=>['copies',1-n/100],n=>`Research another country already has costs ${n}% less`],
+ factorySpeed:[n=>['factory',1+n/100],n=>`Factories, airfields, helipads and naval yards produce ${n}% faster`],
+ moneyPerBuilding:[n=>['building',n],n=>`Each completed building (except fields and building pieces) earns ${n} Money per minute`],
+ peoplePerBuilding:[n=>['crowd',n],n=>`Completed buildings without housing (except fields and building pieces) add ${n} population`],
+ copiedResearch:[n=>['copies',1-n/100],n=>`Non-era research another country already has costs ${n}% less`],
  sharedSight:[()=>['net',true],()=>'Units share what they see and converge on an enemy that a nearby unit is fighting'],
 }
 // Units that belong to single nations. A civ can be given them, but not new ones.

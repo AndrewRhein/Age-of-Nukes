@@ -19,7 +19,7 @@ import {registerConfiguredTemplateCase} from './scenario_template_config_peer_ca
 const backend=resolve(process.argv[2]||fileURLToPath(new URL('..',import.meta.url)))
 const engine=name=>import(pathToFileURL(join(backend,'engine',name+'.mjs')).href)
 const {canonicalScenario,hashPrefix,scenarioAnnouncement}=await engine('scenario_data')
-const {encode:encodeRoom}=await engine('lobby')
+const {encode:encodeRoom,roomToken}=await engine('lobby')
 const {mark:civMark}=await engine('civs')
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const waitFor=async(fn,label,ms=12000)=>{
@@ -1172,6 +1172,46 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
   assert.equal(r.members.length,1)
   console.log('  Frozen scenario-core ordinary 2937 bridge rejects deeper ordinary 2938 room')
  }finally{await dispose(p)}
+})
+
+// Actual preceding desktop release with SAME installed civ mark, not a
+// fabricated title. Both directions reject before relay join or World.
+if(only==='civilization-previous-build')await runCase('civilization-previous-build',async()=>{
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207 or PC212 backend')
+ const text=readFileSync(join(resolve(old),'engine/bridge.mjs'),'utf8')
+ const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
+ const known=['AoN202612319','AoN202612320'].some(prefix=>JSON.stringify(previousTokens)===JSON.stringify([prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]))
+ assert(known,'expected exact PC207 or PC212 protocol block, got '+previousTokens.join(','))
+ const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
+ assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
+ const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
+ for(const [version,make] of cases){
+  const p=await pair({guestBackend:resolve(old)})
+  try{
+   const opts={title:'Desktop compatibility QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+   const doc=make?.(),expected=doc&&canonicalScenario(doc)
+   if(doc){const a=await importFile(p.host,expected.canonical),b=await importFile(p.guest,expected.canonical);assert.equal(a.hash,expected.hash);assert.equal(b.hash,expected.hash);assert.equal(a.canonical,b.canonical)}
+   const open=async c=>version?ok(await c.room('create',{scenario:expected.canonical}),'create same canonical file'):await c.ordinary('create',opts)
+   const list=async c=>version?ok(await c.room('list'),'scenario list').lobby.rooms:(await c.ordinary('list')).lobby.rooms
+   const join=async(c,code)=>version?no(await c.room('join',{code}),/version|scenario/i,'previous desktop mismatch'):assert.match((await c.ordinary('join',{code})).error,/version/i)
+   const leave=async c=>version?ok(await c.room('leave'),'scenario leave'):await c.ordinary('leave')
+   const a=await open(p.host);assert(a.lobby&&!a.error)
+   const currentTitle=p.relay.scene().title,joins=p.relay.count('join')
+   assert(currentTitle.startsWith(roomToken('AoN202701010'+version,civMark)+' '))
+   assert.equal((await list(p.guest)).length,0)
+   await join(p.guest,a.lobby.room.code)
+   assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)
+   await leave(p.host)
+   const b=await open(p.guest);assert(b.lobby&&!b.error)
+   const oldToken=previousTokens[version]
+   assert(p.relay.scene().title.startsWith(roomToken(oldToken,civMark)+' '))
+   assert.equal((await list(p.host)).length,0)
+   await join(p.host,b.lobby.room.code)
+   assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)
+   assert(![p.host,p.guest].some(c=>c.messages.some(v=>v.init||v.units)))
+   console.log('  actual previous desktop/new',version?'authored V'+version:'ordinary','reject each other with equal civ mark',civMark||'(built-in)')
+  }finally{await dispose(p)}
+ }
 })
 
 // New ordinary room: two independent actual desktop bridges, shared local
