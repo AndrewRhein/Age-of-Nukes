@@ -95,7 +95,10 @@ func run():
  if not await until(func():return not ge.room_pending and ge.lobby.room.players[1].ready,"actual repaired guest Ready"):await cleanup();quit(1);return
  await activate(g);e.room_request("poll")
  if not await until(func():return not e.room_pending and e.lobby.room.players.size()==2 and e.lobby.room.players[1].ready,"host sees repaired guest Ready"):await cleanup();quit(1);return
- check(not named(e.room_content,"Start scenario").disabled and e.model.serialized()==repaired_model and ge.model.config.triggers==expected,"Actual repaired setup/Ready retains exact authored objective identities")
+ await process_frame;await process_frame
+ check(is_instance_valid(named(e.room_content,"Start scenario")) and not named(e.room_content,"Start scenario").disabled,"Actual repaired setup enables Start after both seats Ready")
+ check(e.model.serialized()==repaired_model,"Actual host locked room preserves repaired model")
+ check(ge.validated.hash==repaired.hash and ge.model.config.triggers==JSON.parse_string(repaired.canonical).triggers,"Actual guest exact canonical repaired trigger identities")
  DirAccess.remove_absolute(output)
  # Defensive fallback for unrenderable source: preserve raw exact existing
  # data, block Apply and form changes; no unsupported document is installed.
@@ -106,5 +109,5 @@ func run():
  panel.add_item();panel.toggle_json();panel.undo();panel.redo()
  check(panel.get_document()==malformed and panel.json_mode and panel.request_validation()==0,"Defensive no-op on blocked source")
  panel.queue_free();await process_frame
- print("Pass: actual native 3→2 scenario seat reduction preserves exact original 2 objectives/2 triggers, missing references, invalid discard, independent explicit repairs, inner/outer Undo/Redo, authoritative validation and exact file export; read-only malformed source cannot overwrite.")
+ if not failures:print("Pass: actual repaired local playtest/return and two independent clients exact file Setup/Join/Ready, actual native 3→2 scenario seat reduction preserves exact original 2 objectives/2 triggers, missing references, invalid discard, independent explicit repairs, inner/outer Undo/Redo, authoritative validation and exact file export; read-only malformed source cannot overwrite.")
  await cleanup();quit(1 if failures else 0)
