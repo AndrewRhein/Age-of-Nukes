@@ -475,7 +475,16 @@ function goal(w,p,m,s){
  if(government&&!p.era&&n>=advancementCrew(w,p,m,0))return types.ind.cost
  if(government&&p.era===1&&n>=advancementCrew(w,p,m,1)&&(s.done.mill||s.done.camp>1))return types.avi.cost
  if(w.wonder&&!p.wonderId&&p.sites.university)return w.wonder.cost
- if(c.oil&&!c.refinery&&n>=22)return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ if(c.oil&&!c.refinery&&n>=22){
+  // Hard ordinary Conquest already pays each nation's actual civilian
+  // refinery quote. Reserve that same amount during ordinary recovery;
+  // do not save for an undiscounted phantom balance (e.g. Russia).
+  const r=w.room
+  if(p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&
+   !r.scenario&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
+   (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory)))return price(p,'refinery')
+  return [0,types.refinery.cost[1],types.refinery.cost[2],0,types.refinery.cost[4]]
+ }
  // Local ordinary bots keep one legal civilian productivity budget. The
  // original strategy remains byte-for-byte on online and scripted modes.
  if(localCivilianResearch(w,p))return civilianResearchGoal(w,p,m,s)
