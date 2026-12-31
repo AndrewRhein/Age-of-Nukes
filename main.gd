@@ -542,8 +542,10 @@ func receive(p):
    # Everyone gathers here from now on.
    opening=false
    preview_key=""
-  var old=JSON.stringify(lobby)
+  var previous_lobby=lobby
+  var old=JSON.stringify(previous_lobby)
   lobby=p.lobby
+  remember_accepted_host_table(previous_lobby)
   if not in_room() or shared_hero_draft.get("roomCode",str(lobby.room.code))!=str(lobby.room.code) or int(shared_hero_draft.get("seat",int(lobby.seat)))!=int(lobby.seat) or shared_hero_pending and (shared_hero_pending_scope.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_pending_scope.get("seat",-1))!=int(lobby.seat)):reset_shared_hero()
   # While a change of this player's own waits its turn, it stays on screen.
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
@@ -3276,20 +3278,35 @@ func room_options(t):
  if int(t.get("sharedRules",0))!=0:result.sharedRules=int(t.sharedRules)
  return result
 # And back: the room's settings as its lobby service last had them.
+func table_from_options(o):
+ var result={"map":int(o.map),"size":int(o.size),"mode":int(o.mode),"level":int(o.level),"resources":int(o.resources),"era":int(o.era),
+  "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
+  "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
+ if int(o.get("sharedRules",0))!=0:result.sharedRules=int(o.sharedRules)
+ return result
 func read_table():
  var o=lobby.room.options
  table_base=o
- table={"map":int(o.map),"size":int(o.size),"mode":int(o.mode),"level":int(o.level),"resources":int(o.resources),"era":int(o.era),
-  "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
-  "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
- if int(o.get("sharedRules",0))!=0:table.sharedRules=int(o.sharedRules)
+ table=table_from_options(o)
 const TABLE_KEYS=["map","size","mode","level","resources","era","pop","victory","minutes","reveal","speed"]
-# Tell everyone what this player just changed. The host's next room opens with
-# the settings this one ended up with, cheats and seats aside.
+# The host remembers actual acknowledged changes within this same room.
+# Initial creation may normalize its mode, and seats/cheats/local options
+# are intentionally not remembered from shared rooms.
+func remember_accepted_host_table(previous):
+ if not in_room() or int(lobby.seat)!=0 or int(previous.get("seat",-1))!=0 or not previous.has("room"):return
+ if str(previous.room.code)!=str(lobby.room.code) or not previous.room.has("options") or not lobby.room.has("options"):return
+ if previous.room.options==lobby.room.options:return
+ var prior=table_from_options(previous.room.options)
+ var accepted=table_from_options(lobby.room.options)
+ var dirty=false
+ for k in TABLE_KEYS:
+  if prior[k]!=accepted[k] and profile[k]!=accepted[k]:
+   profile[k]=accepted[k]
+   dirty=true
+ if dirty:save_profile()
+# Tell everyone what this player just changed. Pending proposals stay in
+# the displayed table only; the authoritative reply remembers them.
 func share_table():
- if int(lobby.seat)==0:
-  for k in TABLE_KEYS:profile[k]=table[k]
-  save_profile()
  request("set",{"base":table_base,"options":room_options(table)})
 # Host: the room is open to friends right away, with the settings of the last
 # match. All of it can still change there.
