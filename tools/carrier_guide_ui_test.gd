@@ -48,7 +48,11 @@ func run():
  # The actual match guide displays the fighter's canonical Airfield plus alternate carrier.
  var carrier=row(20,"carrier")
  g.units={20:carrier};g.selected=[20]
- g.open_guide(0,true);await settle()
+ g.page="lobby";g.open_guide(0,false);await settle()
+ var catalogue=pick_fighter()
+ check(catalogue.detail_fields.requires.text.contains(catalogue.title("carrier")) and catalogue.active_id==0,"Lobby catalogue omitted alternate or exposed live carrier")
+ catalogue.dismiss();await settle()
+ g.page="game";g.deck.show_tree();await settle()
  var guide=pick_fighter()
  check(guide.selected_key=="fighter","Native guide fighter hover failed")
  check(guide.detail_fields.requires.text.contains(guide.title("airport")) and guide.detail_fields.requires.text.contains(guide.title("carrier")),"Missing alternate producer at native hover")
@@ -99,6 +103,13 @@ func run():
  g.sent.clear();click(b,true)
  check(g.sent.size()==1,"Current berth count did not cap a stale card's multi-order")
  if g.sent.size()==1:check(g.sent[0].data.ids==[20] and g.sent[0].data.what=="fighter","Native packet wrong")
+ # A free carrier berth cannot make a full airfield's bomber card look affordable.
+ var airport=row(30,"airport");airport[17]=["fighter","bomber"];airport[34]={"planes":[],"limit":12,"reserved":12,"strip":"clear"}
+ g.units={30:airport,20:carrier.duplicate(true)};g.selected=[30,20]
+ await open_card()
+ var bomber=action("bomber")
+ check(not bomber.is_empty() and "full" in str(bomber[2][1]).to_lower(),"Unrelated carrier berth made bomber production appear open")
+ g.sent.clear();click(bomber);check(g.sent.is_empty(),"Invalid bomber creation emitted a paid game packet")
  g.hud.draw.disconnect(draw)
  g.queue_free();await settle()
  if failures==0:print("Pass: actual native fighter guide alternate and canonical producer, live Locate, invalid owner/build/offer and current berth/selection guards")
