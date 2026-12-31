@@ -1,0 +1,86 @@
+name: Future V7 bounded trigger core QA only
+on:
+  push:
+    branches: ['dot/qa-v7-trigger-flow-core-v2-jan01']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 671e0e73a9378eb3eecada1002cf535221ae5e11
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact immutable source and syntax
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '671e0e73a9378eb3eecada1002cf535221ae5e11'
+          test "$(git -C current rev-parse HEAD^{tree})" = '8b01a73ead1b50d11b79a12f4291104eb87c25b9'
+          test "$(git -C baseline rev-parse HEAD)" = '2683e0c263fd7acd116a9084184a5bfb40bbd4fa'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(node --version)" = 'v22.17.0'
+          for f in scenario_triggers scenario_data scenario_transactions scenario_palette scenario_lint bridge; do node --check "current/engine/$f.mjs"; done
+      - name: Old V1–V6 canonical byte and digest parity
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/parity.mjs" <<'JS'
+          import {canonicalScenario,canonicalScenarioTriggers,scenarioAnnouncement} from './engine/scenario_data.mjs'
+          import {scenarioTemplate} from './engine/scenario_templates.mjs'
+          import {readFileSync,readdirSync} from 'node:fs'
+          const first={format:'age-of-nukes-scenario',version:1,name:'Legacy parity',template:{map:'sapphire-coast',size:'small',seed:42},rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},seats:[{civ:'builtin:france',team:1,color:0,bot:false,stock:null,era:null},{civ:'builtin:united-states',team:2,color:1,bot:false,stock:null,era:null}],terrain:[],resources:[]}
+          const rows=[first]
+          for(let v=2;v<=6;v++){
+           const s=scenarioTemplate('balanced-two-townships').scenario;s.version=v
+           if(v>=3)s.units=s.units.map(r=>[...r,null])
+           if(v>=4){s.sites=s.sites.map(r=>[...r,0]);s.berths=[]}
+           if(v>=6)s.surfaces=[[10,10,2,'snow']]
+           rows.push(s)
+          }
+          const snapshots=rows.map(s=>{const p=canonicalScenario(s);return [p.canonical,p.hash,scenarioAnnouncement(p.hash,s.version)]})
+          for(const name of readdirSync('tools').filter(x=>/^scenario.*example.*\.json$/.test(x)).sort()){
+           const raw=readFileSync('tools/'+name,'utf8'),d=JSON.parse(raw)
+           if(d.format==='age-of-nukes-scenario'&&d.version<=6){const p=canonicalScenario(raw);snapshots.push([name,p.canonical,p.hash])}
+           else if(d.format==='age-of-nukes-scenario-triggers'&&d.version===2){const p=canonicalScenarioTriggers(raw,2,2,184);snapshots.push([name,p.canonical,p.hash])}
+          }
+          console.log(JSON.stringify(snapshots))
+          JS
+          for d in baseline current; do
+            cp "$RUNNER_TEMP/parity.mjs" "$d/qa-old-parity.mjs"
+            (cd "$d" && node qa-old-parity.mjs) > "$RUNNER_TEMP/$d.json"
+          done
+          cmp "$RUNNER_TEMP/baseline.json" "$RUNNER_TEMP/current.json"
+          echo 'Pass: exact legacy V1–V6 canonical bytes, digest, marker and old example documents parity'
+      - name: Actual new V7 flow and legacy engine regressions
+        working-directory: current
+        run: |
+          set -euo pipefail
+          for t in scenario_v7_trigger_flow_test scenario_data_test scenario_triggers_test scenario_v2_test scenario_v4_test scenario_v5_regions_test scenario_v6_surface_test scenario_region_copy_test scenario_move_region_test scenario_paste_region_test scenario_lint_test scenario_v6_legacy_compare; do
+            echo "RUN $t"
+            timeout 180s node "tools/$t.mjs" > "$RUNNER_TEMP/$t.log" 2>&1 || { cat "$RUNNER_TEMP/$t.log"; exit 1; }
+            tail -5 "$RUNNER_TEMP/$t.log"
+          done
