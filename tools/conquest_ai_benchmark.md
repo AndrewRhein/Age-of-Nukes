@@ -34,7 +34,7 @@ Default samples every 300 ticks (30 simulated seconds). Use tick 0, the initial 
 
 ## Actual repeated baseline results
 
-9 cases completed so far; remaining extended cases are in progress; no conclusions attributed to unrun cases.
+All 16 cases completed: 12 default repeated windows and four additional short repeated comparisons.
 
 Each row pairs equal seeds/settings with the other indicated difficulty. Counts are across seats; peak column sums individual lifetime peaks (not a simultaneous total). Low-stock and full-cap percentages use exact live-seat ticks; idle is sampled. F/T/S workers are actual gross unloads. All values are fictional game counters.
 
@@ -45,6 +45,13 @@ Each row pairs equal seeds/settings with the other indicated difficulty. Counts 
 | coast Hard | 3600 | 158 | 390 | 3110/1077.5/1757.5 | 2.9/11.3/10.1 | 11.1 | 64.0 | 5.9 | 0 | 2 / not ended |
 | heartland Peaceful | 7200 | 116 | 754 | 9165/5227.5/7422.5 | 0.3/20.6/15.6 | 76.8 | 73.0 | 12.2 | 0 | 2 / not ended |
 | heartland Normal | 7200 | 116 | 507 | 9195/4885/6897.5 | 1.6/4.7/24.6 | 76.8 | 75.4 | 10.4 | 0 | 2 / not ended |
+| heartland Hard | 7200 | 168 | 602 | 11894.375/6107.5/9675 | 7.3/34.3/19.8 | 53.0 | 64.2 | 8.3 | 0 | 2 / not ended |
+| islands Peaceful | 3600 | 232 | 810 | 4970/2112.5/4112.5 | 1.8/13.9/10.3 | 48.0 | 67.0 | 10.6 | 0 | 4 / not ended |
+| islands Normal | 3600 | 230 | 875 | 4635/2180/4327.5 | 12.1/20.7/19.4 | 48.0 | 66.8 | 14.0 | 0 | 4 / not ended |
+| islands Hard | 3600 | 267 | 848 | 5137.5/2565/4325 | 14.4/24.6/11.0 | 26.7 | 63.2 | 19.1 | 0 | 4 / not ended |
+| alpine Peaceful | 1800 | 375 | 1621 | 2590/1207.5/1575 | 0.0/0.0/0.2 | 25.0 | 62.0 | 18.6 | 0 | 12 / not ended |
+| alpine Normal | 1800 | 375 | 1621 | 2590/1207.5/1575 | 0.0/0.0/0.2 | 25.0 | 62.0 | 18.6 | 0 | 12 / not ended |
+| alpine Hard | 1800 | 388 | 1601 | 3175/1075/2152.5 | 0.0/0.0/0.0 | 20.0 | 57.7 | 13.9 | 0 | 12 / not ended |
 | islands Normal | 1200 | 99 | 459 | 367.5/227.5/122.5 | 0.0/0.0/0.0 | 25.0 | 53.0 | 17.0 | 0 | 4 / not ended |
 | islands Hard | 1200 | 99 | 459 | 385/227.5/105 | 0.0/0.0/0.0 | 25.0 | 53.7 | 22.0 | 0 | 4 / not ended |
 | alpine Normal | 1200 | 265 | 1351 | 1172.5/805/367.5 | 0.0/0.0/0.3 | 31.0 | 55.1 | 27.9 | 0 | 12 / not ended |
@@ -57,6 +64,13 @@ Each row pairs equal seeds/settings with the other indicated difficulty. Counts 
 | coast Hard | 3600 | 163/56.5/129.5/5741/709 | 155 | 2 | 0.6/0.0 | 3.2 | 8fc7ae1f0d7acd56 |
 | heartland Peaceful | 7200 | 555/408.5/458.5/12086/3521 | 100 | 2 | 0.1/0.0 | 3.6 | c0b1e03981388882 |
 | heartland Normal | 7200 | 823/853/143.5/12498/3499 | 100 | 2 | 0.0/0.0 | 4.8 | cbcfb07133e92d41 |
+| heartland Hard | 7200 | 736.375/250.5/201/10887/603 | 159 | 2 | 0.1/0.0 | 4.7 | 70b2f36f1c1a7a8f |
+| islands Peaceful | 3600 | 1960/160.5/692.5/13017/5474 | 207 | 4 | 0.2/0.0 | 5.8 | 781cbd9df4753304 |
+| islands Normal | 3600 | 321/127/291.5/11882/5716 | 212 | 4 | 0.1/0.0 | 4.4 | 8eb3f8edc62ed8e6 |
+| islands Hard | 3600 | 222.5/205/336/13744/4004 | 256 | 4 | 0.3/0.0 | 3.8 | 3d5f3546754883df |
+| alpine Peaceful | 1800 | 13596/16387.5/5432/22438/45732 | 291 | 3 | 0.1/0.0 | 3.1 | 5682298fc8a60923 |
+| alpine Normal | 1800 | 13596/16387.5/5388/22395/45732 | 291 | 3 | 0.1/0.0 | 3.1 | 6b0e20c72b318fb4 |
+| alpine Hard | 1800 | 8318/13069/3104.5/21573/41366 | 312 | 9 | 0.3/0.0 | 3.4 | 01e8849367c91a11 |
 | islands Normal | 1200 | 8096.5/6555.5/2449.5/6366/15776 | 71 | 0 | 0.2/0.0 | 1.6 | 518489fa0219f1b8 |
 | islands Hard | 1200 | 7643/6375.5/2658/6622/15883 | 75 | 0 | 0.2/0.0 | 1.6 | 553b7aae561664e5 |
 | alpine Normal | 1200 | 26479.5/28896/12041.5/20291/41093 | 180 | 0 | 0.2/0.0 | 1.9 | b52527426b940dc1 |
@@ -69,16 +83,53 @@ Wall runtimes (two independent Worlds each, local cloud Node 24.24.0, elapsed wa
 - coast Hard 3600 ticks; 52371 ms wall (repeat)
 - heartland Peaceful 7200 ticks; 165838 ms wall (repeat)
 - heartland Normal 7200 ticks; 181295 ms wall (repeat)
+- heartland Hard 7200 ticks; 176351 ms wall (repeat)
+- islands Peaceful 3600 ticks; 110602 ms wall (repeat)
+- islands Normal 3600 ticks; 122917 ms wall (repeat)
+- islands Hard 3600 ticks; 113145 ms wall (repeat)
+- alpine Peaceful 1800 ticks; 113661 ms wall (repeat)
+- alpine Normal 1800 ticks; 132999 ms wall (repeat)
+- alpine Hard 1800 ticks; 126115 ms wall (repeat)
 - islands Normal 1200 ticks; 18726 ms wall (repeat)
 - islands Hard 1200 ticks; 26525 ms wall (repeat)
 - alpine Normal 1200 ticks; 84833 ms wall (repeat)
 - alpine Hard 1200 ticks; 73387 ms wall (repeat)
 
 
-## Measured next-task ranking (checkpoint)
+## Reached phase samples
 
-1. **#570, civilian resource mix/reachable reassignment.** On Coast at 3600 ticks Hard has 158 workers vs Normal 105, but actual Timber unloads 1077.5 vs 1245, Timber low-stock pressure 11.3% vs 5.0% and Steel low-stock 10.1% vs 5.7% of live-seat ticks (all currencies fictional). On Alpine at 1200 ticks Hard has 300 vs 265 workers yet Timber unloads 682.5 vs 805. Hard has 35 additional workers, but timber receipts are lower; large early opening stock means no actual shortage yet on that short map. Islands at 1200 ticks has 99 workers on both levels and equal Timber unloads 227.5. Read-only source audit in `engine/city.mjs` confirms the existing bounded alternate-resource / connected-component transfer path excludes Conquest; its legacy fallback can return after the first unavailable worker/site while other eligible work remains. This is a plausible testable reason, not proven causation. Next candidate: narrowly scoped civil-job reallocation for Hard Conquest, preserve loaded/queued/ongoing labor, use the existing legal reachable work-site checks, compare paid receipts, shortage, sample retask/churn and CPU against all unchanged controls. No product changes in this draft.
-2. **#579, housing/production capacity (map-sensitive).** Islands' early full-pop live pressure is 22.0% Hard vs 17.0% Normal, despite no observed low-50 stock or rejected pay, while Coast/Alpine full-cap pressure is lower on Hard than Normal. Inspect legal completed/pending housing and affordable queue opportunities before making a change; no justification for across-the-board capacity inflation. Idle production percentages are descriptive, not proof that every idle producer should be used.
-3. **#571, reserve discipline and #573 opening growth: defer behind #570.** No observed failed normal-pay calls in these completed paired windows. This does not prove reserves never block an order before it reaches pay. Hard government-idle observations are lower on Coast (11.1% vs 41.7%) and Alpine (26.2% vs 31.0%), and both profiles already grew workers from the normal opening. Improving the resource assignment of these existing workers has stronger evidence than indiscriminate queue expansion or repeated-payment changes. No broader competitive win-rate or tactical conclusions from these windows; further extended trials continue.
+Actual Normal/Hard game checkpoints (the final budget is not necessarily the end of a match). All columns aggregate live seat samples at that tick. Timber delivered is cumulative actual unloads, rather than available stock.
 
-These interim results identify the next controlled civilian experiment, not a guarantee that the proposed change will improve all maps. Do not change hidden visibility, game costs, art, roster, or lower-difficulty behavior.
+| Case / difficulty | Tick | Workers | Timber stock | Cumulative timber unloads | Current pop / cap |
+|---|---:|---:|---:|---:|---|
+| coast Normal | 600 | 34 | 5380 | 35 | 164 / 204 |
+| coast Normal | 1200 | 47 | 2166 | 175 | 223 / 252 |
+| coast Normal | 3600 | 105 | 175 | 1245 | 296 / 476 |
+| coast Hard | 600 | 34 | 5280 | 35 | 164 / 204 |
+| coast Hard | 1200 | 49 | 2236.5 | 192.5 | 217 / 252 |
+| coast Hard | 3600 | 158 | 56.5 | 1077.5 | 390 / 492 |
+| heartland Normal | 600 | 34 | 6592.5 | 52.5 | 166 / 204 |
+| heartland Normal | 1200 | 39 | 2941.5 | 157.5 | 207 / 228 |
+| heartland Normal | 7200 | 116 | 853 | 4885 | 507 / 708 |
+| heartland Hard | 600 | 34 | 6592.5 | 52.5 | 168 / 204 |
+| heartland Hard | 1200 | 43 | 2941.5 | 157.5 | 207 / 228 |
+| heartland Hard | 7200 | 168 | 250.5 | 6107.5 | 602 / 756 |
+| islands Normal | 600 | 68 | 12168 | 70 | 322 / 408 |
+| islands Normal | 1200 | 99 | 6555.5 | 227.5 | 459 / 528 |
+| islands Normal | 3600 | 230 | 127 | 2180 | 853 / 1048 |
+| islands Hard | 600 | 68 | 11868 | 70 | 326 / 408 |
+| islands Hard | 1200 | 99 | 6375.5 | 227.5 | 459 / 528 |
+| islands Hard | 3600 | 267 | 205 | 2565 | 828 / 1046 |
+| alpine Normal | 600 | 204 | 36741.5 | 227.5 | 1004 / 1272 |
+| alpine Normal | 1200 | 265 | 28896 | 805 | 1351 / 1546 |
+| alpine Normal | 1800 | 375 | 16387.5 | 1207.5 | 1621 / 1820 |
+| alpine Hard | 600 | 204 | 36755 | 175 | 1006 / 1272 |
+| alpine Hard | 1200 | 300 | 26628.5 | 682.5 | 1376 / 1546 |
+| alpine Hard | 1800 | 388 | 13069 | 1075 | 1583 / 1766 |
+
+## Measured next-task ranking
+
+1. **#579, inspect housing/queue capacity separately first.** Islands Hard is full for 22.0% vs 17.0% Normal in the 1200-tick opening, and 19.1% vs 14.0% in the 3600-tick window. At the opening the gross stock remains above 50 and no normal pay fails; later resource pressure coexists. This merits a capacity-planning audit, not automatic housing inflation. Coast/Heartland/Alpine Hard all have lower full-cap pressure than Normal; any later change needs map-sensitive evidence.
+2. **#570, resource pressure persists but assignment mechanism must be validated.** Coast Hard has 50.5% more workers than Normal but 13.5% less actual timber delivered, and low timber for 11.3% vs 5.0% of living ticks. Alpine Hard has 3.5% more final workers yet 11.0% less timber delivered at 1800 ticks. Heartland Hard delivers 25.0% more timber but is below 50 for 34.3% vs 4.7% of live ticks, reinforcing that supply and paid demand must both be considered. The Standard connected-component worker reassignment path excludes Conquest; that is a possible cause, not proof. See controlled experiments separately. Do not enable an aggressive reassignment or assume all workers should gather one resource.
+3. **#571, reserve discipline and #573 early growth: defer behind evidence-rich separate audit.** No observed failed normal-pay calls in these completed windows. This does not prove planning prechecks never prevent an order reaching pay. Hard government-idle observations are consistently lower in the full Coast, Heartland, Islands and Alpine windows; both difficulties grow workers from the normal opening. Idle producers may be deliberately idle; broad queue expansion and spending changes are not justified by these observations.
+4. **Extended outcomes are still unmeasured.** All 16 games were censored at their tick budget with living seats and no declared winner; longest reached 7200 ticks (12 simulated minutes). No competitive win-rate or highest-population full-match claim; no tactical assessment. Actual high-population smoke at legal cap 2000 was only an opening test. A future benchmark should extend selected cases at larger budgets and more seeds before assessing full game quality.
