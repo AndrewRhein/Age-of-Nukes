@@ -3,7 +3,7 @@ import {liveConstructionReason} from './roster.mjs'
 import {barrier,lineQuote} from './barriers.mjs'
 import {quote,point,refresh} from './oil.mjs'
 import {housingKind,housingPlanner,housingQuote} from './housing_planner.mjs'
-import {unifiedRoads,infrastructureQuote} from './infrastructure.mjs'
+import {unifiedRoads,infrastructureQuote,unfinishedRoadSections} from './infrastructure.mjs'
 
 // Read-only inputs for the normal site, road, gate, wall and pipe rules.
 // Use the last published frame, even while a late command is being replayed.
@@ -126,11 +126,17 @@ export class PlacementView{
    result=housingQuote(this,k,start,x,y,N,this.players[this.seat])
    for(const spot of result.spots)this.footprint(this.snap(k,spot.x,spot.y),j=>{if(hidden(j))uncertain=true})
   }else if(k==='road'&&this.unifiedRoads){
-   result=infrastructureQuote(this,this.seat,start,end,N)
    uncertain=hidden(start||end)||hidden(end)
-   // Each two-by-two plate must be fully observed. Missing sight is an
-   // estimate only; do not query live hidden buildings or occupants.
+   // Include rejected bends, endpoint candidates and detour probes, not
+   // only the chosen visible route. All reads remain on this detached
+   // owner-filtered frame; only the estimate bit is reported.
+   result=infrastructureQuote(this,this.seat,start,end,N,j=>{if(hidden(j))uncertain=true})
+   // Keep the final footprint check for the displayed route.
    for(const j of result.path)this.footprint(this.snap('road',j%N,Math.floor(j/N)),tile=>{if(hidden(tile))uncertain=true})
+   // Only already observed, live, owned road/bridge plans count. The quote
+   // still buys new segments only; this is a local resume hint, not a job.
+   const unfinished=unfinishedRoadSections(this,this.seat,result.path)
+   if(unfinished)result.unfinishedCount=unfinished
   }else if(k==='pipe'||barrier(k)||k==='road'){
    result=k==='pipe'?quote(this,this.seat,start,end):lineQuote(this,this.seat,k,start,end,N)
    if(k==='pipe'&&result.route.length)result.pipeline=this.pipeline(result.route)

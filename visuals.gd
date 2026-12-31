@@ -1263,9 +1263,15 @@ func update(u,dt,time,instant=false):
  if d.get("sub",false):
   if rig.has("hatch"):rig.hatch.advance(dt)
   var submerged=u.size()>34 and u[34] and u[34].submerged
-  rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
-  b.position.y=-model.dive*model.s*rig.prog
-  rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
+  # The ocean and land share an opaque field plane at y=-.025. A
+  # physical descent hides the model behind that plane (including in rivers).
+  # Keep the waterline mesh anchored and express depth with its existing
+  # underwater shader; the simulation still controls whether a row is visible.
+  var depth=1. if submerged else 0.
+  rig.prog=depth if instant or rig.first else move_toward(rig.prog,depth,dt*2.9)
+  b.position.y=0.
+  for part in rig.parts:
+   part.material_override.set_shader_parameter("depth_mix",rig.prog)
  if arriving and not d.get("air",false):
   Arrivals.lower(rig,maxf(0.,fx.clock-u[37]*.1),fx,d.get("sea",false))
  if rig.has("shadow"):

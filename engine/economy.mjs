@@ -279,9 +279,7 @@ function patchClaims(w,u){
  }
  if(!index.rows&&++index.queries<=SCAN_FIRST)return claimsFor(w,u.i,new Set([u]))
  index=currentClaimIndex(w)
- const memo=new Map()
  return {get(id){
-  if(memo.has(id))return memo.get(id)
   let count=0
   const bucket=index.buckets.get(id)
   if(bucket)for(const [v,n] of bucket){
@@ -290,7 +288,6 @@ function patchClaims(w,u){
    // task since the index was built. Only source membership is cached.
    if(v!==u&&v.i===u.i&&v.k==='worker'&&v.hp>0&&v.task&&v.source===id)count+=n
   }
-  memo.set(id,count)
   return count
  }}
 }
