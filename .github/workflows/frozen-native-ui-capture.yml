@@ -1,0 +1,117 @@
+name: Frozen native UI screenshots (isolated QA)
+on:
+  push:
+    branches: ['qa/frozen-native-ui-capture-5b37']
+permissions:
+  contents: read
+jobs:
+  native-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5b37fba0d64cc76ea1ae225469ee9b853215b46d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and graphical tools
+        run: |
+          set -e
+          test "$(git rev-parse HEAD)" = 5b37fba0d64cc76ea1ae225469ee9b853215b46d
+          echo "$(git rev-parse HEAD)"
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Restore verified existing art bake cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-none
+          restore-keys: art-
+      - name: Build existing assets and import
+        env:
+          CIVS: none
+        run: |
+          set -e
+          npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+          node tools/bake.mjs
+          ln -sf /tmp/Godot_v4.8-stable_linux.x86_64 /tmp/godot
+          PATH=/tmp:$PATH node tools/import_art.mjs
+      - name: Capture real native UI, no synthetic drawing
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -e
+          mkdir -p /tmp/frozen-ui
+          printf '%s\n' "$(git rev-parse HEAD)" > /tmp/frozen-ui/source-sha.txt
+          cat > tools/ui_capture_qa.gd <<'GDSCRIPT'
+          extends SceneTree
+          var game
+          func _initialize():call_deferred("run")
+          func settle():
+           for i in 8:await process_frame
+           await RenderingServer.frame_post_draw
+          func save(name):
+           await settle()
+           var im=root.get_texture().get_image()
+           assert(im!=null and im.get_width()>=1280 and im.get_height()>=720)
+           assert(im.save_png("/tmp/frozen-ui/"+name+".png")==OK)
+           print("Captured actual root viewport: "+name+" "+str(im.get_size()))
+          func until(cond,seconds=20.0):
+           var stop=Time.get_ticks_msec()+int(seconds*1000)
+           while not cond.call() and Time.get_ticks_msec()<stop:await process_frame
+           return cond.call()
+          func run():
+           root.size=Vector2i(1600,900)
+           game=load("res://main.tscn").instantiate()
+           root.add_child(game)
+           assert(await until(func():return game.page=="setup" and game.ready_net,35.0))
+           game.sound=false
+           game.open_local_playtest_panel()
+           assert(is_instance_valid(game.local_playtest_panel))
+           await save("01-match-customization")
+           game.close_local_playtest_panel()
+           await settle()
+           game.open_guide(0,false)
+           var guide=game.guide
+           await settle()
+           guide.search.text="crop rotation"
+           guide.search.text_changed.emit("crop rotation")
+           await settle()
+           assert(not guide.visible_keys.is_empty())
+           guide.inspect_first_match()
+           await save("02-research-guide")
+           guide.queue_free()
+           await settle()
+           game.open_scenario_editor()
+           var editor=game.scenario_editor
+           assert(is_instance_valid(editor))
+           await settle()
+           assert(await until(func():return editor.is_valid(),35.0))
+           editor.new_draft(5)
+           var config=editor.model.config.duplicate(true)
+           config.name="River valley workshop"
+           config.template.map="river-valley"
+           editor.change_config(config,true)
+           editor.name_box.text=config.name
+           editor.validate_now()
+           assert(await until(func():return editor.is_valid(),35.0))
+           await settle()
+           assert(editor.map_canvas.base_texture!=null)
+           await save("03-scenario-builder")
+           quit(0)
+          GDSCRIPT
+          timeout 180 xvfb-run -a -s '-screen 0 1600x900x24' /tmp/Godot_v4.8-stable_linux.x86_64 --path . --resolution 1600x900 --script tools/ui_capture_qa.gd -- --test=setup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen-ui-5b37-native
+          path: /tmp/frozen-ui
+          if-no-files-found: error
+          retention-days: 3
