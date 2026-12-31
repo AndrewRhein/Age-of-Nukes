@@ -7,12 +7,13 @@ import {civs} from './civs.mjs'
 import {POPS,MINUTES,VICTORIES,encodeAuthoredSetup as encodeRoom,roomToken,ROOM_TITLE_LIMIT} from './lobby.mjs'
 import {canonicalTriggers} from './scenario_triggers.mjs'
 
-export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4, VERSION5=5
+export const FORMAT='age-of-nukes-scenario', VERSION=1, VERSION2=2, VERSION3=3, VERSION4=4, VERSION5=5, VERSION6=6
 export const MAX_BYTES=512*1024,MAX_RUNS=16384,MAX_CELLS=65536,MAX_RESOURCES=2048,MAX_REMOVALS=4096,MAX_SITES=1024,MAX_UNITS=4096,MAX_BERTHS=1024
 export const MAP_KEYS=Object.freeze(['sapphire-coast','pine-inlet','sunset-basin','great-desert','desert-oasis','dune-sea','islands','team-islands','four-lakes','ring-basin','crossroads','heartland','river-valley','alpine-pass'])
 export const SIZE_KEYS=Object.freeze(['small','medium','large','huge','vast','colossal'])
 export const BUILTIN_KEYS=Object.freeze(['france','united-states','germany','united-kingdom','russia','israel','iran','china','japan'])
 export const BRUSHES=Object.freeze({land:3,water:-1,'deep-water':-3})
+export const SURFACES=Object.freeze(['grass','dead_grass','desert','snow'])
 export const RESOURCES=Object.freeze({food:0,timber:1,steel:2})
 export const V2_RESOURCES=Object.freeze({...RESOURCES,oil:3})
 export const CIVILIAN_SITES=Object.freeze(['home','flats','office','farm','field','lumber','mine','market','townCenter','university','oil','refinery','hospital','road','bridge','port'])
@@ -80,8 +81,8 @@ export function civKey(id){
  return id<builtIn?'builtin:'+BUILTIN_KEYS[id]:'custom:'+civs[id-builtIn].key
 }
 export function canonicalScenarioTriggers(input,seats,version=VERSION4,n=null){
- if(![VERSION2,VERSION3,VERSION4,VERSION5].includes(version))fail('Unsupported scenario trigger context version.')
- const checked=canonicalTriggers(input,seats,{allowRegions:version===VERSION5,mapEdge:n})
+ if(![VERSION2,VERSION3,VERSION4,VERSION5,VERSION6].includes(version))fail('Unsupported scenario trigger context version.')
+ const checked=canonicalTriggers(input,seats,{allowRegions:version>=VERSION5,mapEdge:n})
  noDuplicateKeys(input)
  return checked
 }
@@ -99,9 +100,9 @@ export function canonicalScenario(input){
  }
  if(!plain(raw))fail('Scenario must be a JSON object.')
  if(raw.format!==FORMAT)fail('Not an Age of Nukes scenario.')
- if(![VERSION,VERSION2,VERSION3,VERSION4,VERSION5].includes(raw.version))fail('Unsupported scenario version.')
- const v2=raw.version>=VERSION2,v3=raw.version>=VERSION3,v4=raw.version>=VERSION4
- keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[],...v4?['berths']:[]],'Scenario')
+ if(![VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6].includes(raw.version))fail('Unsupported scenario version.')
+ const v2=raw.version>=VERSION2,v3=raw.version>=VERSION3,v4=raw.version>=VERSION4,v6=raw.version>=VERSION6
+ keys(raw,['format','version','name','template','rules','seats','terrain','resources',...v2?['description','tags','removals','sites','units','triggers']:[],...v4?['berths']:[],...v6?['surfaces']:[]],'Scenario')
  const name=textOK(raw.name,80,'scenario name')
  let metadata={}
  if(v2){
@@ -222,11 +223,41 @@ export function canonicalScenario(input){
    authored.berths=berths
   }
  }
- const scenario={format:FORMAT,version:raw.version,name,...metadata,template,rules,seats,terrain:merged,resources,...authored}
+ const surfaces=v6?canonicalSurfaces(raw.surfaces,n):null
+ const scenario={format:FORMAT,version:raw.version,name,...metadata,template,rules,seats,terrain:merged,resources,...authored,...v6?{surfaces}:{}}
  const canonical=JSON.stringify(scenario)
  if(Buffer.byteLength(canonical,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB.')
  const hash=createHash('sha256').update(canonical).digest('hex')
  return {scenario,canonical,hash,n}
+}
+// Appearance is independent of the gameplay terrain. Default cells are
+// represented by absence; four stable material IDs have fixed R8 codes.
+export function canonicalSurfaces(input,n){
+ if(!Array.isArray(input)||input.length>MAX_RUNS)fail('Too many or missing surface runs.')
+ let cells=0
+ const rows=input.map(row=>{
+  if(!Array.isArray(row)||row.length!==4)fail('A surface run needs x, y, length and appearance.')
+  const x=whole(row[0],0,n-1,'Surface x'),y=whole(row[1],0,n-1,'Surface y'),length=whole(row[2],1,n-x,'Surface run length'),surface=choice(row[3],SURFACES,'surface appearance')
+  cells+=length;if(cells>n*n)fail('Surface painting exceeds the actual map area.')
+  return [x,y,length,surface]
+ }).sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+ const merged=[]
+ for(const row of rows){
+  const last=merged.at(-1)
+  if(last&&last[1]===row[1]){
+   const end=last[0]+last[2]
+   if(row[0]<end)fail('Surface runs overlap.')
+   if(row[0]===end&&last[3]===row[3]){last[2]+=row[2];continue}
+  }
+  merged.push(row)
+ }
+ return merged
+}
+export function surfaceBytes(s,n){
+ if(s?.version!==VERSION6||!s.surfaces.length)return null
+ const bytes=new Uint8Array(n*n)
+ for(const [x,y,length,k] of s.surfaces)bytes.fill(SURFACES.indexOf(k)+1,x+y*n,x+y*n+length)
+ return bytes
 }
 export const scenarioHumans=s=>s.seats.filter(p=>!p.bot).length
 export const scenarioOptions=s=>({map:MAP_KEYS.indexOf(s.template.map),size:SIZE_KEYS.indexOf(s.template.size),mode:0,...s.rules,cheats:false,
@@ -296,11 +327,11 @@ export function readScenarioTitle(title,build,civMark=''){
  if(end<0||!(/^[A-Za-z0-9_-]{27}$/).test(prefix)||Buffer.from(prefix,'base64url').length!==20||Buffer.from(prefix,'base64url').toString('base64url')!==prefix||!name||name.trim()!==name)return null
  return {prefix,name}
 }
-export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3,VERSION4,VERSION5],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
+export const scenarioAnnouncement=(hash,version=VERSION)=>'!scenario-v'+choice(version,[VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6],'scenario version')+' '+(HASH.test(hash)?hash:fail('Invalid scenario digest.'))
 export function announcedHash(chat,prefix,version=VERSION){
  const hashes=new Set()
  for(const line of Array.isArray(chat)?chat:[]){
-  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([12345]) ([a-f0-9]{64})$/)
+  const m=typeof line==='string'&&line.match(/^.*: !scenario-v([123456]) ([a-f0-9]{64})$/)
   if(m&&Number(m[1])===version&&hashPrefix(m[2])===prefix)hashes.add(m[2])
  }
  if(hashes.size>1)fail('Conflicting full scenario digests were announced. Rehost the room.')

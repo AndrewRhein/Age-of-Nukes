@@ -8,7 +8,7 @@ signal apply_requested(revision:int)
 signal repeat_requested(revision:int)
 const PreviewMap=preload("res://scenario_preview_image.gd")
 const TRANSFORMS=["copy","mirror-x","mirror-y","rotate-180","rotate-90","rotate-270"]
-const LAYERS=["terrain","resources","civilian-sites","civilian-units"]
+const LAYERS=["terrain","resources","civilian-sites","civilian-units","surfaces"]
 const GOLD=Color("edc889")
 const FADE=Color("a2b7bf")
 const WARN=Color("f1ae70")
@@ -22,7 +22,7 @@ var has_source=false
 var has_target=false
 var transform="copy"
 var terrain_mode="overlay"
-var layers={"terrain":true,"resources":false,"civilian-sites":false,"civilian-units":false}
+var layers={"terrain":true,"resources":false,"civilian-sites":false,"civilian-units":false,"surfaces":false}
 var seat_map={}
 var revision=0
 var pending=-1
@@ -73,7 +73,7 @@ func build():
  transform_picker.item_selected.connect(func(i):transform=TRANSFORMS[i];invalidate())
  label(self,"4 · Authored layers",14,GOLD)
  for i in LAYERS.size():
-  var k=LAYERS[i];var toggle=CheckButton.new();toggle.text=["Terrain paint","Neutral additions","Civilian sites","Civilian units"][i];toggle.button_pressed=layers[k];add_child(toggle);layer_buttons[k]=toggle
+  var k=LAYERS[i];var toggle=CheckButton.new();toggle.text=["Terrain paint","Neutral additions","Civilian sites","Civilian units","Ground appearance"][i];toggle.button_pressed=layers[k];add_child(toggle);layer_buttons[k]=toggle
   toggle.toggled.connect(func(v):layers[k]=v;invalidate())
  terrain_picker=OptionButton.new();terrain_picker.fit_to_longest_item=false;add_child(terrain_picker)
  terrain_picker.add_item("Overlay: keep other target paint");terrain_picker.add_item("Replace: clear uncovered target paint")
@@ -103,6 +103,7 @@ func setup(next:Dictionary):
   has_source=false;has_target=false;source=Rect2i(0,0,1,1);target=Vector2i.ZERO
  if int(context.get("version",1))<2:
   layers["civilian-sites"]=false;layers["civilian-units"]=false
+ if int(context.get("version",1))<6:layers["surfaces"]=false
  if old_hash!=context.get("hash","") or old_edge!=edge or old_version!=context.get("version",1):
   revision+=1;pending=-1;accepted=-1;accepted_hash="";image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  if old_owners!=context.get("owners",[]) or old_names!=context.get("seat_names",[]) or old_version!=context.get("version",1):rebuild_mapping()
@@ -111,7 +112,8 @@ func setup(next:Dictionary):
  for s in target_fields:s.max_value=edge-1
  for k in LAYERS:
   layer_buttons[k].set_pressed_no_signal(layers[k])
-  layer_buttons[k].disabled=context.get("locked",false) or str(k).begins_with("civilian-") and int(context.get("version",1))<2
+  layer_buttons[k].visible=k!="surfaces" or int(context.get("version",1))>=6
+  layer_buttons[k].disabled=context.get("locked",false) or str(k).begins_with("civilian-") and int(context.get("version",1))<2 or k=="surfaces" and int(context.get("version",1))<6
  updating=false
  update_fields();refresh()
 func update_fields():
@@ -137,7 +139,7 @@ func destination_rect():
  var swapped=transform in ["rotate-90","rotate-270"]
  return Rect2i(target,Vector2i(source.size.y,source.size.x) if swapped else source.size)
 func active_layers():
- return LAYERS.filter(func(k):return layers[k])
+ return LAYERS.filter(func(k):return layers.get(k,false))
 func rebuild_mapping():
  if not built:return
  for c in remap_rows.get_children():remap_rows.remove_child(c);c.queue_free()
@@ -184,7 +186,7 @@ func restore_repeat(intent:Dictionary):
  if not fixed is Rect2i or fixed.size.x<1 or fixed.size.y<1 or not map.encloses(fixed) or not intent.get("transform","") in TRANSFORMS:return false
  source=fixed;has_source=true;target=Vector2i.ZERO;has_target=false
  transform=intent.transform;terrain_mode=intent.terrain_mode
- layers=intent.layers.duplicate(true);seat_map=intent.seat_map.duplicate(true)
+ layers=intent.layers.duplicate(true);layers["surfaces"]=layers.get("surfaces",false) and int(context.get("version",1))>=6;seat_map=intent.seat_map.duplicate(true)
  transform_picker.select(TRANSFORMS.find(transform));terrain_picker.select(1 if terrain_mode=="replace" else 0)
  for k in LAYERS:layer_buttons[k].set_pressed_no_signal(layers[k])
  update_fields();invalidate()
@@ -195,7 +197,7 @@ func operation():
  var mappings=[]
  if layers["civilian-sites"] or layers["civilian-units"]:
   for seat in context.get("owners",[]):mappings.append([int(seat),int(seat_map[seat])])
- return {"op":"copy_region","source":[source.position.x,source.position.y,source.size.x,source.size.y],"destination":[target.x,target.y],"transform":transform,"layers":active_layers(),"terrainMode":terrain_mode if layers.terrain else null,"seatMap":mappings}
+ return {"op":"copy_region","source":[source.position.x,source.position.y,source.size.x,source.size.y],"destination":[target.x,target.y],"transform":transform,"layers":active_layers(),"terrainMode":terrain_mode if layers.terrain or layers.surfaces else null,"seatMap":mappings}
 func invalidate():
  revision+=1;pending=-1;accepted=-1;accepted_hash="";image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  changed.emit();refresh()
@@ -205,7 +207,7 @@ func refresh():
  source_button.disabled=locked or int(context.get("edge",0))<1
  target_button.disabled=source_button.disabled or not has_source
  for s in source_fields+target_fields:s.editable=not locked
- transform_picker.disabled=locked;terrain_picker.disabled=locked or not layers.terrain
+ transform_picker.disabled=locked;terrain_picker.disabled=locked or not (layers.terrain or layers.surfaces)
  for p in remap_pickers.values():p.disabled=locked
  preview_button.disabled=operation().is_empty() or pending==revision
  apply_button.disabled=accepted!=revision or operation().is_empty()

@@ -1,6 +1,7 @@
 extends RefCounted
 # Local editor thumbnails only. Draw existing authoritative tile raster and
 # existing preview markers; never guess a footprint, unit position or rule.
+const Ground=preload("res://terrain.gd")
 const EDGE=288
 const LAND=Color("587c46")
 const WATER=Color("22628a")
@@ -68,11 +69,12 @@ static func rows(packet,key,limit):
  var a=packet.get(key,[])
  if not a is Array:return []
  return a if a.size()<=limit else a.slice(0,limit)
-static func terrain(raw,edge):
+static func terrain(raw,edge,surface=PackedByteArray()):
  if edge<1 or edge>512 or raw.size()!=edge*edge:return null
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
  for i in raw.size():
   var c=terrain_color(raw[i])
+  if raw[i]>=128 and surface.size()==raw.size() and surface[i]>0:c=Ground.appearance_color(surface[i],raw[i]<=150)
   pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
  var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
  if edge!=EDGE:img.resize(EDGE,EDGE,Image.INTERPOLATE_NEAREST)
@@ -116,7 +118,7 @@ static func highlight_locations(markers,edge,resource,sites,units,berths,delta):
     var p=point(row,5 if k=="authoredBerths" else 4,edge)
     if inside(p):delta[p]=maxi(5,int(delta.get(p,0)))
 static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary,palette:Array=[],prior:Dictionary={}):
- var img=terrain(raw,edge)
+ var img=terrain(raw,edge,Ground.surface_mask(packet,edge))
  if img==null:return {}
  var compared=int(prior.get("edge",0))==edge and prior.get("raw") is PackedByteArray and prior.raw.size()==raw.size()
  var changed_tiles=0;var delta={}
@@ -150,7 +152,7 @@ static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary
  var counts={"nodes":0,"oil":0,"sites":0,"units":0,"berths":0,"starts":0}
  # V5 named rectangles are direct canonical preview data, not guessed
  # object positions or private live dwell progress.
- if doc.get("version",0)==5 and packet.get("authoredRegions") is Array:
+ if doc.get("version",0)>=5 and packet.get("authoredRegions") is Array:
   counts.regions=0
   for region in rows(packet,"authoredRegions",16):
    if not region is Dictionary or not numeric(region.get("x")) or not numeric(region.get("y")) or not numeric(region.get("width")) or not numeric(region.get("height")):continue
