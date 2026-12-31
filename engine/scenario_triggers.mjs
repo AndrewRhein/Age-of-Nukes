@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto'
 export const FORMAT='age-of-nukes-scenario-triggers',VERSION=2,REGIONAL_VERSION=3,FLOW_VERSION=4
 export const LIMITS=Object.freeze({bytes:65536,objectives:16,triggers:32,conditionsPerTrigger:4,effectsPerTrigger:4,effects:64,grant:1000,seatGrants:5000,ticks:216000,stock:1000000,sites:2000,regions:16,regionUnits:2000})
 // Future flow documents have separate bounds; legacy limits are unchanged.
-export const FLOW_LIMITS=Object.freeze({maxFires:8,minCooldown:100,executedEffects:256})
+export const FLOW_LIMITS=Object.freeze({maxFires:8,minCooldown:100,executedEffects:256,counters:16,counterMagnitude:1000000})
+const COUNTER_OPS=['eq','gte','lte'],COUNTER_WRITES=['setCounter','addCounter'],NEUTRAL_EFFECTS=['message','complete','setTriggerEnabled',...COUNTER_WRITES]
 const RESOURCES=['food','timber','steel','oil','money']
 const REGION_UNITS=['worker','trade','fishing','cargo']
 const regionalUnit=(v,where)=>v==='any'||REGION_UNITS.includes(v)?v:fail(where,'expected an approved civilian unit kind or any')
@@ -40,9 +41,14 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
  if(typeof input!=='string'||Buffer.byteLength(input,'utf8')>LIMITS.bytes)fail('document',`expected JSON text no larger than ${LIMITS.bytes} bytes`)
  let raw;try{raw=JSON.parse(input)}catch{fail('document','invalid JSON')}
  const flow=raw?.version===FLOW_VERSION,regional=raw?.version===REGIONAL_VERSION||flow
- object(raw,'document',['format','version','objectives','triggers',...regional?['regions']:[]])
+ object(raw,'document',['format','version','objectives','triggers',...regional?['regions']:[]],flow?['counters']:[])
  if(raw.format!==FORMAT||raw.version!==VERSION&&!(raw.version===REGIONAL_VERSION&&allowRegions)&&!(flow&&allowRegions&&allowFlow))fail('document','unsupported trigger format/version')
- const objectiveIds=new Set(),triggerIds=new Set(),regionIds=new Set()
+ const objectiveIds=new Set(),triggerIds=new Set(),regionIds=new Set(),counterIds=new Set()
+ const counters=flow&&own(raw,'counters')?list(raw.counters,'counters',1,FLOW_LIMITS.counters).map((c,i)=>{
+  const at=`counters[${i}]`;object(c,at,['id','name','initial'])
+  return {id:unique(counterIds,id(c.id,at+'.id'),at),name:text(c.name,at+'.name',80),initial:integer(c.initial,at+'.initial',-FLOW_LIMITS.counterMagnitude,FLOW_LIMITS.counterMagnitude)}
+ }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0):null
+ const counter=(v,where)=>{const k=id(v,where);if(!counterIds.has(k))fail(where,`unknown counter ${k}`);return k}
  let regions=[]
  if(regional){
   integer(mapEdge,'mapEdge',184,448);if(mapEdge%8)fail('mapEdge','expected an actual map edge in whole tiles')
@@ -82,6 +88,11 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
     case 'stock':object(c,where,['kind','seat','resource','atLeast']);return {kind:'stock',seat:seat(c.seat,where+'.seat',seats),resource:resource(c.resource,where+'.resource'),atLeast:integer(c.atLeast,where+'.atLeast',1,LIMITS.stock)}
     case 'completedSite':object(c,where,['kind','seat','site','atLeast']);return {kind:'completedSite',seat:seat(c.seat,where+'.seat',seats),site:site(c.site,where+'.site'),atLeast:integer(c.atLeast,where+'.atLeast',1,LIMITS.sites)}
     case 'objectiveComplete':object(c,where,['kind','objective']);return {kind:'objectiveComplete',objective:objective(c.objective,where+'.objective')}
+    case 'counterCompare':{
+     if(!counters)fail(where,'named counters require declared V4 flow counters')
+     object(c,where,['kind','counter','operator','value']);if(!COUNTER_OPS.includes(c.operator))fail(where+'.operator','expected eq, gte or lte')
+     return {kind:'counterCompare',counter:counter(c.counter,where+'.counter'),operator:c.operator,value:integer(c.value,where+'.value',-FLOW_LIMITS.counterMagnitude,FLOW_LIMITS.counterMagnitude)}
+    }
     case 'civilianRegion':{
      if(!regional)fail(where,'civilian regions require trigger version 3 in scenario V5')
      object(c,where,['kind','seat','region','unit','atLeast','holdTicks'])
@@ -93,11 +104,13 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
   })
   if(when.length>1&&when.some(c=>c.kind==='start'))fail(at+'.when','start is a standalone first-tick condition')
   if(flow&&when.some(c=>c.kind==='start')&&(!initiallyEnabled||maxFires!==1))fail(at+'.when','start must be initially enabled and one-shot')
-  const effects=list(tr.effects,at+'.effects',1,LIMITS.effectsPerTrigger).map((e,j)=>{
+  const rawEffects=list(tr.effects,at+'.effects',1,LIMITS.effectsPerTrigger)
+  const counterRelated=when.some(c=>c.kind==='counterCompare')||rawEffects.some(e=>COUNTER_WRITES.includes(e?.kind))
+  const effects=rawEffects.map((e,j)=>{
    const where=`${at}.effects[${j}]`
    if(++totalEffects>LIMITS.effects)fail(where,'too many effects in document')
    if(!e||typeof e!=='object'||Array.isArray(e))fail(where,'expected an effect object')
-   if(flow&&maxFires>1&&!['message','complete','setTriggerEnabled'].includes(e.kind))fail(where,'repeat effects are limited to messages, objective completion and named activation')
+   if(flow&&(maxFires>1||counterRelated)&&!NEUTRAL_EFFECTS.includes(e.kind))fail(where,counterRelated?'counter-related effects are limited to messages, objective completion, named activation and counter writes':'repeat effects are limited to messages, objective completion and named activation')
    switch(e.kind){
     case 'message':object(e,where,['kind','audience','title','text']);return {kind:'message',audience:audience(e.audience,where+'.audience',seats),title:text(e.title,where+'.title',48),text:text(e.text,where+'.text',160)}
     case 'complete':object(e,where,['kind','objective']);return {kind:'complete',objective:objective(e.objective,where+'.objective')}
@@ -107,6 +120,11 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
      return {kind:'grant',seat:i,resource:resource(e.resource,where+'.resource'),amount}
     }
     case 'victory':object(e,where,['kind','seat']);return {kind:'victory',seat:seat(e.seat,where+'.seat',seats)}
+    case 'setCounter':case 'addCounter':{
+     if(!counters)fail(where,'named counters require declared V4 flow counters')
+     const key=e.kind==='setCounter'?'value':'delta';object(e,where,['kind','counter',key])
+     return {kind:e.kind,counter:counter(e.counter,where+'.counter'),[key]:integer(e[key],where+'.'+key,-FLOW_LIMITS.counterMagnitude,FLOW_LIMITS.counterMagnitude)}
+    }
     case 'setTriggerEnabled':{
      if(!flow)fail(where,'unknown effect kind')
      object(e,where,['kind','trigger','enabled']);const target=id(e.trigger,where+'.trigger')
@@ -130,7 +148,7 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
   visiting.add(k);for(const child of edges.get(k))visit(child);visiting.delete(k);visited.add(k)
  }
  for(const k of objectiveIds)visit(k)
- const document={format:FORMAT,version:raw.version,...regional?{regions}:{},objectives,triggers},canonical=JSON.stringify(document)
+ const document={format:FORMAT,version:raw.version,...regional?{regions}:{},...counters?{counters}:{},objectives,triggers},canonical=JSON.stringify(document)
  if(Buffer.byteLength(canonical,'utf8')>LIMITS.bytes)fail('document','canonical document exceeds byte bound')
  return {document,canonical,hash:createHash('sha256').update(canonical).digest('hex')}
 }
@@ -144,12 +162,15 @@ export function install(w,input){
  if(room.city||room.front||room.stress||room.deathMatch||room.conquest||room.regicide||(room.mode!=null&&room.mode!==0)||!['conquest','hq','time','prosperity'].includes(room.victory??'conquest'))fail('world','ordinary Standard scenario required')
  const {document,hash}=canonicalTriggers(input,w.players.length,{allowRegions:room.scenario?.version>=5,allowFlow:room.scenario?.version>=7,mapEdge:w.n})
  // Plain data; saves, clones and deterministic rewind retain all progress.
- w.scenarioTriggers={document,hash,lastTick:0,fired:[],completed:[],messages:[],granted:w.players.map(()=>[0,0,0,0,0]),outcome:null,...document.version>=REGIONAL_VERSION?{regionHolds:document.triggers.map(t=>t.when.map(c=>c.kind==='civilianRegion'?0:null))}:{},...document.version===FLOW_VERSION?{flow:document.triggers.map(t=>({enabled:t.initiallyEnabled,count:0,nextTick:1}))}:{}}
+ w.scenarioTriggers={document,hash,lastTick:0,fired:[],completed:[],messages:[],granted:w.players.map(()=>[0,0,0,0,0]),outcome:null,...document.version>=REGIONAL_VERSION?{regionHolds:document.triggers.map(t=>t.when.map(c=>c.kind==='civilianRegion'?0:null))}:{},...document.version===FLOW_VERSION?{flow:document.triggers.map(t=>({enabled:t.initiallyEnabled,count:0,nextTick:1}))}:{},...document.counters?{counters:document.counters.map(c=>c.initial)}:{}}
  return hash
 }
 const live=p=>p&&!p.dead&&!p.forfeit
 const eligible=p=>live(p)&&!p.god
 const complete=(s,k)=>s.completed.some(o=>o.id===k)
+const counterIndex=(document,id)=>document.counters.findIndex(c=>c.id===id)
+const compareCounter=(document,state,c)=>{const value=state[counterIndex(document,c.counter)];return c.operator==='eq'?value===c.value:c.operator==='gte'?value>=c.value:value<=c.value}
+const writeCounter=(document,state,e)=>{const i=counterIndex(document,e.counter),limit=FLOW_LIMITS.counterMagnitude;state[i]=e.kind==='setCounter'?e.value:Math.max(-limit,Math.min(limit,state[i]+e.delta))}
 const test=(w,s,c)=>{
  switch(c.kind){
   case 'start':return w.tick===1
@@ -157,6 +178,7 @@ const test=(w,s,c)=>{
   case 'stock':{const p=w.players[c.seat];return eligible(p)&&p.stock[RESOURCES.indexOf(c.resource)]>=c.atLeast}
   case 'completedSite':{const p=w.players[c.seat];return eligible(p)&&(p.sites[c.site]||0)>=c.atLeast}
   case 'objectiveComplete':return complete(s,c.objective)
+  case 'counterCompare':return compareCounter(s.document,s.counters,c)
   default:return false
  }
 }
@@ -183,6 +205,8 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
  if(!safe(seats,2,12)||!safe(s.lastTick,0,tick)||!Array.isArray(s.fired)||s.fired.length>limit||!Array.isArray(s.flow)||s.flow.length!==rows.length||!Array.isArray(s.regionHolds)||s.regionHolds.length!==rows.length)return false
  if(!Array.isArray(s.messages)||s.messages.length>FLOW_LIMITS.executedEffects||!Array.isArray(s.completed)||s.completed.length>s.document.objectives.length||!Array.isArray(s.granted)||s.granted.length!==seats)return false
  const state=rows.map(t=>({enabled:t.initiallyEnabled,count:0,nextTick:1})),messages=[],completed=[],done=new Set(),grants=Array.from({length:seats},()=>[0,0,0,0,0]),victories=new Map()
+ const counters=s.document.counters?.map(c=>c.initial)
+ if(counters?(!Array.isArray(s.counters)||s.counters.length!==counters.length):own(s,'counters'))return false
  let previous=0,at=0
  while(at<s.fired.length){
   const first=s.fired[at]
@@ -193,14 +217,15 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
    if(!exactKeys(f,['id','tick'])||i===undefined||i<=previousIndex)return false
    previousIndex=i;const t=rows[i],p=state[i]
    if(!p.enabled||p.count>=t.maxFires||stamp<p.nextTick)return false
-   if(t.when.some(c=>c.kind==='start'&&stamp!==1||c.kind==='timer'&&stamp<c.ticks||c.kind==='objectiveComplete'&&!done.has(c.objective)))return false
+   if(t.when.some(c=>c.kind==='start'&&stamp!==1||c.kind==='timer'&&stamp<c.ticks||c.kind==='objectiveComplete'&&!done.has(c.objective)||c.kind==='counterCompare'&&!compareCounter(s.document,counters,c)))return false
    p.count++;p.nextTick=stamp+t.cooldownTicks
    if(!Number.isSafeInteger(p.nextTick))return false
    group.push(i)
   }
   const activation=new Map()
   for(const i of group)for(const e of rows[i].effects){
-   if(e.kind==='setTriggerEnabled')activation.set(e.trigger,e.enabled)
+   if(COUNTER_WRITES.includes(e.kind))writeCounter(s.document,counters,e)
+   else if(e.kind==='setTriggerEnabled')activation.set(e.trigger,e.enabled)
    else if(e.kind==='message')messages.push({audience:e.audience,title:e.title,text:e.text,tick:stamp})
    else if(e.kind==='complete'&&!done.has(e.objective)){done.add(e.objective);completed.push({id:e.objective,tick:stamp})}
    else if(e.kind==='grant')grants[e.seat][RESOURCES.indexOf(e.resource)]+=e.amount
@@ -209,6 +234,7 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
   for(const [id,enabled] of activation)state[known.get(id)].enabled=enabled
   previous=stamp
  }
+ if(counters&&!s.counters.every((v,i)=>v===counters[i]))return false
  const recordsEqual=(a,b,keys)=>a.length===b.length&&a.every((v,i)=>exactKeys(v,keys)&&keys.every(k=>v[k]===b[i][k]))
  if(!recordsEqual(s.flow,state,['enabled','count','nextTick'])||!recordsEqual(s.messages,messages,['audience','title','text','tick'])||!recordsEqual(s.completed,completed,['id','tick']))return false
  if(!s.granted.every((r,i)=>Array.isArray(r)&&r.length===RESOURCES.length&&r.every((v,j)=>safe(v,0,grants[i][j]))))return false
@@ -299,6 +325,7 @@ export function advance(w){
     p.stock[r]+=e.amount;s.granted[e.seat][r]+=e.amount;break
    }
    case 'victory':if(eligible(w.players[e.seat]))winners.push({seat:e.seat,trigger:t.id});break
+   case 'setCounter':case 'addCounter':if(flow)writeCounter(s.document,s.counters,e);break
    case 'setTriggerEnabled':if(flow)activation.set(e.trigger,e.enabled);break
   }
  }

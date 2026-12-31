@@ -4,7 +4,7 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION,FLOW_VERSION} from './scenario_triggers.mjs'
+import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION,FLOW_VERSION,FLOW_LIMITS} from './scenario_triggers.mjs'
 import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7,SURFACES,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
@@ -525,6 +525,18 @@ export function applyScenario(input,expectedHash,rawOps){
     resize(dimension(o.template,s.seats))
     s.template=clone(o.template);return
    }
+   case 'rename_counter':{
+    has(VERSION7,'Named counters');exact(o,['op','from','to'],'Rename counter')
+    const doc=triggerDocument(),from=triggerId(o.from,'Source counter ID'),to=triggerId(o.to,'Destination counter ID')
+    if(doc.version!==FLOW_VERSION||!doc.counters)fail('Named counters require declarations in trigger document V4.')
+    const item=doc.counters.find(r=>r.id===from);if(!item)fail('No authored counter with ID '+from+'.')
+    if(from===to)return
+    if(doc.counters.some(r=>r.id===to))fail('Counter ID '+to+' already exists.')
+    item.id=to
+    for(const tr of doc.triggers){for(const c of tr.when)if(c.kind==='counterCompare'&&c.counter===from)c.counter=to
+     for(const e of tr.effects)if((e.kind==='setCounter'||e.kind==='addCounter')&&e.counter===from)e.counter=to}
+    storeTriggers(doc);return
+   }
    case 'rename_trigger':{
     has(VERSION7,'Named trigger activation');exact(o,['op','from','to'],'Rename trigger')
     const doc=triggerDocument(),from=triggerId(o.from,'Source trigger ID'),to=triggerId(o.to,'Destination trigger ID')
@@ -541,20 +553,20 @@ export function applyScenario(input,expectedHash,rawOps){
    case 'set_region_rect':setRegionRect(o);return
    case 'append_trigger_rows':{
     const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION||doc.version===FLOW_VERSION
-    const fields=['objectives','triggers',...regional?['regions']:[]]
+    const fields=['objectives','triggers',...regional?['regions']:[],...doc.version===FLOW_VERSION&&own(o,'counters')?['counters']:[]]
     exact(o,['op','version',...fields],'Append trigger rows')
     if(o.version!==doc.version)fail('Append requires the existing trigger document version.')
     let added=0
     for(const field of fields){
      const rows=o[field]
-     if(!Array.isArray(rows)||doc[field].length+rows.length>TRIGGER_LIMITS[field])fail('Append exceeds the existing '+field+' limit or is not an array.')
+     if(!Array.isArray(rows)||(doc[field]?.length??0)+rows.length>(field==='counters'?FLOW_LIMITS.counters:TRIGGER_LIMITS[field]))fail('Append exceeds the existing '+field+' limit or is not an array.')
      added+=rows.length
     }
     if(!added)fail('Append requires at least one new objective, trigger or region.')
     // Validate the combined document, not the fragment in isolation.
     // Existing private audiences, IDs and ordered objective/trigger rows
     // are retained; references may point to prior or newly added rows.
-    for(const field of fields)doc[field]=doc[field].concat(o[field])
+    for(const field of fields)if(field!=='counters'||o[field].length)doc[field]=(doc[field]??[]).concat(o[field])
     storeTriggers(doc);return
    }
    case 'set_triggers':
