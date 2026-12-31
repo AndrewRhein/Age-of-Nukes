@@ -5,17 +5,17 @@ extends "res://tools/scenario_native_room_tcp_qa.gd"
 func fresh_host(g,label,version=1):
  await activate(g)
  var e=g.scenario_editor
- if version==6:
-  await button_click(e.version_button);e.version_menu.id_pressed.emit(12);await process_frame
+ if version>=6:
+  await button_click(e.version_button);e.version_menu.id_pressed.emit(14 if version==7 else 12);await process_frame
   if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
   var preview=await validate(g,e)
-  check(e.model.v6(),"Native cancellation fixture did not select V6")
+  check(int(e.model.config.version)==version,"Native cancellation fixture did not select exact version")
   var stroke=run_for(preview,2)
   if not stroke.is_empty():
    e.set_brush("surface-grass");e.brush_size=1
    await drag(e.map_canvas,stroke.a,stroke.b)
    preview=await validate(g,e)
-  check(not e.model.surfaces.is_empty() and not str(preview.get("surfaceMask","")).is_empty(),"Native V6 cancellation fixture authored appearance")
+  check(not e.model.surfaces.is_empty() and not str(preview.get("surfaceMask","")).is_empty(),"Native V6/V7 cancellation fixture authored appearance")
  await button_click(e.tabs[1]);e.player_panel.human_picker.select(1);e.player_panel.human_picker.item_selected.emit(1)
  e.name_box.text=label;e.name_box.text_changed.emit(label)
  await validate(g,e)
@@ -209,4 +209,5 @@ func run_cancel_case(version):
 func run():
  if not await run_cancel_case(1):quit(1);return
  if not await run_cancel_case(6):quit(1);return
+ if not await run_cancel_case(7):quit(1);return
  quit(int(failures>0))

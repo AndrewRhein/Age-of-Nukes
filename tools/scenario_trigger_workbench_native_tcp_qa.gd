@@ -418,11 +418,11 @@ func run():
   var report=[];var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],report,true)
   for line in report:print(line)
   check(result==0,"Actual V5 workbench exported-file peer roundtrip failed")
-  OS.set_environment("AON_SCENARIO_V6_QA","1");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",export_path)
+  OS.set_environment("AON_SCENARIO_V6_QA","0");OS.set_environment("AON_SCENARIO_V7_QA","0");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",export_path)
   report=[];result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],report,true)
   for line in report:print(line)
   check(result==0,"Actual V6 workbench exported-file isolated peer roundtrip failed")
-  OS.unset_environment("AON_SCENARIO_V6_QA")
+  OS.unset_environment("AON_SCENARIO_V6_QA");OS.unset_environment("AON_SCENARIO_V7_QA")
  for width in [1024,1600,1920]:
   var path=ProjectSettings.globalize_path("user://native-trigger-workbench-"+str(width)+".json")
   if FileAccess.file_exists(path):DirAccess.remove_absolute(path)

@@ -64,7 +64,7 @@ func run():
   if n!=2:await choose(e.player_panel.count_picker,n-2)
   await choose(e.player_panel.human_picker,1)
   reply=await validate(g,e)
-  check(e.host_button.disabled==(v==7),"Teams version must preserve live V1–V6 and QA-only V7 Host eligibility")
+  check(not e.host_button.disabled,"Teams version must preserve validated V1–V7 Host eligibility")
   await button_click(e.teams_button);await process_frame
   check(e.current_workspace()=="teams" and e.map_canvas==canvas and not e.can_click_map() and e.teams_panel.matrix.is_visible_in_tree(),"Actual Teams opens without arming a map edit")
   matrix_parity(e) # all initial unassigned seats must be separate, not one shared zero team

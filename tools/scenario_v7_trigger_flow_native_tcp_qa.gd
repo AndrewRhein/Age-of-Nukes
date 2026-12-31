@@ -7,7 +7,7 @@ func import_workbench(g,e,d):
  if int(d.version)<7:return await super.import_workbench(g,e,d)
  var before=g.sent.size()
  e.import_text(JSON.stringify(d));var reply=await packet(g,e.import_pending)
- check(reply.get("ok",false) and e.is_valid() and e.host_button.disabled and int(e.model.config.version)==7,"Actual V7 local import and intentionally unavailable public Host")
+ check(reply.get("ok",false) and e.is_valid() and e.host_button.disabled==(e.human_count()<2 or e.draft_locked() or e.region_busy()) and int(e.model.config.version)==7,"Actual V7 local import and exact validated Host availability")
  check(not g.sent.slice(before).any(func(q):return q.op=="scenario_room" and q.get("action","") in ["create","join"]),"V7 import never sends room membership")
  return reply
 
@@ -113,9 +113,13 @@ func native_flow_case(g,e,base,dims):
  var exact=p.get_document()
  await button_click(named_button(p,"Close"));var final=await validate(g,e)
  if not final.get("ok",false):return false
- check(JSON.parse_string(final.canonical).triggers==exact and e.host_button.disabled and int(e.model.config.version)==7,"Actual V7 scenario did not adopt exact typed flow/public Host gate")
+ check(JSON.parse_string(final.canonical).triggers==exact and not e.host_button.disabled and int(e.model.config.version)==7,"Actual two-human V7 scenario adopted exact typed flow and Host availability")
+ # Local native authoring test deliberately has no external relay. Only exercise invalid direct actions.
+ e.model.painting=true;e.refresh_controls()
  var room_sent=g.sent.size();e.host_room();e.join_code("TEST");await process_frame
- check(g.sent.size()==room_sent and e.host_button.disabled and "V7" in e.host_button.tooltip_text,"Public V7 direct Host/Join must not send; live V6 unchanged")
+ check(g.sent.size()==room_sent and e.host_button.disabled,"Unvalidated V7 direct Host/Join must send no packets")
+ e.model.painting=false;e.refresh_controls()
+ check(e.is_valid() and not e.host_button.disabled and g.sent.size()==room_sent,"Validated V7 Host restored without sending")
  var path=ProjectSettings.globalize_path("user://native-v7-flow-"+str(dims.x)+".json")
  check(e.write_file(path) and FileAccess.get_sha256(path)==final.hash,"V7 native portable exact export")
  e.import_text(FileAccess.get_file_as_string(path),final.hash)
@@ -253,7 +257,7 @@ func run():
  check(FlowObjectives.read(sample,0,2,7).is_empty(),"V7 excess message report accepted")
  g.queue_free();await process_frame;await process_frame
  if not failures and not flow_export.is_empty():
-  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",flow_export);OS.set_environment("AON_SCENARIO_V7_QA","1");OS.set_environment("AON_SCENARIO_V6_QA","0")
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",flow_export);OS.set_environment("AON_SCENARIO_V7_QA","0");OS.set_environment("AON_SCENARIO_V6_QA","0")
   var node=OS.get_environment("AON_QA_NODE");if node.is_empty():node="node"
   var output=[];var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],output,true)
   for line in output:print(line)

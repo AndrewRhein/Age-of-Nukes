@@ -5,6 +5,9 @@ import {resolve,join} from 'node:path'
 import {writeFileSync} from 'node:fs'
 import {deserialize,serialize} from 'node:v8'
 import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
+import {roomToken} from '../engine/lobby.mjs'
+import {mark as civMark} from '../engine/civs.mjs'
+const production=p=>assert(p.relay.scene().title.startsWith(roomToken('AoN2027010138',civMark)+' '),'actual production V7 room token')
 const timer=ticks=>({kind:'timer',ticks}),toggle=(trigger,enabled)=>({kind:'setTriggerEnabled',trigger,enabled}),message=(title,audience='all')=>({kind:'message',title,text:'Civilian scenario update',audience})
 const tr=(id,when,effects,initiallyEnabled=true,maxFires=1,cooldownTicks=0)=>({id,name:id,initiallyEnabled,maxFires,cooldownTicks,when,effects})
 const flow=()=>({format:'age-of-nukes-scenario-triggers',version:4,regions:[],objectives:[{id:'arrival',title:'Private arrival',audience:0}],triggers:[
@@ -29,6 +32,7 @@ export async function registerV7Cases(h){
   try{
    const s=fixture(counters),expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual V7 preview')
    const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   production(p)
    const changed=structuredClone(s);if(counters)changed.triggers.counters[0].initial=1;else changed.triggers.triggers[1].cooldownTicks=121
    await importFile(p.guest,changed);const joins=p.relay.count('join')
    no(await p.guest.room('join',{code}),/import|identical/i,'changed flow hash must fail closed');assert.equal(p.relay.count('join'),joins)
@@ -86,7 +90,7 @@ export async function registerV7Cases(h){
    for(let i=2;i<count;i++)s.seats.push({...s.seats[0],color:i,team:i%2+1,bot:true,start:null})
    s.seats.forEach((seat,i)=>seat.color=i)
    const expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual V7 multi-seat preview')
-   await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
+   await prepareMatch(p,expected.canonical);production(p);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
    for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.surfaceMask,preview.surfaceMask);assert(!Object.hasOwn(init,'scenarioCueResume'))}
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host digest'),first(p.guest,v=>v.digest&&v.at===180,'guest digest')]);assert.equal(da.digest,db.digest)
@@ -101,6 +105,7 @@ export async function registerV7Cases(h){
   const p=await pair({guestBackend:resolve(old)})
   try{
    const s=fixture(counters),opened=await hostFile(p,s),code=opened.lobby.room.code
+   production(p)
    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V7 document')
    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
    no(await p.guest.room('join',{code}),/version|scenario/i,'old client refuses future V7 room')
@@ -114,6 +119,7 @@ export async function registerV7Cases(h){
   const p=await pair({digestAt:650})
   try{
    const s=cueFixture(),expected=canonicalScenario(s),opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   production(p)
    const changed=structuredClone(s);changed.triggers.triggers[0].effects[1].durationTicks=51
    await importFile(p.guest,changed);const joins=p.relay.count('join')
    no(await p.guest.room('join',{code}),/import|identical/i,'changed cue hash must fail closed');assert.equal(p.relay.count('join'),joins)
@@ -150,7 +156,7 @@ export async function registerV7Cases(h){
    const s=cueFixture();s.template.size=count===12?'colossal':'medium';s.template.opening='minimal';s.sites=[];s.units=[];s.seats.forEach(seat=>seat.start=null)
    for(let i=2;i<count;i++)s.seats.push({...s.seats[0],color:i,team:i%2+1,bot:true,start:null})
    s.seats.forEach((seat,i)=>seat.color=i)
-   const expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
+   const expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);production(p);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
    for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash)}
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host cue digest'),first(p.guest,v=>v.digest&&v.at===180,'guest cue digest')]);assert.equal(da.digest,db.digest)
@@ -165,6 +171,7 @@ export async function registerV7Cases(h){
   const p=await pair({guestBackend:resolve(old)})
   try{
    const s=cueFixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   production(p)
    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V7 cue document')
    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
    no(await p.guest.room('join',{code}),/version|scenario/i,'old client refuses future V7 cue room')
@@ -195,6 +202,7 @@ export async function registerV7Cases(h){
    const s=facingFixture(),expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual worker facing preview')
    for(const r of s.units.filter(r=>r.length===6)){const a=preview.authoredUnits.find(x=>x[0]===r[0]&&x[2]===r[2]&&x[3]===r[3]);assert(a);assert.equal(a[7],r[5])}
    const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code,changed=structuredClone(s);changed.units[0][5]=1
+   production(p)
    await importFile(p.guest,changed);const joins=p.relay.count('join')
    no(await p.guest.room('join',{code}),/import|identical/i,'different exact opening heading hash');assert.equal(p.relay.count('join'),joins)
    await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p);const r=await launchMatch(p);await awaitConfirmations(r)
@@ -217,7 +225,7 @@ export async function registerV7Cases(h){
  for(const count of [4,12])await runCase('v7-facing-'+count+'-seats',async()=>{
   const p=await pair({digestAt:180,maxCap:12})
   try{
-   const s=facingFixture(count),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
+   const s=facingFixture(count),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);production(p);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
    for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioHash,expected.hash)}
    await Promise.all([checkOpening(p.host,s),checkOpening(p.guest,s)])
@@ -230,6 +238,7 @@ export async function registerV7Cases(h){
   const p=await pair({guestBackend:resolve(old)})
   try{
    const s=facingFixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   production(p)
    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V7 headed worker document')
    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
    no(await p.guest.room('join',{code}),/version|scenario/i,'old client refuses future V7 headed worker room')

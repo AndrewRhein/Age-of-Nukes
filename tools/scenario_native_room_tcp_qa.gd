@@ -26,17 +26,17 @@ func setup_client(label):
  await validate(g,e);return g
 func host(g,label,version=1):
  await activate(g);var e=g.scenario_editor
- if version==6:
-  await button_click(e.version_button);e.version_menu.id_pressed.emit(12);await process_frame
+ if version>=6:
+  await button_click(e.version_button);e.version_menu.id_pressed.emit(14 if version==7 else 12);await process_frame
   if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
   var preview=await validate(g,e)
-  check(e.model.v6(),"Native Host fixture did not select V6")
+  check(int(e.model.config.version)==version,"Native Host fixture did not select exact version")
   var stroke=run_for(preview,2)
   if stroke.is_empty():check(false,"No actual legal surface stroke");return {}
   e.set_brush("surface-grass");e.brush_size=1
   await drag(e.map_canvas,stroke.a,stroke.b)
   preview=await validate(g,e)
-  check(not e.model.surfaces.is_empty() and not str(preview.get("surfaceMask","")).is_empty(),"Native V6 host authored no appearance")
+  check(not e.model.surfaces.is_empty() and not str(preview.get("surfaceMask","")).is_empty(),"Native V6/V7 host authored no appearance")
  await button_click(e.tabs[1]);e.player_panel.human_picker.select(1);e.player_panel.human_picker.item_selected.emit(1)
  e.name_box.text=label;e.name_box.text_changed.emit(label);await validate(g,e)
  check(e.is_dirty() and e.saved_hash=="","Host fixture must remain unsaved")
@@ -137,16 +137,16 @@ func run_case(version):
  if not await until(func():return e.in_room() and not e.room_pending,"explicit actual guest join"):await cleanup();return false
  e.room_poll=10000.;await process_frame;await process_frame
  check(e.lobby.room.hash==a.hash and e.lobby.room.code==a.code and int(e.lobby.room.get("scenarioVersion",1))==version and e.draft_locked(),"Actual guest joined wrong room")
- if version==6:
+ if version>=6:
   var held_hash=e.validated.hash
   await button_click(named(e.room_content,"Leave"))
-  if not await until(func():return not e.in_room() and not e.room_pending,"actual V6 leave before Ready"):await cleanup();return false
-  check(e.validated.hash==held_hash and not e.draft_locked(),"V6 leave lost exact imported file")
+  if not await until(func():return not e.in_room() and not e.room_pending,"actual V6/V7 leave before Ready"):await cleanup();return false
+  check(e.validated.hash==held_hash and not e.draft_locked(),"V6/V7 leave lost exact imported file")
   await refresh_room_list(guest);await select_code(e,a.code)
-  check(not e.room_join_button.disabled,"V6 exact matching file cannot rejoin")
+  check(not e.room_join_button.disabled,"V6/V7 exact matching file cannot rejoin")
   await button_click(e.room_join_button)
-  if not await until(func():return e.in_room() and not e.room_pending,"actual V6 same-file rejoin"):await cleanup();return false
-  check(e.lobby.room.hash==held_hash and e.lobby.room.code==a.code,"V6 rejoin changed room identity")
+  if not await until(func():return e.in_room() and not e.room_pending,"actual V6/V7 same-file rejoin"):await cleanup();return false
+  check(e.lobby.room.hash==held_hash and e.lobby.room.code==a.code,"V6/V7 rejoin changed room identity")
  await button_click(named(e.room_content,"Ready"));await until(func():return not e.room_pending and e.lobby.room.players[1].ready,"actual guest ready")
  await activate(first);var he=first.scenario_editor;he.room_request("poll");await until(func():return not he.room_pending and he.lobby.room.players.size()==2 and he.lobby.room.players[1].ready,"host sees guest ready")
  he.room_poll=10000.;await process_frame;await process_frame
@@ -164,8 +164,8 @@ func run_case(version):
   print("Host/guest start diagnostics: ",first.received.slice(start_received).filter(func(v):return v.has("error"))," / ",guest.received.filter(func(v):return v.has("error")));await cleanup();return false
  check(first.session.get("scenarioHash","")==a.hash and guest.session.get("scenarioHash","")==a.hash and first.session.online and guest.session.online,"Actual native online match identity mismatch")
  check(first.session.terrain==guest.session.terrain,"Actual native peers got unequal canonical terrain")
- if version==6:
-  check(first.session.get("scenarioVersion",0)==6 and guest.session.get("scenarioVersion",0)==6 and not str(first.session.get("surfaceMask","")).is_empty() and first.session.get("surfaceMask","")==guest.session.get("surfaceMask",""),"Actual native V6 peers got different authored appearance")
+ if version>=6:
+  check(first.session.get("scenarioVersion",0)==version and guest.session.get("scenarioVersion",0)==version and not str(first.session.get("surfaceMask","")).is_empty() and first.session.get("surfaceMask","")==guest.session.get("surfaceMask",""),"Actual native V6/V7 peers got different authored appearance")
  await activate(second);var se=second.scenario_editor
  if is_instance_valid(se):await button_click(named(se.room_content,"Leave"));await until(func():return not se.in_room(),"leave independent test room")
  await cleanup()
@@ -175,4 +175,5 @@ func run_case(version):
 func run():
  if not await run_case(1):quit(1);return
  if not await run_case(6):quit(1);return
+ if not await run_case(7):quit(1);return
  quit(int(failures>0))
