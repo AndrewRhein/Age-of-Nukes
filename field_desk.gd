@@ -1282,7 +1282,7 @@ func finding_help():
  return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero"%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]+(" • "+Hotkeys.label(g,"finder")+" build finder." if Hotkeys.bound(g,"finder") else " • Build finder button with selected workers.")
 
 func production_help():
- return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
+ return "F2 Tech tree, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
 
 # The original short manual is now categorized, with actual controls and
 # local setup features. Key family labels are always live.
@@ -1307,7 +1307,7 @@ func manual_sections()->Array:
    ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns. Advanced match settings offer Expanded Powerbook for every seat in Standard Solo/Watch; Watch is read-only."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
-   ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
+   ["QUEUES","Train: click one; Shift-click up to five; Ctrl+Shift-click up to 25 total for eligible training across selected facilities. Research is one order. Leave exits clear. Click a paid queue entry to cancel and refund it."],
    ["CONSTRUCTION",(Hotkeys.label(g,"finder")+" opens the search and category finder with selected workers" if Hotkeys.bound(g,"finder") else "Use Find construction with selected workers")+"; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["ASSIGN IDLE","In Standard Solo, Workforce → Assign idle issues a one-time civilian gathering order. Choose Food, Timber or Steel and up to 5, 10, 25 or 50 currently idle workers. Only visible reachable nearby sources with an own drop-off are considered; other orders stay unchanged."],
    ["CIVIC BUDGET","Open Civic Budget from Workforce or Economy needs. Add future civilian purchases to compare normal prices against current stock. No resources are reserved, no orders are issued."],
