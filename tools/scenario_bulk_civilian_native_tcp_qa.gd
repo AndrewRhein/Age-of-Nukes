@@ -2,7 +2,7 @@ extends "res://tools/scenario_native_authoring_tcp_qa.gd"
 # Real native batch validation and single history edit at civilian placement scale.
 var finished_cases=0
 func open_batch_real(e):
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  var b=named_button(e.sidebar_items,"Apply edit batch…")
  if is_instance_valid(b):e.sidebar.ensure_control_visible(b);await process_frame
  await button_click(b);await process_frame

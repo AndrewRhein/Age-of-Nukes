@@ -8,6 +8,7 @@ const WARN=Color("f1ae70")
 const WIDTH=208.
 const HEIGHT=276.
 var editor
+var title_label:Label
 var map_view:Control
 var x_box:LineEdit
 var y_box:LineEdit
@@ -75,7 +76,7 @@ func _ready():
  mouse_filter=Control.MOUSE_FILTER_STOP;clip_contents=true
  var skin=StyleBoxFlat.new();skin.bg_color=Color("142a35");skin.border_color=Color("bd9b62");skin.set_border_width_all(1);skin.set_corner_radius_all(7);add_theme_stylebox_override("panel",skin)
  size=Vector2(WIDTH,HEIGHT)
- var title=Label.new();title.text="Map overview";title.add_theme_font_override("font",FACE);title.add_theme_font_size_override("font_size",14);title.add_theme_color_override("font_color",GOLD);add_child(title);put(title,9,5,155,24)
+ title_label=Label.new();title_label.text="Map overview";title_label.add_theme_font_override("font",FACE);title_label.add_theme_font_size_override("font_size",14);title_label.add_theme_color_override("font_color",GOLD);add_child(title_label);put(title_label,9,5,155,24)
  close_button=make_button("×",func():editor.toggle_navigation());close_button.tooltip_text="Collapse map overview (M)";put(close_button,174,5,27,26)
  map_view=Overview.new(self);add_child(map_view);put(map_view,17,35,174,174)
  map_view.tooltip_text="Current actual validated terrain. Gold frame is the visible main map area. Click/drag to recenter; zoom does not change."
@@ -92,6 +93,20 @@ func make_button(text,action):
  var b=Button.new();b.text=text;b.add_theme_font_override("font",FACE);b.add_theme_font_size_override("font_size",13);b.pressed.connect(action);add_child(b);return b
 func place_on(canvas_rect:Rect2):
  position=canvas_rect.position+Vector2(canvas_rect.size.x-WIDTH-8.,8.)
+# Dock the overview beside the contextual inspector, never on top of
+# authored canvas tiles. Camera/validation behavior remains unchanged.
+func place_docked(rect:Rect2):
+ position=rect.position;size=rect.size
+ if not is_instance_valid(map_view):return
+ var side=minf(size.y-36.,size.x*.52)
+ var right=side+15.;var rw=size.x-right-8.
+ put(title_label,8,3,size.x-42.,25)
+ put(close_button,size.x-35.,3,28,25)
+ put(map_view,7,29,side,side)
+ var half=(rw-4.)*.5
+ put(x_box,right,29,rw,27);put(y_box,right,58,rw,27)
+ put(jump_button,right,87,half,26);put(fit_button,right+half+4.,87,half,26)
+ put(status,right,114,rw,24)
 func can_move()->bool:
  return visible and current and editor.navigation_allowed() and editor.validated.get("hash","")==current_hash
 func visible_tiles()->Rect2:

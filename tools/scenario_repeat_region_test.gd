@@ -20,20 +20,20 @@ func run():
  if not is_instance_valid(e):check(false,"No actual editor");g.queue_free();quit(1);return
  await validate(g,e);await button_click(e.version_button);e.version_menu.id_pressed.emit(3);await process_frame
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
- await validate(g,e);await button_click(e.tabs[2]);await process_frame
+ await validate(g,e);await button_click(e.map_button);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1);await choose(e.map_setup_panel.size_picker,5)
  var p=await validate(g,e)
  check(e.model.n==448 and e.model.v2() and e.model.config.template.kind=="blank","Actual colossal blank V2 map not 448")
  await button_click(e.tabs[1]);await process_frame
  await choose(e.player_panel.human_picker,1);await validate(g,e)
  for i in 2:
-  await choose(e.player_panel.seat_picker,i);await button_click(e.player_panel.place_start)
+  await choose(e.player_panel.seat_picker,i);await click_start_placement(e)
   await tile(e,Vector2i(100,100) if i==0 else Vector2i(348,348));p=await validate(g,e)
  await button_click(e.tabs[0]);await process_frame
  var a=Vector2i(48,48);var b=Vector2i(60,58)
  await paint(e,"water",Vector2i(50,50));p=await validate(g,e)
  await paint(e,"steel",Vector2i(52,52),321);p=await validate(g,e)
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  p=await place(e,g,"site","road",0,Vector2i(56,54))
  p=await place(e,g,"unit","worker",0,Vector2i(58,56))
  var source_doc=e.model.serialized().duplicate(true);var source_hash=e.validated.hash
