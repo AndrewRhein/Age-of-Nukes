@@ -1,0 +1,45 @@
+name: Dot actual finite field waiting status baseline
+on:
+  push:
+    branches: ['dot/qa-field-wait-status-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual ordinary paid finite farm and raw waiting row
+        run: |
+          node tools/dot_field_wait_status_probe.mjs
+      - name: Native dashboard baseline
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          "$GODOT" --headless --editor --import --quit > /tmp/import.log 2>&1
+          "$GODOT" --headless --audio-driver Dummy --script tools/dot_field_wait_status_native.gd 2>&1 | tee /tmp/native.log
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
