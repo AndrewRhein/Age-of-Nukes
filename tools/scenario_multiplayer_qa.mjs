@@ -789,51 +789,6 @@ const scenarioV3=()=>{
  s.units=[...group(0,50,50,1,15),...group(0,50,57,2,3),[0,'worker',42,45,null],...group(1,150,150,1,15),[1,'worker',142,145,null]]
  return s
 }
-// Generic fictional game formation envelopes through two independent actual
-// desktop bridges, the existing isolated relay and saved rejoin. Movement only.
-if(only==='v3-formation-envelope')await runCase('v3-formation-envelope',async()=>{
- const p=await pair({digestAt:350})
- try{
-  const s=scenarioV3();s.name='Formation envelope peer QA'
-  await prepareMatch(p,s);const room=await launchMatch(p);await awaitConfirmations(room);p.relay.advance(room,10)
-  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
-  assert.equal(a.scenarioHash,b.scenarioHash)
-  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'actual initial game formation rows')
-  const owned=expandedUnits(frame).filter(u=>u[2]===0)
-  const groups=[...new Set(owned.filter(u=>u[36]>0).map(u=>u[36]))]
-  const independent=owned.find(u=>u[1]==='worker')
-  assert.equal(groups.length,2);assert(independent)
-  const ids=[...groups.map(id=>-id),independent[0]].sort((x,y)=>x-y)
-  const send=async(data,serial)=>{
-   const at=p.host.messages.length
-   p.host.send({op:'squadPreview',request:serial,data})
-   const preview=await first(p.host,v=>v.squadPreview===serial,'actual local envelope preview',at)
-   assert.deepEqual(preview.entities.map(x=>x.token),ids,'Preview lost canonical game entity identity')
-   const from=room.orders.length
-   p.host.send({op:'command',mark:serial,data})
-   const marked=await first(p.host,v=>v.mark===serial,'actual local confirmed envelope mark',at)
-   assert.deepEqual(marked.entities.map(x=>[x.token,x.kind,x.count]),preview.entities.map(x=>[x.token,x.kind,x.count]))
-   await waitFor(()=>room.orders.slice(from).some(o=>o.seat===0&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual envelope movement relay order',15000)
-  }
-  await send({kind:'go',what:'unit@90:1',ids,x:6500,y:6200,target:0,queue:false,attack:false},701)
-  p.relay.advance(room,45);await Promise.all([tickFor(p.host,35),tickFor(p.guest,35)])
-  await send({kind:'go',what:'unit@315:'+ids.length,ids,x:7000,y:6600,target:0,queue:true,attack:false},702)
-  p.relay.advance(room,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
-  await waitFor(()=>[p.host,p.guest].every(client=>existsSync(join(client.home,'match.json'))&&existsSync(join(client.home,'match.bin'))),'formation envelope actual saved matches',30000)
-  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
-  const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
-  assert.equal(x.meta.tick,y.meta.tick)
-  assert(isDeepStrictEqual(left,right),'Independent saved game formation Worlds differ')
-  for(const id of groups)assert.equal(left.owned.filter(u=>u.sq===id&&u.i===0).length,owned.filter(u=>u[36]===id).length)
-  const resumed=await restart(p.guest,room.code)
-  assert.equal(resumed.init.from,y.meta.tick)
-  p.relay.advance(room,370)
-  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'host movement envelope digest'),first(p.guest,v=>v.digest&&v.at===350,'rejoined movement envelope digest')])
-  assert.equal(da.digest,db.digest)
-  console.log('  actual independent formation movement peer orders, saved tick',x.meta.tick,'and identical rejoined game digest tick350',da.digest)
- }finally{await dispose(p)}
-})
-
 if(only.startsWith('v3-')){
  await runCase('v3-grouped-rejoin',async()=>{
   const p=await pair({digestAt:350})
@@ -952,6 +907,51 @@ const expandedUnits=p=>{
  }
  return rows
 }
+// Generic fictional game formation envelopes through two independent actual
+// desktop bridges, the existing isolated relay and saved rejoin. Movement only.
+if(only==='v3-formation-envelope')await runCase('v3-formation-envelope',async()=>{
+ const p=await pair({digestAt:350})
+ try{
+  const s=scenarioV3();s.name='Formation envelope peer QA'
+  await prepareMatch(p,s);const room=await launchMatch(p);await awaitConfirmations(room);p.relay.advance(room,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert.equal(a.scenarioHash,b.scenarioHash)
+  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'actual initial game formation rows')
+  const owned=expandedUnits(frame).filter(u=>u[2]===0)
+  const groups=[...new Set(owned.filter(u=>u[36]>0).map(u=>u[36]))]
+  const independent=owned.find(u=>u[1]==='worker')
+  assert.equal(groups.length,2);assert(independent)
+  const ids=[...groups.map(id=>-id),independent[0]].sort((x,y)=>x-y)
+  const send=async(data,serial)=>{
+   const at=p.host.messages.length
+   p.host.send({op:'squadPreview',request:serial,data})
+   const preview=await first(p.host,v=>v.squadPreview===serial,'actual local envelope preview',at)
+   assert.deepEqual(preview.entities.map(x=>x.token),ids,'Preview lost canonical game entity identity')
+   const from=room.orders.length
+   p.host.send({op:'command',mark:serial,data})
+   const marked=await first(p.host,v=>v.mark===serial,'actual local confirmed envelope mark',at)
+   assert.deepEqual(marked.entities.map(x=>[x.token,x.kind,x.count]),preview.entities.map(x=>[x.token,x.kind,x.count]))
+   await waitFor(()=>room.orders.slice(from).some(o=>o.seat===0&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual envelope movement relay order',15000)
+  }
+  await send({kind:'go',what:'unit@90:1',ids,x:6500,y:6200,target:0,queue:false,attack:false},701)
+  p.relay.advance(room,45);await Promise.all([tickFor(p.host,35),tickFor(p.guest,35)])
+  await send({kind:'go',what:'unit@315:'+ids.length,ids,x:7000,y:6600,target:0,queue:true,attack:false},702)
+  p.relay.advance(room,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
+  await waitFor(()=>[p.host,p.guest].every(client=>existsSync(join(client.home,'match.json'))&&existsSync(join(client.home,'match.bin'))),'formation envelope actual saved matches',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+  const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+  assert.equal(x.meta.tick,y.meta.tick)
+  assert(isDeepStrictEqual(left,right),'Independent saved game formation Worlds differ')
+  for(const id of groups)assert.equal(left.owned.filter(u=>u.sq===id&&u.i===0).length,owned.filter(u=>u[36]===id).length)
+  const resumed=await restart(p.guest,room.code)
+  assert.equal(resumed.init.from,y.meta.tick)
+  p.relay.advance(room,370)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'host movement envelope digest'),first(p.guest,v=>v.digest&&v.at===350,'rejoined movement envelope digest')])
+  assert.equal(da.digest,db.digest)
+  console.log('  actual independent formation movement peer orders, saved tick',x.meta.tick,'and identical rejoined game digest tick350',da.digest)
+ }finally{await dispose(p)}
+})
+
 const verifyReadyReport=(packet,seat)=>{
  const rows=expandedUnits(packet)
  const own=rows.find(u=>u[1]==='airport'&&u[2]===seat),other=rows.find(u=>u[1]==='airport'&&u[2]!==seat)
