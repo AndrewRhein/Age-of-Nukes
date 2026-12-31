@@ -13,6 +13,14 @@ const BORDER=Color("94754b")
 const PAPER=Color("ead5ad")
 const COLORS=[Color("984a30"),Color("245c76"),Color("426249"),Color("654676")]
 const FILTERS=["All entries","Units","Research","National exclusives","Buildings"]
+# Verified fictional game-role pairs only. This catalogue does not infer
+# predictions from individual statistics, future tiers, or untested roles.
+const GAME_MATCHUPS={
+ "rifle":["Generalist squad","","Vehicle class"],
+ "tank":["Vehicle class","Generalist squad","Vehicle-counter specialist"],
+ "rocket":["Vehicle-counter specialist","Vehicle class",""],
+ "mg":["Group specialist","",""]}
+
 const SECTIONS={
  "Command":["hq","townCenter"],
  "Infantry":["camp","academy"],
@@ -117,7 +125,7 @@ func make_inspector():
  detail_scroll.add_child(detail_list)
  detail_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  detail_list.add_theme_constant_override("separation",5)
- for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
+ for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["matchup","Game matchup"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
   var heading=details_label(detail_list,SEMI,12,GOLD)
   heading.text=pair[1]
   detail_headings[pair[0]]=heading
@@ -789,6 +797,16 @@ func field(key,value,tint=PALE):
  if body.text!=value:body.text=value
  if body.get_theme_color("font_color")!=tint:body.add_theme_color_override("font_color",tint)
 
+func game_matchup(k):
+ if not GAME_MATCHUPS.has(k):return ""
+ var relation=GAME_MATCHUPS[k]
+ var lines=["Role · "+relation[0]]
+ if relation[1]!="":lines.append("Favored vs. · "+relation[1])
+ if relation[2]!="":lines.append("Less favored vs. · "+relation[2])
+ if k=="mg":lines.append("Budget-dependent · Game resource and population comparisons may differ.")
+ lines.append("Tested game-role tendencies only; not guaranteed or equal-cost outcomes.")
+ return "\n".join(lines)
+
 func refresh_details():
  if not db or not is_instance_valid(detail_scroll):return
  active_id=0
@@ -796,7 +814,7 @@ func refresh_details():
   locate.hide()
   field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
   field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if live() else ""))
-  for key in ["context","cost","stats","requires","desc"]:field(key,"")
+  for key in ["context","cost","matchup","stats","requires","desc"]:field(key,"")
   detail_footer.text="Hover a card to inspect its model"
   return
  field("overview","")
@@ -850,6 +868,7 @@ func refresh_details():
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)
+ field("matchup",game_matchup(k))
  detail_footer.text=("Pinned · scroll details" if pinned else "Click card to pin & scroll")
  detail_footer.tooltip_text=("Rotating 3D model" if stage.active else "Illustration shown when a 3D model is unavailable")
 
