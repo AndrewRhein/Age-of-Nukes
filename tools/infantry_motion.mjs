@@ -11,7 +11,7 @@ export function poseInfantry(THREE,root,pose){
  const hips=node('hips'),chest=node('chest'),spine=node('spine'),head=node('head')
  // Source poses may be kneeling or mid-stride. The shared leg rig is
  // full size even when its root has been lowered for a display pose.
- const h=1
+ const h=root.userData.legs||1
  const crouched=hips.position.y<.8
  const down=new V(0,-1,0)
  function orient(o,world){
@@ -34,8 +34,8 @@ export function poseInfantry(THREE,root,pose){
   orient(foot,new Q().setFromEuler(new THREE.Euler(0,-s*.13,pitch,'YZX')))
  }
  const sin=Math.sin,cos=Math.cos,pi=Math.PI
- if(crouched&&(pose===c.idle||pose===c.aim||pose===c.fire)){
-  hips.position.y=.902
+ if((crouched||h!==1)&&(pose===c.idle||pose===c.aim||pose===c.fire)){
+  hips.position.y=.902*h
   leg(-1,.18,.095,-.13,0)
   leg(1,-.14,.095,.13,0)
  }

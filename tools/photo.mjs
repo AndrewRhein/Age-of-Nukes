@@ -40,8 +40,8 @@ function depthMap(q,indices,w){
  return d
 }
 // meters: model units per tile, so brick stains and streaks keep a real size.
-export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters=8,grime=1,gain=1}={}){
- const P0=[],I=[],paint=[],uv=[],tex=[],cos=Math.cos(angle),sin=Math.sin(angle)
+export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters=8,grime=1,gain=1,ink=false}={}){
+ const P0=[],I=[],paint=[],uv=[],tex=[],ids=[],cos=Math.cos(angle),sin=Math.sin(angle)
  let r=0,top=0,bottom=0,R=0,H=.01
  for(const [part,m] of Object.entries(batches)){
   const [ox,oy,oz]=parts[part]||[0,0,0],v=m.vertices,base=P0.length/3
@@ -50,7 +50,7 @@ export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters
    P0.push(x,h,z);r=Math.max(r,Math.abs(.707107*(x-z)));top=Math.min(top,sy);bottom=Math.max(bottom,sy);R=Math.max(R,Math.abs(x),Math.abs(z));H=Math.max(H,h)
   }
   for(const i of m.indices)I.push(base+i)
-  for(let i=0;i<m.paint.length;i++){paint.push(m.paint[i]);tex.push(m.tex?.[i]||null)}
+  for(let i=0;i<m.paint.length;i++){paint.push(m.paint[i]);tex.push(m.tex?.[i]||null);ids.push(m.ids?.[i]??0)}
   if(m.uv)for(const x of m.uv)uv.push(x);else for(let i=0;i<v.length/3*2;i++)uv.push(0)
  }
  const P=Float64Array.from(P0)
@@ -69,6 +69,15 @@ export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters
  fill(q,I,w,w,(i,z,t,m,f)=>{if(z>depth[i]){depth[i]=z;tri[i]=t;bm[i]=m;bf[i]=f}})
  const col=new Float32Array(w*w*3),kind=new Uint8Array(w*w),size=2*R*meters,sc=34/Math.max(8,Math.min(60,size)),bias=reach*.006
  const SX=[],SY=[],SR=[];for(let o=0;o<14;o++){SX.push(Math.cos(o*2.4));SY.push(Math.sin(o*2.4));SR.push(Math.sqrt((o+.6)/14))}
+ // Drawn figures: two tones of paint with violet shade, and ink where one piece ends.
+ const flat=(i,t,nx,ny,nz,x,y,z,cr,cg,cb,team)=>{
+  const ndl=nx*SUN[0]+ny*SUN[1]+nz*SUN[2];let lit=0
+  if(ndl>.12){const e=bias*1.6,a=project(x+nx*e,y+ny*e,z+nz*e),kx=Math.floor(a[0]),ky=Math.floor(a[1]);if(kx<0||ky<0||kx>=S||ky>=S||sun[ky*S+kx]<=a[2]+bias)lit=1}
+  const top=lit&&ndl>.86?1.07:1
+  if(team){kind[i]=2;col[3*i]=lit?.92*Math.min(1.08,top):.60;return}
+  kind[i]=1;const c=[cr,cg,cb].map(out),v=lit?[1.03*top,1.02*top,top]:[.64,.59,.72]
+  for(let j=0;j<3;j++)col[3*i+j]=Math.min(1,c[j]*v[j])
+ }
  for(let i=0;i<w*w;i++){
   const t=tri[i];if(t<0)continue
   const a=I[3*t],b=I[3*t+1],c=I[3*t+2],m=bm[i],f=bf[i],e=1-m-f
@@ -89,6 +98,7 @@ export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters
     else{cr*=LUT[map.data[g]];cg*=LUT[map.data[g+1]];cb*=LUT[map.data[g+2]]}
    }
   }
+  if(ink){flat(i,t,nx,ny,nz,x,y,z,cr,cg,cb,team);continue}
   // grime, streaks and dust in real units
   const X=x*meters*sc,Y=y*meters*sc,Z=z*meters*sc,wall=1-step(.35,.75,Math.abs(ny)),up=Math.max(0,ny)
   const big=fbm(X*.35+Y*.2,Z*.35+Y*.2),fine=fbm(X*2.3+Y*2,Z*2.3),al=Math.abs(nx)>Math.abs(nz)*1.07+.02?Z:X
@@ -112,6 +122,31 @@ export function photo(sheet,slot,n,batches,parts={},angle=0,framing=null,{meters
   film(cr*(key+(.30+.40*sky)*1.25*soft+back)*gain,cg*(key*.88+(.29+.45*sky)*1.25*soft+back)*gain,cb*(key*.72+(.25+.58*sky)*1.25*soft+back)*gain)
   if(team){kind[i]=2;col[3*i]=Math.max(.2,Math.min(.92,(rgb[0]+rgb[1]+rgb[2])/3*1.12))}
   else{kind[i]=1;col[3*i]=rgb[0];col[3*i+1]=rgb[1];col[3*i+2]=rgb[2]}
+ }
+ if(ink){
+  // Lines: heavy around the figure, thinner between its pieces.
+  const line=new Uint8Array(w*w),mark=new Uint8Array(w*w),fat=Math.max(1,w/240),gap=2*R*.07
+  for(let y=1;y<w-1;y++)for(let x=1;x<w-1;x++){
+   const i=y*w+x,t=tri[i]
+   for(const j of [i+1,i+w]){
+    const u=tri[j];if(t===u)continue
+    let k=0
+    if(t<0||u<0)k=2;else if(ids[t]!==ids[u])k=Math.abs(depth[i]-depth[j])>gap?2:1
+    else if(Math.abs(depth[i]-depth[j])>gap)k=1
+    if(k){line[i]=Math.max(line[i],k);line[j]=Math.max(line[j],k)}
+   }
+  }
+  const a=typeof ink==='object'?ink:{},heavy=(a.outside??1.35)*fat,thin=(a.inside??.5)*fat,m=Math.ceil(heavy)
+  // Lines inside the figure only darken the paint, or small people turn black.
+  for(const pass of [1,2])for(let y=m;y<w-m;y++)for(let x=m;x<w-m;x++){
+   if(line[y*w+x]!==pass)continue
+   const r=pass===2?heavy:thin
+   for(let v=-m;v<=m;v++)for(let u=-m;u<=m;u++)if(u*u+v*v<=r*r){
+    const p=(y+v)*w+x+u
+    if(pass===2){kind[p]=1;col[3*p]=.11;col[3*p+1]=.075;col[3*p+2]=.085;mark[p]=2}
+    else if(kind[p]&&!mark[p]){mark[p]=1;for(let j=0;j<3;j++)col[3*p+j]*=.42}
+   }
+  }
  }
  const cols=sheet.width/n,start=(Math.floor(slot/cols)*sheet.width+slot%cols)*n,rgba=sheet.data
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){

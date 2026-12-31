@@ -5,7 +5,7 @@
 export const hats=['cowboy','top','santa','elf','bowler','cap','helmet','horned','crown','hood','shako','wizard','straw','tricorn','fur','headband','feather','chef','antlers']
 export const weapons=['lever','longrifle','gatling','blunderbuss','tube','bow','candy']
 const defaults={skin:'#c08a66',hair:'#3b2c22',shirt:'#6b6a4a',trousers:'#4d4a3a',boots:'#2f2620',height:1,bulk:1}
-export const options=['skin','hair','longHair','beard','beardLength','moustache','glasses','shirt','sleeves','trousers','boots','gloves','belt','vest','coat','skirt','apron','belly','collar','scarf','cape','pack','sash','badge','stripes','hat','hatColor','hatBand','weapon','weaponColor','tool','height','bulk','pegLeg','hook','extra']
+export const options=['figure','legs','skin','hair','longHair','beard','beardLength','moustache','glasses','shirt','sleeves','trousers','boots','gloves','belt','vest','coat','skirt','apron','belly','collar','scarf','cape','pack','sash','badge','stripes','hat','hatColor','hatBand','weapon','weaponColor','tool','height','bulk','pegLeg','hook','extra']
 // The bake's sun is strong. This much less light, and a colour looks as written.
 export const LIGHT=.5
 const HELD=/^(rifle|launcher|dressing|aidbag|bomb|controller|tool|load)$/,HAND=/^[lr]_hand$/
@@ -13,7 +13,7 @@ export function dress(THREE,root,look,team){
  const f={...defaults,...look},b=f.bulk,mats=new Map()
  const mat=c=>{
   if(c==='team')return team
-  if(!mats.has(c))mats.set(c,new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear().multiplyScalar(LIGHT)}))
+  if(!mats.has(c))mats.set(c,new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear().multiplyScalar(f.parts?1:LIGHT)}))
   return mats.get(c)
  }
  const J=n=>{const o=root.getObjectByName(n);if(!o)throw Error('Missing joint '+n);return o}
@@ -35,6 +35,8 @@ export function dress(THREE,root,look,team){
  const torus=(on,c,x,y,z,R,r,s,t=[90,0,0])=>put(on,new THREE.TorusGeometry(R,r,6,16),c,x,y,z,s,t)
  const hips=J('hips'),spine=J('spine'),chest=J('chest'),head=J('head')
  const jacket=f.coat||f.shirt,sleeve=f.sleeves||f.coat||f.shirt
+ // A sculpted figure (figures/<name>.glb): every object belongs to the joint it is named after.
+ if(f.parts){sculpted(THREE,root,f,team);root.updateMatrixWorld(true);return}
  // trunk
  ball(hips,f.trousers,0,.0,0,.165,[.95*b,.85,1.12*b])
  cyl(spine,jacket,0,.05,0,.165,.155,.28,[.88*b,1,1.08*b])
@@ -137,4 +139,30 @@ export function dress(THREE,root,look,team){
   put(on,g,c,x,y,z,[w,h,d],e.turn||[0,0,0])
  }
  root.updateMatrixWorld(true)
+}
+
+// Short legs and a big head suit a drawn figure. infantry_motion.mjs reads userData.legs.
+// Objects are named after joints. "weapon" replaces what the hands hold, "bag" the medic's
+// bag, "tube" the mortar (packed on his back when he runs) and "base" what stands beside it.
+function sculpted(THREE,root,f,team){
+ const held=['launcher','controller','dressing','bomb','tool','rifle'].map(n=>root.getObjectByName(n)).find(Boolean),legs=f.legs||1
+ root.userData.legs=legs
+ for(const p of ['l_','r_'])for(const n of ['shin','foot'])root.getObjectByName(p+n).position.multiplyScalar(legs)
+ const empty=o=>{if(o)for(const c of [...o.children])if(!/^[lr]_/.test(c.name))o.remove(c)}
+ empty(held)
+ const slung=root.getObjectByName('rifle')
+ if(slung&&slung!==held)slung.parent.remove(slung)
+ const names=f.parts.root.children.map(o=>o.name.replace(/[._ -]?\d+$/,'')),bag=root.getObjectByName('aidbag'),extra={}
+ if(names.includes('bag'))empty(bag)
+ if(names.includes('tube')){
+  for(const o of [...root.children])if(o.name!=='hips')root.remove(o)
+  for(const n of ['tube','base']){const g=extra[n]=new THREE.Group();g.position.set(n==='tube'?0:.66,0,n==='tube'?0:-.5);if(n==='tube')g.userData.tube=true;root.add(g)}
+ }
+ for(const [i,o] of [...f.parts.root.children].entries()){
+  const name=names[i],on=name==='weapon'?held:name==='bag'?bag:extra[name]||root.getObjectByName(name)
+  if(!on)throw Error('figures: there is no joint called "'+name+'"')
+  const piece=o.clone(true);piece.name=''
+  piece.traverse(m=>{if(!m.isMesh)return;if(m.material===f.parts.team)m.material=team;else{m.material=m.material.clone();m.material.color.multiplyScalar(1/LIGHT)}})
+  on.add(piece)
+ }
 }

@@ -191,7 +191,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
   const part=choose(o,names,box.getCenter(center),size)
   if(!part)return
   const base=parts[part]||origin
-  const b=batches[part]??={vertices:[],indices:[],paint:[]}
+  const b=batches[part]??={vertices:[],indices:[],paint:[],...model.ink?{ids:[]}:{}}
   const v=g.attributes.position,idx=g.index?.array
   const start=b.vertices.length/3
   const mat=Array.isArray(o.material)?o.material[0]:o.material
@@ -216,6 +216,7 @@ function collect(model,scale,origin,parts,choose,cutoff=0){
     const n=b.vertices.length/3
     for(const p of [A,B,C])b.vertices.push(p[0],p[1],p[2])
     b.indices.push(n,n+1,n+2)
+    b.ids?.push(o.id)
     if(!base){b.paint.push(-1);return}
     const k=(A[5]+B[5]+C[5])/3;let rgb=[base.r*k,base.g*k,base.b*k];if(A.length>6)rgb=[rgb[0],base.g*(A[6]+B[6]+C[6])/3,base.b*(A[7]+B[7]+C[7])/3]
     if(map){texel(map,mat.map,(A[3]+B[3]+C[3])/3,(A[4]+B[4]+C[4])/3);rgb=rgb.map((x,i)=>x*TEXEL[i])}
@@ -256,7 +257,7 @@ let next=0
 // Collapse subpixel detail on the high-poly airframes and defense sites.
 // Retain the original positions of representative vertices to preserve sharp edges.
 function simplify(m,cell){
- const v=m.vertices,map=new Map(),indices=[],paint=[]
+ const v=m.vertices,map=new Map(),indices=[],paint=[],part=m.ids&&[]
  const ids=[]
  for(let i=0;i<v.length;i+=3){
   const hash=(Math.round(v[i]/cell)*2048+Math.round(v[i+1]/cell))*2048+Math.round(v[i+2]/cell)
@@ -267,9 +268,9 @@ function simplify(m,cell){
   const a=ids[m.indices[i]],b=ids[m.indices[i+1]],c=ids[m.indices[i+2]]
   if(a===b||b===c||a===c)continue
   indices.push(a,b,c)
-  paint.push(m.paint[i/3])
+  paint.push(m.paint[i/3]);part?.push(m.ids[i/3])
  }
- return {vertices:v,indices,paint}
+ return {vertices:v,indices,paint,...part?{ids:part}:{}}
 }
 // A top-down height map per realistic model. The shader reads it for sky
 // occlusion and cast shadows, so turrets and masts shade the decks below them.
@@ -466,6 +467,11 @@ const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle
  mortar:[91,'bomb',0],operator:[75,'controller',0],
  // The RPO-A Shmel gunner: Russia's infantry flamethrower.
  flamer:[108,'rifle',.78]}
+// A look may name a sculpted figure instead of a list of clothes.
+function sculpt(look){
+ if(!look?.figure)return look
+ return {...look,parts:readGlb('civs/'+own.civ+'/figures/'+look.figure+'.glb',{THREE,createCanvas,Image})}
+}
 // People of a custom civ can be shorter or taller than the skeleton.
 function sized(root,look){
  const all=new THREE.Group()
@@ -477,11 +483,11 @@ function infantry(catalog,k){
  const texture=own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
- const n=legacy?(k==='rifle'?128:88):80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
+ const drawn=!!own?.looks?.[k]?.figure,n=k==='rifle'?128:drawn?112:legacy?88:80,dirs=legacy?24:16,poses=clips.fall+clips.fallFrames
  const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
- const look=own?.looks?.[k]
- if(look)for(const m of models)dress(THREE,m.root,look,m.team)
+ const look=sculpt(own?.looks?.[k])
+ if(look)for(const m of models){dress(THREE,m.root,look,m.team);if(look.parts)m.ink=m.tinted=m.real=true}
  const tips={},frames=[]
  let radius=.94,top=1.08,bottom=.77
  for(let i=0;i<poses;i++){
@@ -510,6 +516,7 @@ function infantry(catalog,k){
     root.getObjectByName('chest').rotation.z+=.065
    }
   }else poseInfantry(THREE,root,i)
+  if(look?.parts&&mortar&&!running&&i<clips.fall){root.updateMatrixWorld(true);hips.position.y-=new THREE.Box3().setFromObject(hips,true).min.y}
   if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
   root.updateMatrixWorld(true)
   const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=> 'body',legacy?.006:.009)
@@ -528,16 +535,16 @@ function infantry(catalog,k){
    bottom=Math.max(bottom,r*.5-.866026*v[j+2])
   }
  }
- const span=Math.max(2*radius,top+bottom)*1.055
- const frame=legacy?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
+ const span=Math.max(2*radius,top+bottom)*(look?.parts?1.09:1.055)
+ const frame=legacy&&!look?.parts?{span:1.92,anchor:.576}:{span,anchor:.5+(top-bottom)/(2*span)}
  // Paint graded for the realistic viewer is darker than the older flat colours.
  // own.photo draws them with the artifact's light, grain and dirt instead.
- const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
+ const light=models[0].real?2.1:1.33,style=look?.parts?{meters:1/scale,ink:true}:{meters:1/scale,grime:.4,gain:1.2},draw=(...a)=>own?.photo?photo(...a,style):raster(...a,light)
  const portrait=next++,spec=models[0].spec
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
  catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
- const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
+ const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:style,border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  fs.writeFileSync('art/'+texture+'.png',pictures)
  console.log('Baked',k,spec.id,dirs*poses)
 }
@@ -553,16 +560,17 @@ const trades=[[1,'work'],[5,'chop'],[7,'mine'],[3,'farm']]
 const SWINGS={work:[1.3,.3,0],chop:[1.3,.25,.3],mine:[1.7,.38,0],farm:[.9,.4,0]}
 const STROKE=[.6,.25,.06,0,.08,.5,1,.9]
 function workerSprite(catalog){
- const k='worker',n=80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
+ const k='worker',n=Object.values(own?.jobs||{}).some(j=>j.figure)?112:80,dirs=16,carry=13,work=25,fall=33,poses=fall+clips.fallFrames,scale=.49,people=[]
  const sack=new THREE.MeshStandardMaterial({color:new THREE.Color(0x6d5a3e).convertSRGBToLinear()}),tie=new THREE.MeshStandardMaterial({color:new THREE.Color(0x4a3826).convertSRGBToLinear()})
  let radius=.94,top=1.08,bottom=.77
  for(const [id,job] of own?.trades||trades){
   const base=load(own?.folder||civil,id),frames=[]
   if(!base.root.getObjectByName('tool'))throw Error('Worker tool missing: '+base.file)
-  const look=own?.jobs?.[job]
-  if(look)dress(THREE,base.root,look,base.team)
+  const look=sculpt(own?.jobs?.[job])
+  if(look){dress(THREE,base.root,look,base.team);if(look.parts)base.ink=base.tinted=base.real=true}
   for(let i=0;i<poses;i++){
    const root=base.root.clone(true),node=name=>root.getObjectByName(name)
+   if(look?.parts&&(!i||i>=work&&i<fall))poseInfantry(THREE,root,clips.idle)
    if(i>=1&&i<work)poseInfantry(THREE,root,clips.run+(i-1)%12)
    else if(i>=fall)poseInfantry(THREE,root,clips.fall+i-fall)
    const own=node('load'),carrying=i>=carry&&i<work
@@ -601,14 +609,14 @@ function workerSprite(catalog){
     bottom=Math.max(bottom,r*.5-.866026*v[j+2])
    }
   }
-  people.push({base,frames})
+  people.push({base,frames,style:look?.parts?{meters:1/scale,ink:true}:{meters:1/scale,grime:.4,gain:1.2}})
  }
- const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ const span=Math.max(2*radius,top+bottom)*(people.some(p=>p.style.ink)?1.09:1.055),frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++,looks=[]
- for(const [index,{base,frames}] of people.entries()){
+ for(const [index,{base,frames,style}] of people.entries()){
   const texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
-  if(!index)photo(atlas,portrait,side,frames[0],{},0,null,{meters:1/scale,gain:1.2})
-  fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2}}))
+  if(!index)photo(atlas,portrait,side,frames[0],{},0,null,style.ink?style:{meters:1/scale,gain:1.2})
+  fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look:style}))
   looks.push({texture,source:base.spec.id})
   console.log('Baked',k,base.spec.id,dirs*poses)
  }
@@ -1212,8 +1220,8 @@ function civModel(file){
  return {root,team:K.team,real:true,grain:ctx.KIT.GRAIN,file:own.civ+'/'+file,spec}
 }
 const FACING={x:0,z:90,'-x':180,'-z':-90}
-function civUnit(k,{file,size=1,up=0,facing='x'},base,d,catalog,encode){
- const model=civModel(file),{root}=model,turned=new THREE.Group()
+function civUnit(k,{file,size=1,up=0,facing='x',ink=false},base,d,catalog,encode){
+ const model=Object.assign(civModel(file),ink?{ink,light:2}:{}),{root}=model,turned=new THREE.Group()
  if(!(facing in FACING))throw Error(file+': facing must be x, -x, z or -z')
  turned.rotation.y=FACING[facing]*Math.PI/180;turned.add(root);turned.updateMatrixWorld(true);model.root=turned
  const part=o=>{for(let p=o;p;p=p.parent)if(p.userData.part)return p.userData.part;return 'body'}
@@ -1260,8 +1268,9 @@ function civUnit(k,{file,size=1,up=0,facing='x'},base,d,catalog,encode){
   if(nodes.muzzle)tip=world(nodes.muzzle).sub(origin).multiplyScalar(scale).sub(new V(...o))
   else{let far=-Infinity;for(let i=0;i<v.length;i+=3)far=Math.max(far,v[i]);const near=[];for(let i=0;i<v.length;i+=3)if(v[i]>far-.05)near.push([v[i+2],v[i+1]]);const mid=j=>near.reduce((n,p)=>n+p[j],0)/near.length;tip=new V(far,mid(0),mid(1))}
  }
- const portrait=next++,frame=photo(atlas,portrait,side,batches,local,0,null,{meters:1/scale})
- const real=realize(batches,local,d.sea?2:0,!!d.air);for(const p of keys)real(batches[p],p)
+ const portrait=next++,frame=photo(atlas,portrait,side,batches,local,0,null,{meters:1/scale,...ink?{ink:true}:{}})
+ // Drawn models keep clean paint: no rust, rivets or grime.
+ if(!ink){const real=realize(batches,local,d.sea?2:0,!!d.air);for(const p of keys)real(batches[p],p)}
  catalog[k]={kit:true,name:own.names?.[k]||d.name,source:model.file,portrait,...frame,footprint:base.footprint.map(x=>+(x*size).toFixed(4)),s:1,keys,
   frames:[keys.map(p=>[encode(batches[p]),...local[p]||[0,0,0]])],tip:tip?arr(tip):null,tipPart:Math.max(0,keys.indexOf(batches.barrel?'barrel':batches.turret?'turret':'body')),
   turret:!!parts.turret&&!d.sea,recoil:base.recoil??.046,...base.dive?{dive:base.dive}:{}}

@@ -10,7 +10,7 @@ const draws={photo,raster}
 // `look` is the last argument of the drawing function. `border` names a sheet
 // whose figures must stay clear of the edges of their tiles.
 export function drawSheet(kind,frames,{n,dirs,frame,look,border=''}){
- const figures=frames.flatMap(parts=>Object.entries(parts).flatMap(([part,m])=>[part,...['vertices','indices','paint'].map(k=>Float64Array.from(m[k]))]))
+ const figures=frames.flatMap(parts=>Object.entries(parts).flatMap(([part,m])=>[part,...['vertices','indices','paint',...m.ids?['ids']:[]].map(k=>Float64Array.from(m[k]))]))
  // Meshes with drawn textures carry more than those three lists.
  if(frames.some(parts=>Object.values(parts).some(m=>m.tex||m.uv)))throw Error('A textured figure cannot be kept by its outline alone')
  return remember('sheet',['tools/sheets.mjs','tools/'+kind+'.mjs'],[JSON.stringify([kind,frames.map(f=>Object.keys(f)),n,dirs,frame,look,border]),...figures],()=>{

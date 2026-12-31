@@ -38,6 +38,7 @@ civs/pirates/
   civ.mjs         name, bonuses, unit names, how the people look
   flag.png        3:2, for example 300 x 200 (or colours in civ.mjs)
   models/         one .glb per vehicle:   tank.glb, boat.glb ...
+  figures/        sculpted people, if you want them (optional)
   buildings/      one .png per building:  home.png, hq.png ...
 ```
 
@@ -84,6 +85,16 @@ workers:{everyone:{hat:'headband'},farmer:{hat:'straw'}},
 - `pegLeg:true` and `hook:true` swap the right leg for a wooden one and the left hand for a hook.
 - `extra` adds simple shapes to a joint, for anything not listed: `extra:[{on:'head',shape:'cone',at:[0,.3,0],size:[.1,.3,.1],color:'#d9b04a'}]`. Joints are head, chest, spine, hips, leftHand, rightHand and weapon; shapes are box, ball, cylinder and cone; `at` is forward, up, right in metres.
 
+### Sculpted people
+
+If clothes are not enough, make the whole person in a 3D program and save it as `figures/<name>.glb`. The game still does the walking, aiming and falling, and draws the figure with ink outlines like a comic:
+
+```js
+soldiers:{rifle:{figure:'cantseeathingus',legs:.66,height:1.2}},
+```
+
+Every object in the file belongs to the joint it is named after (hips, spine, chest, head, and l_ and r_ for the arms and legs), with that joint at 0,0,0. An object called `weapon` is what the hands hold, `bag` is the medic's bag, and `tube` and `base` are the mortar. `legs` shortens the legs. A material whose name contains **team** takes the player's colour. [romans](romans/) does all sixteen people this way.
+
 ## Vehicles, ships and aircraft
 
 Any 3D program that saves `.glb` works, for example [Blender](https://www.blender.org) or [Blockbench](https://www.blockbench.net). Models from an AI model maker work too.
@@ -95,6 +106,7 @@ Any 3D program that saves `.glb` works, for example [Blender](https://www.blende
 - Helicopters need a `rotor`. The trade truck and container vessel need an object named `freight`: the load that shows when they carry goods.
 - Ships float with height 0 at the water line.
 - Up to about 20,000 triangles keep their detail.
+- `ink:true` keeps the paint clean and flat, without rust, rivets or grime, for models drawn with outlines: `tank:{file:'ramhut',ink:true}`.
 
 ```js
 models:{

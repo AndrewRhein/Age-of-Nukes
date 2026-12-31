@@ -52,8 +52,9 @@ export function planOf(civ,types,roles,nations){
   for(const [k,x] of Object.entries(v)){
    if(!known(where,k,options))continue
    if(k==='hat'){if(x)known(where+' hat',x,hats)}
+   else if(k==='figure'){if(!fs.existsSync(dir+'figures/'+x+'.glb'))say(`${where}: figures/${x}.glb is not there`)}
    else if(k==='weapon'){if(x)known(where+' weapon',x,weapons)}
-   else if(['height','bulk','belly','beardLength'].includes(k)){if(typeof x!=='number'||x<=0||x>2)say(`${where}: ${k} must be a number up to 2`)}
+   else if(['height','legs','bulk','belly','beardLength'].includes(k)){if(typeof x!=='number'||x<=0||x>2)say(`${where}: ${k} must be a number up to 2`)}
    else if(k==='extra')x.forEach?.(e=>{if(e.color&&!isColor(e.color))say(`${where}: "${e.color}" is not a colour. Write it like '#7a3b1c', or 'team'`)})
    else if(!['longHair','pegLeg','hook','tool'].includes(k)&&x)for(const c of [x].flat())if(!isColor(c))say(`${where}: ${k} "${c}" is not a colour. Write it like '#7a3b1c', or 'team'`)
   }
@@ -90,7 +91,7 @@ export function planOf(civ,types,roles,nations){
   if(!roles.pictured.includes(k))say(`buildings/${f}.png: no building is called "${k}"${near(k,roles.pictured)}`)
   else if(!fixed[k])(buildings[k]??=[]).push({file:f,lot})
  }
- for(const f of list(''))if(!['civ.mjs','flag.png','models','buildings'].includes(f)&&!/\.(import|md|txt)$/.test(f)&&!f.startsWith('.')&&f!=='source')say(`"${f}" does not belong in the folder. It takes civ.mjs, flag.png, models/ and buildings/`)
+ for(const f of list(''))if(!['civ.mjs','flag.png','models','figures','buildings'].includes(f)&&!/\.(import|md|txt)$/.test(f)&&!f.startsWith('.')&&f!=='source')say(`"${f}" does not belong in the folder. It takes civ.mjs, flag.png, models/ and buildings/`)
  for(const c of civ.flag||[])if(!isColor(c)||c==='team')say(`flag: "${c}" is not a colour. Write it like '#7a3b1c'`)
  return {key:civ.key,name:civ.name,names:civ.names,looks,jobs,models,buildings,borrow,wrong,own:!!(Object.keys(looks).length+Object.keys(jobs).length+Object.keys(models).length+Object.keys(buildings).length)}
 }
