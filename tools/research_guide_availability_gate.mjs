@@ -82,15 +82,15 @@ try{
  // Independent native processes preserve all viewport checks while
  // preventing repeated headless modal teardown from exhausting the engine
  // message queue. Bound captured diagnostics if the renderer fails.
- for(const viewport of [1024,1600,1920]){
-  const native=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/research_guide_availability_native_test.gd'],{encoding:'utf8',maxBuffer:4*1024*1024,timeout:60000,env:{...process.env,AON_RESEARCH_AVAILABILITY_FIXTURE:process.env.AON_RESEARCH_AVAILABILITY_FIXTURE||fixture,AON_RESEARCH_AVAILABILITY_VIEWPORT:String(viewport)}})
+ for(const viewport of [1024,1600,1920,0]){
+  const native=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/research_guide_availability_native_test.gd'],{encoding:'utf8',maxBuffer:4*1024*1024,timeout:60000,env:{...process.env,AON_RESEARCH_AVAILABILITY_FIXTURE:process.env.AON_RESEARCH_AVAILABILITY_FIXTURE||fixture,AON_RESEARCH_AVAILABILITY_VIEWPORT:viewport?String(viewport):"",AON_RESEARCH_AVAILABILITY_REOPEN:viewport?"0":"1"}})
   if(native.stdout)process.stdout.write(native.stdout.slice(0,400000))
   if(native.stderr)process.stderr.write(native.stderr.slice(0,400000))
   assert.equal(native.error,undefined,'Native viewport '+viewport)
   assert.equal(native.status,0,'Native research guide availability verification '+viewport)
   assert(!/(^ERROR:|SCRIPT ERROR|Message queue out of memory)/m.test(native.stdout+native.stderr),'Native diagnostic error '+viewport)
  }
- console.log('Pass: actual paid/native research guide all three independent viewport processes')
+ console.log('Pass: actual paid/native research guide three continuously open viewport processes and repeated all-size modal reopening without diagnostic errors')
 }finally{
  clearTimeout(kill)
  child.kill()

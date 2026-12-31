@@ -211,6 +211,7 @@ func run():
  if not f is Dictionary:
   printerr("Actual paid research fixture unavailable");quit(1);return
  var g=make_game()
+ var reopen=OS.get_environment("AON_RESEARCH_AVAILABILITY_REOPEN")=="1"
  var sizes=[Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]
  var requested=OS.get_environment("AON_RESEARCH_AVAILABILITY_VIEWPORT")
  if requested!="":sizes=sizes.filter(func(s):return s.x==int(requested))
@@ -231,14 +232,21 @@ func run():
   if not is_instance_valid(guide):continue
   for name in ["before","queued","after"]:
    if name!="before":
-    setup_actual(g,f,f[name]);guide.sync_live();await settle()
+    if reopen:
+     key(KEY_ESCAPE);await settle()
+     check(not g.deck.tree_open and not is_instance_valid(g.guide),"Repeated F2 close failed")
+     setup_actual(g,f,f[name]);guide=await open_match(g)
+     check(is_instance_valid(guide) and guide.match_tree,"Repeated F2 reopen failed")
+     if not is_instance_valid(guide):continue
+    else:
+     setup_actual(g,f,f[name]);guide.sync_live();await settle()
    await inspect_precision(guide,res,"F2 actual "+name,true,name!="after")
    await inspect_rotation(guide,res,name)
    if name=="after":
     await display_controls(g,guide,f,res)
     await inspect_detailed(g,guide,res)
    check(g.sent.is_empty(),"Actual guide generated unexpected packet")
- print("Pass: actual paid prerequisite completes and F2 Unlocked/current affordability matches detailed Research at native viewport(s) "+str(sizes)+", static lobby, dynamic quote/stock controls and no orders") if not failures else printerr(failures," guide availability failures")
+ print("Pass: actual paid prerequisite completes and F2 Unlocked/current affordability matches detailed Research at native viewport(s) "+str(sizes)+(" repeated modal reopening" if reopen else " continuously open")+", static lobby, dynamic quote/stock controls and no orders") if not failures else printerr(failures," guide availability failures")
  g.queue_free();await process_frame
  quit(1 if failures else 0)
 func pressed_f2():

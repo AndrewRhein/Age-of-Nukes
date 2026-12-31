@@ -147,7 +147,11 @@ func arrange_inspector():
  rect(stage,13,65,w-26,model_height)
  var top=85. if selected_key=="" else stage.position.y+stage.size.y+9.
  rect(detail_scroll,14,top,w-28,maxf(24.,h-top-65.))
- for field in detail_fields.values():field.add_theme_font_size_override("font_size",13 if small else 15)
+ # Avoid re-queuing label/container layout when repeated native hover and
+ # live-status changes retain the same effective text size.
+ var field_size=13 if small else 15
+ for field in detail_fields.values():
+  if field.get_theme_font_size("font_size")!=field_size:field.add_theme_font_size_override("font_size",field_size)
  rect(detail_footer,13,h-22,w-26,19)
  rect(locate,14,sidebar.position.y+h-59,w-28,30)
 
