@@ -1,0 +1,95 @@
+name: Dot field supplies dashboard exact product
+on:
+  push:
+    branches: ['dot/qa-field-supplies-dashboard-complete-dec31']
+jobs:
+  native_fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '87c5d4f2ebf906e1def470a23c65bc69ad4914b0'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '598c5f4debef4788b430b32962468b38e32be5af'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Install exact native Godot
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual direct full crop and disconnected route, native adjacent cases
+        run: |
+          set -o pipefail
+          node tools/field_supply_status_gate.mjs 2>&1 | tee /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd 2>&1 | tee -a /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+          node tools/finite_farms_test.mjs
+          node tools/finite_farms_legacy_test.mjs
+  raw_native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '87c5d4f2ebf906e1def470a23c65bc69ad4914b0'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '598c5f4debef4788b430b32962468b38e32be5af'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual ordinary raw full crop and Stop
+        run: |
+          AON_FIELD_SUPPLY_FIXTURE=/tmp/direct-route.json node tools/field_supply_status_fixture.mjs
+          AON_FIELD_ROUTE_FIXTURE=/tmp/direct-route.json node tools/dot_field_wait_status_product_raw.mjs
+      - name: Install exact native Godot
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Exact raw TCP farmer and actual direct route native dashboard
+        run: |
+          set -o pipefail
+          godot --headless --audio-driver Dummy --script tools/field_supply_status_native_test.gd 2>&1 | tee /tmp/native.log
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
