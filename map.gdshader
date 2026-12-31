@@ -13,6 +13,8 @@ uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
 uniform bool has_authored_surface=false;
+// QA-only opt-in; canonical paint mask remains nearest and unchanged.
+uniform bool feather_authored_surface=false;
 uniform sampler2D authored_surface:filter_nearest,repeat_disable;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
@@ -99,15 +101,55 @@ void fragment(){
  vec2 relief=texture(hills,UV).rg-.5;
  vec3 sand;
  int local_climate=climate;
+ int adjacent_climate=climate;
+ float edge_mix=0.;
  if(has_authored_surface&&height>=.5){
   int authored=int(round(texture(authored_surface,UV).r*255.));
-  if(authored>=1&&authored<=4)local_climate=authored-1;
+  if(authored>=1&&authored<=4){
+   local_climate=authored-1;
+   if(feather_authored_surface){
+    float edge=editor_map_edge>0.?editor_map_edge:map_edge;
+    vec2 cell=floor(p);
+    vec2 fraction=fract(p);
+    vec2 dist=min(fraction,1.-fraction);
+    // Reuse world-locked terrain grain. Width is bounded, and only the
+    // authored side can feather into the local map preference.
+    float band=clamp(.22+noise*.14,.16,.28);
+    if(min(dist.x,dist.y)<band){
+     bool x_first=dist.x<=dist.y;
+     vec2 step_x=vec2(fraction.x<.5?-1.:1.,0.);
+     vec2 step_y=vec2(0.,fraction.y<.5?-1.:1.);
+     vec2 neighbor=clamp(cell+(x_first?step_x:step_y),vec2(0.),vec2(edge-1.));
+     int other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+     float distance=x_first?dist.x:dist.y;
+     // Only consult the other cardinal edge at a corner if the nearest
+     // boundary is not a material change. Never evaluate a third soil.
+     if(other==authored&&max(dist.x,dist.y)<band){
+      neighbor=clamp(cell+(x_first?step_y:step_x),vec2(0.),vec2(edge-1.));
+      other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+      distance=x_first?dist.y:dist.x;
+     }
+     if(other>=0&&other<=4&&other!=authored){
+      adjacent_climate=other==0?climate:other-1;
+      if(adjacent_climate!=local_climate)edge_mix=(other==0?1.:.5)*(1.-smoothstep(0.,band,distance));
+     }
+    }
+   }
+  }
  }
  vec3 grass=soil(p,relief,noise,local_climate,sand);
+ float slope_gain=local_climate==3?.24:local_climate==2?.39:.47;
+ if(edge_mix>0.){
+  vec3 adjacent_sand;
+  vec3 adjacent_grass=soil(p,relief,noise,adjacent_climate,adjacent_sand);
+  grass=mix(grass,adjacent_grass,edge_mix);
+  sand=mix(sand,adjacent_sand,edge_mix);
+  slope_gain=mix(slope_gain,adjacent_climate==3?.24:adjacent_climate==2?.39:.47,edge_mix);
+ }
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.
- color*=1.+(local_climate==3?.24:local_climate==2?.39:.47)*relief.x;
+ color*=1.+slope_gain*relief.x;
  color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
  color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));
