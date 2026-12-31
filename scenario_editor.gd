@@ -5,6 +5,7 @@ const Draft=preload("res://scenario_draft.gd")
 const Shapes=preload("res://scenario_shapes.gd")
 const Canvas=preload("res://scenario_canvas.gd")
 const Players=preload("res://scenario_players.gd")
+const Teams=preload("res://scenario_teams.gd")
 const Library=preload("res://scenario_library.gd")
 const FileWriter=preload("res://scenario_file_write.gd")
 const MapSetup=preload("res://scenario_map_setup.gd")
@@ -24,7 +25,7 @@ const WARN=Color("f1ae70")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const TAB_NAMES=["Terrain","Players","Match rules","Rooms"]
-const WORKSPACE_NAMES=["Map","Terrain","Players","Objects","Match rules","Tools","Objectives & triggers","Rooms"]
+const WORKSPACE_NAMES=["Map","Terrain","Players","Teams","Objects","Match rules","Tools","Objectives & triggers","Rooms"]
 const BRUSHES=["land","water","deep-water","food","timber","steel","erase","oil","remove"]
 const BRUSH_NAMES=["Land","Shallow water","Deep water","Food node","Timber node","Steel node","Erase edits","Oil reserve","Remove generated"]
 const SurfaceTerrain=preload("res://terrain.gd")
@@ -117,6 +118,8 @@ var tabs=[]
 var workspace_buttons=[]
 var map_button:Button
 var objects_button:Button
+var teams_button:Button
+var teams_panel:VBoxContainer
 var tools_button:Button
 var trigger_button:Button
 var config_section="rules"
@@ -232,7 +235,9 @@ func _ready():
  objects_button=make_button(self,"Objects",select_workspace.bind("objects"));objects_button.toggle_mode=true
  tools_button=make_button(self,"Tools",select_workspace.bind("tools"));tools_button.toggle_mode=true
  trigger_button=make_button(self,"Objectives & triggers",open_triggers)
- workspace_buttons=[map_button,tabs[0],tabs[1],objects_button,tabs[2],tools_button,trigger_button,tabs[3]]
+ teams_button=make_button(self,"Teams",select_workspace.bind("teams"));teams_button.toggle_mode=true
+ teams_button.tooltip_text="See and edit existing fixed team assignments for every player; no dynamic diplomacy."
+ workspace_buttons=[map_button,tabs[0],tabs[1],teams_button,objects_button,tabs[2],tools_button,trigger_button,tabs[3]]
  for b in workspace_buttons:b.add_theme_font_size_override("font_size",13)
  map_button.tooltip_text="Generated map, seed, description and balance."
  objects_button.tooltip_text="Search the actual owner roster and place existing authored objects."
@@ -306,11 +311,12 @@ func arrange():
  # Give the rotating object inspector a readable desktop preview while
  # preserving the original narrow/short layout and the main map workspace.
  if object_workspace_active() and w>=1550. and h>=800.:dock_h=clampf(h*.22,184.,224.)
+ if current_workspace()=="teams":dock_h=clampf(h*.34,190.,345.)
  var dock_y=h-dock_h
  var nav_w=clampf(w*.17,238.,300.)
  var content_w=w-42.-nav_w
  put(header,16,4,225,36);put(version_button,247,6,76,32);put(name_box,333,6,minf(360.,w-640.),32);put(validation_badge,w-282,6,158,32);put(back,w-112,6,96,32)
- var widths=[88.,105.,105.,105.,124.,88.,175.,105.]
+ var widths=[88.,105.,105.,88.,105.,124.,88.,175.,105.]
  var total=0.
  for v in widths:total+=v
  var x=16.
@@ -350,6 +356,7 @@ func arrange():
  put(inspector,14,dock_y,content_w,dock_h-8.)
  put(object_inspector,8,6,content_w-16.,dock_h-62.)
  put(context_label,14,8,content_w-28.,dock_h-62.)
+ arrange_teams_matrix()
  put(v2_move_bar,8,6,content_w-16.,dock_h-62.)
  put(status_box,26,h-54,w-52. if tab==3 else content_w-24.,46)
  if is_instance_valid(navigation):navigation.place_docked(Rect2(w-nav_w-14.,dock_y,nav_w,dock_h-8.))
@@ -435,7 +442,7 @@ func select_workspace(mode,refresh_rooms=true):
  if mode=="objects" and not model.v2():return
  if tab==0 and paint_mode==1 and mode!="objects":cancel_object()
  match mode:
-  "map","rules","tools":
+  "map","rules","tools","teams":
    config_section=mode;select_tab(2,refresh_rooms)
   "terrain","objects":
    paint_mode=1 if mode=="objects" else 0;fill_mode=false;select_tab(0,refresh_rooms)
@@ -459,15 +466,18 @@ func select_tab(i,refresh_rooms=true):
  refresh_controls()
 func refresh_workspace():
  var active=current_workspace()
- var modes=["map","terrain","players","objects","rules","tools","triggers","rooms"]
+ var modes=["map","terrain","players","teams","objects","rules","tools","triggers","rooms"]
  for i in workspace_buttons.size():
   var b=workspace_buttons[i]
   if b.toggle_mode:b.set_pressed_no_signal(modes[i]==active)
   b.disabled=in_room() and modes[i]!="rooms" or not in_room() and draft_locked() or modes[i] in ["objects","triggers"] and not model.v2()
  if is_instance_valid(context_label):
-  context_label.visible=not object_inspector.visible and not v2_move_bar.visible
+  context_label.visible=active!="teams" and not object_inspector.visible and not v2_move_bar.visible
   context_label.text=WORKSPACE_NAMES[modes.find(active)]+" workspace\nUse the current verified map overview to navigate."
 func clean_sidebar():
+ if is_instance_valid(teams_panel):
+  if is_instance_valid(teams_panel.matrix):inspector.remove_child(teams_panel.matrix);teams_panel.matrix.queue_free()
+  teams_panel=null
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
  player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;surface_edge_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
@@ -559,7 +569,12 @@ func build_sidebar():
    refresh_play_seats()
    body("At least two human seats are required for an online scenario room. "+("Select Place on map to author a start; existing terrain/spacing and opening constraints are verified." if model.v2() else "Starts are generated, not placed manually in v1."))
   2:
-   if config_section=="tools":
+   if config_section=="teams":
+    teams_panel=Teams.new();sidebar_items.add_child(teams_panel);teams_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    teams_panel.attach_matrix(inspector)
+    teams_panel.team_requested.connect(change_team_assignment.bind(teams_panel))
+    refresh_teams();arrange_teams_matrix()
+   elif config_section=="tools":
     side_button("Quick-start templates…",open_templates)
     side_button("Apply edit batch…",open_batch)
     var check_button=side_button("Playability Check…",open_playability)
@@ -860,14 +875,28 @@ func raster_key():
  var t=model.config.template
  return [t.map,t.size,t.seed,t.get("kind","generated"),t.get("opening","standard"),model.config.seats.size()]
 func player_context():
- if not model.v2():return {}
- return {"version":int(model.config.version),"edge":model.n if preview_raster_key==raster_key() else 0,"bases":map_canvas.bases.duplicate(true) if is_valid() else [],"placing":start_placing.duplicate(),"notice":start_notice,"locked":draft_locked() or preview_raster_key!=raster_key()}
+ if not model.v2():return {"map":model.config.template.map}
+ return {"map":model.config.template.map,"version":int(model.config.version),"edge":model.n if preview_raster_key==raster_key() else 0,"bases":map_canvas.bases.duplicate(true) if is_valid() else [],"placing":start_placing.duplicate(),"notice":start_notice,"locked":draft_locked() or preview_raster_key!=raster_key()}
 func map_context():
  return {"current":is_valid(),"ok":is_valid(),"n":model.n,"fairness":fairness_report.duplicate(true) if is_valid() else {},"error":notice if not is_valid() else "","placed":model.sites.size()+model.units.size()+model.resources.size(),"removed":model.removals.size(),"locked":draft_locked()}
 func refresh_v2_panels():
- if not model.v2():return
+ refresh_teams()
  if is_instance_valid(player_panel):player_panel.setup(model.config.seats.duplicate(true),nation_names(),nation_keys(),g.COLOR_NAMES,player_context())
+ if not model.v2():return
  if is_instance_valid(map_setup_panel):map_setup_panel.setup(model.config.duplicate(true),map_context())
+func arrange_teams_matrix():
+ if is_instance_valid(teams_panel) and is_instance_valid(teams_panel.matrix):
+  put(teams_panel.matrix,10,6,maxf(0.,inspector.size.x-20.),maxf(0.,inspector.size.y-54.))
+func refresh_teams():
+ if not is_instance_valid(teams_panel):return
+ var civ_names=[];var keys=nation_keys();var labels=nation_names()
+ for seat in model.config.seats:
+  var i=keys.find(seat.civ);civ_names.append(labels[i] if i>=0 and i<labels.size() else str(seat.civ))
+ teams_panel.setup(model.config.seats,model.config.template.map,model.revision,draft_locked(),civ_names,g.COLOR_NAMES)
+func change_team_assignment(rev:int,seat:int,color:int,team:int,source:Control):
+ if not is_instance_valid(source) or source!=teams_panel or current_workspace()!="teams" or draft_locked() or model.revision!=rev or model.config.template.map=="team-islands" or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color or team<0 or team>6:return
+ if int(model.config.seats[seat].team)==team:return
+ var c=model.config.duplicate(true);c.seats[seat].team=team;change_config(c,true)
 func begin_start(seat,color):
  if not model.v2() or draft_locked() or preview_raster_key!=raster_key():return
  start_placing=[int(seat),int(color)];start_notice="Click a map tile for Seat %d. Esc cancels."%(seat+1)
@@ -1743,6 +1772,7 @@ func refresh_controls():
  validate_button.disabled=draft_locked() or model.painting
  name_box.editable=not draft_locked()
  refresh_workspace()
+ if is_instance_valid(teams_panel) and (teams_panel.revision!=model.revision or teams_panel.locked!=draft_locked()):refresh_teams()
  var lock_side=draft_locked() and tab!=3
  sidebar_guard.visible=lock_side
  if lock_side and not last_locked:
