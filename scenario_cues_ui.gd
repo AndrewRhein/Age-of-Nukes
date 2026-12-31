@@ -110,6 +110,10 @@ func view_area(id:String,stamp:int,key:Array,sequence:int)->bool:
  g.center_at(target)
  # User chose the view. Do not take their camera again.
  return true
+func dismiss(id:String,stamp:int,key:Array,sequence:int)->bool:
+ var event=fresh(id,stamp,key,sequence)
+ if event.is_empty() or not allowed() or event.id!=active_id:return false
+ active_id="";return true
 func preference(key:String):
  if not current():return
  var old=g.scenario_cue_banners if key=="banners" else g.scenario_cue_links
@@ -160,7 +164,7 @@ func mouse(e)->bool:
   if draw_scope.size()!=4 or draw_scope[2]!=g.size:return true
   var event=fresh(str(hit[2]),int(draw_scope[1]),draw_scope[0],int(draw_scope[3]))
   if event.is_empty() or not allowed() or event.id!=active_id:return true
-  if hit[1]=="dismiss":active_id=""
+  if hit[1]=="dismiss":dismiss(event.id,int(draw_scope[1]),draw_scope[0],int(draw_scope[3]))
   else:view_area(event.id,int(draw_scope[1]),draw_scope[0],int(draw_scope[3]))
   hit_regions=[];draw_scope=[]
   return true

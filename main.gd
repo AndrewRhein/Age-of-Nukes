@@ -4362,6 +4362,7 @@ func set_scenario_cue_preference(key:String,on:bool)->bool:
   if key=="banners":scenario_cue_banners=before
   else:scenario_cue_links=before
   return false
+ if key=="banners" and not on and desk:desk.scenario_ui.cue_presenter.active_id=""
  return true
 
 func set_player_scores_visible(on:bool):

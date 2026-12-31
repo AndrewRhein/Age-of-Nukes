@@ -97,4 +97,64 @@ export async function registerV7Cases(h){
    console.log('Pass exact previous V6 peer rejects unsupported V7 file/room without joining')
   }finally{await dispose(p)}
  })
+ const cue=(title,audience,region)=>({kind:'showCue',audience,title,text:'Civilian tutorial',durationTicks:50,region})
+ const cueFixture=()=>{const s=fixture();s.rules.reveal=0;s.triggers.regions=[{id:'home',name:'Home region',x:40,y:40,width:1,height:1}];s.triggers.triggers[0].effects.push(cue('Public tutorial','all','home'),cue('Private tutorial',0,'home'));s.triggers.triggers[1].effects.push(cue('Private reminder',0,null));return s}
+ await runCase('v7-cue-rejoin',async()=>{
+  const p=await pair({digestAt:650})
+  try{
+   const s=cueFixture(),expected=canonicalScenario(s),opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   const changed=structuredClone(s);changed.triggers.triggers[0].effects[1].durationTicks=51
+   await importFile(p.guest,changed);const joins=p.relay.count('join')
+   no(await p.guest.room('join',{code}),/import|identical/i,'changed cue hash must fail closed');assert.equal(p.relay.count('join'),joins)
+   await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p);const r=await launchMatch(p);await awaitConfirmations(r)
+   p.relay.advance(r,20)
+   const [a,b]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives?.cues,'actual V7 cue reports')))
+   const publicA=a.scenarioObjectives.cues.find(e=>e.title==='Public tutorial'),publicB=b.scenarioObjectives.cues.find(e=>e.title==='Public tutorial')
+   assert(publicA&&publicB);assert.equal(publicA.id,publicB.id);assert.deepEqual(publicA.target,[40.5,40.5]);assert.equal(publicB.target,null)
+   assert(a.scenarioObjectives.cues.some(e=>e.title==='Private tutorial'));assert(!JSON.stringify(b.scenarioObjectives).includes('Private tutorial'))
+   assert(!JSON.stringify(b.scenarioObjectives).includes('Private reminder'))
+   assert.equal(Buffer.from(a.fog,'base64')[40+40*184],255);assert.notEqual(Buffer.from(b.fog,'base64')[40+40*184],255)
+   p.relay.advance(r,320);await Promise.all([tickFor(p.host,310),tickFor(p.guest,310)])
+   const [x,y]=await waitFor(()=>both(p,100),'actual cue checkpoint',30000),left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+   assert(isDeepStrictEqual(left,right));assert(!Object.hasOwn(right.scenarioTriggers,'cues'))
+   const resumed=await restart(p.guest,r.code);assert.equal(resumed.init.from,y.meta.tick);assert.equal(resumed.init.scenarioHash,expected.hash)
+   p.relay.advance(r,670)
+   const [h,g]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=300&&v.scenarioObjectives?.cues,'actual later cue report')))
+   assert.equal(h.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').id,publicA.id)
+   assert.equal(g.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').id,publicB.id)
+   assert.equal(g.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').target,null)
+   assert.deepEqual(h.scenarioObjectives.cues.filter(e=>e.title==='Private reminder').map(e=>e.tick),[5,125,245])
+   assert(!JSON.stringify(g.scenarioObjectives).includes('Private reminder'))
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===650,'host cue digest'),first(p.guest,v=>v.digest&&v.at===650,'rejoined cue digest')]);assert.equal(da.digest,db.digest)
+   console.log('Pass actual V7 cue 2 seats: current fog visibility exact, private audience, stable occurrence IDs after saved rejoin, no new saved log, shared digest',da.digest)
+  }finally{await dispose(p)}
+ })
+ for(const count of [4,12])await runCase('v7-cue-'+count+'-seats',async()=>{
+  const p=await pair({digestAt:180,maxCap:12})
+  try{
+   const s=cueFixture();s.template.size=count===12?'colossal':'medium';s.template.opening='minimal';s.sites=[];s.units=[];s.seats.forEach(seat=>seat.start=null)
+   for(let i=2;i<count;i++)s.seats.push({...s.seats[0],color:i,team:i%2+1,bot:true,start:null})
+   s.seats.forEach((seat,i)=>seat.color=i)
+   const expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
+   const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash)}
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host cue digest'),first(p.guest,v=>v.digest&&v.at===180,'guest cue digest')]);assert.equal(da.digest,db.digest)
+   const [h,g]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=170&&v.scenarioObjectives?.cues,'actual multi-seat cues')))
+   assert.equal(h.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').id,g.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').id)
+   assert(h.scenarioObjectives.cues.some(e=>e.title==='Private tutorial'));assert(!JSON.stringify(g.scenarioObjectives).includes('Private tutorial'))
+   console.log('Pass actual V7 tutor cue scoped deterministic peers /',count,'authored seats')
+  }finally{await dispose(p)}
+ })
+ await runCase('v7-cue-old-client',async()=>{
+  const old=process.env.AON_SCENARIO_V6_BACKEND;assert(old,'Exact prior V6 backend')
+  const p=await pair({guestBackend:resolve(old)})
+  try{
+   const s=cueFixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V7 cue document')
+   assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
+   no(await p.guest.room('join',{code}),/version|scenario/i,'old client refuses future V7 cue room')
+   assert.equal(p.relay.scene().members.length,1)
+  }finally{await dispose(p)}
+ })
+
 }
