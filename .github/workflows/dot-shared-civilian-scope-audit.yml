@@ -1,0 +1,45 @@
+name: Dot shared civilian scope audit
+on:
+  push:
+    branches: ['dot/qa-shared-civilian-scope-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual current civilian scope and paid receipts
+        run: |
+          node tools/dot_shared_scope_probe.mjs
+          node tools/dot_shared_basic_idle_probe.mjs
+          node tools/dot_shared_basic_transfer_probe.mjs
+          node tools/shared_rules_test.mjs
+      - name: Actual current independent Ready and compatibility peers
+        run: |
+          node tools/shared_ready_peer_test.mjs
+          node tools/shared_rules_peer_test.mjs
+          node tools/match_options_peer_test.mjs
