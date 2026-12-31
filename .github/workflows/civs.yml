@@ -1,30 +1,31 @@
-name: Publish custom civs
+name: QA reconciled custom civ calibration (no publish)
 # Draws every civ in civs/ and puts the finished files where the game looks for
 # them (civs.gd): the release named "civs". It is a pre-release, so the launcher
 # never takes it for a game update.
 on:
   push:
-    branches: [custom-civs]
+    branches: [dot/qa-civ503-custom-gauls-pack-final-dec31]
     paths: ['civs/**', 'tools/**', 'engine/**', 'vehicle-models/tools/**', '.github/workflows/civs.yml']
   workflow_dispatch:
 
 concurrency:
-  group: age-of-nukes-civs
-  cancel-in-progress: false
+  group: age-of-nukes-civs-calibration-qa-dcc9afc
+  cancel-in-progress: true
 permissions:
   contents: read
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/custom-civs'
+  verify:
+    if: github.ref == 'refs/heads/dot/qa-civ503-custom-gauls-pack-final-dec31'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 3
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -47,28 +48,215 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .bake
-          key: civs-none
+          key: civs-53011121724-1
           restore-keys: civs-
-      - name: Check, draw and pack the civs
+      - name: Check exact reconciliation and draw/pack all civs
         shell: bash
-        run: bash tools/publish_civs.sh "$RUNNER_TEMP/civs"
-      - name: Keep the finished art
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: .bake
-          key: civs-${{ github.run_id }}-${{ github.run_attempt }}
-      # The list goes last: until it names a file, no game asks for it. If a step
-      # above fails, the civs that are out stay as they are.
-      - name: Publish
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/civs"
-          gh release view civs >/dev/null 2>&1 || gh release create civs --prerelease --latest=false --target "$GITHUB_SHA" --title "Custom civs" --notes "The game fetches these by itself. Made from civs/ on the custom-civs branch; how to add one: civs/README.md there."
-          gh release view civs --json assets --jq '.assets[].name' | sort > ../there.txt
-          for f in *.zip; do grep -qxF "$f" ../there.txt || gh release upload civs "$f"; done
-          gh release upload civs index.json --clobber
-          while read -r f; do case "$f" in *.zip) [ -e "$f" ] || gh release delete-asset civs "$f" --yes;; esac; done < ../there.txt
+          test "$(git rev-parse HEAD^)" = "dcc9afc947aa2ce9d83ba2e556b1619faf4562fc"
+          test "$(git rev-parse HEAD^1^1)" = "d3c63c375e6d70ab607fe25a865fea7ec4ce55f6"
+          test "$(git rev-parse HEAD^1^2)" = "e9f10ad21807d9dc137cfbbdc0e11c9da40ffa54"
+          git show -s --format='%H %T %P' HEAD HEAD^
+          git diff --name-status HEAD^1^1 HEAD^
+          git diff --name-status HEAD^ HEAD
+          bash tools/publish_civs.sh "$RUNNER_TEMP/civs"
+      - name: Validate full index, checksums, CRC, size cap and unchanged pack art
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/old-civs"
+          cd "$RUNNER_TEMP/old-civs"
+          curl -fsSL --retry 3 -o index.json https://github.com/AndrewRhein/Age-of-Nukes/releases/download/civs/index.json
+          echo '0cc8b6460b827bd5aa28a00d2cccb279c5222aef1ac2f4f0b1fde6e2b3a2a927  index.json' | sha256sum -c
+          python - <<'PY'
+          import json, pathlib, subprocess, os, hashlib, zipfile, concurrent.futures, copy
+          old=pathlib.Path(os.environ["RUNNER_TEMP"])/"old-civs"
+          new=pathlib.Path(os.environ["RUNNER_TEMP"])/"civs"
+          def index(root):
+              data=json.loads((root/"index.json").read_text())
+              assert len(data)==24
+              return {row["file"].split(".")[0]:row for row in data}
+          before,after=index(old),index(new)
+          assert before.keys()==after.keys()
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def check(root,row):
+              path=root/row["file"]
+              assert path.stat().st_size<=60000000, str(path)+" exceeds actual client cap"
+              assert digest(path.read_bytes())==row["sha256"]
+              assert path.name.split(".")[1]==row["sha256"][:12]
+              with zipfile.ZipFile(path) as z:
+                  assert z.testzip() is None, str(path)+" CRC"
+                  assert len(set(z.namelist()))==len(z.namelist()), "duplicate pack path"
+              return path
+          def compare(key):
+              row=before[key]
+              subprocess.check_call(["curl","-fsSL","--retry","3","-o",str(old/row["file"]),"https://github.com/AndrewRhein/Age-of-Nukes/releases/download/civs/"+row["file"]])
+              a,b=check(old,row),check(new,after[key])
+              path=f"civs/{key}/civ.json"
+              with zipfile.ZipFile(a) as oldzip,zipfile.ZipFile(b) as newzip:
+                  assert set(oldzip.namelist())==set(newzip.namelist()),key+" file set changed"
+                  changed=[n for n in oldzip.namelist() if oldzip.read(n)!=newzip.read(n)]
+                  x,y=json.loads(oldzip.read(path)),json.loads(newzip.read(path))
+                  expected=copy.deepcopy(x)
+                  if key=="cordero-cartel": expected["perks"]["moneyPerBuilding"]=4
+                  if key=="poland": expected["bonuses"][0]["cost"]=-8
+                  assert y==expected,key+" unexpected gameplay/metadata changes"
+                  assert changed==([path] if key in ("cordero-cartel","poland") else []),key+" unexpected changed assets: "+str(changed)
+              if key not in ("cordero-cartel","poland"):assert row["sha256"]==after[key]["sha256"],key+" unexpected zip bytes changed"
+              print(key,after[key]["file"],after[key]["sha256"],b.stat().st_size,"changed members:",changed,flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as e:
+              list(e.map(compare, sorted(before)))
+          print("Pass: full 24-pack index, SHA and CRC, 60 MB cap, exact two gameplay-only member changes and byte-identical other pack files.")
+          PY
+      - name: Check out exact PC225 engine for installed-pack World and peer verification
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6ef540a88d2d1b908057daf25d4deb8527355222
+          path: pc225
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            data
+            tools
+      - name: Prepare installed pack profiles from fully verified production archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json,pathlib,zipfile,shutil
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          for label,root in [("current",temp/"old-civs"),("candidate",temp/"civs")]:
+              dest=temp/(label+"-json");dest.mkdir()
+              entries=json.loads((root/"index.json").read_text())
+              assert len(entries)==24
+              for row in entries:
+                  key=row["file"].split(".")[0]
+                  with zipfile.ZipFile(root/row["file"]) as z:
+                      data=z.read(f"civs/{key}/civ.json")
+                      json.loads(data)
+                      (dest/(key+".json")).write_bytes(data)
+              assert len(list(dest.glob("*.json")))==24
+          for label in ["mixed","missing"]:
+              shutil.copytree(temp/"candidate-json",temp/(label+"-json"))
+          shutil.copyfile(temp/"current-json"/"cordero-cartel.json",temp/"mixed-json"/"cordero-cartel.json")
+          (temp/"missing-json"/"romans.json").unlink()
+          (temp/"none-json").mkdir()
+          gauls=json.loads((temp/"current-json"/"gauls.json").read_text())
+          assert gauls["perks"]=={"trade":8}
+          assert gauls["bonuses"]==[{"who":"infantry","speed":8,"damage":5},{"who":"vehicles","cost":-6,"health":-4},{"who":"defenses","health":8},{"who":"helicopters","cost":-6},{"who":"ships","health":-6}]
+          assert gauls["specialUnits"]==["superTank","superArty","kamikaze","shahed","heavyBomber"]
+          assert [gauls["names"][k] for k in ["superTank","superArty","shahed"]]==["Anthropix","Netflix","SpaceX"]
+          assert (temp/"current-json"/"gauls.json").read_bytes()==(temp/"candidate-json"/"gauls.json").read_bytes()
+          print("Pass: latest published Gauls has unchanged declared fictional gameplay perks and special offering set; new labels preserved exactly")
+          PY
+      - name: Exact PC225 actual World and live ordinary/authored pack compatibility
+        shell: bash
+        env:
+          CIVS: none
+        working-directory: pc225
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "6ef540a88d2d1b908057daf25d4deb8527355222"
+          git show -s --format='%H %T %P' HEAD
+          for label in current candidate mixed missing none; do
+            folder="$RUNNER_TEMP/$label-json"
+            AGE_OF_NUKES_CIVS="$folder" node --input-type=module -e 'import {mark,civs} from "./engine/civs.mjs"; console.log("mark",mark||"(built-in)",civs.length)'
+            result=$(AGE_OF_NUKES_CIVS="$folder" node --input-type=module -e 'import {mark} from "./engine/civs.mjs"; console.log(mark)')
+            var="AON_PACK_${label^^}_MARK"
+            printf -v "$var" '%s' "$result"
+            export "$var"
+          done
+          test "$AON_PACK_CURRENT_MARK" != "$AON_PACK_CANDIDATE_MARK"
+          test "$AON_PACK_MIXED_MARK" != "$AON_PACK_CANDIDATE_MARK"
+          test "$AON_PACK_MISSING_MARK" != "$AON_PACK_CANDIDATE_MARK"
+          test -z "$AON_PACK_NONE_MARK"
+          echo "Verified installed pack marks: current=$AON_PACK_CURRENT_MARK candidate=$AON_PACK_CANDIDATE_MARK partial=$AON_PACK_MIXED_MARK missing=$AON_PACK_MISSING_MARK"
+          for label in current candidate; do
+            export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/$label-json"
+            node --input-type=module -e 'import assert from "node:assert/strict"; import {nations} from "./engine/sim.mjs"; import {offered,trait} from "./engine/doctrine.mjs"; import {specials,mark} from "./engine/civs.mjs"; assert.equal(nations.length,33); const civ=nations.findIndex(n=>n[0]==="Gauls"); assert.equal(trait({civ},"trade"),1.08); assert.deepEqual(specials.filter(k=>offered(civ,k)).sort(),["superTank","superArty","kamikaze","shahed","heavyBomber"].sort()); console.log("Pass: 33 installed civilizations, actual Gauls offerings and commerce trait unchanged; mark",mark)'
+            timeout 240 node tools/civ_economy_audit.mjs > "$RUNNER_TEMP/$label-audit.json"
+            if [ "$label" = candidate ]; then
+              timeout 240 node tools/civ_economy_peer_test.mjs "$RUNNER_TEMP/current-json"
+            else
+              timeout 240 node tools/civ_economy_peer_test.mjs
+            fi
+            AON_SCENARIO_CASE=match-save-rejoin timeout 240 node tools/scenario_multiplayer_qa.mjs
+          done
+          python - <<'PY'
+          import json,os,pathlib
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          current,candidate=[json.loads((temp/(x+"-audit.json")).read_text()) for x in ("current","candidate")]
+          assert current["nations"]==candidate["nations"]==33
+          a,b=current["results"],candidate["results"]
+          assert len(a)==len(b)==99
+          changes=[]
+          for old,new in zip(a,b):
+              assert old["name"]==new["name"] and old["map"]==new["map"]
+              if old!=new: changes.append(old["name"])
+              if old["name"]=="Cordero Cartel":
+                  assert [x["rate"] for x in old["stages"]]==[62,760,2340]
+                  assert [x["rate"] for x in new["stages"]]==[46,680,2160]
+              elif old["name"]=="Poland":
+                  assert old["quote"]["basket"][1:3]==[4468,1430]
+                  assert new["quote"]["basket"][1:3]==[4392,1414]
+              else: assert old==new, old["name"]+" unintended World economy change"
+          assert sorted(changes)==["Cordero Cartel"]*3+["Poland"]*3
+          print("Pass: actual 99 World profiles across 33 civilizations, Cordero/Poland intended differences only, Gauls unchanged")
+          PY
+          # Extend the existing development-only loopback authored-client QA
+          # harness in a temporary test copy, never in the product source.
+          python - <<'PY'
+          from pathlib import Path
+          source=Path("tools/scenario_multiplayer_qa.mjs").read_text()
+          marker="await Promise.all([...clients].map(c=>c.stop()))"
+          assert source.count(marker)==1
+          addition=r'''
+          if(only==='actual-installed-pack-mark')await runCase('actual-installed-pack-mark',async()=>{
+           const tempPath=process.env.RUNNER_TEMP
+           const next=join(tempPath,'candidate-json'),nextMark=process.env.AON_PACK_CANDIDATE_MARK
+           assert.equal(civMark,nextMark)
+           const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
+           for(const label of ['current','mixed','missing','none'])for(const [version,make] of cases){
+            const relay=fakeRelay({maxCap:8});await once(relay.server,'listening')
+            const host=new Client(relay,'Host','packhost'+(++serial)),guest=new Client(relay,'Guest','packguest'+serial)
+            const p={relay,host,guest}
+            try{
+             process.env.AGE_OF_NUKES_CIVS=next;await host.launch(140)
+             process.env.AGE_OF_NUKES_CIVS=join(tempPath,label+'-json');await guest.launch(140)
+             process.env.AGE_OF_NUKES_CIVS=next
+             const otherMark=process.env['AON_PACK_'+label.toUpperCase()+'_MARK']
+             assert.notEqual(otherMark,nextMark)
+             const opts={title:'Pack compatibility QA',map:0,size:0,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+             const doc=make?.(),expected=doc&&canonicalScenario(doc)
+             if(doc){const a=await importFile(host,expected.canonical),b=await importFile(guest,expected.canonical);assert.equal(a.hash,expected.hash);assert.equal(b.hash,expected.hash);assert.equal(a.canonical,b.canonical)}
+             const open=async c=>version?ok(await c.room('create',{scenario:expected.canonical}),'create same canonical file'):await c.ordinary('create',opts)
+             const list=async c=>version?ok(await c.room('list'),'scenario list').lobby.rooms:(await c.ordinary('list')).lobby.rooms
+             const rejectJoin=async(c,code)=>version?no(await c.room('join',{code}),/version|scenario/i,'installed pack mismatch'):assert.match((await c.ordinary('join',{code})).error,/version/i)
+             const leave=async c=>version?ok(await c.room('leave'),'scenario leave'):await c.ordinary('leave')
+             const a=await open(host);assert(a.lobby&&!a.error)
+             const token='AoN202701010'+version,joins=relay.count('join')
+             assert(relay.scene().title.startsWith(roomToken(token,nextMark)+' '))
+             assert.equal((await list(guest)).length,0)
+             await rejectJoin(guest,a.lobby.room.code)
+             assert.equal(relay.count('join'),joins);assert.equal(relay.scene().members.length,1)
+             await leave(host)
+             const b=await open(guest);assert(b.lobby&&!b.error)
+             assert(relay.scene().title.startsWith(roomToken(token,otherMark)+' '))
+             assert.equal((await list(host)).length,0)
+             await rejectJoin(host,b.lobby.room.code)
+             assert.equal(relay.count('join'),joins);assert.equal(relay.scene().members.length,1)
+             assert(![host,guest].some(c=>c.messages.some(v=>v.init||v.units)))
+             console.log('  actual installed pack rejection both directions',label,version?'authored V'+version:'ordinary',nextMark,otherMark||'(built-in)')
+            }finally{process.env.AGE_OF_NUKES_CIVS=next;await dispose(p)}
+           }
+          })
+          '''
+          Path("tools/qa-pack-mark-live.mjs").write_text(source.replace(marker,addition+"\n"+marker))
+          PY
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/candidate-json"
+          AON_SCENARIO_CASE=actual-installed-pack-mark timeout 300 node tools/qa-pack-mark-live.mjs
+          rm tools/qa-pack-mark-live.mjs
+          git diff --exit-code HEAD
+          curl -fsSL --retry 3 https://github.com/AndrewRhein/Age-of-Nukes/releases/download/civs/index.json | sha256sum | grep -F '0cc8b6460b827bd5aa28a00d2cccb279c5222aef1ac2f4f0b1fde6e2b3a2a927'
+          echo 'Pass: current installed index stayed exact through complete custom and desktop verification'
