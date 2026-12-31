@@ -14,6 +14,7 @@ function fixture(){
  for(const u of men){u.sq=sq;u.braced=true;u.halt={x:u.x,y:u.y,count:men.length,facing:0,done:true,reached:true,until:0}}
  w.recount();w.tick=100;indexTraffic(w,w.n);return {w,tank,men}
 }
+if(!process.argv.includes('--baseline')){
 {
  const {w,tank,men}=fixture(),u=men[0],h=u.halt
  w.blocker=u
@@ -40,5 +41,36 @@ function fixture(){
  w.order(u,95,103,null,false);w.blocker=u
  const dest=u.dest;assert(!makeWay(w,tank,.2,0,w.n));assert.equal(u.dest,dest)
  u.i=1;u.job='idle';w.blocker=u;assert(!makeWay(w,tank,.2,0,w.n))
+}
+{
+ const {w,tank}=fixture(),u=w.add(0,'rifle',92,108)
+ w.recount();indexTraffic(w,w.n);w.blocker=u
+ assert(makeWay(w,tank,.2,0,w.n),'ordinary non-squad yield still uses its existing move order')
+ assert.equal(u.job,'move');assert(!u.halt)
+}
+}
+// Player command at open ground: prefer yielding a held friendly file
+// while keeping its original order and return to the same formation.
+{
+ const {w,tank,men}=fixture()
+ tank.angle=0
+ const old=men.map(u=>({x:u.halt.x,y:u.halt.y,sq:u.sq}))
+ w.command(0,{kind:'go',what:'unit',ids:[tank.id],x:9700,y:10000})
+ let yielded=false
+ for(let i=0;i<400;i++){
+  w.step()
+  yielded||=men.some(u=>u.shovedAt>=100)
+ }
+ if(process.argv.includes('--baseline')){
+  assert(!yielded,'baseline held rank is not displaced')
+  console.log('Baseline actual move: final '+tank.x.toFixed(4)+','+tank.y.toFixed(4)+', friendly yield '+yielded)
+  process.exit(0)
+ }
+ assert(yielded,'actual player move should ask a friendly rank for passage')
+ assert(tank.x>96,'actual move passes through the friendly rank')
+ for(const [i,u] of men.entries()){
+  assert.equal(u.sq,old[i].sq);assert.equal(u.job,'idle');assert.equal(u.braced,true)
+  assert(Math.hypot(u.x-old[i].x,u.y-old[i].y)<.35,'returns to original slot')
+ }
 }
 console.log('Pass: friendly formation displacement is bounded, keeps the slot and explicit orders, respects terrain and replays from save')

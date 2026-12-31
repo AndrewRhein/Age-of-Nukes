@@ -301,7 +301,15 @@ export function steer(w,u,dx,dy,n,sidestep=false,catching=false){
     limits[j]=limit=r*r
    }
    const t=Math.min(1,dot/length)
-   if((x-vx*t)**2+(y-vy*t)**2<limit){if(!i)w.blocker=b;continue outer}
+   if((x-vx*t)**2+(y-vy*t)**2<limit){
+    if(!i){
+     w.blocker=b
+     // A player-directed large ground vehicle may wait one tick for a
+     // parked friendly rank to yield instead of taking a large detour.
+     if(u.job==='move'&&easeSquad(w,u,b,dx,dy,n))return -1
+    }
+    continue outer
+   }
   }
   if(!i)return 0
   u.shiftX=vx;u.shiftY=vy
@@ -523,7 +531,13 @@ function easeSquad(w,u,b,dx,dy,n){
  const sx=-dy/len,sy=dx/len
  const lateral=(b.x-u.x)*sx+(b.y-u.y)*sy,side=lateral>=0?1:-1
  const h=b.halt,limit=b.braced?1.05:2.4,round=v=>Math.round(v*10000)/10000
- const near=neighbors(w,b,1.6)
+ // Do not touch the steering call's reused neighbor buffer.
+ const key=Math.floor(b.x/2.5)+STRIDE*Math.floor(b.y/2.5),near=[]
+ for(let i=-STRIDE;i<=STRIDE;i+=STRIDE)for(let j=-1;j<=1;j++){
+  for(const v of w.traffic.cells[key+i+j]||[]){
+   if(v!==b&&v.hp>0&&!v.inside&&Math.abs(v.x-b.x)<2.4&&Math.abs(v.y-b.y)<2.4)near.push(v)
+  }
+ }
  for(const sign of [side,-side]){
   const x=round(b.x+sign*sx*.21),y=round(b.y+sign*sy*.21)
   if(Math.hypot(x-h.x,y-h.y)>limit||!clearStep(w,b,x,y,n))continue
