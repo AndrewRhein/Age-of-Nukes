@@ -393,6 +393,7 @@ godot --headless --script tools/fx_test.gd
 120 godot --headless --audio-driver Dummy --script tools/shared_ready_native_test.gd | ^Pass: | no errors
 240 godot --headless --audio-driver Dummy --script tools/ready_context_native_test.gd | ^Pass: | no errors
 godot --headless --audio-driver Dummy --script tools/standard_membership_native_test.gd | ^STANDARD CLEAN unknown create | no errors
+godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_test.gd | ^STANDARD RECOVERY delayed old terminal | no errors
 120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/civic_recruitment_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors

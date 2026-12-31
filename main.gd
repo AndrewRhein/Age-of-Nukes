@@ -514,6 +514,13 @@ func receive(p):
   if auto_rejoin:rejoin()
   elif page=="home":home()
   return
+ if p.get("roomMembershipLost",false):
+  # A definitive rejection is scoped to the current displayed membership.
+  # Ordinary transport failure keeps the previous accepted setup instead.
+  if not in_room() or str(lobby.room.code)!=str(p.get("roomCode","")) or int(lobby.seat)!=int(p.get("seat",-1)):return
+  lobby={};pending=[];opening=false;busy=false;reset_shared_hero();status=p.error;lobby_ui()
+  request("list")
+  return
  if p.get("sharedRoomError",false):
   lobby={};pending=[];opening=false;busy=false;reset_shared_hero();status=p.error;page="lobby";lobby_ui();return
  if p.has("error"):

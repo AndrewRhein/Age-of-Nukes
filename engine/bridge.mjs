@@ -572,7 +572,7 @@ function snapshot(){
 async function api(op,extra={},timeout=8000){
  const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
- const v=await r.json();if(v.error)throw Error(v.error);return v
+ const v=await r.json();if(v.error){const e=Error(v.error);e.relayRejected=true;throw e}return v
 }
 // Milliseconds of real time per simulation step in an online match.
 const pace=()=>room.speed===2?50:100
@@ -1057,6 +1057,9 @@ async function handle(m){
  }else if(m.op==='room'){
   if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})
   let gen=generation,heroLock=0,readyAttempt=null,readyNotice='',admission=null
+  // Only the exact accepted ordinary setup can be invalidated by its own
+  // authenticated poll. A newer successful room reply or reset wins.
+  const pollScope=m.action==='poll'&&room?.code&&!online&&!w&&Number.isInteger(seat)&&room.players?.[seat]?{room,code:room.code,seat,generation:gen}:null
   if(['create','join'].includes(m.action)){
    if(ordinaryAdmission||scenarioBusy)return send({error:admissionWaiting})
    if(room?.code||w||online)return send({error:'Leave the current room or match before joining another.'})
@@ -1159,6 +1162,14 @@ async function handle(m){
    if(v.room?.sync&&seat===0&&Date.now()-repeated>3000){repeated=Date.now();api('chat',{msg:v.room.sync}).catch(()=>{})}
   }catch(e){
    if(gen===generation){
+    if(pollScope&&pollScope.generation===generation&&room===pollScope.room&&room.code===pollScope.code&&seat===pollScope.seat&&!online&&!w&&e.relayRejected===true&&e.message==='Room unavailable.'){
+     // The relay explicitly rejected this current room, unlike a
+     // transport failure. There is no room to leave or setup to Ready.
+     room=null;generation++;sharedHeroDraft=sharedHeroLock=null;clearSharedReady()
+     ordinaryAdmissionNotice='Room is no longer available. Choose another room.'
+     send({roomMembershipLost:true,roomCode:pollScope.code,seat:pollScope.seat,error:ordinaryAdmissionNotice})
+     return
+    }
     if(admission?.timedOut&&admission.action==='create')ordinaryAdmissionNotice='Host request timed out before returning its room code. The room may still be listed; check before hosting again.'
     send({error:ordinaryAdmissionNotice&&admission?.timedOut&&admission.action==='create'?ordinaryAdmissionNotice:e.message})
    }
