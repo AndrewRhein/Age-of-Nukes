@@ -1,33 +1,23 @@
-name: Windows game update
+name: QA Gaul authored geography (isolated, no publish)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
+    branches: [dot/qa-gaul-rivers-626-scarce-dec31]
 concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
+  group: qa-gaul-626
   cancel-in-progress: true
 permissions:
-  contents: read
-
+  contents: write
 jobs:
-  package:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          persist-credentials: false
-      - name: Install pinned build tools
+          ref: 543ed36b17f4d3ad706fdb62c8666156bf613e53
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Install pinned verification tools
         shell: bash
         run: |
           set -euo pipefail
@@ -42,58 +32,73 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          python3 -m venv "$RUNNER_TEMP/gaul-venv"
+          "$RUNNER_TEMP/gaul-venv/bin/pip" -q install numpy==2.3.5 scipy==1.17.0 pillow==13.0.0
+      - name: Generate exact geography and validate all actual World maps
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "543ed36b17f4d3ad706fdb62c8666156bf613e53"
+          git show -s --format='%H %T %P' HEAD
+          "$RUNNER_TEMP/gaul-venv/bin/python" tools/build_gaul.py --cache "$RUNNER_TEMP/gaul-source" --out "$RUNNER_TEMP/gaul-generated"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import {canonicalScenario} from './engine/scenario_data.mjs'
+          const dir=process.env.RUNNER_TEMP+'/gaul-generated/'
+          const read=(path)=>JSON.parse(readFileSync(path,'utf8'))
+          const prior=(path)=>JSON.parse(execFileSync('git',['show','3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18:'+path],{encoding:'utf8'}))
+          const old=prior('data/gaul-geography.json'),now=read(dir+'gaul-geography.json')
+          for(const k of ['edge','bounds','sourceSHA256','sourceLandTiles','resources','starts','cities','islands','zones','detailCrop','waterReferences'])assert.deepEqual(now[k],old[k],k+' unexpectedly changed')
+          const paint=rows=>{const a=new Int8Array(448*448);for(const [x,y,n,k] of rows)for(let i=0;i<n;i++)a[x+i+y*448]=k==='water'?1:k==='deep-water'?2:0;return a}
+          const expected=paint(now.rivers.waterRuns)
+          for(const seats of [2,4,12]){
+           const a=canonicalScenario(JSON.stringify(prior('data/gaul-'+seats+'.json'))).scenario,b=canonicalScenario(JSON.stringify(read(dir+'gaul-'+seats+'.json'))).scenario
+           for(const key of Object.keys(a))if(key!=='terrain'&&key!=='resources')assert.deepEqual(a[key],b[key],'Existing gaul field changed '+key)
+           const x=paint(a.terrain),y=paint(b.terrain);let changed=0
+           for(let j=0;j<x.length;j++)if(x[j]!==y[j]){assert.equal(x[j],0);assert.equal(y[j],1);assert.equal(expected[j],1);changed++}
+           assert.equal(changed,now.rivers.waterCells,'Exactly documented river cells painted')
+           const set=new Set(a.resources.map(JSON.stringify));for(const r of now.rivers.relocations){assert(set.delete(JSON.stringify([...r.from,r.kind,r.stock])));set.add(JSON.stringify([...r.to,r.kind,r.stock]))}
+           assert.deepEqual([...set].sort(),b.resources.map(JSON.stringify).sort(),'Only the documented same-stock fictional resource relocations')
+           console.log('Pass exact prior Gaul preservation:',seats,'seats',changed,'new water cells',now.rivers.relocations.length,'moved resources')
+          }
+          JS
+          cp "$RUNNER_TEMP"/gaul-generated/gaul-*.json data/
+          mkdir -p "$RUNNER_TEMP/gaul-evidence"
+          cp "$RUNNER_TEMP/gaul-generated"/gaul-{overview,armorica-detail}.png "$RUNNER_TEMP/gaul-evidence/"
+          node tools/gaul_map_test.mjs data "$RUNNER_TEMP/gaul-evidence" --canonicalize
+          sha256sum data/gaul-{2,4,12}.json
+      - name: Native packaged library, existing library regression and actual map renderer
+        shell: bash
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          AON_GAUL_EVIDENCE: ${{ runner.temp }}/gaul-evidence
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          godot --headless --audio-driver Dummy --script tools/gaul_map_native_test.gd
+          godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd
+          cp "$AON_GAUL_EVIDENCE"/gaul-{actual-checks.json,overview.png,armorica-detail.png,native-overview.png,native-armorica.png,native-rivers.png} references/
+      - name: Retain actual previews and exact map files
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gaul-626-verified
+          path: |
+            ${{ runner.temp }}/gaul-evidence
+            data/gaul-*.json
+          retention-days: 7
+      - name: Commit only verified generated files to isolated product branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "543ed36b17f4d3ad706fdb62c8666156bf613e53"
+          test "$(git ls-remote origin refs/heads/dot/gaul-mainland-rivers-626-dec31 | cut -f1)" = "543ed36b17f4d3ad706fdb62c8666156bf613e53"
+          git add data/gaul-{2,4,12,geography}.json references/gaul-{actual-checks.json,overview.png,armorica-detail.png,native-overview.png,native-armorica.png,native-rivers.png}
+          git diff --exit-code
+          printf '%s\n' data/gaul-{2,4,12,geography}.json references/gaul-{actual-checks.json,overview.png,armorica-detail.png,native-overview.png,native-armorica.png,native-rivers.png} | sort > "$RUNNER_TEMP/expected-paths"
+          git diff --cached --name-only | sort > "$RUNNER_TEMP/actual-paths"
+          test -z "$(comm -23 "$RUNNER_TEMP/actual-paths" "$RUNNER_TEMP/expected-paths")"
+          for f in 2 4 12 geography; do grep -qx "data/gaul-$f.json" "$RUNNER_TEMP/actual-paths"; done
+          git -c user.name='Age of Nukes map QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Add verified Colossal Gaul scenario bytes and actual native previews (#626)"
+          git push origin HEAD:refs/heads/dot/gaul-mainland-rivers-626-dec31
+          git show -s --format='%H %T %P' HEAD
