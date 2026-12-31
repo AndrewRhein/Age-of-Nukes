@@ -96,13 +96,13 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2026123150'
+const protocol='AoN2026123160'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2026123142'
-const scenarioProtocolV2='AoN2026123143'
-const scenarioProtocolV3='AoN2026123144'
-const scenarioProtocolV4='AoN2026123145'
-const scenarioProtocolV5='AoN2026123146'
+const scenarioProtocol='AoN2026123152'
+const scenarioProtocolV2='AoN2026123153'
+const scenarioProtocolV3='AoN2026123154'
+const scenarioProtocolV4='AoN2026123155'
+const scenarioProtocolV5='AoN2026123156'
 const scenarioBuild=version=>version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)

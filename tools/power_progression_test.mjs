@@ -6,6 +6,7 @@ import {damage} from '../engine/dispatch.mjs'
 import {common,DAMAGE_PER_POINT,report} from '../engine/battle_powers.mjs'
 import {encode,decode} from '../engine/save.mjs'
 import {clone} from '../engine/clone.mjs'
+import {operations} from '../engine/operations.mjs'
 const room={mode:0,players:[{civ:0,team:1},{civ:1,team:2},{civ:2,team:1}],map:0,seed:41,size:0,peace:true,reveal:2,resources:2,pop:200}
 function arena(extra={}){
  const w=new World({...room,...extra},true)
@@ -17,7 +18,9 @@ function arena(extra={}){
 const view=(w,i=0,watch=false)=>report(w,w.players[i],new Uint8Array(w.n*w.n).fill(255),watch).battleBook
 const order=(w,what,x=100,y=100)=>w.command(0,{kind:'up',what:'pp'+what,x:Math.round(x*100),y:Math.round(y*100),ids:[]})
 const ticks=(w,n)=>{for(let j=0;j<n;j++)w.step()}
-const full=Object.values(common).reduce((n,d)=>n+d.cost,0)
+// The match budget is set by the eight battle powers. Operations are thirteen more
+// branches to choose between, not a list one match is meant to finish.
+const full=Object.entries(common).filter(([k])=>!Object.hasOwn(operations,k)).reduce((n,[,d])=>n+d.cost,0)
 {
  const {w,p,q}=arena()
  assert.equal(view(w).points,0)

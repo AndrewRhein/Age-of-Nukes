@@ -11,5 +11,5 @@ func _init():
   assert(rail[k].y+22<490)
   for key in rail:
    if key!=k:assert(rail[k].distance_to(rail[key])>=44.)
- print("PASS: 21 power rail positions")
+ print("Pass: 21 power rail positions")
  quit()

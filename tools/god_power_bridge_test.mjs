@@ -29,7 +29,7 @@ try{
  assert(own('president')[0][23]>0)
  const initialPoints=frame.battleBook.points,initialInfluence=frame.powerbook.points
  god();frame=await read(v=>v.god&&v.units)
- assert(frame.battleBook.unlimited&&Object.keys(frame.battleBook.ready).length===8)
+ assert(frame.battleBook.unlimited&&Object.keys(frame.battleBook.ready).length===21)
  assert(Object.values(frame.battleBook.ready).every(t=>t===0))
  assert(frame.powerbook.unlimited&&Object.keys(frame.powerbook.powers).length===5)
  assert(Object.values(frame.powerbook.powers).every(d=>d.unlocked&&d.remaining===0))

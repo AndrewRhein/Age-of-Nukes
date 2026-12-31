@@ -51,6 +51,8 @@ node tools/conquest_test.mjs
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
+node tools/operations_test.mjs
+node tools/leader_profiles_test.mjs
 node tools/power_progression_test.mjs
 node tools/power_progression_bridge_test.mjs | real time
 node tools/god_power_test.mjs
@@ -231,6 +233,9 @@ node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
 node tools/check.mjs
+60 godot --headless --audio-driver Dummy --script tools/model_assignments_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/operations_ui_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/sky_arrivals_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/wildlife_food_client_test.gd | ^Pass: | no errors

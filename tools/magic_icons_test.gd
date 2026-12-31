@@ -76,7 +76,7 @@ func run():
  # helper geometry. No action, selection, timer or packet changes.
  var g=Game.new();var deck=Deck.new(g)
  var slot=Rect2(18,36,50,41);var inner=slot.grow(-2)
- var command_keys=["invokerHush","invokerStone","invokerTide","invokerMend","sanctuaryCharter","sanctuaryArchive","sanctuaryCancel","sanctuaryArchiveCancel","invokerCancel","invoker","communityWorkday","civicRelief","civicSettlers","civicRenewal"]
+ var command_keys=["invokerHush","invokerStone","invokerTide","invokerMend","sanctuaryCharter","sanctuaryArchive","sanctuaryCancel","sanctuaryArchiveCancel","invokerCancel","communityWorkday","civicRelief","civicSettlers","civicRenewal"]
  for key in command_keys:
   for dim in [false,true]:
    g.hud.images.clear();g.hud.lines.clear()
@@ -87,6 +87,10 @@ func run():
    check(record[0]==tex and record[2]==Magic.source(key) and record[3]==(Magic.DIM if dim else Color.WHITE),"actual icon mapping/dim "+key)
    check(inner.encloses(record[1]) and record[1].size==Vector2(25,25) and record[1].end.y<=slot.end.y-14,"art overlaps legacy caption "+key)
    check(not Card.caption(key,Deck.BOLD,slot.size.x-4.).is_empty(),"legacy caption missing "+key)
+ # The Invoker is a person: his card shows his face, not a spell.
+ g.hud.images.clear()
+ deck.icon("invoker",inner,0,false)
+ check(g.hud.images.size()==1 and g.hud.images[0][0]==Deck.INVOKER_FACE,"Invoker card lost his portrait")
  # Both Powerbook layouts draw actual assets, preserving click locations,
  # status gating, font bounds and no accidental packet.
  var desk=Desk.new(g)

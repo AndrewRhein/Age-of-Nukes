@@ -33,7 +33,7 @@ func select_identity(g,id):
  var modal=g.hero_choice_modal
  check(is_instance_valid(modal),"No actual existing replacement chooser")
  if not is_instance_valid(modal):return false
- check(modal.replacement and modal.rows.size()==37,"Replacement chooser changed original roster")
+ check(modal.replacement and modal.rows.size()==85,"Replacement chooser changed original roster")
  check(Rect2(Vector2.ZERO,g.size).encloses(modal.panel.get_global_rect()),"Replacement panel clipped")
  modal.search.text=str(g.hero_choice_model(id).name);modal.search.text_changed.emit(modal.search.text)
  await settle()

@@ -18,7 +18,7 @@ assert.equal(players[0].heroModel,1001)
 assert.equal(new Set(players.map(p=>p.heroModel)).size,85)
 const world={room:local,players:[{id:0,heroModel:190},{id:1,heroModel:1002}]}
 const localPlayer=world.players[0]
-const site={k:'hq'}
+const site={k:'hq',i:0,hp:1}
 openingHero(world.players,{...local,startingHero:1004})
 assert.equal(localPlayer.heroModel,1004)
 assert(!replacementHero(world,localPlayer,site,1002))

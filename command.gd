@@ -300,7 +300,7 @@ func profile_art(k,seat):
  var number=226
  if k=="president":
   if not db.get("catalog",{}).has("president"):return []
-  number=int(g.vis.seat_hero(seat).get("heroModel",-1))
+  if g.vis.has_method("seat_hero"):number=int(g.vis.seat_hero(seat).get("heroModel",-1))
  elif k!="prophet":return []
  if LeaderProfiles.has_id(number):return [LeaderProfiles.SHEET,LeaderProfiles.region(number)]
  var region=hero_face_region(number)
@@ -458,7 +458,8 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program") or db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):
+ var entry=db.get("types",{}).get(k,{})
+ if entry.has("line") or entry.has("program") or entry.get("municipal",false) or entry.get("freightResearch",false):
   rect(r.end.x-21,r.position.y,21,15,Color("654717"))
   center("II" if db.types[k].get("tier",db.types[k].get("age",1))==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
  elif k in BADGES and r.size.x>=28:
