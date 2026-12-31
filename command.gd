@@ -499,12 +499,15 @@ func name_for(k,civ=-1):
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
 # Manual locate-idle intentionally includes a stopped worker holding cargo.
 # Explicit Assign Idle has its own stricter no-cargo/task/route eligibility.
+static func locator_alive(u)->bool:
+ return u is Array and u.size()>=32 and (u[7] is int or u[7] is float) and is_finite(float(u[7])) and u[7]>0
+
 static func locator_idle(u)->bool:
- return u is Array and u.size()>=32 and u[7]>0 and u[1]=="worker" and u[15]=="idle" and not u[31] and not u[30]
+ return u is Array and u.size()>=32 and u[1]=="worker" and u[15]=="idle" and not u[31] and not u[30] and locator_alive(u)
 
 # Field supplies have their own Workforce/Needs warning, not a route.
 static func locator_stalled(u)->bool:
- return u is Array and u.size()>=32 and u[7]>0 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"))
+ return u is Array and u.size()>=32 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked")) and locator_alive(u)
 
 # Re-read the actual current rows at action time. The rendered deck cache
 # can be a packet behind while Main coalesces summary rebuilds.
@@ -2261,8 +2264,16 @@ func draw_supplies():
 # A small set of existing civilian workers may change their non-marker
 # attributes or move within the same displayed pixel. Everything else uses
 # the original rebuild, including any unknown, new, or dense changed row.
+# A direct/legacy command deck can draw markers without a match session.
+# Only a known numeric seat may authorize accepted-snapshot reuse.
+func marker_session_seat():
+ var session=g.get("session")
+ var seat=session.get("seat",null) if session is Dictionary else null
+ return int(seat) if (seat is int or seat is float) and is_finite(float(seat)) else null
+
 func marker_basis_matches()->bool:
- return marker_center!=null and marker_center==map_center and marker_mode==mode and marker_edge==g.vis.mapn and marker_seat==int(g.session.get("seat",-1)) and marker_palette==g.vis.palette
+ var seat=marker_session_seat()
+ return seat!=null and marker_center!=null and marker_center==map_center and marker_mode==mode and marker_edge==g.vis.mapn and marker_seat==seat and marker_palette==g.vis.palette
 
 func marker_source_matches()->bool:
  return is_same(marker_source,g.units) and marker_basis_matches()
@@ -2291,7 +2302,8 @@ func rebuild_unit_markers():
  marker_edge=g.vis.mapn
  marker_source=g.units
  marker_reusable=false
- marker_seat=int(g.session.get("seat",-1))
+ var seat=marker_session_seat()
+ marker_seat=seat if seat!=null else -1
  marker_palette=g.vis.palette.duplicate()
  var scale=marker_scale()
  marker_batches.clear()

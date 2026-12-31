@@ -17,7 +17,7 @@ class ProjectTown extends CivicPanel.Town:
 func site(owner=0,build=0,kind="",left=0):
  var u=[]
  u.resize(37)
- u[0]=1;u[1]="townCenter";u[2]=owner;u[9]=build;u[17]=["worker","dog"];u[18]=[];u[28]=""
+ u[0]=1;u[1]="townCenter";u[2]=owner;u[7]=100;u[9]=build;u[17]=["worker","dog"];u[18]=[];u[28]=""
  var options={"districtHousing":{"blocked":"","cost":[0,170,60,0,100],"time":300},"districtExchange":{"blocked":"","cost":[0,190,90,0,120],"time":300},"districtCancel":{"blocked":"There is no installation to cancel.","cost":[],"time":0}}
  if kind:
   var why="Already installed." if not left else "Installing (%ds)."%ceili(left*.1)
