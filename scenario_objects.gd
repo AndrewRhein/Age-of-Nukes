@@ -191,11 +191,16 @@ func dock_inspector(parent:Control):
  inspector_frame.resized.connect(_fit_preview)
  _fit_preview()
 
-func configure_preview(source,nation_keys:Array):
+func configure_preview(source,nation_keys:Array,host:Control=null):
+ if is_instance_valid(catalog_preview):catalog_preview.configure_host(host)
  if preview_source==source and preview_nations==nation_keys:return
  preview_source=source;preview_nations=nation_keys.duplicate()
  if is_instance_valid(catalog_preview):catalog_preview.clear_selection()
  if built and _v3():sync_catalog_preview(_selected())
+
+func preview_open()->bool:return is_instance_valid(catalog_preview) and catalog_preview.preview_open()
+func close_preview():
+ if is_instance_valid(catalog_preview):catalog_preview.close_expanded()
 
 func _fit_preview():
  if not is_instance_valid(catalog_preview) or not is_instance_valid(inspector_frame):return

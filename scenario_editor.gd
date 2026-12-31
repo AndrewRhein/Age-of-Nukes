@@ -739,7 +739,7 @@ func refresh_object_panel():
  if model.v4():
   context.facilities_current=is_valid()
   context.facilities=facility_rows() if is_valid() else []
- object_panel.configure_preview(g.vis,nation_keys())
+ object_panel.configure_preview(g.vis,nation_keys(),self)
  object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
 func facility_rows():
  var rows=[]
@@ -809,8 +809,9 @@ func begin_start(seat,color):
  set_notice(start_notice,GOLD);refresh_v2_panels();map_canvas.queue_redraw()
 func cancel_start():
  start_placing.clear();start_notice="";refresh_v2_panels();map_canvas.queue_redraw()
+func model_preview_open()->bool:return is_instance_valid(object_panel) and object_panel.preview_open()
 func can_click_map():
- return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
+ return not model_preview_open() and not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
 func map_click(p):
  if not can_click_map() or not model.in_bounds(p):return
  if not start_placing.is_empty():
@@ -1750,6 +1751,9 @@ func build_rooms():
   room_code.text_changed.connect(func(value):typed_room_code=value;refresh_room_browser())
   refresh_room_browser()
 func key(e):
+ if model_preview_open():
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:object_panel.close_preview()
+  return
  if authoring_open():
   if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and not confirmation.visible:
    if is_instance_valid(batch_panel) and not batch_panel.file_dialog.visible:batch_panel.closed.emit()
