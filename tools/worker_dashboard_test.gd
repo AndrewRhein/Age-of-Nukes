@@ -61,7 +61,7 @@ func run():
  g.deck=Deck.new(g)
  g.units={40:row(40,0,"gather",0),7:row(7,0,"gather",0),11:row(11,0,"gather",1),12:row(12,0,"gather",2),13:row(13,0,"gather"),14:row(14,0,"return",2),15:row(15,0,"build"),16:row(16,0,"build",-1,"Route blocked"),17:row(17,0,"idle"),18:row(18,0,"board"),19:row(19,0,"idle",-1,"Guard"),20:row(20,0,"blocked"),21:row(21,0,"idle",-1,"",[[8,9]]),99:row(99,1,"gather",0),100:row(100,0,"idle",-1,"",[],0),101:row(101,0,"idle",-1,"",[],100,"rifle")}
  var bins=Board.collect(g.units,0)
- check(bins.map(func(b):return b.size())==[2,1,1,1,1,1,2,1,1,2,13],"Misclassified exclusive groups, rival, dead or non-worker included")
+ check(bins.map(func(b):return b.size())==[2,1,1,1,1,1,2,1,1,2,0,13],"Misclassified exclusive groups, rival, dead or non-worker included")
  key(g,KEY_B,true)
  check(g.desk.page=="workers","Ctrl+B did not activate dashboard")
  g.desk.draw()
