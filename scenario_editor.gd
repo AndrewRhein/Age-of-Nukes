@@ -512,6 +512,7 @@ func build_region_tools():
  region_panel.changed.connect(region_changed)
  region_panel.preview_requested.connect(region_preview)
  region_panel.apply_requested.connect(region_apply)
+ region_panel.repeat_requested.connect(region_apply.bind(true))
  refresh_region_panel()
 func region_begin_pick(mode):
  if not region_active() or draft_locked() or model.n<1 or preview_geometry!=geometry():return
@@ -561,12 +562,14 @@ func region_preview(op,local_revision):
  var id=send_packet("scenario_apply","region_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":[op],"preview":true},model.revision)
  pending[id].panel_id=region_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash;pending[id].base_preview=batch_preview_snapshot()
  refresh_controls()
-func region_apply(local_revision):
+func region_apply(local_revision,repeat=false):
  if not region_active() or draft_locked() or not is_valid() or region_candidate.is_empty() or region_candidate.local_revision!=local_revision or region_panel.revision!=local_revision or region_candidate.base_hash!=validated.hash or region_candidate.rev!=model.revision:return
+ var repeat_state=region_panel.repeat_intent() if repeat else {}
+ if repeat and repeat_state.is_empty():return
  var candidate=region_candidate
  region_candidate={}
  if candidate.packet.hash==validated.hash:set_paint_mode(0);set_notice("Region copy produced no change.",GOOD);return
- adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy")
+ adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy",repeat_state)
 func build_asset_tools():
  if model.v3():build_object_tools();return
  subsection("Authored civilian placements")
@@ -919,13 +922,13 @@ func commit_template(candidate):
  if not is_instance_valid(template_panel) or setup_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
  close_templates()
  adopt_authoritative(candidate.packet,candidate.result,"Opened validated quick-start template")
-func adopt_authoritative(packet,result,message):
+func adopt_authoritative(packet,result,message,repeat_region={}):
  if is_valid() and packet.hash==validated.hash:set_notice(message+" · same draft",GOOD);return
  var previous=geometry()
  var previous_revision=model.revision
  model.replace_document(result.scenario,int(packet.n))
  preview_due=-1.;latest_preview=0
- reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=2 if not repeat_region.is_empty() else 0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
  preview_geometry=geometry();preview_raster_key=raster_key()
  fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
  model.set_masks(result.edit,result.resource,result.removal)
@@ -933,8 +936,11 @@ func adopt_authoritative(packet,result,message):
  if previous!=preview_geometry:map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  map_canvas.load_preview(packet,result.raw)
- build_sidebar();refresh_v2_panels();refresh_controls()
- set_notice(message+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
+ build_sidebar()
+ var repeating=not repeat_region.is_empty() and is_instance_valid(region_panel) and region_panel.restore_repeat(repeat_region)
+ if not repeat_region.is_empty() and not repeating:set_paint_mode(0)
+ refresh_v2_panels();refresh_controls()
+ set_notice(message+(" · source kept; pick next destination" if repeating else "")+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
 func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
