@@ -618,6 +618,10 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    const groups=s.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]])
    assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),groups,'Actual native exported group identity absent in backend preview')
   }
+  if(s.version===7){
+   const headings=s.units.filter(u=>u.length===6).map(u=>[u[0],u[2],u[3],u[5]])
+   assert.deepEqual(reference.authoredUnits.filter(u=>u.length===8).map(u=>[u[0],u[2],u[3],u[7]]),headings,'Native authored worker heading missing in backend preview')
+  }
   if(s.version>=4){
    assert.deepEqual(reference.authoredSites.map(u=>[u[0],u[1],u[2],u[3],u[6]]),s.sites,'Actual native V4 site orientation absent in backend preview')
    assert.deepEqual(reference.authoredBerths.map(u=>u.slice(0,4)),s.berths,'Actual native V4 ready facility placements absent in backend preview')
@@ -643,6 +647,10 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    }
   }
   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  if(s.version===7&&s.units.some(u=>u.length===6))for(const client of [p.host,p.guest]){
+   const opening=await first(client,v=>v.tick===0&&v.units?.length,'actual native headed civilian opening')
+   for(const row of s.units.filter(u=>u.length===6)){const unit=opening.units.find(u=>u[1]==='worker'&&u[2]===row[0]&&u[3]===row[2]+.5&&u[4]===row[3]+.5);assert(unit&&Math.abs(unit[5]-row[5]*Math.PI/2)<.0011,'Native exported opening pose missing')}
+  }
   if(s.version>=2&&s.triggers){
    const reports=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives,'native trigger report')))
    // Privacy depends on the canonical audience, not fixed fixture IDs;

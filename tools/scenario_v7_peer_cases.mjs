@@ -161,4 +161,68 @@ export async function registerV7Cases(h){
   }finally{await dispose(p)}
  })
 
+ const facingFixture=(count=2)=>{
+  const s=fixture();s.rules.reveal=2;s.units.find(r=>r[0]===0&&r[1]==='worker').push(0);s.units.find(r=>r[0]===1&&r[1]==='worker').push(3)
+  if(count>2){
+   s.template.size=count===12?'colossal':'medium'
+   const starts=count===4?[[40,140],[140,40]]:[[240,40],[340,40],[40,140],[240,140],[340,140],[40,240],[140,240],[240,240],[340,240],[40,340]]
+   for(let j=2;j<count;j++)s.seats.push({...s.seats[0],color:j,team:j%2+1,bot:true,start:starts[j-2]})
+  }
+  return s
+ }
+ const checkOpening=async(client,s)=>{
+  const packet=await first(client,v=>v.tick===0&&v.units?.length,'actual initial authored worker pose')
+  for(const r of s.units.filter(r=>r.length===6)){
+   const u=packet.units.find(x=>x[1]==='worker'&&x[2]===r[0]&&x[3]===r[2]+.5&&x[4]===r[3]+.5)
+   assert(u,'native authored worker missing from actual opening');assert(Math.abs(u[5]-r[5]*Math.PI/2)<.0011)
+  }
+ }
+ await runCase('v7-facing-rejoin',async()=>{
+  const p=await pair({digestAt:650})
+  try{
+   const s=facingFixture(),expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual worker facing preview')
+   for(const r of s.units.filter(r=>r.length===6)){const a=preview.authoredUnits.find(x=>x[0]===r[0]&&x[2]===r[2]&&x[3]===r[3]);assert(a);assert.equal(a[7],r[5])}
+   const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code,changed=structuredClone(s);changed.units[0][5]=1
+   await importFile(p.guest,changed);const joins=p.relay.count('join')
+   no(await p.guest.room('join',{code}),/import|identical/i,'different exact opening heading hash');assert.equal(p.relay.count('join'),joins)
+   await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p);const r=await launchMatch(p);await awaitConfirmations(r)
+   p.relay.advance(r,20);await Promise.all([checkOpening(p.host,s),checkOpening(p.guest,s)])
+   p.relay.advance(r,320);await Promise.all([tickFor(p.host,310),tickFor(p.guest,310)])
+   const [x,y]=await waitFor(()=>both(p,100),'actual headed worker checkpoint',30000),left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+   assert(isDeepStrictEqual(left,right))
+   for(const row of s.units.filter(r=>r.length===6)){
+    const u=right.owned.find(o=>o.i===row[0]&&o.k==='worker'&&o.x===row[2]+.5&&o.y===row[3]+.5)
+    assert(u);assert.equal(u.angle,row[5]*Math.PI/2)
+   }
+   const resumed=await restart(p.guest,r.code);assert.equal(resumed.init.from,y.meta.tick);assert.equal(resumed.init.scenarioHash,expected.hash)
+   p.relay.advance(r,670)
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===650,'host headed worker digest'),first(p.guest,v=>v.digest&&v.at===650,'rejoined headed worker digest')]);assert.equal(da.digest,db.digest)
+   const [postA,postB]=await waitFor(()=>both(p,400),'actual post-rejoin headed worker saves',30000)
+   assert(isDeepStrictEqual(deserialize(Buffer.from(postA.bytes)),deserialize(Buffer.from(postB.bytes))))
+   console.log('Pass: actual V7 neutral opening worker exact 0/3 heading both peers, saved rejoin and shared digest',da.digest)
+  }finally{await dispose(p)}
+ })
+ for(const count of [4,12])await runCase('v7-facing-'+count+'-seats',async()=>{
+  const p=await pair({digestAt:180,maxCap:12})
+  try{
+   const s=facingFixture(count),expected=canonicalScenario(s);await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
+   const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioHash,expected.hash)}
+   await Promise.all([checkOpening(p.host,s),checkOpening(p.guest,s)])
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host heading digest'),first(p.guest,v=>v.digest&&v.at===180,'guest heading digest')]);assert.equal(da.digest,db.digest)
+   console.log('Pass V7 exact civilian heading and deterministic peers /',count,'authored seats')
+  }finally{await dispose(p)}
+ })
+ await runCase('v7-facing-old-client',async()=>{
+  const old=process.env.AON_SCENARIO_V6_BACKEND;assert(old,'Exact prior V6 backend')
+  const p=await pair({guestBackend:resolve(old)})
+  try{
+   const s=facingFixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V7 headed worker document')
+   assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
+   no(await p.guest.room('join',{code}),/version|scenario/i,'old client refuses future V7 headed worker room')
+   assert.equal(p.relay.scene().members.length,1)
+  }finally{await dispose(p)}
+ })
+
 }
