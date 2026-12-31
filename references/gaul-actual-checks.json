@@ -2,12 +2,12 @@
   "worlds": [
     {
       "seats": 2,
-      "sha256": "65284576027830a3d433a9ac93d71cc67505bccc1d8eefa1964819463cc24ab1",
-      "canonicalBytes": 115384,
-      "runs": 3336,
+      "sha256": "5663f0d623e3dc2a287c3f0ba6ef31688d686a181f3ef61bb6b6b895b45c74b3",
+      "canonicalBytes": 117115,
+      "runs": 3423,
       "resources": 1880,
-      "landHash": "5b8334ade40075f4da7d5a64a880bde100703a16c9fd32342f14993bac47b996",
-      "loadMs": 104,
+      "landHash": "c1edfc78765125c0967ce05d39e473b8bf7dd295bd4e3b07585c54a922703dd6",
+      "loadMs": 56,
       "fairness": {
         "rows": [
           {
@@ -61,93 +61,93 @@
       "waterInterior": {
         "Atlantic": 1,
         "Channel": 1,
-        "Mediterranean": 122
+        "Mediterranean": 66
       },
       "landStarts": [
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         }
       ],
       "riverCoverage": [
         {
           "name": "Dordogne",
-          "wet": 115,
-          "ford": 24,
+          "wet": 134,
+          "ford": 5,
           "longestCourse": 139
         },
         {
           "name": "Garonne",
-          "wet": 157,
-          "ford": 19,
+          "wet": 173,
+          "ford": 3,
           "longestCourse": 176
         },
         {
           "name": "Loire",
-          "wet": 244,
-          "ford": 47,
+          "wet": 279,
+          "ford": 12,
           "longestCourse": 152
         },
         {
           "name": "Marne",
-          "wet": 126,
-          "ford": 30,
+          "wet": 151,
+          "ford": 5,
           "longestCourse": 156
         },
         {
           "name": "Meuse",
-          "wet": 100,
-          "ford": 23,
+          "wet": 118,
+          "ford": 5,
           "longestCourse": 123
         },
         {
           "name": "Rhine",
-          "wet": 365,
-          "ford": 80,
+          "wet": 436,
+          "ford": 9,
           "longestCourse": 380
         },
         {
           "name": "Rhône",
-          "wet": 171,
-          "ford": 30,
+          "wet": 197,
+          "ford": 4,
           "longestCourse": 136
         },
         {
           "name": "Seine",
-          "wet": 224,
-          "ford": 38,
+          "wet": 252,
+          "ford": 10,
           "longestCourse": 262
         },
         {
           "name": "Tarn",
-          "wet": 63,
-          "ford": 11,
+          "wet": 71,
+          "ford": 3,
           "longestCourse": 74
         },
         {
           "name": "Vienne",
-          "wet": 61,
-          "ford": 13,
+          "wet": 69,
+          "ford": 5,
           "longestCourse": 74
         }
       ],
-      "riverCells": 1626,
-      "fordCells": 313,
-      "state": "20c1e95a3839bb989d9d7d09ea594ca6787284823a5e8b95a2bb7ee0d0beb6c4",
-      "afterEight": "f49923064d9449ef336c751f123a704650a1affdecdfe29a18dacee15013d999"
+      "riverCells": 1878,
+      "fordCells": 61,
+      "state": "a9ade2d0a7f2b00fdb99d91be3d5999729b8c4ef7c1d1a946f9e4449a945b414",
+      "afterEight": "232a2ca2820e1aa8b078a4321c8e8a98309153e893e80f4672877bc5ee4fab5c"
     },
     {
       "seats": 4,
-      "sha256": "655e083908f00e2120fe47eaaaf8741591741cc4181e07feca1deceec2ad040c",
-      "canonicalBytes": 115589,
-      "runs": 3336,
+      "sha256": "e6feca9cba9e08b2283ce78d1ed92f4ef108b3373f0b496c71f41ab8563bcfe9",
+      "canonicalBytes": 117320,
+      "runs": 3423,
       "resources": 1880,
-      "landHash": "5b8334ade40075f4da7d5a64a880bde100703a16c9fd32342f14993bac47b996",
-      "loadMs": 76,
+      "landHash": "c1edfc78765125c0967ce05d39e473b8bf7dd295bd4e3b07585c54a922703dd6",
+      "loadMs": 43,
       "fairness": {
         "rows": [
           {
@@ -231,101 +231,101 @@
       "waterInterior": {
         "Atlantic": 1,
         "Channel": 1,
-        "Mediterranean": 122
+        "Mediterranean": 66
       },
       "landStarts": [
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         }
       ],
       "riverCoverage": [
         {
           "name": "Dordogne",
-          "wet": 115,
-          "ford": 24,
+          "wet": 134,
+          "ford": 5,
           "longestCourse": 139
         },
         {
           "name": "Garonne",
-          "wet": 157,
-          "ford": 19,
+          "wet": 173,
+          "ford": 3,
           "longestCourse": 176
         },
         {
           "name": "Loire",
-          "wet": 244,
-          "ford": 47,
+          "wet": 279,
+          "ford": 12,
           "longestCourse": 152
         },
         {
           "name": "Marne",
-          "wet": 126,
-          "ford": 30,
+          "wet": 151,
+          "ford": 5,
           "longestCourse": 156
         },
         {
           "name": "Meuse",
-          "wet": 100,
-          "ford": 23,
+          "wet": 118,
+          "ford": 5,
           "longestCourse": 123
         },
         {
           "name": "Rhine",
-          "wet": 365,
-          "ford": 80,
+          "wet": 436,
+          "ford": 9,
           "longestCourse": 380
         },
         {
           "name": "Rhône",
-          "wet": 171,
-          "ford": 30,
+          "wet": 197,
+          "ford": 4,
           "longestCourse": 136
         },
         {
           "name": "Seine",
-          "wet": 224,
-          "ford": 38,
+          "wet": 252,
+          "ford": 10,
           "longestCourse": 262
         },
         {
           "name": "Tarn",
-          "wet": 63,
-          "ford": 11,
+          "wet": 71,
+          "ford": 3,
           "longestCourse": 74
         },
         {
           "name": "Vienne",
-          "wet": 61,
-          "ford": 13,
+          "wet": 69,
+          "ford": 5,
           "longestCourse": 74
         }
       ],
-      "riverCells": 1626,
-      "fordCells": 313,
-      "state": "e12a973c8e061f92cba878851a483edd25b5d10a3ce45b21f08da67fe07efb5c",
-      "afterEight": "8d9f1042a825effc7a893b9aa72c051034e20ff0c4702cfaf8e9aa8345ee88c5"
+      "riverCells": 1878,
+      "fordCells": 61,
+      "state": "1ff5b25db2372c8802db367f41ab4aaea859c8e7c0ce3550a5c2bc3ee57c76cd",
+      "afterEight": "8896dc5806d29b55eef4006b06b00d5650cc631e4c4723637e4a3d9502588317"
     },
     {
       "seats": 12,
-      "sha256": "7583e410cc5ab382c285d3c810bcbe12b58335e9e4815e8e379051ec569cf12f",
-      "canonicalBytes": 116387,
-      "runs": 3336,
+      "sha256": "e2acec8758910d79371f779f34b4ce37d9258535de7a923693d39f73344aae91",
+      "canonicalBytes": 118118,
+      "runs": 3423,
       "resources": 1880,
-      "landHash": "5b8334ade40075f4da7d5a64a880bde100703a16c9fd32342f14993bac47b996",
-      "loadMs": 62,
+      "landHash": "c1edfc78765125c0967ce05d39e473b8bf7dd295bd4e3b07585c54a922703dd6",
+      "loadMs": 41,
       "fairness": {
         "rows": [
           {
@@ -529,124 +529,124 @@
       "waterInterior": {
         "Atlantic": 1,
         "Channel": 1,
-        "Mediterranean": 122
+        "Mediterranean": 66
       },
       "landStarts": [
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         },
         {
           "id": 4,
-          "tiles": 116060
+          "tiles": 115804
         }
       ],
       "riverCoverage": [
         {
           "name": "Dordogne",
-          "wet": 115,
-          "ford": 24,
+          "wet": 134,
+          "ford": 5,
           "longestCourse": 139
         },
         {
           "name": "Garonne",
-          "wet": 157,
-          "ford": 19,
+          "wet": 173,
+          "ford": 3,
           "longestCourse": 176
         },
         {
           "name": "Loire",
-          "wet": 244,
-          "ford": 47,
+          "wet": 279,
+          "ford": 12,
           "longestCourse": 152
         },
         {
           "name": "Marne",
-          "wet": 126,
-          "ford": 30,
+          "wet": 151,
+          "ford": 5,
           "longestCourse": 156
         },
         {
           "name": "Meuse",
-          "wet": 100,
-          "ford": 23,
+          "wet": 118,
+          "ford": 5,
           "longestCourse": 123
         },
         {
           "name": "Rhine",
-          "wet": 365,
-          "ford": 80,
+          "wet": 436,
+          "ford": 9,
           "longestCourse": 380
         },
         {
           "name": "Rhône",
-          "wet": 171,
-          "ford": 30,
+          "wet": 197,
+          "ford": 4,
           "longestCourse": 136
         },
         {
           "name": "Seine",
-          "wet": 224,
-          "ford": 38,
+          "wet": 252,
+          "ford": 10,
           "longestCourse": 262
         },
         {
           "name": "Tarn",
-          "wet": 63,
-          "ford": 11,
+          "wet": 71,
+          "ford": 3,
           "longestCourse": 74
         },
         {
           "name": "Vienne",
-          "wet": 61,
-          "ford": 13,
+          "wet": 69,
+          "ford": 5,
           "longestCourse": 74
         }
       ],
-      "riverCells": 1626,
-      "fordCells": 313,
-      "state": "3b890a6b28237f0db8c08128a3e1a70f3af82d6cedb50cadabc39839718299d9",
-      "afterEight": "a9bde9f025887ee65c4cc5a36b8784c91304fb98b647408e596d5dee56344378"
+      "riverCells": 1878,
+      "fordCells": 61,
+      "state": "2646f819bf981a53ec79a6496583afaa776794fe91ab7aa9b0487642ed09a0b2",
+      "afterEight": "f0c14c66038d9b6661cb2189dcb746a2019dc21f6a4ce58fc1fba7ddc3d2b5b7"
     }
   ],
   "expansion": [
@@ -731,7 +731,7 @@
       "workerExit": true,
       "reachableStock": [
         6130,
-        9150,
+        9450,
         25230
       ],
       "connectedRegions": 5
@@ -846,36 +846,6 @@
       "river": "Dordogne",
       "kind": "periodic",
       "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Dordogne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Dordogne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Dordogne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Dordogne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Dordogne",
-      "kind": "periodic",
-      "pathCells": 8,
       "fordCells": 1
     },
     {
@@ -885,42 +855,6 @@
       "fordCells": 1
     },
     {
-      "river": "Garonne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Garonne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Garonne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Garonne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
       "river": "Loire",
       "kind": "periodic",
       "pathCells": 8,
@@ -936,73 +870,7 @@
       "river": "Loire",
       "kind": "periodic",
       "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
       "fordCells": 2
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Loire",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Marne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Marne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Marne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Marne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
     },
     {
       "river": "Marne",
@@ -1017,24 +885,6 @@
       "fordCells": 2
     },
     {
-      "river": "Meuse",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Meuse",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Meuse",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
       "river": "Rhine",
       "kind": "periodic",
       "pathCells": 8,
@@ -1042,138 +892,6 @@
     },
     {
       "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Rhône",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Seine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Seine",
       "kind": "periodic",
       "pathCells": 8,
       "fordCells": 2
@@ -1183,24 +901,6 @@
       "kind": "periodic",
       "pathCells": 8,
       "fordCells": 2
-    },
-    {
-      "river": "Seine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Seine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Seine",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
     },
     {
       "river": "Seine",
@@ -1212,24 +912,6 @@
       "river": "Tarn",
       "kind": "periodic",
       "pathCells": 8,
-      "fordCells": 2
-    },
-    {
-      "river": "Tarn",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Tarn",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
-    },
-    {
-      "river": "Vienne",
-      "kind": "periodic",
-      "pathCells": 8,
       "fordCells": 1
     },
     {
@@ -1237,12 +919,20 @@
       "kind": "periodic",
       "pathCells": 8,
       "fordCells": 2
-    },
-    {
-      "river": "Vienne",
-      "kind": "periodic",
-      "pathCells": 8,
-      "fordCells": 1
     }
-  ]
+  ],
+  "bridgeEvidence": {
+    "beforePathCells": 115,
+    "afterPathCells": 3,
+    "coarseLandSeparated": false,
+    "paid": [
+      0,
+      180,
+      140,
+      0,
+      80
+    ],
+    "constructionTicks": 963,
+    "actualCompleted": true
+  }
 }
