@@ -1,0 +1,340 @@
+name: Current V6 legacy room lifecycle and crowd fixture exact QA
+on:
+  push:
+    branches: [dot/qa-jan01-v6-three-maps-focused]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [node,native,graphics]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8f5578899c9bb2de590a95d9f64c08967ca9ff8c
+          path: current
+          persist-credentials: false
+          fetch-depth: 3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.png.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and only three fixture changes
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '8f5578899c9bb2de590a95d9f64c08967ca9ff8c'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'c9c5bc73ec4224ab099435c27e930c70711216fe'
+          test "$(git -C current rev-parse HEAD^1)" = '3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18'
+          test "$(git -C current rev-parse HEAD^2)" = 'fd0e6d1f484018bd87907ac49392b34c488baa99'
+          test "$(git -C current diff --name-only HEAD^1 HEAD | wc -l)" = 126
+          test "$(git -C current diff --name-only HEAD^2 HEAD | wc -l)" = 15
+          test "$(git -C current diff --numstat HEAD^1 HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '27\t0')"
+          test "$(git -C current ls-tree HEAD -- 'WEST_ASIA_GEOGRAPHY.md' | cut -f1)" = '100644 blob 9040bea1bda3d85861bb4772fd172a8a072793c3'
+          test "$(git -C current ls-tree HEAD -- 'WEST_ASIA_GEOGRAPHY.md')" = "$(git -C current ls-tree HEAD^1 -- 'WEST_ASIA_GEOGRAPHY.md')"
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-12.json' | cut -f1)" = '100644 blob 65ff2328b19bc6de5187b0b5ddbd3c1b55ba3b25'
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-12.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/west-asia-12.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-2.json' | cut -f1)" = '100644 blob 435138d862ce8612bf7ce01cd6d04195bf6a00c8'
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-2.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/west-asia-2.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-4.json' | cut -f1)" = '100644 blob cab12de92e1456222d4e3cd2b3756d74f149f3ef'
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-4.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/west-asia-4.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-geography.json' | cut -f1)" = '100644 blob bd171fb29f9fa7e5c2b81f7e7d969af07a5817b7'
+          test "$(git -C current ls-tree HEAD -- 'data/west-asia-geography.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/west-asia-geography.json')"
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-actual-checks.json' | cut -f1)" = '100644 blob 32d38704ae1e0cd2341d0eab8b6bc2cfa643dc6d'
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-actual-checks.json')" = "$(git -C current ls-tree HEAD^1 -- 'references/west-asia-actual-checks.json')"
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-native-gulf.png' | cut -f1)" = '100644 blob d7f8ea612f40c958286b89d82470080d899bf627'
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-native-gulf.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/west-asia-native-gulf.png')"
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-native-overview.png' | cut -f1)" = '100644 blob 082f03b73635e82165881721a7c7226679e81cf7'
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-native-overview.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/west-asia-native-overview.png')"
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-overview.png' | cut -f1)" = '100644 blob a58146b04b7b8056c7f02578bd0eaea1f32a5a3c'
+          test "$(git -C current ls-tree HEAD -- 'references/west-asia-overview.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/west-asia-overview.png')"
+          test "$(git -C current ls-tree HEAD -- 'tools/build_west_asia.py' | cut -f1)" = '100644 blob 92a76692935896801cab5bb646c4e93305afc7ab'
+          test "$(git -C current ls-tree HEAD -- 'tools/build_west_asia.py')" = "$(git -C current ls-tree HEAD^1 -- 'tools/build_west_asia.py')"
+          test "$(git -C current ls-tree HEAD -- 'tools/west_asia_map_native_test.gd' | cut -f1)" = '100644 blob 77eeec38af3fd3d4b2ebab80d9c2838a6c7a45a3'
+          test "$(git -C current ls-tree HEAD -- 'tools/west_asia_map_native_test.gd')" = "$(git -C current ls-tree HEAD^1 -- 'tools/west_asia_map_native_test.gd')"
+          test "$(git -C current ls-tree HEAD -- 'tools/west_asia_map_test.mjs' | cut -f1)" = '100644 blob d903cb69b0d4513300c59600e317e2e1d1142792'
+          test "$(git -C current ls-tree HEAD -- 'tools/west_asia_map_test.mjs')" = "$(git -C current ls-tree HEAD^1 -- 'tools/west_asia_map_test.mjs')"
+          test "$(git -C current ls-tree HEAD -- 'GAUL_GEOGRAPHY.md' | cut -f1)" = '100644 blob c238a18ef339149291ba13f1c67aec9b28cc061e'
+          test "$(git -C current ls-tree HEAD -- 'GAUL_GEOGRAPHY.md')" = "$(git -C current ls-tree HEAD^1 -- 'GAUL_GEOGRAPHY.md')"
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-12.json' | cut -f1)" = '100644 blob ed6328dd6747c6a4480a1d24c5703ee5bb6e6a2e'
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-12.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/gaul-12.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-2.json' | cut -f1)" = '100644 blob f0fb3791594022afbecc1b1712afd0f1c62d30a3'
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-2.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/gaul-2.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-4.json' | cut -f1)" = '100644 blob 89f27192225abcb73cb4a2387c349c7947fdde33'
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-4.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/gaul-4.json')"
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-geography.json' | cut -f1)" = '100644 blob a5b8e7a1bab45de9d954f45059108f166e64669a'
+          test "$(git -C current ls-tree HEAD -- 'data/gaul-geography.json')" = "$(git -C current ls-tree HEAD^1 -- 'data/gaul-geography.json')"
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-actual-checks.json' | cut -f1)" = '100644 blob b627738dacc676fcbf0fb11f3187bf50b22a957c'
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-actual-checks.json')" = "$(git -C current ls-tree HEAD^1 -- 'references/gaul-actual-checks.json')"
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-armorica-detail.png' | cut -f1)" = '100644 blob 7922ca29e3969073e8d30a33984ba8be5b9d27ef'
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-armorica-detail.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/gaul-armorica-detail.png')"
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-native-armorica.png' | cut -f1)" = '100644 blob d884b503cd413691b0ad6d58ffe1b86e12480dc3'
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-native-armorica.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/gaul-native-armorica.png')"
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-native-overview.png' | cut -f1)" = '100644 blob c25f251588fab545a32abadc43501debedb81ffb'
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-native-overview.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/gaul-native-overview.png')"
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-overview.png' | cut -f1)" = '100644 blob 8d0313b1189ea372ef000bf60aacef70ae2bfbea'
+          test "$(git -C current ls-tree HEAD -- 'references/gaul-overview.png')" = "$(git -C current ls-tree HEAD^1 -- 'references/gaul-overview.png')"
+          test "$(git -C current ls-tree HEAD -- 'tools/build_gaul.py' | cut -f1)" = '100644 blob 8bfdfa75f5e76f519573074ea404651743105f91'
+          test "$(git -C current ls-tree HEAD -- 'tools/build_gaul.py')" = "$(git -C current ls-tree HEAD^1 -- 'tools/build_gaul.py')"
+          test "$(git -C current ls-tree HEAD -- 'tools/gaul_map_native_test.gd' | cut -f1)" = '100644 blob 0823d397a2b58b12c1cd3b9b2688974c2ceaae0b'
+          test "$(git -C current ls-tree HEAD -- 'tools/gaul_map_native_test.gd')" = "$(git -C current ls-tree HEAD^1 -- 'tools/gaul_map_native_test.gd')"
+          test "$(git -C current ls-tree HEAD -- 'tools/gaul_map_test.mjs' | cut -f1)" = '100644 blob f9f3f5dd484ea44f497d6de05fa6fa454e822374'
+          test "$(git -C current ls-tree HEAD -- 'tools/gaul_map_test.mjs')" = "$(git -C current ls-tree HEAD^1 -- 'tools/gaul_map_test.mjs')"
+          test "$(git -C current ls-tree HEAD -- 'scenario_library.gd' | cut -f1)" = '100644 blob 82ad0f8a3b1d31eff4cf9ce3a21da79b3a32467a'
+          test "$(git -C current ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob 99fd660e4e8113122312213f616fdb386e98e6ae'
+          test "$(git -C current ls-tree HEAD -- 'tools/room_header_test.mjs' | cut -f1)" = '100644 blob 1ba1966d6c35fe4c2cd224dcd90aae934c818f9b'
+          test "$(git -C current ls-tree HEAD -- 'tools/room_test.mjs' | cut -f1)" = '100644 blob 40777fdac21f382f9c646b90089b21e9a8a36f7b'
+          test "$(git -C current ls-tree HEAD -- 'tools/crowd_slots_test.gd' | cut -f1)" = '100644 blob 803c6bd35333cec58447c2cd0a21d226a368e4fe'
+          test "$(git -C current ls-tree HEAD -- 'CARIBBEAN_GEOGRAPHY.md' | cut -f1)" = '100644 blob 974419966a8cacda565f28508625bf688bef132a'
+          test "$(git -C current ls-tree HEAD -- 'data/caribbean-12.json' | cut -f1)" = '100644 blob 2e22fa83b6ee9934b279b00201152ba3a81aa775'
+          test "$(git -C current ls-tree HEAD -- 'data/caribbean-2.json' | cut -f1)" = '100644 blob 3128d83874f6fd7ca011fca19b9e5b9462bef3ca'
+          test "$(git -C current ls-tree HEAD -- 'data/caribbean-4.json' | cut -f1)" = '100644 blob 35989ab1dd4818fd6eb473f978c265b23ea063b7'
+          test "$(git -C current ls-tree HEAD -- 'data/caribbean-geography.json' | cut -f1)" = '100644 blob 4dec67848054cd7c242e176b6954b9215adb9e69'
+          test "$(git -C current ls-tree HEAD -- 'references/caribbean-actual-checks.json' | cut -f1)" = '100644 blob 8843601da35030e01e9586f9ee94e87bae4bef22'
+          test "$(git -C current ls-tree HEAD -- 'references/caribbean-native-bahamas.png' | cut -f1)" = '100644 blob eec2d10a701b429c40bb2e8f7c3b293907f3cacd'
+          test "$(git -C current ls-tree HEAD -- 'references/caribbean-native-overview.png' | cut -f1)" = '100644 blob c22df8f5753d87f4ef2be8544f116504238450c9'
+          test "$(git -C current ls-tree HEAD -- 'references/caribbean-overview.png' | cut -f1)" = '100644 blob 29f675aa10edb6db1fdf6ff6118a219791533315'
+          test "$(git -C current ls-tree HEAD -- 'tools/build_caribbean.py' | cut -f1)" = '100644 blob 251fbdc2e36458bb046b40057284c9570f41046a'
+          test "$(git -C current ls-tree HEAD -- 'tools/caribbean_map_native_test.gd' | cut -f1)" = '100644 blob 1d1cb77f6503350d0d3f5e45542de5cc499911a7'
+          test "$(git -C current ls-tree HEAD -- 'tools/caribbean_map_test.mjs' | cut -f1)" = '100644 blob 77d19fa1723ec927f025b5abefeb6466a5265611'
+          test "$(git -C current ls-tree HEAD -- 'data/models.json' | cut -f1)" = '100644 blob 7e75e94cf9d67578112f20f22e75ebf50b225a19'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-china.json' | cut -f1)" = '100644 blob 6204e62698728958baaa3ff3e8168bf0025a8ae4'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-france.json' | cut -f1)" = '100644 blob 01169d675c624cbf60c78144b7aaa7d615d85743'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-iran.json' | cut -f1)" = '100644 blob ad78aa748e7033d50050eff3e1181c2a7a97cfbb'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-israel.json' | cut -f1)" = '100644 blob 35b9365a96fe9b0b92bfea25448399b8e9e98fed'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-japan.json' | cut -f1)" = '100644 blob c0f0aa9f49c066807f1c7acb0a88ea9fa728517e'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-russia.json' | cut -f1)" = '100644 blob 69b56c3714164e9289cf3e9328c1da39cc9bc6ad'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas.json' | cut -f1)" = '100644 blob 4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git -C current ls-tree HEAD -- 'ROSTER.md' | cut -f1)" = '100644 blob ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          test "$(git -C current ls-tree HEAD -- 'engine/mounts.mjs' | cut -f1)" = '100644 blob 0cf08b663bf2da03f2502bb5da5f24293daa2a82'
+      - name: Install exact Godot 4.8
+        if: matrix.shard != 'node'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import existing art for native fixtures
+        if: matrix.shard != 'node'
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then tail -80 "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        if: matrix.shard != 'node'
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc254.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-254-1/Age-of-Nukes-Update.zip'
+          echo '6bb06de15606a756d3af81b0d0ad368605d0a1c4b1d1cc3c6d3062c260c4b1fc  '"$RUNNER_TEMP/pc254.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc254.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           for p in ["data/models.json", "data/atlas.json","data/atlas-china.json","data/atlas-france.json","data/atlas-iran.json","data/atlas-israel.json","data/atlas-japan.json","data/atlas-russia.json"]:
+            assert read(p)==(root/p).read_bytes(),("Published exact catalog differs",p)
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC254 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Run exact registered fixtures with strict runtime errors
+        working-directory: current
+        env:
+          QA_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,re,subprocess,shlex,tempfile,pathlib
+          src=pathlib.Path('tools/desktop.sh').read_text().split("<<'CHECKS'\n",1)[1].split('\nCHECKS',1)[0]
+          lines=[x.strip() for x in src.splitlines() if x.strip() and not x.lstrip().startswith('#')]
+          assert len(lines)==476
+          shard=os.environ['QA_SHARD']
+          suites={
+           'node':{'room_header_test.mjs','room_test.mjs','shared_ready_peer_test.mjs','scenario_v6_surface_test.mjs','caribbean_map_test.mjs','west_asia_map_test.mjs','gaul_map_test.mjs'},
+           'native':{'crowd_slots_test.gd','lobby_room_test.gd','caribbean_map_native_test.gd','west_asia_map_native_test.gd','gaul_map_native_test.gd','scenario_library_test.gd','scenario_native_room_tcp_qa.gd','scenario_room_cancel_native_tcp_qa.gd','scenario_v6_surface_native_tcp_qa.gd','standard_membership_native_test.gd','ready_context_native_test.gd','shared_ready_native_test.gd'},
+           'graphics':{'crowd_slots_test.gd','scenario_v6_surface_editor_test.gd','scenario_trigger_workbench_rendered_test.gd'}}
+          selected=[]
+          for line in lines:
+           m=re.search(r'tools/([^ ]+\.(?:mjs|gd))(?=\s|$)',line)
+           if m and m[1] in suites[shard]:selected.append((m[1],line))
+          assert {x[0] for x in selected}==suites[shard],(selected,suites[shard])
+          failed=[]
+          for name,line in selected:
+           head,*markers=line.split(' | ');m=re.fullmatch(r'(?:(\d+) )?(.*)',head);seconds=int(m[1] or 270);args=shlex.split(m[2])
+           if shard=='graphics':
+            args=['xvfb-run','-a','-s','-screen 0 2048x1200x24','godot','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','tools/'+name]
+           with tempfile.TemporaryDirectory(prefix='exact-v6-fixture-') as home:
+            env={**os.environ,'XDG_DATA_HOME':home,'XDG_CONFIG_HOME':home,'XDG_CACHE_HOME':home,'AON_QA_NODE':'node'}
+            print('ACTUAL',name,flush=True)
+            try:
+             p=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=seconds*4)
+             output=p.stdout.decode(errors='replace');exitcode=p.returncode
+            except subprocess.TimeoutExpired as exc:
+             output=(exc.stdout or b'').decode(errors='replace');exitcode=124
+            missing=[tag for tag in markers if tag not in ('no errors','real time') and not re.search(tag,output,re.M)]
+            err=bool(re.search(r'^ERROR:|SCRIPT ERROR|Parse Error',output,re.M))
+            print(output[-15000:],flush=True)
+            if exitcode or missing or err:failed.append((name,exitcode,missing,err))
+          print('EXACT REGISTERED',shard,len(selected),'PASSED',len(selected)-len(failed),flush=True)
+          assert not failed,failed
+          PY
+  version-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8f5578899c9bb2de590a95d9f64c08967ca9ff8c
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c
+          path: Caribbean
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          path: PC231
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6ef540a88d2d1b908057daf25d4deb8527355222
+          path: calibration
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 076d1c496f8982141b6301084449fa6b3fb798bd
+          path: PC212
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: PC207
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8b57c7949fbb1437370fc11f9b49a1867c637d7e
+          path: PC247
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18
+          path: PC254
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual seven prior ordinary/authored blocks and production V6 fake-relay guard
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '8f5578899c9bb2de590a95d9f64c08967ca9ff8c'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'c9c5bc73ec4224ab099435c27e930c70711216fe'
+          test "$(git -C Caribbean rev-parse HEAD)" = '1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c'
+          test "$(git -C PC231 rev-parse HEAD)" = '3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84'
+          test "$(git -C calibration rev-parse HEAD)" = '6ef540a88d2d1b908057daf25d4deb8527355222'
+          test "$(git -C PC212 rev-parse HEAD)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git -C PC207 rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          test "$(git -C PC247 rev-parse HEAD)" = '8b57c7949fbb1437370fc11f9b49a1867c637d7e'
+          test "$(git -C PC254 rev-parse HEAD)" = '3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18'
+          test "$(node --version)" = 'v22.17.0'
+          cd current
+          node tools/scenario_data_test.mjs
+          node tools/match_options_test.mjs
+          node tools/shared_rules_test.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/Caribbean" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/calibration" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC212" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC207" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC247" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC254" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          node tools/scenario_v6_local_bridge_test.mjs
+          node tools/scenario_v6_peer_gate.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/Caribbean" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC247" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC254" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=1 AON_SCENARIO_CASE=v6-surface-4-seats timeout 180s node tools/scenario_multiplayer_qa.mjs
+          git diff --exit-code
