@@ -838,14 +838,32 @@ func refresh_details():
  locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
+ var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
+ if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ var context_status=status
+ var funding=""
+ var funding_blocked=false
+ # Tree availability is an unlock state, not a claim that a new paid
+ # study is affordable. Preserve tags and report only current known costs.
+ if live() and d.get("tech",false) and status=="Available":
+  context_status="Unlocked"
+  var god=host.state.get("god",false)
+  var stock=host.state.get("stock",[])
+  if god is bool and god:funding="God active · No new payment required"
+  elif stock is Array and stock.size()>=cost.size():
+   var missing=[]
+   for i in cost.size():
+    var need=ceili(float(cost[i])-float(stock[i]))
+    if need>0:missing.append("%d %s"%[need,db.res[i]])
+   funding_blocked=not missing.is_empty()
+   funding="Need supplies · "+", ".join(missing) if funding_blocked else "Current quote affordable"
  var availability=title(site) if site and site!=k else d.get("category","Building")
- if status:availability+=" · "+status
+ if context_status:availability+=" · "+context_status
  else:availability+=" · Catalogue reference"
  if not live() and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
  if state[1]:availability+="\n"+str(state[1])
- field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
- var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
- if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ if funding:availability+="\n"+funding
+ field("context",availability,GOLD if funding_blocked or status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var base=spec(d.get("line",k))
  var age=int(d.get("tier",d.get("age",0)))
  if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
