@@ -7,7 +7,9 @@ const MAX_SIDE=24.
 const CELL_SAMPLES=8
 
 static func fallback_base(kind:String)->String:
- var s=kind.to_upper()
+ # Prefer the catalogue leaf rather than a shared custom-pack namespace.
+ var s=kind.get_slice(":",kind.get_slice_count(":")-1)
+ s=s.get_slice("/",s.get_slice_count("/")-1).to_upper()
  for c in ["_",":","-",".","/"," "]:s=s.replace(c,"")
  return s if not s.is_empty() else "UNIT"
 

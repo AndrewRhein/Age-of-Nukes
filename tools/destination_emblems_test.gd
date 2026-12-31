@@ -39,6 +39,9 @@ func run():
  for e in rp:
   if e.texture==null:tags[e.kind]=e.tag
  check(tags.get(p[3].kind)==p[3].tag and tags.get(p[4].kind)==p[4].tag,"Fallback aliases changed when slot order changed")
+ check(p[3].tag.begins_with("AL") and p[4].tag.begins_with("AL"),"Fallback label lost recognizable catalogue leaf")
+ var style=Emblems.square(Color("a4ffaf"),.8)
+ check(style.corner_radius_top_left==3 and style.corner_radius_bottom_right==3 and style.border_width_left==1,"Native emblem frame is not rounded square")
  var rect=Rect2(0,0,400,240)
  var close=Emblems.prepare([item(7,"rifle",70,140),item(8,"tank",80,140),item(9,"worker",200,180),item(10,"worker",-10,30)],g.deck.illustrations)
  var placed=Emblems.layout(close,func(v):return v,rect,1.6)
