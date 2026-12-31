@@ -27,6 +27,7 @@ const TAB_NAMES=["Terrain","Players","Match rules","Rooms"]
 const WORKSPACE_NAMES=["Map","Terrain","Players","Objects","Match rules","Tools","Objectives & triggers","Rooms"]
 const BRUSHES=["land","water","deep-water","food","timber","steel","erase","oil","remove"]
 const BRUSH_NAMES=["Land","Shallow water","Deep water","Food node","Timber node","Steel node","Erase edits","Oil reserve","Remove generated"]
+const SurfaceTerrain=preload("res://terrain.gd")
 var g
 const Relocate=preload("res://scenario_object_move.gd")
 var model=Draft.new()
@@ -143,6 +144,7 @@ var fit_button:Button
 var grid_button:CheckButton
 var mask_button:CheckButton
 var brush_size_picker:OptionButton
+var surface_edge_picker:OptionButton
 var brush_notice=""
 var status_box:Label
 var footer=[]
@@ -468,7 +470,7 @@ func refresh_workspace():
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
+ player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;surface_edge_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
  sidebar.show();object_dock.hide();object_inspector.hide();v2_move_bar.hide();v2_place_button=null
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
@@ -505,12 +507,25 @@ func build_sidebar():
    shape_picker.tooltip_text="Terrain only: drag an exact shape; release applies one undoable edit. Esc cancels. For V2+ shape erasing choose the Terrain-only erase layer."
    shape_hint=make_label(sidebar_items,"Freehand: continuous terrain/resource strokes.",12,MUTED);shape_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;shape_hint.clip_text=false
    subsection("Terrain brush")
-   brush_row([0]);brush_row([1,2]);subsection("Resource additions")
+   brush_row([0]);brush_row([1,2])
+   if model.v6():
+    subsection("Ground appearance (visual only)")
+    body("Paint existing grass, dry grass, sand or snow. Water hides painted appearance until land returns. Erase restores the map/local default.")
+    surface_edge_picker=side_choice("Painted edges (local)",SurfaceTerrain.EDGE_NAMES,SurfaceTerrain.EDGE_STYLES,g.terrain_edges,choose_local_surface_edges)
+    surface_edge_picker.tooltip_text="Your rendered V6 surface seams only. Smooth blends narrow edges; Crisp retains exact tile borders. Saved locally, not part of the scenario or other players’ settings."
+    for i in range(0,5,2):
+     var row=HBoxContainer.new();sidebar_items.add_child(row)
+     for j in range(i,mini(i+2,5)):
+      var kind=Draft.SURFACE_BRUSHES[j]
+      var b=make_button(row,["Grass","Dry grass","Desert sand","Snow","Erase appearance"][j],set_brush.bind(kind));b.custom_minimum_size.y=31;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.toggle_mode=true;b.tooltip_text="Visual appearance only; terrain and placement rules remain unchanged."
+      brush_buttons.append([b,kind])
+   subsection("Resource additions")
    brush_row([3,4]);brush_row([5,6])
    if model.v2():
     brush_row([7,8])
     var names=["All layers","Terrain","Resource additions","Removal edits","Sites","Units"];var keys=["erase","erase-terrain","erase-resource","erase-removal","erase-site","erase-unit"]
     if model.v4():names.append("Facility berths");keys.append("erase-berth")
+    if model.v6():names.append("Ground appearance");keys.append("erase-surface")
     side_choice("Erase authored layers",names,keys,erase_layer,func(v):erase_layer=v;set_brush("erase"))
    subsection("Brush size")
    brush_size_picker=OptionButton.new();brush_size_picker.fit_to_longest_item=false;sidebar_items.add_child(brush_size_picker)
@@ -599,6 +614,8 @@ func open_version_menu():
  if not model.v3():version_menu.add_item("Upgrade current draft to V3",4)
  if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
  if not model.v5():version_menu.add_item("Upgrade current draft to V5",9)
+ if not model.v6():version_menu.add_item("Upgrade current draft to V6",11)
+ version_menu.add_item("New V6 scenario",12)
  version_menu.add_item("New V5 scenario",10)
  version_menu.add_item("New V4 scenario",7)
  version_menu.add_item("New V3 scenario",5)
@@ -609,11 +626,11 @@ func version_action(id):
  if is_instance_valid(version_menu):version_menu.hide()
  if draft_locked():return
  if id==8:open_templates();return
- if id in [2,4,6,9]:
-  var version=5 if id==9 else 4 if id==6 else 3 if id==4 else 2
+ if id in [2,4,6,9,11]:
+  var version=6 if id==11 else 5 if id==9 else 4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
+  var version=6 if id==12 else 5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
@@ -661,11 +678,14 @@ func region_counts():
  var key=[model.revision,region_panel.has_source,region_panel.source,region_panel.active_layers()]
  if key==region_stats_key:return region_stats
  region_stats_key=key
- var counts={"terrain":0,"resources":0,"sites":0,"units":0};var owners={}
+ var counts={"terrain":0,"resources":0,"sites":0,"units":0,"surfaces":0};var owners={}
  if region_panel.has_source:
   var rect=region_panel.source
   for p in model.terrain:
    if rect.has_point(p):counts.terrain+=1
+  if model.v6():
+   for p in model.surfaces:
+    if rect.has_point(p):counts.surfaces+=1
   for p in model.resources:
    if rect.has_point(p):counts.resources+=1
   for p in model.sites:
@@ -1024,7 +1044,7 @@ func open_compare():
  map_canvas.finish_gesture()
  if not is_valid():set_notice("Validate the current draft before comparing revisions.",WARN);return
  compare_panel=Compare.new();add_child(compare_panel);compare_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- if not compare_panel.setup(map_canvas.raw,model.n,validated.hash,saved_canonical,saved_hash):close_compare();set_notice("Current validated terrain is unavailable. Validate again.",WARN);return
+ if not compare_panel.setup(map_canvas.raw,model.n,validated.hash,saved_canonical,saved_hash,map_canvas.accepted_surface):close_compare();set_notice("Current validated terrain is unavailable. Validate again.",WARN);return
  compare_panel.compare_requested.connect(request_compare)
  compare_panel.closed.connect(close_compare)
  compare_panel.close_button.grab_focus();refresh_controls()
@@ -1138,7 +1158,9 @@ func batch_preview_snapshot():
  # Canvas packet rows are immutable values, replaced as arrays on each
  # accepted preview. Shallow copies avoid duplicating thousands of generated
  # rows while the modal has exclusive control of the draft.
- return {"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate(),"authoredRegions":map_canvas.authored_regions.duplicate()}}
+ var snapshot={"edge":model.n,"raw":map_canvas.raw.duplicate(),"document":validated.scenario.duplicate(true),"packet":{"bases":map_canvas.bases.duplicate(),"nodes":map_canvas.nodes.duplicate(),"oilFields":map_canvas.oil_fields.duplicate(),"authoredSites":map_canvas.authored_sites.duplicate(),"authoredUnits":map_canvas.authored_units.duplicate(),"authoredBerths":map_canvas.authored_berths.duplicate(),"authoredRegions":map_canvas.authored_regions.duplicate()}}
+ if not map_canvas.accepted_surface.is_empty():snapshot.packet.surfaceMask=Marshalls.raw_to_base64(map_canvas.accepted_surface)
+ return snapshot
 func open_batch():
  if draft_locked() or authoring_open():return
  map_canvas.finish_gesture()
@@ -1286,11 +1308,12 @@ func receive_trigger_geometry(p,req):
   trigger_geometry_notice("Current map dimensions could not be verified. Original objectives and regions are retained read-only; restore valid map settings and reopen. "+str(p.get("error","")).left(180));return
  var raster={}
  for key in ["bases","nodes","oilFields","authoredSites","authoredUnits","authoredBerths","authoredRegions"]:raster[key]=p.get(key,[])
+ if p.has("surfaceMask"):raster.surfaceMask=p.surfaceMask
  # The verified dimensions/raster belong only to this panel. The original
  # model, history, validation digest and canvas are not adopted/modified.
  trigger_panel.setup(model.config.triggers.duplicate(true),model.config.seats.size(),int(model.config.version),{"edge":edge,"raw":result.raw,"packet":raster,"document":result.scenario,"palette":g.db.get("colors",[]),"hash":p.hash})
  trigger_panel.set_validator_available(true)
- borrow_trigger_world({"n":edge,"map":p.get("map",-1),"biome":p.get("biome",""),"hash":p.hash,"editorVisual":p.get("editorVisual")},result.raw)
+ borrow_trigger_world({"n":edge,"map":p.get("map",-1),"biome":p.get("biome",""),"hash":p.hash,"editorVisual":p.get("editorVisual"),"surfaceMask":p.get("surfaceMask","")},result.raw)
 func close_triggers():
  if not is_instance_valid(trigger_panel):return
  if not trigger_panel.is_locally_valid():ask("Objectives/triggers still have errors. Discard these unsaved changes?",func():finish_triggers(false));return
@@ -1346,8 +1369,18 @@ func change_config(c,_geometry=false):
  if model.config_change(c):
   brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
   if is_instance_valid(object_panel):request_catalog();refresh_object_panel()
+func choose_local_surface_edges(value):
+ if not g.set_terrain_edges(value):
+  apply_local_surface_edges(g.terrain_edges)
+  set_notice("Could not save local painted edges. Previous choice kept.",WARN)
+ else:
+  set_notice("Local painted edges: "+g.terrain_edges.capitalize()+". Scenario unchanged.",GOOD)
+func apply_local_surface_edges(value):
+ if is_instance_valid(surface_edge_picker):surface_edge_picker.select(SurfaceTerrain.EDGE_STYLES.find(value))
+ if is_instance_valid(map_canvas) and is_instance_valid(map_canvas.world_view):map_canvas.world_view.set_surface_edges(value)
 func shape_brush():
  if brush in Draft.TERRAIN:return brush
+ if model.surface_brush(active_brush()):return active_brush()
  if brush=="erase" and (not model.v2() or erase_layer=="erase-terrain"):return "erase-terrain"
  return ""
 func set_shape(kind):
@@ -1360,8 +1393,8 @@ func can_shape():
  return shape_tool!="freehand" and can_paint() and is_valid() and model.edit_mask.size()==model.n*model.n
 func set_brush(k):
  map_canvas.cancel_shape()
- brush=k if model.v2() or k in BRUSHES.slice(0,7) else "land"
- if not brush in Draft.TERRAIN:fill_mode=false
+ brush=k if (k in BRUSHES and (model.v2() or k in BRUSHES.slice(0,7))) or model.surface_brush(k) else "land"
+ if not brush in Draft.TERRAIN and not model.surface_brush(active_brush()):fill_mode=false
  if shape_brush().is_empty():shape_tool="freehand"
  refresh_brushes();map_canvas.queue_redraw()
 func single_item_erase():return active_brush() in ["erase-site","erase-unit"]
@@ -1370,7 +1403,10 @@ func refresh_brushes():
   brush_size_picker.disabled=single_item_erase()
   brush_size_picker.tooltip_text="Single-item erase ignores brush size; other brushes keep your selected size." if single_item_erase() else ""
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
- if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
+ if is_instance_valid(fill_button):
+  fill_button.disabled=(not brush in Draft.TERRAIN and not model.surface_brush(active_brush())) or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
+  fill_button.text="Fill connected appearance" if model.surface_brush(active_brush()) else "Fill connected terrain"
+  fill_button.tooltip_text="Fill a connected authored appearance, including hidden appearance under water." if model.surface_brush(active_brush()) else "Fill only the connected terrain class from a validated current preview."
  if is_instance_valid(stock_spin):stock_spin.editable=brush in (Draft.V2_RESOURCES if model.v2() else Draft.RESOURCES)
  if is_instance_valid(shape_picker):
   shape_picker.disabled=shape_brush().is_empty()
@@ -1403,6 +1439,7 @@ func cursor_feedback(p):
  var tip="Generated starts shown as numbered circles. Wheel zoom; right/middle drag pan. Red mask is the last validated restriction map."
  if model.in_bounds(p):
   tip+="\nTile %d,%d — %s · %s"%[p.x,p.y,model.effective(p,map_canvas.raw).capitalize(),"Editable" if model.paint_allowed(p,active_brush()) else "Protected/unavailable"]
+  if model.v6():tip+="\nGround appearance: "+str(model.surfaces.get(p,"Map/local default")).replace("_"," ").capitalize()+(" (hidden by water)" if model.effective(p,map_canvas.raw)!="land" else "")
   if model.resources.has(p):tip+="\nAuthored %s: %d stock"%model.resources[p]
   if model.v4() and model.berths.has(p):tip+="\nAuthored facility: %d occupied berth(s)"%model.berths[p].size()
   if model.v3() and model.units.has(p):
@@ -1420,6 +1457,7 @@ func confirm_clear():
  if model.v2():
   counts+="\nGenerated resource removals: %d  |  Sites: %d  |  Units: %d"%[model.removals.size(),model.sites.size(),model.units.size()]
   if model.v4():counts+="\nFacility berths: %d"%model.berth_count()
+ if model.v6():counts+="\nSurface cells: %d"%model.surfaces.size()
  var keep="The template, player settings and rules stay."
  if model.v2():keep="The template, custom starts, player settings, rules and objectives/triggers stay."
  ask("Clear ALL authored map edits?\n"+counts+"\n\n"+keep+" One Undo restores the cleared edits.",func():
@@ -1439,6 +1477,9 @@ func after_history():
  brush_notice="";start_placing.clear();start_notice=""
  if not model.v2():paint_mode=0;if not brush in BRUSHES.slice(0,7):brush="land"
  if not model.v4() and erase_layer=="erase-berth":erase_layer="erase"
+ if not model.v6():
+  if brush in Draft.SURFACE_BRUSHES:brush="land";shape_tool="freehand";fill_mode=false
+  if erase_layer=="erase-surface":erase_layer="erase"
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  build_sidebar();schedule_preview();map_canvas.dirty_overlay=true;map_canvas.update_overlay();map_canvas.queue_redraw()
 func ask(text,fn):
@@ -1496,6 +1537,7 @@ func validated_packet(p):
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
  if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
+ if not SurfaceTerrain.valid_surface_packet(p,parsed.scenario,edge):return {}
  return {"scenario":parsed.scenario,"raw":raw,"edit":masks[0],"resource":masks[1],"removal":removal}
 func receive(p):
  var id=int(p.get("requestId",-1))
@@ -1522,7 +1564,7 @@ func receive(p):
    clear_preview_error()
    if importing:
     reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;saved_canonical=p.canonical;brush_notice="";start_placing.clear();start_notice="";paint_mode=0;shape_tool="freehand";fill_mode=false
-    if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
+    if not brush in BRUSHES and not model.surface_brush(brush) or not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
     name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
     preview_due=-1.;map_canvas.fit();build_sidebar()
    else:model.n=int(p.n)
@@ -1531,7 +1573,7 @@ func receive(p):
    model.set_masks(result.edit,result.resource,result.removal)
    validated={"rev":model.revision,"canonical":p.canonical,"hash":p.hash,"scenario":result.scenario}
    map_canvas.load_preview(p,result.raw)
-   set_notice(("Imported and validated" if importing else "Validated")+" · "+str(model.n)+" × "+str(model.n)+" · "+str(model.terrain.size())+" terrain cells · "+str(model.resources.size())+" resource additions · "+str(p.hash).left(12)+( " · "+brush_notice if brush_notice else ""),GOOD)
+   set_notice(("Imported and validated" if importing else "Validated")+" · "+str(model.n)+" × "+str(model.n)+" · "+str(model.terrain.size())+" terrain cells · "+(str(model.surfaces.size())+" appearance cells · " if model.v6() else "")+str(model.resources.size())+" resource additions · "+str(p.hash).left(12)+( " · "+brush_notice if brush_notice else ""),GOOD)
    cursor_feedback(Vector2i(-1,-1));refresh_v2_panels()
   "palette":
    if id!=catalog_request:return
@@ -1557,6 +1599,10 @@ func receive(p):
    var paint_count=0
    for run in result.scenario.terrain:paint_count+=int(run[2])
    var delta={"terrain":paint_count-model.terrain.size(),"resources":result.scenario.resources.size()-model.resources.size(),"sites":result.scenario.get("sites",[]).size()-model.sites.size(),"units":result.scenario.get("units",[]).size()-model.units.size()}
+   if model.v6():
+    var surface_count=0
+    for run in result.scenario.surfaces:surface_count+=int(run[2])
+    delta.surfaces=surface_count-model.surfaces.size()
    if region_panel.show_result(local,p.hash,result.raw,int(p.n),delta,p,result.scenario,g.db.get("colors",[]),req.base_preview):region_candidate={"packet":p.duplicate(true),"result":result,"base_hash":req.base_hash,"rev":req.rev,"local_revision":local}
   "batch_preview":
    if not is_instance_valid(batch_panel) or batch_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
@@ -1689,7 +1735,8 @@ func refresh_controls():
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else current_preview_error() if not current_preview_error().is_empty() else notice
- save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
+ save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2 or model.v6()
+ host_button.tooltip_text="V6 shared rooms are not enabled in this draft build. Local Playtest and export remain available." if model.v6() else "Create an online scenario room using the exact validated file. At least two human seats are required."
  if is_instance_valid(compare_open_button):compare_open_button.disabled=not good
  import_button.disabled=draft_locked()
  library_button.disabled=draft_locked()
@@ -1811,10 +1858,12 @@ func resume_after_playtest():
  process_mode=Node.PROCESS_MODE_INHERIT
  show()
  arrange()
+ apply_local_surface_edges(g.terrain_edges)
  refresh_controls()
  set_notice("Back from playtest · draft and undo history preserved.",GOOD)
 func in_room():return lobby.get("room",{}) is Dictionary and not lobby.get("room",{}).is_empty()
 func host_room():
+ if model.v6():set_notice("V6 shared rooms are not enabled in this draft build. Local Playtest and export remain available.",WARN);return
  if region_busy() or draft_locked() or not is_valid() or human_count()<2 or in_room() or room_pending:return
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
@@ -1828,6 +1877,7 @@ func room_request(action,args={}):
  if action!="poll":set_notice("Scenario room: "+action+"…",MUTED)
  refresh_controls()
 func join_code(code):
+ if model.v6():set_notice("V6 shared rooms are not enabled in this draft build. Import an earlier matching scenario to join its room.",WARN);return
  code=str(code).strip_edges().to_upper()
  if code=="" or room_pending or room_canceling:return
  if not is_valid():set_notice("Import and validate the exact matching scenario JSON before joining a scenario room.",WARN);return
@@ -1875,9 +1925,12 @@ func refresh_room_browser():
   if entry.is_empty():continue
   room_list.set_item_text(i,"%s · %s · V%d · %s"%[entry.get("name","Scenario"),room_codes[i],room_version(entry),room_file_status(entry)])
   room_list.set_item_tooltip(i,"Required SHA256: "+room_digest(entry) if good_hash(room_digest(entry)) else "Waiting for the host to announce the exact file digest.")
- room_join_button.disabled=locked or code.is_empty() or not is_valid() or (not r.is_empty() and not exact)
+ room_join_button.disabled=locked or code.is_empty() or not is_valid() or model.v6() or (not r.is_empty() and not exact)
+ room_join_button.tooltip_text="V6 shared rooms are not enabled in this draft build." if model.v6() else "Join using the exact validated scenario and selected room code."
  room_import_button.disabled=locked or r.is_empty() or not good_hash(required) or exact
- if r.is_empty():
+ if model.v6():
+  room_details.text="V6 public rooms are not enabled in this draft build. Local Playtest and export remain available. Import an earlier matching scenario if you want to join its room."
+ elif r.is_empty():
   room_details.text="Choose a room or enter its code. Import the JSON your host sent, then join explicitly. Refresh to find its exact digest."
  elif not good_hash(required):
   room_details.text="V%d · Waiting for host's full SHA256. Refresh rooms before importing or joining."%room_version(r)
@@ -1979,7 +2032,7 @@ func key(e):
   if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
   map_canvas.queue_redraw()
  elif e.keycode==KEY_G and tab!=3:grid_button.button_pressed=not grid_button.button_pressed
- elif e.keycode==KEY_F and tab==0 and paint_mode==0 and brush in Draft.TERRAIN and is_valid():
+ elif e.keycode==KEY_F and tab==0 and paint_mode==0 and (brush in Draft.TERRAIN or model.surface_brush(active_brush())) and is_valid():
   var next=not fill_mode;set_shape("freehand");fill_mode=next;refresh_brushes();map_canvas.queue_redraw()
  elif e.keycode in [KEY_B,KEY_L,KEY_R,KEY_O] and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab==0 and paint_mode==0 and not shape_brush().is_empty():
   set_shape(Shapes.MODES[[KEY_B,KEY_L,KEY_R,KEY_O].find(e.keycode)])

@@ -9,6 +9,13 @@ var export_hash=""
 var renderer_expected=false
 var both_mode_cases=0
 var main_restore_checks=0
+var v5_export_path=""
+const SurfaceGround=preload("res://terrain.gd")
+func import_workbench(g,e,d):
+ if int(d.version)<6:return await native_import(g,e,d)
+ e.import_text(JSON.stringify(d));var reply=await packet(g,e.import_pending)
+ check(reply.get("ok",false) and e.is_valid() and e.host_button.disabled,"Actual V6 local import/public host guard")
+ return reply
 
 func open_workbench(e):
  var b=e.trigger_button
@@ -97,7 +104,9 @@ func restored_main(canvas,w,focus,scale,mode,extent):
 
 func workbench_case(g,e,base,version,dims,index):
  root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame
- var d=fixture(base,version);var p=await native_import(g,e,d)
+ var d=fixture(base,mini(version,5))
+ if version==6:d.version=6;d.surfaces=[[80,80,3,"snow"],[85,86,5,"grass"]]
+ var p=await import_workbench(g,e,d)
  if not p.get("ok",false):return
  var before=e.model.serialized().duplicate(true)
  var prior_history=e.model.past.duplicate(true)
@@ -141,6 +150,15 @@ func workbench_case(g,e,base,version,dims,index):
   workbench_cases+=1;print("Actual V",version," legacy workbench ",dims," exact");return
  check(panel.tabs.tab_count==3 and not panel.area_set.disabled and not panel.area_go.disabled and panel._focused_region_id()=="yard","V5 current civilian-region context unavailable")
  var picker=panel.region_picker
+ if version==6:
+  check(panel.map_context.packet.get("surfaceMask","")==p.surfaceMask,"Actual V6 Workbench accepted surface mask missing")
+  if renderer_expected:
+   var material=w.vis.surface.material_override
+   check(material.get_shader_parameter("authored_surface").get_image().get_data()==SurfaceGround.surface_mask(p,e.model.n),"Borrowed exact V6 rendered mask differs")
+   var canonical=e.model.serialized().duplicate(true);var old_profile=g.profile.duplicate(true);var history=e.model.past.duplicate(true);var sent_before=g.sent.size()
+   # The same instance receives the local preference even while borrowed.
+   e.apply_local_surface_edges("crisp");check(not material.get_shader_parameter("feather_authored_surface"),"Borrowed V6 local Crisp not applied")
+   e.apply_local_surface_edges("smooth");check(material.get_shader_parameter("feather_authored_surface") and e.model.serialized()==canonical and e.model.past==history and g.profile==old_profile and g.sent.size()==sent_before,"Borrowed V6 local edge changed authority")
  var snapshot_packet=panel.map_context.packet.duplicate(true)
  check(not snapshot_packet.get("authoredRegions",[]).is_empty(),"Actual region snapshot missing pre-edit rectangle")
  snapshot_packet.erase("authoredRegions")
@@ -245,7 +263,8 @@ func workbench_case(g,e,base,version,dims,index):
  check(undone.hash==prior_hash and e.model.serialized()==before and e.model.past==prior_history,"Outer undo lost prior canonical")
  e.redo();var redone=await validate(g,e)
  check(redone.hash==result.hash and e.model.serialized()==edited and e.model.past==edit_history,"Outer redo lost exact authored file")
- export_path=ProjectSettings.globalize_path("user://native-trigger-workbench-"+str(dims.x)+".json")
+ export_path=ProjectSettings.globalize_path("user://native-trigger-workbench-"+str(dims.x)+("-v6" if version==6 else "")+".json")
+ if version==5:v5_export_path=export_path
  export_hash=result.hash
  check(e.write_file(export_path) and FileAccess.get_sha256(export_path)==export_hash,"Exact native workbench export failed")
  e.import_text(FileAccess.get_file_as_string(export_path));var imported=await packet(g,e.import_pending)
@@ -263,10 +282,12 @@ func globals_probe():
  check(not pixels.is_empty() and im.get_pixel(1,1).r>.1 and im.get_pixel(1,1).g>.2 and im.get_pixel(1,1).b>.1,"Actual shader sentinel did not render")
  vp.queue_free();await process_frame;return pixels
 
-func detached_repair(g,e):
- var d=Draft.blank(5);d.template.size="colossal";d.seats[1].bot=false
+func detached_repair(g,e,version=5):
+ var d=Draft.blank(version);
+ if version==6:d.surfaces=[[12,12,8,"grass"]]
+ d.template.size="colossal";d.seats[1].bot=false
  d.triggers={"format":"age-of-nukes-scenario-triggers","version":3,"regions":[{"id":"far","name":"Far region","x":300,"y":300,"width":8,"height":8}],"objectives":[{"id":"keep","audience":"all","title":"Keep public","description":"Persist"}],"triggers":[{"id":"keep_trigger","name":"Keep trigger","when":[{"kind":"civilianRegion","seat":0,"region":"far","unit":"worker","atLeast":1,"holdTicks":1}],"effects":[{"kind":"complete","objective":"keep"}]}]}
- var original=await native_import(g,e,d)
+ var original=await import_workbench(g,e,d)
  if not original.get("ok",false):return
  var typed=e.model.config.triggers.duplicate(true)
  var c=e.map_canvas;c.set_rendered(true);c.center_on_tile(Vector2i(140,140))
@@ -303,6 +324,9 @@ func detached_repair(g,e):
  if not await until(func():return t.validator_available,"actual new verified detached repair preview"):return
  g.release(held_id);await process_frame
  check(t.get_document()==typed and t.map_edge==184 and t.region_picker.is_rendered() and t.region_picker.world_view==w and w.current_hash==t.map_identity and w.current_hash!=original.hash and e.model.n==448,"Verified detached geometry must borrow without adopting parent")
+ if version==6:
+  var mask=t.map_context.packet.get("surfaceMask","")
+  check(not mask.is_empty() and w.vis.surface.material_override.get_shader_parameter("authored_surface").get_image().get_data()==SurfaceGround.surface_mask(t.map_context.packet,184),"Detached V6 exact surface absent")
  check(preview.modal_paused and not stage.is_processing() and stage.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED and preview.current_key==key,"Verified detached borrow resumed covered catalog preview")
  await workbench_tab(t,2)
  check(w.scale+.0001>=w.min_scale(),"Fresh detached viewport did not fit its laid out extent")
@@ -321,6 +345,7 @@ func detached_repair(g,e):
  await button_click(named_button(t,"Close"));check(e.confirmation.visible,"Discard repaired scratch Undo expected confirmation")
  e.confirmation.hide();e.confirmation.confirmed.emit();await process_frame
  check(c.borrowed_world.is_empty() and w.get_parent()==c and w.current_hash==original.hash and w.focus.distance_to(main_focus)<.001 and absf(w.scale-main_scale)<.001 and e.model.serialized()==parent,"Discard detached repair did not restore old main render/canonical")
+ if version==6:check(w.vis.surface.material_override.get_shader_parameter("authored_surface").get_image().get_data()==SurfaceGround.surface_mask(original,448),"Discard detached V6 did not restore exact old mask")
  t=await open_workbench(e)
  if not await until(func():return t.validator_available,"actual verified repair reopening"):return
  await workbench_tab(t,2);await button_click(t.area_set);await drag(t.region_picker,Vector2i(12,12),Vector2i(19,19))
@@ -371,26 +396,35 @@ func run():
   var base=JSON.parse_string(template.canonical)
   var dims=[Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]
   if renderer_expected:
-   for version in range(2,6):
+   for version in range(2,7):
     for i in 3:await workbench_case(g,e,base,version,dims[i],i)
-   check(both_mode_cases==12 and main_restore_checks==12,"Rendered / overhead version-size matrix or restore cases incomplete")
+   check(both_mode_cases==15 and main_restore_checks==15,"Rendered / overhead version-size matrix or restore cases incomplete")
    await stale_render_scope(g,e)
-   await detached_repair(g,e)
+   await detached_repair(g,e,5)
+   await detached_repair(g,e,6)
    if DisplayServer.get_name()!="headless":check(await globals_probe()==globals,"World borrow/reopen changed real global shader sentinel")
   else:
    for i in 3:await workbench_case(g,e,base,2+i,dims[i],i)
    for i in 3:await workbench_case(g,e,base,5,dims[i],i)
- check(workbench_cases==(12 if renderer_expected else 6),"Not all real native trigger workbench cases completed")
+   for i in 3:await workbench_case(g,e,base,6,dims[i],i)
+ check(workbench_cases==(15 if renderer_expected else 9),"Not all real native trigger workbench cases completed")
  check(g.profile==profile and g.profile_writes==0,"Workbench changed normal setup profile")
  g.queue_free();await process_frame;await process_frame
- if not failures and not export_path.is_empty():
-  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",export_path)
+ if not failures and not v5_export_path.is_empty():
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",v5_export_path)
   var node=OS.get_environment("AON_QA_NODE");if node.is_empty():node="node"
   var report=[];var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],report,true)
   for line in report:print(line)
-  check(result==0,"Actual workbench exported-file peer roundtrip failed")
+  check(result==0,"Actual V5 workbench exported-file peer roundtrip failed")
+  OS.set_environment("AON_SCENARIO_V6_QA","1");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",export_path)
+  report=[];result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],report,true)
+  for line in report:print(line)
+  check(result==0,"Actual V6 workbench exported-file isolated peer roundtrip failed")
+  OS.unset_environment("AON_SCENARIO_V6_QA")
  for width in [1024,1600,1920]:
   var path=ProjectSettings.globalize_path("user://native-trigger-workbench-"+str(width)+".json")
   if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
- if not failures:print("Pass: actual native trigger workbench V2–V5 at 1024/1600/1920; explicit typed rows, current map, area guard, exact limits/history/authority/export/import/peers"+("; all 12 rendered+overhead cases and camera restore/suspension/stale/global sentinel" if renderer_expected else ""))
+  path=ProjectSettings.globalize_path("user://native-trigger-workbench-"+str(width)+"-v6.json")
+  if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
+ if not failures:print("Pass: actual native trigger workbench V2–V6 at 1024/1600/1920; explicit typed rows, current map, area guard, exact limits/history/authority/export/import/peers"+("; all 15 rendered+overhead cases and camera restore/suspension/stale/global sentinel" if renderer_expected else ""))
  quit(int(failures>0))

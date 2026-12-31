@@ -7,6 +7,7 @@ func neutral_document(v):
  if v>=4:
   d.berths=[]
   for row in d.sites:row.append(0)
+ if v>=6:d.surfaces=[[72,80,2,"snow"],[80,80,4,"desert"]]
  return d
 func move_controls(e):
  if e.model.v3():return {"select":e.object_panel.select_button,"move":e.object_panel.place_button,"cancel":e.object_panel.cancel_button,"rotate":e.object_panel.rotation_picker}
@@ -116,6 +117,10 @@ func authored_modal_case(g,e,v,rendered):
 func actual_move_case(g,e,v,rendered,full):
  var initial=await import_neutral(g,e,v)
  if initial.is_empty():return
+ if v==6:
+  var panel=e.object_panel
+  check(panel._v3() and panel._v4() and panel.erase_berth.visible and panel.owner_picker.item_count==2,"V6 native Objects owner/berth capability absent")
+  check(initial.has("surfaceMask") and panel.context.get("version")==6,"Actual V6 neutral catalog context and mask absent")
  var c=e.map_canvas
  if c.is_rendered()!=rendered:await button_click(c.view_button)
  if not rendered:
@@ -189,6 +194,7 @@ func actual_move_case(g,e,v,rendered,full):
  check(result.get("ok",false),"Actual native valid site move rejected "+str(result.get("error","")))
  if not result.get("ok",false):return
  if not await until(func():return e.is_valid() and e.validated.hash==result.hash and e.move_request==0,"Accepted exact relocation"):check(false,"Actual move not adopted: "+e.move_notice);return
+ if v==6:check(result.surfaceMask==initial.surfaceMask,"V6 move changed exact appearance mask")
  var parsed=JSON.parse_string(result.canonical);var actual_row=Move.exact_row(parsed,"site",target)
  check(not actual_row.is_empty() and typeof(token.row[2])==typeof(actual_row[2]) and typeof(Move.moved_row(token,target)[2])==typeof(actual_row[2]),"Exact canonical coordinate Variant type not preserved")
  check(Move.matches(JSON.parse_string(initial.canonical),parsed,token,target),"Actual canonical site result changed unrelated rows")
@@ -268,9 +274,9 @@ func run():
  var e=g.scenario_editor;await validate(g,e)
  for dims in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
   root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame;await process_frame
-  for v in [2,3,4,5]:
+  for v in [2,3,4,5,6]:
    for rendered in [false,true]:
-    await actual_move_case(g,e,v,rendered,v==5)
+    await actual_move_case(g,e,v,rendered,v>=5)
     if failures:g.queue_free();await process_frame;quit(1);return
  var digest=e.validated.hash;var old=e.model.serialized().duplicate(true)
  g.vis=Art.new()

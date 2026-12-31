@@ -132,6 +132,7 @@ func show_result(local_revision:int,hash_value:String,result:Dictionary,raw:Pack
  if preview_data.is_empty():return false
  image_view.texture=ImageTexture.create_from_image(preview_data.image)
  legend.text="Rings: starts · dots: resources · squares: sites · circles: units · diamonds: ready berths"+("\nGold: %d changed terrain tiles, %d changed/removed marker locations."%[preview_data.terrainChanges,preview_data.markerChanges] if preview_data.compared else "\nNo comparable base raster; current result only.")
+ if preview_data.has("surfaceChanges"):legend.text+="\n%d appearance tiles changed (visual only)."%int(preview_data.surfaceChanges)
  result_summary.text="%s • %d × %d tiles\n%d players · %d terrain runs · %d resource additions\n%d sites · %d units · %d berths\nNew SHA: %s"%[str(result.name).left(72),edge,edge,result.seats.size(),result.terrain.size(),result.resources.size(),result.get("sites",[]).size(),result.get("units",[]).size(),result.get("berths",[]).size(),hash_value.left(16)]
  preview_button.disabled=false;apply_button.disabled=false
  set_notice("%d operations validated against the actual world. Apply to replace the draft as one undoable step."%count,GOOD)

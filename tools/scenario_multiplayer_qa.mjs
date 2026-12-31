@@ -13,6 +13,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
+import {registerV6Cases} from './scenario_v6_peer_cases.mjs'
 import {registerV5Cases,scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
@@ -157,7 +158,7 @@ class Client{
  async launch(digestAt=this.digestAt??650){
   this.digestAt=digestAt;this.messages=[];this.stderr=[];this.exited=false;clients.add(this)
   const server=tcp().listen(0,'127.0.0.1');await once(server,'listening')
-  const processEnv={...process.env,AON_DIGEST_AT:String(digestAt)}
+  const processEnv={...process.env,AON_DIGEST_AT:String(digestAt),...process.env.AON_SCENARIO_V6_QA==='1'?{AON_SCENARIO_V6_QA_RELAY:'http://127.0.0.1:'+this.relay.server.address().port+'/'}:{}}
   this.child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(shim(this.relay.server.address().port)),
    join(this.backendPath,'engine/bridge.mjs'),String(server.address().port),this.tag,this.home],{cwd:this.backendPath,stdio:['ignore','ignore','pipe'],env:processEnv})
   this.child.stderr.on('data',d=>this.stderr.push(String(d)))
@@ -631,6 +632,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   for(const init of [a,b]){
    assert(init.online&&!init.watch);assert.equal(init.scenarioHash,expected.hash)
    assert.equal(init.scenarioName,s.name);assert.equal(init.terrain,reference.preview)
+   if(s.version===6){assert.equal(init.surfaceMask,reference.surfaceMask);assert(reference.surfaceMask,'Native V6 exact canonical surface mask absent')}
    if(s.version>=2){assert.equal(init.scenarioVersion,s.version);assert.equal(init.scenarioDescription,s.description);assert.deepEqual(init.scenarioTags,s.tags)}
    assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team))
    assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
@@ -1128,6 +1130,7 @@ if(only.startsWith('v4-')){
 if(only==='configured-template-peers')await registerConfiguredTemplateCase({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,launchMatch,awaitConfirmations,confirmations,initFor,first,ok,no})
 
 if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
+if(only.startsWith('v6-'))await registerV6Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no})
 
 await runCase('ordinary-room',async()=>{
  const frozen=process.env.AON_ORDINARY_PEER_BACKEND
