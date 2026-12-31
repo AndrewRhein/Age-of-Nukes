@@ -1,0 +1,79 @@
+name: Paid research command tooltip candidate QA
+on:
+  push:
+    branches: ['dot/qa-paid-research-tooltip-candidate-dec31']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4db4a9f3065c9a0cf5c3860cf15b8eb193ca887a
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '4db4a9f3065c9a0cf5c3860cf15b8eb193ca887a'
+          test "$(git -C current rev-parse HEAD^{tree})" = '028920fbc3f1639c12dc7c012bc9d7a0b1cf1e10'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual paid research, field and native queue/requirements
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          node tools/paid_research_tooltip_gate.mjs 2>&1 | tee "$RUNNER_TEMP/research-hover.log"
+          grep -q 'Pass: paid queued research status' "$RUNNER_TEMP/research-hover.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/research-hover.log"; then exit 1; fi
+          for test in command_card_test research_guide_test research_navigation_test; do
+            godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$test.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
+          node tools/finite_farms_gate.mjs 2>&1 | tee "$RUNNER_TEMP/fields.log"
+          grep -q 'Pass: actual TCP legacy, enabled/default' "$RUNNER_TEMP/fields.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/fields.log"; then exit 1; fi
+          node tools/civilian_research_test.mjs
