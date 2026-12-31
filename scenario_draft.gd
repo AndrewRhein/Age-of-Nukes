@@ -119,7 +119,8 @@ func load_canonical(data,edge,reset_history=true):
   sites[Vector2i(int(row[2]),int(row[3]))]=value
  for row in people:
   var value=[int(row[0]),str(row[1])]
-  if v3() and row.size()==5 and row[4]!=null:value.append(int(row[4]))
+  if v3() and row.size()>=5 and row[4]!=null:value.append(int(row[4]))
+  if int(config.version)==VERSION7 and row.size()==6 and row[1]=="worker":value.append(null);value.append(int(row[5]))
   units[Vector2i(int(row[2]),int(row[3]))]=value
  for row in ready:
   var at=Vector2i(int(row[2]),int(row[3]));var entries=berths.get(at,[])
@@ -181,7 +182,9 @@ func placement_rows(layer,groups=false,rotation=false):
  var result=[]
  for p in layer:
   var row=[int(layer[p][0]),str(layer[p][1]),p.x,p.y]
-  if groups:row.append(layer[p][2] if layer[p].size()>2 else null)
+  if groups:
+   row.append(layer[p][2] if layer[p].size()>2 else null)
+   if int(config.version)==VERSION7 and layer[p].size()==4 and layer[p][1]=="worker":row.append(int(layer[p][3]))
   if rotation:row.append(layer[p][2] if layer[p].size()>2 else 0)
   result.append(row)
  result.sort_custom(func(a,b):return a[0]<b[0] or a[0]==b[0] and (a[3]<b[3] or a[3]==b[3] and a[2]<b[2]))
@@ -292,7 +295,7 @@ func place_catalog(p,entry,seat,count,turn=0):
  if grouped:
   var used={}
   for value in units.values():
-   if value[0]==seat and value.size()>2:used[int(value[2])]=true
+   if value[0]==seat and value.size()>2 and value[2]!=null:used[int(value[2])]=true
   for id in range(1,4097):
    if not used.has(id):group=id;break
   if not group:error="No unused group identifier.";return false

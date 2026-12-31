@@ -648,6 +648,10 @@ func draw_relocation_guides():
  relocation_outline(source,dims,color,true)
  var label="Read-only opening" if info.get("generated",false) else "Selected"
  var p=relocation_screen(source)
+ if info.has("heading"):
+  var d=(relocation_screen(source+Vector2.RIGHT.rotated(float(info.heading)*PI*.5))-p).normalized()
+  if d.length_squared()>.5:
+   var tip=p+d*20.;draw_line(p+d*7.,tip,GOLD,2.,true);draw_colored_polygon(PackedVector2Array([tip+d*4.,tip-d*4.+d.orthogonal()*4.,tip-d*4.-d.orthogonal()*4.]),GOLD)
  if Rect2(Vector2.ZERO,size).has_point(p):draw_string(FACE,p+Vector2(9,-8),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
  if info.has("destination"):
   var q=info.destination
@@ -661,7 +665,7 @@ func draw_authored(r,pitch):
  var view=Rect2(Vector2.ZERO,size)
  var geometry_current=editor.preview_geometry==editor.geometry()
  var hovered=model.units.get(hover_tile,[])
- var highlighted=hovered.size()>2 and model.v3()
+ var highlighted=hovered.size()>2 and hovered[2]!=null and model.v3()
  for pad in oil_fields:
   if not pad is Array or pad.size()<3:continue
   var p=r.position+Vector2(float(pad[0])+.5,float(pad[1])+.5)*pitch
@@ -688,7 +692,9 @@ func draw_authored(r,pitch):
      draw_circle(p+Vector2(8,-8),8.,Color("10252c"));draw_string(FACE,p+Vector2(5,-4),label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,GOLD)
    elif view.grow(-5).has_point(p):
     draw_circle(p,4.,Color("081018"));draw_circle(p,3.,c)
-    if highlighted and value.size()>2 and value[0]==hovered[0] and value[2]==hovered[2]:
+    if model.v7() and value[1]=="worker" and value.size()==4 and pitch>=4.:
+     var dir=Vector2.RIGHT.rotated(float(value[3])*PI*.5);draw_line(p+dir*4.,p+dir*9.,GOLD,1.5,true)
+    if highlighted and value.size()>2 and value[2]!=null and value[0]==hovered[0] and value[2]==hovered[2]:
      draw_arc(p,6.,0,TAU,14,GOLD,1.5,true)
  for i in model.config.seats.size():
   var authored=model.config.seats[i].get("start")

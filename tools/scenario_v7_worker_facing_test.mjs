@@ -18,7 +18,7 @@ const defaultWorld=world(base.scenario);assert.equal(actual(defaultWorld).angle,
 for(let heading=0;heading<4;heading++){
  const s=copy(base.scenario);workerRow(s).push(heading)
  const c=canonicalScenario(s);assert.equal(workerRow(c.scenario)[5],heading);assert.equal(canonicalScenario(c.canonical).hash,c.hash);assert.notEqual(c.hash,base.hash)
- const w=world(c.scenario),u=actual(w);assert.equal(u.angle,heading*Math.PI/2)
+ const w=world(c.scenario),u=actual(w);assert.equal(u.angle,heading*Math.PI/2);assert.deepEqual({...u,angle:0},{...actual(defaultWorld),angle:0})
  const p=scenarioPreview(w,true),row=p.authoredUnits.find(r=>r[2]===94&&r[3]===95)
  assert.equal(row[7],heading);assert.equal(row[6],null);assert.equal(p.editorVisual.objects.find(r=>r[0]===u.id)[5],Math.round(u.angle*1000)/1000)
  const saved=decode(encode(w));assert.equal(actual(saved).angle,u.angle)
@@ -35,7 +35,7 @@ for(let heading=0;heading<4;heading++){
  assert(node&&other)
  a.dispatch(wa,{x:node.x,y:node.y,id:node.id,attack:false});b.dispatch(wb,{x:other.x,y:other.y,id:other.id,attack:false})
  for(let i=0;i<100;i++){a.step();b.step()}
- assert.equal(wa.x,wb.x);assert.equal(wa.y,wb.y);assert.equal(wa.angle,wb.angle);assert.equal(wa.job,wb.job);assert.equal(wa.cargo,wb.cargo)
+ assert(Math.hypot(wa.x-94.5,wa.y-95.5)>1,'ordinary worker actually moved to gather');assert.equal(wa.x,wb.x);assert.equal(wa.y,wb.y);assert.equal(wa.angle,wb.angle);assert.equal(wa.job,wb.job);assert.deepEqual(wa.cargo,wb.cargo)
  assert.deepEqual(a.players.map(p=>p.stock),b.players.map(p=>p.stock))
 }
 const invalid=(fn,re)=>{const s=copy(base.scenario);workerRow(s).push(1);fn(s);assert.throws(()=>canonicalScenario(s),re)}
@@ -56,18 +56,18 @@ for(const version of [2,3,4,5,6]){
  assert.throws(()=>canonicalScenario(malformed),/row needs/i)
  assert.throws(()=>applyScenario(c.canonical,c.hash,[{op:'add_units',rows:[[0,'worker',110,70,null,1]]}]),/Placement row/i)
 }
-const s=copy(base.scenario);workerRow(s).push(1);const headed=canonicalScenario(s)
-const expected={copy:1,'mirror-x':1,'mirror-y':3,'rotate-90':2,'rotate-180':3,'rotate-270':0}
-for(const [transform,q] of Object.entries(expected)){
+const table={copy:[0,1,2,3],'mirror-x':[2,1,0,3],'mirror-y':[0,3,2,1],'rotate-90':[1,2,3,0],'rotate-180':[2,3,0,1],'rotate-270':[3,0,1,2]}
+for(let heading=0;heading<4;heading++)for(const [transform,headings] of Object.entries(table)){
+ const s=copy(base.scenario);workerRow(s).push(heading);const headed=canonicalScenario(s),q=headings[heading]
  const move={op:'move_region',source:[94,95,2,1],destination:[110,70],transform,layers:['civilian-units']}
  const result=applyScenario(headed.canonical,headed.hash,[move]).scenario
  const changed=result.units.filter(r=>r[2]>=110&&r[2]<=111&&r[3]>=70&&r[3]<=71)
  assert.equal(changed.length,2);assert.equal(changed.find(r=>r.length===6)[5],q);assert.equal(changed.find(r=>r.length===5)[4],null)
  assert.equal(changed.find(r=>r.length===6)[0],0);world(result)
- const op={op:'copy_region',source:[94,95,2,1],destination:[110,70],transform,layers:['civilian-units'],terrainMode:'overlay',seatMap:[[0,1]]}
+ const op={op:'copy_region',source:[94,95,2,1],destination:[110,70],transform,layers:['civilian-units'],terrainMode:null,seatMap:[[0,1]]}
  const copied=applyScenario(headed.canonical,headed.hash,[op]).scenario
  const next=copied.units.find(r=>r[0]===1&&r[2]>=110&&r[2]<=111&&r[3]>=70&&r[3]<=71&&r.length===6)
- assert(next);assert.equal(next[5],q);assert.equal(workerRow(copied)[5],1)
+ assert(next);assert.equal(next[5],q);assert.equal(workerRow(copied)[5],heading)
  const paste={op:'paste_region',source:[94,95,2,1],destination:[110,70],transform,layers:['civilian-units'],seatMap:[[0,1]],sourceScenario:headed.canonical,sourceHash:headed.hash}
  const pasted=applyScenario(base.canonical,base.hash,[paste]).scenario
  const pastedRow=pasted.units.find(r=>r[0]===1&&r.length===6)

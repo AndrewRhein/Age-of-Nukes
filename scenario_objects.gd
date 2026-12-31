@@ -15,6 +15,7 @@ signal recent_changed(keys:Array)
 signal refresh_requested
 signal relocation_select_requested
 signal relocation_move_requested
+signal relocation_facing_requested(heading:int)
 signal catalog_item_chosen
 
 const ModelPreview=preload("res://scenario_model_preview.gd")
@@ -57,6 +58,7 @@ var details:Label
 var count_row:HBoxContainer
 var count_spin:SpinBox
 var rotation_row:HBoxContainer
+var rotation_label:Label
 var rotation_picker:OptionButton
 var place_button:Button
 var select_button:Button
@@ -148,14 +150,17 @@ func _ensure_ui():
  count_spin.value_changed.connect(func(v):if not updating:selected_count=int(v))
  count_row.add_child(count_spin)
  rotation_row=HBoxContainer.new();rotation_row.add_theme_constant_override("separation",5);frame.add_child(rotation_row)
- var rotation_label=Label.new();rotation_label.text="Rotation";rotation_label.add_theme_font_size_override("font_size",12);rotation_row.add_child(rotation_label)
+ rotation_label=Label.new();rotation_label.text="Rotation";rotation_label.add_theme_font_size_override("font_size",12);rotation_row.add_child(rotation_label)
  rotation_picker=_picker(rotation_row)
  for title in ["0°","90°","180°","270°"]:rotation_picker.add_item(title)
  rotation_picker.tooltip_text="Quarter turns of this authored object's existing map footprint; the editor validates the chosen location."
  rotation_picker.item_selected.connect(func(i):
-  if not updating and _v4() and rotation_row.visible and not rotation_picker.disabled and i>=0 and i<=3:
-   selected_turn=i
-   _refresh_details())
+  if updating or not rotation_row.visible or rotation_picker.disabled:return
+  var edit=context.get("relocate",{})
+  if not str(edit.get("mode","")).is_empty():
+   if edit.get("can_face",false) and i>=0 and i<=4:relocation_facing_requested.emit(i-1)
+  elif _v4() and i>=0 and i<=3:
+   selected_turn=i;_refresh_details())
  rotation_row.hide()
  action_row=HBoxContainer.new();action_row.add_theme_constant_override("separation",4);frame.add_child(action_row)
  select_button=_button(action_row,"Select",func():relocation_select_requested.emit())
@@ -374,6 +379,13 @@ func _activate_item(index:int):
  _select_item(index)
  if selected_key==key:_place()
 
+func _rotation_options(facing:bool):
+ var titles=["Default","East","South","West","North"] if facing else ["0°","90°","180°","270°"]
+ rotation_label.text="Facing" if facing else "Rotation"
+ if rotation_picker.item_count==titles.size() and rotation_picker.get_item_text(0)==titles[0]:return
+ rotation_picker.set_block_signals(true);rotation_picker.clear()
+ for title in titles:rotation_picker.add_item(title)
+ rotation_picker.set_block_signals(false)
 func _refresh_details():
  if not built or not _v3():return
  var edit=context.get("relocate",{})
@@ -391,14 +403,16 @@ func _refresh_details():
   place_button.tooltip_text="Move this exact authored item without changing its owner."
   count_row.hide()
   rotation_row.visible=bool(edit.get("has_object",false))
-  rotation_picker.disabled=true;rotation_picker.tooltip_text=str(edit.get("rotate_reason","This authored item has no supported saved scenario rotation."))
-  updating=true;rotation_picker.select(0);updating=false
+  var facing=bool(edit.get("face_supported",false));_rotation_options(facing)
+  rotation_picker.disabled=not bool(edit.get("can_face",false));rotation_picker.tooltip_text="Initial worker pose only. Ordinary movement determines later direction." if facing else str(edit.get("rotate_reason","This authored item has no supported saved scenario rotation."))
+  updating=true;rotation_picker.select(int(edit.get("facing",-1))+1 if facing else 0);updating=false
   details.text=str(edit.get("details","Click an authored civilian site or worker on the map."))
   mode_label.text=str(edit.get("notice","Select an authored map object."));mode_label.tooltip_text=mode_label.text
   detail_scroll.scroll_vertical=0
   sync_authored_preview(edit.get("model_preview",{}))
   return
  place_button.tooltip_text=""
+ _rotation_options(false)
  rotation_picker.tooltip_text="Quarter turns of this authored object's existing map footprint; the editor validates the chosen location."
  var row=_selected()
  var active=context.get("active",{})
