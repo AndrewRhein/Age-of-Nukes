@@ -1070,6 +1070,7 @@ func resize():
  elif page=="presets":presets_ui()
  elif page=="preset_details":preset_details_ui()
  elif page=="share_setup":share_setup_ui()
+ elif page=="share_archive":share_archive_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
  elif page=="hotkeys":hotkeys_ui()
@@ -1843,6 +1844,12 @@ var share_box:TextEdit
 var share_apply:Button
 var share_feedback:Label
 var share_detail:TextEdit
+var share_archive_button:Button
+var share_archive_code=""
+var share_archive_name=""
+var share_archive_slot=-1
+var share_archive_notice=""
+var share_archive_save:Button
 func open_setup_share():
  if page!="presets":return
  share_text=""
@@ -1864,6 +1871,7 @@ func refresh_share_summary():
   share_detail.text=setup_details_text(share_validated.settings,share_validated.missing) if valid else ""
   share_detail.scroll_vertical=0
  if is_instance_valid(share_apply):share_apply.disabled=not valid
+ if is_instance_valid(share_archive_button):share_archive_button.disabled=not valid
 
 func share_feedback_update(message):
  share_notice=message
@@ -1929,6 +1937,83 @@ func apply_setup_share():
  share_checked_text=""
  setup_ui()
 
+# Archive a validated portable setup without applying it to the live
+# profile. Retain original stable content references even when currently
+# unavailable; the ordinary preset Load will resolve and warn as before.
+func share_empty_slots()->Array:
+ var out=[]
+ for i in match_presets.size():
+  if match_presets[i]==null:out.append(i)
+ return out
+
+func open_share_archive():
+ if page!="share_setup" or not share_validated.get("ok",false) or share_checked_text!=share_box.text:return
+ var checked=SetupShare.decode(share_box.text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_validated={};share_feedback_update(checked.error);return
+ share_archive_code=share_box.text
+ share_archive_name="";share_archive_notice=""
+ var slots=share_empty_slots()
+ share_archive_slot=slots[0] if not slots.is_empty() else -1
+ share_archive_ui()
+
+func share_archive_ready()->bool:
+ return page=="share_archive" and share_archive_slot>=0 and share_archive_slot<match_presets.size() and match_presets[share_archive_slot]==null and MatchPresets.clean_name(share_archive_name)!=""
+
+func refresh_archive_save():
+ if is_instance_valid(share_archive_save):share_archive_save.disabled=not share_archive_ready()
+
+func cancel_share_archive():
+ share_archive_code="";share_archive_name="";share_archive_slot=-1;share_archive_notice=""
+ if share_text!=share_checked_text:
+  share_validated={};share_checked_text="";share_notice="Select Validate code before applying or saving it."
+ share_setup_ui()
+
+func save_share_archive():
+ if not share_archive_ready():return
+ if share_archive_code!=share_text or share_archive_code!=share_checked_text:
+  share_archive_notice="Code changed. Cancel and validate it again."
+  share_archive_ui();return
+ var checked=SetupShare.decode(share_archive_code,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_archive_notice=checked.error
+  share_archive_ui();return
+ var title=MatchPresets.clean_name(share_archive_name)
+ if not apply_preset_change(share_archive_slot,{"name":title,"setup":checked.portable.duplicate(true)}):
+  share_archive_notice=presets_notice+" Retry Save or Cancel."
+  share_archive_ui();return
+ presets_notice+=" • Current setup unchanged."
+ share_archive_code="";share_archive_name="";share_archive_slot=-1;share_archive_notice=""
+ presets_ui()
+
+func share_archive_ui():
+ page="share_archive"
+ clear()
+ var x=size.x*.5-338
+ var y=size.y*.5-172
+ heading("Save shared setup as preset",x+16,y+10,644,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Keep this validated code without applying it to your current match.",x+16,y+60,644,28,15,LIGHT)
+ label("Only local preset storage changes. Your current setup and draft rules stay intact.",x+16,y+88,644,26,13,FADE)
+ var slots=share_empty_slots()
+ if slots.is_empty():
+  share_archive_slot=-1
+  label("All six preset slots are occupied. Free a slot in Match presets first.",x+16,y+132,644,30,16,GOLD)
+ else:
+  if not share_archive_slot in slots:share_archive_slot=slots[0]
+  label("Empty slot",x+16,y+124,140,36,15,FADE)
+  choice(slots.map(func(i):return "Slot %d — empty"%(i+1)),slots.find(share_archive_slot),x+174,y+124,484,func(i):
+   share_archive_slot=slots[i];refresh_archive_save(),36)
+  label("Preset name",x+16,y+170,140,36,15,FADE)
+  var name_box=edit(share_archive_name,x+174,y+170,484,MatchPresets.NAME_LIMIT,36)
+  name_box.placeholder_text="Name this setup"
+  name_box.text_changed.connect(func(t):share_archive_name=t;refresh_archive_save())
+ if not share_validated.get("missing",[]).is_empty():
+  label("Missing content references stay saved. Review warnings when loading.",x+16,y+218,644,28,14,GOLD)
+ label(share_archive_notice,x+16,y+250,644,28,14,GOLD)
+ button("Cancel",x+16,y+294,160,44,cancel_share_archive)
+ share_archive_save=button("Save preset",x+474,y+294,184,44,save_share_archive,true)
+ refresh_archive_save()
+
 func share_setup_ui():
  page="share_setup"
  clear()
@@ -1943,11 +2028,13 @@ func share_setup_ui():
  share_box.text=share_text
  share_box.placeholder_text="Paste an Age of Nukes setup code here."
  share_box.text_changed.connect(share_changed)
- button("Copy current",x+26,y+303,144,34,copy_current_setup)
- button("Paste code",x+178,y+303,136,34,paste_setup)
- button("Validate code",x+322,y+303,150,34,validate_setup_share)
- share_apply=button("Apply setup",x+480,y+303,144,34,apply_setup_share,true)
- button("Back",x+632,y+303,154,34,presets_ui)
+ button("Copy current",x+26,y+303,116,34,copy_current_setup)
+ button("Paste code",x+150,y+303,114,34,paste_setup)
+ button("Validate code",x+272,y+303,126,34,validate_setup_share)
+ share_apply=button("Apply setup",x+406,y+303,114,34,apply_setup_share,true)
+ share_archive_button=button("Save as preset…",x+528,y+303,144,34,open_share_archive)
+ share_archive_button.tooltip_text="Archive this validated code in an empty named preset without applying it."
+ button("Back",x+680,y+303,106,34,presets_ui)
  share_apply.disabled=not share_validated.get("ok",false)
  share_feedback=label("",x+26,y+345,760,46,14,GOLD)
  share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -5107,6 +5194,9 @@ func _unhandled_input(e):
   return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
+  return
+ if page=="share_archive":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:cancel_share_archive()
   return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode==KEY_F11:
