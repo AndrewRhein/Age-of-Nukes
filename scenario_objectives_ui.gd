@@ -151,7 +151,9 @@ func mouse(e):
    "scenario_tab":choose_tab(int(action[1]))
    "scenario_scroll":scroll(int(action[1]))
    "scenario_cue_pref":cue_presenter.preference(str(action[1]));g.desk.regions.clear()
-   "scenario_cue_view":cue_presenter.release=true;cue_presenter.view_area(str(action[1]),int(action[2]),action[3],int(action[4]))
+   "scenario_cue_view":
+    cue_presenter.release=true
+    if not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed):cue_presenter.view_area(str(action[1]),int(action[2]),action[3],int(action[4]))
   break
  return true
 

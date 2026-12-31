@@ -113,7 +113,8 @@ export async function registerV7Cases(h){
    assert(publicA&&publicB);assert.equal(publicA.id,publicB.id);assert.deepEqual(publicA.target,[40.5,40.5]);assert.equal(publicB.target,null)
    assert(a.scenarioObjectives.cues.some(e=>e.title==='Private tutorial'));assert(!JSON.stringify(b.scenarioObjectives).includes('Private tutorial'))
    assert(!JSON.stringify(b.scenarioObjectives).includes('Private reminder'))
-   assert.equal(Buffer.from(a.fog,'base64')[40+40*184],255);assert.notEqual(Buffer.from(b.fog,'base64')[40+40*184],255)
+   const actualFog=(client,packet)=>{const i=client.messages.indexOf(packet),f=client.messages.slice(0,i+1).findLast(v=>typeof v.fog==='string'&&v.fog.length);assert(f,'ordered retained fog frame');const bytes=Buffer.from(f.fog,'base64');assert.equal(bytes.length,184*184);return bytes}
+   assert.equal(actualFog(p.host,a)[40+40*184],255);assert.notEqual(actualFog(p.guest,b)[40+40*184],255)
    p.relay.advance(r,320);await Promise.all([tickFor(p.host,310),tickFor(p.guest,310)])
    const [x,y]=await waitFor(()=>both(p,100),'actual cue checkpoint',30000),left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
    assert(isDeepStrictEqual(left,right));assert(!Object.hasOwn(right.scenarioTriggers,'cues'))

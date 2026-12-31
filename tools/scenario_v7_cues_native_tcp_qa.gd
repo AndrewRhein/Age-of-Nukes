@@ -6,6 +6,17 @@ class CueGame extends Game:
   profile_writes+=1
   return ERR_CANT_CREATE if reject_preference else OK
 var cue_export=""
+func flow_choice(p,key,value):
+ var field=p.find_child(key,true,false);check(is_instance_valid(field),"Actual cue choice missing "+key)
+ if not is_instance_valid(field):return
+ p.detail_scroll.ensure_control_visible(field);await process_frame
+ var index=-1
+ for i in field.item_count:
+  var item=field.get_item_metadata(i)
+  if typeof(item)==typeof(value) and item==value:index=i;break
+  if (item is int or item is float) and (value is int or value is float) and float(item)==float(value):index=i;break
+ check(index>=0,"Actual typed cue option missing "+key+" "+str(value))
+ if index>=0:await choose(field,index)
 func cue_fixture(base):
  var d=flow_fixture(base);d.rules.reveal=0
  var row=d.units.filter(func(u):return int(u[0])==0 and u[1]=="worker")[0]
@@ -83,6 +94,14 @@ func lifecycle(g,e,dims):
  var seen=entry.id;var scope=controller.scope.duplicate();var stamp=controller.accepted_tick;var sequence=controller.receipt
  var initial_focus=g.focus;check(initial_focus.distance_to(Vector2(g.session.center[0],g.session.center[1])+Vector2(1.8,1.8))<.001,"Cue automatically moved initial camera")
  var initial_zoom=g.zoom;var initial_selection=g.selected.duplicate();var sent=g.sent.size()
+ # Real current packet parser rejects foreign seat and malformed target.
+ var malformed=g.state.duplicate(true);malformed.scenarioObjectiveSeat=1
+ check(CuePresentation.read(malformed,0,g.session.players.size(),g.vis.mapn,7).is_empty(),"Foreign cue seat accepted")
+ malformed=g.state.duplicate(true);malformed.scenarioObjectives.cues[0].target=[.2,.5]
+ check(CuePresentation.read(malformed,0,g.session.players.size(),g.vis.mapn,7).is_empty(),"Malformed camera coordinate accepted")
+ g.place="home";check(not controller.view_area(seen,stamp,scope,sequence) and g.focus==initial_focus,"Placement cue view should be disabled");g.place=""
+ g.showing_menu=true;check(not controller.view_area(seen,stamp,scope,sequence) and g.focus==initial_focus,"Menu cue view should be disabled");g.showing_menu=false
+ g.session.watch=true;check(not controller.view_area(seen,stamp,scope,sequence) and g.focus==initial_focus,"Watch cue camera should be disabled");g.session.watch=false
  var im=g.vis.visibility;var raw=im.get_data();var cell=Vector2i(Vector2(float(entry.target[0]),float(entry.target[1])))
  check(im.get_pixelv(cell).r>=.999,"Actual cue target appeared through fog")
  # Adversarial local fog changes must fail closed without a camera action.
@@ -99,11 +118,14 @@ func lifecycle(g,e,dims):
  entry=controller.active();check(not entry.is_empty() and entry.id==seen,"Actual cue active occurrence changed on duplicate snapshot")
  if renderer_expected and DisplayServer.get_name()!="headless":
   var painter=func():controller.banner()
-  g.hud.draw.connect(painter);g.hud.queue_redraw();await process_frame;await RenderingServer.frame_post_draw
-  check(controller.hit_regions.size()==2,"Actual graphical tutorial banner View area/Dismiss missing")
-  if controller.hit_regions.size()==2:
-   var link=controller.hit_regions[1][0].get_center();var click_event=InputEventMouseButton.new();click_event.button_index=MOUSE_BUTTON_LEFT;click_event.position=link;click_event.pressed=true
-   check(g.desk.mouse(click_event),"Actual cue link press not consumed");click_event.pressed=false;check(g.desk.mouse(click_event),"Actual cue link release leaked to field")
+  g.hud.draw.connect(painter)
+  for attempt in 4:
+   g.hud.queue_redraw();await process_frame;await RenderingServer.frame_post_draw
+   check(controller.hit_regions.size()==2,"Actual graphical tutorial banner View area/Dismiss missing")
+   if controller.hit_regions.size()==2:
+    var link=controller.hit_regions[1][0].get_center();var click_event=InputEventMouseButton.new();click_event.button_index=MOUSE_BUTTON_LEFT;click_event.position=link;click_event.pressed=true
+    check(g.desk.mouse(click_event),"Actual cue link press not consumed");click_event.pressed=false;check(g.desk.mouse(click_event),"Actual cue link release leaked to field")
+   if g.focus!=initial_focus:break
   g.hud.draw.disconnect(painter)
  else:check(controller.view_area(seen,controller.accepted_tick,controller.scope.duplicate(),controller.receipt),"Explicit current visible tutorial View area failed")
  var expected=Vector2(float(entry.target[0]),float(entry.target[1]))+g.watch.offset()
@@ -114,6 +136,7 @@ func lifecycle(g,e,dims):
  var expiry=CuePresentation.new(g)
  for packet in g.received.slice(received_start):
   if packet.has("scenarioObjectives"):expiry.receive(packet,{})
+ expiry.receive(g.state,{})
  check(not expiry.active().is_empty(),"Actual independently received active tutorial unavailable")
  check(controller.dismiss(seen,controller.accepted_tick,controller.scope.duplicate(),controller.receipt) and controller.active().is_empty(),"Explicit dismiss did not suppress cue")
  # Local caption preference/dismiss suppress only current occurrence.

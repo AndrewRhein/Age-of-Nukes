@@ -15,6 +15,7 @@ var seen_tick=-1
 var accepted_tick=-1
 var receipt=0
 var records=[]
+var source=null
 var declared=false
 var active_id=""
 var hit_regions=[]
@@ -31,7 +32,7 @@ static func read(packet,seat:int,seats:int,edge:int,version:int)->Dictionary:
  var ids={};var prior=0
  for e in r.cues:
   if not e is Dictionary or e.size()!=6 or not e.has_all(["id","title","text","tick","durationTicks","target"]):return {}
-  if not e.id is String or e.id.length()!=64 or not e.id.is_valid_hex_number(false) or e.id!=e.id.to_lower() or ids.has(e.id):return {}
+  if not e.id is String or e.id.length()!=64 or not e.id.is_valid_hex_number(false) or e.id.begins_with("+") or e.id.begins_with("-") or e.id!=e.id.to_lower() or ids.has(e.id):return {}
   if not e.title is String or e.title.is_empty() or e.title.length()>48 or not e.text is String or e.text.is_empty() or e.text.length()>160:return {}
   if not whole(e.tick,maxi(1,prior),int(packet.tick)) or not whole(e.durationTicks,10,300):return {}
   prior=int(e.tick);ids[e.id]=true
@@ -42,16 +43,16 @@ static func read(packet,seat:int,seats:int,edge:int,version:int)->Dictionary:
  return {"records":r.cues}
 func match_scope()->Array:
  var hash=str(g.session.get("scenarioHash",""));var seat=g.session.get("seat",-1)
- if hash.length()!=64 or not hash.is_valid_hex_number(false) or not whole(seat,0,11) or int(g.session.get("scenarioVersion",0))!=7:return []
+ if hash.length()!=64 or not hash.is_valid_hex_number(false) or hash.begins_with("+") or hash.begins_with("-") or not whole(seat,0,11) or int(g.session.get("scenarioVersion",0))!=7:return []
  return [hash,int(seat)]
 func packet_data(packet)->Dictionary:
  var key=match_scope()
  if key.is_empty() or g.session.get("stress",false) or not is_instance_valid(g.vis):return {}
  return read(packet,key[1],g.session.get("players",[]).size(),int(g.vis.mapn),int(g.session.get("scenarioVersion",0)))
 func reset():
- scope=[];seen_tick=-1;accepted_tick=-1;receipt+=1;records=[];declared=false;active_id="";hit_regions=[];draw_scope=[];release=false;status=""
+ scope=[];seen_tick=-1;accepted_tick=-1;receipt+=1;records=[];source=null;declared=false;active_id="";hit_regions=[];draw_scope=[];release=false;status=""
 func invalidate():
- active_id="";accepted_tick=-1;records=[];declared=false;status=""
+ active_id="";accepted_tick=-1;records=[];source=null;declared=false;status=""
 func receive(packet,_previous):
  receipt+=1
  var key=match_scope();var data=packet_data(packet)
@@ -60,7 +61,7 @@ func receive(packet,_previous):
   invalidate();return
  var tick=int(packet.tick);var first=scope.is_empty();var switched=not first and key!=scope
  if switched:active_id="";seen_tick=-1
- scope=key;accepted_tick=tick;records=data.records;declared=true
+ scope=key;accepted_tick=tick;records=data.records.duplicate(true);source=packet;declared=true
  var blocked=packet.has("correction") or packet.get("reconnecting",0) or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or g.watch.on()
  if blocked or switched or tick<seen_tick:
   active_id="";seen_tick=maxi(seen_tick,tick);return
@@ -79,13 +80,13 @@ func receive(packet,_previous):
   var entry=find(active_id)
   if entry.is_empty() or tick>=int(entry.tick)+int(entry.durationTicks):active_id=""
 func current()->bool:
- return declared and not scope.is_empty() and scope==match_scope() and g.page=="game" and g.state is Dictionary and int(g.state.get("tick",-1))==accepted_tick and not g.state.has("correction") and int(g.state.get("scenarioObjectiveSeat",-1))==scope[1] and g.state.has("scenarioObjectives") and g.state.scenarioObjectives is Dictionary and g.state.scenarioObjectives.has("cues")
+ return declared and not scope.is_empty() and scope==match_scope() and g.page=="game" and g.state is Dictionary and int(g.state.get("tick",-1))==accepted_tick and not g.state.has("correction") and is_same(g.state,source) and whole(g.state.get("scenarioObjectiveSeat"),scope[1],scope[1]) and g.state.has("scenarioObjectives") and g.state.scenarioObjectives is Dictionary and g.state.scenarioObjectives.has("cues")
 func find(id:String)->Dictionary:
  for e in records:
   if e.id==id:return e
  return {}
 func allowed()->bool:
- return current() and not g.watch.on() and not g.showing_menu and not g.chatting and g.results_tab<0 and not g.deck.tree_open and not g.over() and not g.state.get("reconnecting",0) and g.place.is_empty() and g.intent.is_empty() and not g.choosing_rally and not g.dragging and not g.pan and not g.minimoving and not is_instance_valid(g.hero_choice_modal)
+ return current() and not g.watch.on() and not g.showing_menu and not g.chatting and g.results_tab<0 and not g.deck.tree_open and not g.over() and not g.state.get("reconnecting",0) and g.place.is_empty() and g.intent.is_empty() and not g.attack and not g.choosing_rally and not g.dragging and not g.pan and not g.minimoving and not is_instance_valid(g.hero_choice_modal)
 func active()->Dictionary:
  if not allowed() or not g.scenario_cue_banners or active_id.is_empty():return {}
  var e=find(active_id)
@@ -161,6 +162,7 @@ func mouse(e)->bool:
   if not hit[0].has_point(e.position):continue
   # Expire a stale rendered button without falling through to the map.
   release=true
+  if e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed:return true
   if draw_scope.size()!=4 or draw_scope[2]!=g.size:return true
   var event=fresh(str(hit[2]),int(draw_scope[1]),draw_scope[0],int(draw_scope[3]))
   if event.is_empty() or not allowed() or event.id!=active_id:return true

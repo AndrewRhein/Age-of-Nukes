@@ -791,7 +791,7 @@ func _refresh_buttons():
  var used=exists and category==2 and region_referenced(str(rows[selected].id))
  var activation_used=exists and category==1 and trigger_referenced(str(rows[selected].id))
  var counter_used=exists and category==3 and counter_referenced(str(rows[selected].id))
- remove_button.disabled=not exists or used or activation_used or counter_used;remove_button.tooltip_text="Remove dependent conditions and effects first" if counter_used else "Remove dependent activation effects first" if activation_used else "Remove dependent conditions first" if used else ""
+ remove_button.disabled=not exists or used or activation_used or counter_used;remove_button.tooltip_text="Remove dependent conditions and effects first" if counter_used else "Remove dependent activation effects first" if activation_used else ("Remove dependent conditions or cue links first" if flow() else "Remove dependent conditions first") if used else ""
  up_button.disabled=category in [2,3] or not exists or selected==0;down_button.disabled=category in [2,3] or not exists or selected==rows.size()-1
  undo_button.disabled=not blocked_source.is_empty() or undo_stack.is_empty();redo_button.disabled=not blocked_source.is_empty() or redo_stack.is_empty()
  var e=_selected_entry();var tr=_trigger()
