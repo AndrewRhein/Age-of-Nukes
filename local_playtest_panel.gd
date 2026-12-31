@@ -8,6 +8,11 @@ const OPTIONS=[
  ["civilianPlanner","Adaptive civilian economy AI","Eligible empty workers nearer scarce civilian resources are preferred."],
  ["governmentCenters","Era advances at any civic center","Use the same paid age research at a completed Headquarters or Town center."]
 ]
+const MATCH_OPTIONS=[
+ ["disableMagic","Disable non-hero magic powers","Heroes keep their abilities; all other power points and magic are unavailable."],
+ ["disableWildlife","Disable wild animals","No roaming wildlife, wolf caves or carcasses on the new map."]
+]
+const MATCH_BITS={"disableMagic":16,"disableWildlife":32}
 var g
 var shared_mode=0 # 0 local, 1 pre-host, 2 read-only joined room
 var shared_mask=0
@@ -15,6 +20,7 @@ const SHARED_BITS={"finiteFarms":1,"unifiedRoads":2,"civilianPlanner":4,"heroCho
 var shell:ColorRect
 var panel:PanelContainer
 var checks={}
+var match_checks={}
 var apply_button:Button
 var cancel_button:Button
 var enable_button:Button
@@ -43,29 +49,39 @@ func _ready():
  panel.add_theme_stylebox_override("panel",skin)
  shell.add_child(panel)
  var body=VBoxContainer.new()
- body.add_theme_constant_override("separation",8)
+ body.add_theme_constant_override("separation",5)
  panel.add_child(body)
- var title=Label.new();title.text="Playtest rules · Standard Solo" if shared_mode==0 else "Shared rules · Multiplayer";title.add_theme_font_size_override("font_size",23)
+ var title=Label.new();title.text="Match rules · Single Player" if shared_mode==0 else "Shared rules · Multiplayer";title.add_theme_font_size_override("font_size",23)
  body.add_child(title)
- var lead=Label.new();lead.text="Three rules start enabled; change them for this match." if shared_mode==0 else "Choose before hosting. Any enabled rule fixes the room to Standard." if shared_mode==1 else "Confirmed by the room title; fixed for everyone until a new room."
+ var lead=Label.new();lead.text="Choose the rules for this new match." if shared_mode==0 else "Civilian and hero options require Standard; disable switches work in any mode." if shared_mode==1 else "Confirmed by the room title; fixed for everyone until a new room."
  body.add_child(lead)
  for item in OPTIONS:
+  if shared_mode==0 and not g.local_playtest_setup_allowed():continue
   if shared_mode!=0 and not SHARED_BITS.has(item[0]):continue
   var check=CheckButton.new()
   var title_text="Choose starting hero identity" if shared_mode!=0 and item[0]=="heroChoice" else item[1]
   var detail_text="Each human picks before Ready; duplicate requests resolve by seat order." if shared_mode!=0 and item[0]=="heroChoice" else item[2]
   check.text=title_text;check.tooltip_text=detail_text;check.button_pressed=g.local_playtest_rules.get(item[0],false) if shared_mode==0 else bool(shared_mask&int(SHARED_BITS[item[0]]))
   check.disabled=shared_mode==2
-  check.custom_minimum_size.y=34
+  check.custom_minimum_size.y=30
   checks[item[0]]=check
   body.add_child(check)
   var line=Label.new();line.text=detail_text;line.add_theme_font_size_override("font_size",13)
   body.add_child(line)
+ for item in MATCH_OPTIONS:
+  var check=CheckButton.new()
+  check.text=item[1];check.tooltip_text=item[2]
+  check.button_pressed=g.local_match_options.get(item[0],false) if shared_mode==0 else bool(shared_mask&int(MATCH_BITS[item[0]]))
+  check.disabled=shared_mode==2
+  check.custom_minimum_size.y=30
+  match_checks[item[0]]=check
+  body.add_child(check)
  var spacer=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(spacer)
  var actions=HBoxContainer.new()
  body.add_child(actions)
  enable_button=Button.new();enable_button.text="Enable new rules";enable_button.pressed.connect(func():set_all(true));actions.add_child(enable_button)
- reset_button=Button.new();reset_button.text="Legacy defaults";reset_button.pressed.connect(func():set_all(false));actions.add_child(reset_button)
+ reset_button=Button.new();reset_button.text="Legacy defaults";reset_button.pressed.connect(reset_defaults);actions.add_child(reset_button)
+ if checks.is_empty():enable_button.hide()
  var gap=Control.new();gap.size_flags_horizontal=Control.SIZE_EXPAND_FILL;actions.add_child(gap)
  cancel_button=Button.new();cancel_button.text="Cancel";cancel_button.pressed.connect(g.close_local_playtest_panel);actions.add_child(cancel_button)
  apply_button=Button.new();apply_button.text="Host game" if shared_mode==1 else "Apply";apply_button.pressed.connect(confirm);actions.add_child(apply_button)
@@ -79,20 +95,27 @@ func _ready():
 func arrange():
  if not is_instance_valid(panel):return
  var viewport=get_viewport().get_visible_rect().size
- panel.size=Vector2(minf(710,viewport.x-56),minf(555 if shared_mode==0 else 500,viewport.y-48))
+ panel.size=Vector2(minf(710,viewport.x-56),minf(555,viewport.y-48))
  panel.position=(viewport-panel.size)*.5
 func set_all(enabled):
  for control in checks.values():control.button_pressed=enabled
+func reset_defaults():
+ set_all(false)
+ for control in match_checks.values():control.button_pressed=false
 func confirm():
  var draft={}
+ var match_draft={}
+ for key in match_checks:
+  if match_checks[key].button_pressed:match_draft[key]=true
  for key in checks:
   if checks[key].button_pressed:draft[key]=true
  g.close_local_playtest_panel()
  if shared_mode==1:
   var mask=0
   for key in draft:mask|=int(SHARED_BITS[key])
+  for key in match_draft:mask|=int(MATCH_BITS[key])
   g.host_room(mask)
- elif shared_mode==0:g.apply_local_playtest_rules(draft)
+ elif shared_mode==0:g.apply_local_playtest_rules(draft,match_draft)
 func key(event):
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
   g.close_local_playtest_panel()

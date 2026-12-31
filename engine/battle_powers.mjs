@@ -1,4 +1,5 @@
 import {operations,cast,pulse} from './operations.mjs'
+import {magicEnabled} from './match_options.mjs'
 import {healWithFeedback} from './unit_effect_feedback.mjs'
 import {replenishSquads} from './squad_replenishment.mjs'
 // Match ticks are tenths of a second. Costs apply once, at unlock.
@@ -23,7 +24,7 @@ export const common={
 // Override individual entries by civilization index. Every nation starts identical.
 export const byCiv=new Map()
 export const tree=p=>byCiv.get(p.civ)??common
-const supported=w=>!w.room.scenario&&!w.room.stress
+const supported=w=>!w.room.scenario&&!w.room.stress&&magicEnabled(w.room)
 const empty=()=>({spent:0,ready:{}})
 const MAX_EVENTS_PER_SEAT=12,MAX_GOD_EVENTS=24
 const eventRoom=(w,p)=>(w.battleEvents||[]).filter(e=>e.i===p.id).length<MAX_EVENTS_PER_SEAT&&(!p.god||(w.battleEvents||[]).filter(e=>e.god).length<MAX_GOD_EVENTS)
@@ -116,7 +117,7 @@ export function act(w,p,command,x,y){
  return true
 }
 export function step(w){
- if(!w.battleEvents?.length)return
+ if(!magicEnabled(w.room)||!w.battleEvents?.length)return
  for(const e of w.battleEvents){
   pulse(w,e)
   for(const h of e.hits)if(h.t===w.tick)strike(w,h)

@@ -1,5 +1,5 @@
 import {nations} from './roster.mjs'
-import {sharedMask,sharedMarkers} from './shared_rules.mjs'
+import {sharedMask,sharedMarkers,sharedModeAllowed} from './shared_rules.mjs'
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 
 // The lobby service relays a room's title, its members and its chat, nothing
@@ -82,7 +82,12 @@ export const roomCodeInfo=Object.freeze({
  maxMapsWithCurrentRules:Number(RULE_DIGIT/(OPTION_COUNT/BigInt(biomes.length))),
  seatWidths:Object.freeze(WIDTHS.slice())
 })
-export function encode(o){return encodePacked(normalize(o),FIELDS,BUILD_RULES)}
+// The two new off-switches fit in the previously unused leading discriminator
+// values B–D; the six packed option digits and all legacy A codes stay exact.
+export function encode(o){
+ const v=normalize(o),variant=BigInt(v.sharedRules>>4)
+ return encodePacked({...v,sharedRules:v.sharedRules&15},FIELDS,BUILD_RULES+variant)
+}
 // This is only an authored scenario's saved metadata, never an ordinary
 // room title or accepted ordinary setup. Keep exact prior format-8 bytes.
 export function encodeAuthoredSetup(o){
@@ -112,11 +117,13 @@ export const CODE=new RegExp('^[0-9A-Za-z]{'+(HEAD+PAINT+WIDTHS[2])+','+(HEAD+PA
 export function parse(code){
  if(typeof code!=='string'||!CODE.test(code))return null
  let n=read(code.slice(0,HEAD))
- if(n/RULE_DIGIT!==BUILD_RULES)return null
+ const variant=n/RULE_DIGIT-BUILD_RULES
+ if(variant<0n||variant>3n)return null
  n%=RULE_DIGIT
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
- if(n!==FORMAT||v.sharedRules&&MODES[v.mode]!==0)return null
+ v.sharedRules|=Number(variant)<<4
+ if(n!==FORMAT||!sharedModeAllowed(v.sharedRules,MODES[v.mode]))return null
  const tail=code.slice(HEAD+PAINT),marks=[],count=WIDTHS.indexOf(tail.length)
  if(count<0)return null
  let pack=read(tail)
@@ -175,7 +182,7 @@ export function decode(code){
  if(!o)return null
  const {mode,...rest}=o
  const rules={...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
-  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode),...sharedMarkers(o.sharedRules)}
+  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode),...sharedMarkers(o.sharedRules,mode)}
  if(rules.victory==='prosperity')rules.cheats=false
  return rules
 }
@@ -188,7 +195,7 @@ const alike=(a,b)=>MARKS.every(k=>a[k]===b[k])
 export function merge(now,from,to){
  const out={...now},total=now.seats.length
  const mask=now.sharedRules||0
- if((from.sharedRules||0)!==mask||(to.sharedRules||0)!==mask||mask&&(from.mode!==0||to.mode!==0))return now
+ if((from.sharedRules||0)!==mask||(to.sharedRules||0)!==mask||!sharedModeAllowed(mask,from.mode)||!sharedModeAllowed(mask,to.mode))return now
  for(const k of SCALARS)if(from[k]!==to[k])out[k]=to[k]
  const split=o=>[o.seats.filter(s=>!s.bot).map(s=>({...s})),o.seats.filter(s=>s.bot).map(s=>({...s}))]
  const [people,bots]=split(now),[oldPeople,oldBots]=split(from),[newPeople,newBots]=split(to)
@@ -230,7 +237,7 @@ export function fold(code,chat,seen=null){
  const lines=Array.isArray(chat)?chat:[],initial=parse(code),mask=initial?.sharedRules||0
  // The relay chat prefix is merely the display name, not an authenticated
  // seat. Neither a mutable set nor sync line may rewrite the title's mask.
- const marks=lines.map(reads).map(m=>m&&(m.from.sharedRules||0)===mask&&(m.to.sharedRules||0)===mask&&(!mask||m.from.mode===0&&m.to.mode===0)?m:null),first=marks.find(Boolean)
+ const marks=lines.map(reads).map(m=>m&&(m.from.sharedRules||0)===mask&&(m.to.sharedRules||0)===mask&&sharedModeAllowed(mask,m.from.mode)&&sharedModeAllowed(mask,m.to.mode)?m:null),first=marks.find(Boolean)
  let now,at=0
  if(seen){
   // The new lines are those after the longest stretch both lists share.

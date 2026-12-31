@@ -13,6 +13,7 @@ import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
 import * as battlePowers from './battle_powers.mjs'
+import {magicEnabled} from './match_options.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -966,7 +967,7 @@ export class World{
   if(['/god','god mode'].includes(message.toLowerCase())){
    if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,this.prosperity?'God mode is disabled for the Prosperity race.':'God mode is off. The lobby has to allow cheats before the match starts.')
    this.godMode(p,!p.god)
-   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision, maximum population, unlimited test power points and instant power recharge.':'disabled.'))
+   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision, maximum population, '+(magicEnabled(this.room)?'unlimited test power points and instant power recharge.':'hero power recharge; non-hero magic stays disabled.'):'disabled.'))
    return
   }
   dispatchMessage(this,p,message)
