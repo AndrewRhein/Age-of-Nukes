@@ -154,8 +154,11 @@ func check_facing(g):
    g.selected=[2,1]
    g.showing_menu=false
   g.selected=[1,7]
+  g.sent=null
   g._unhandled_input(right(start,true))
-  check(not g.squad_drag and g.sent.data.ids==[-7,7],"Mixed selection should move immediately")
+  check(g.squad_drag and g.sent==null,"Mixed selection should permit a held game formation gesture")
+  g.facing_input(right(start+Vector2(4,1),false))
+  check(g.sent and g.sent.data.ids==[-7,7] and g.sent.data.what=="unit ","Mixed quick click must retain the ordinary movement command")
   g.selected=[2,1]
   g.ground=false
   g._unhandled_input(right(Vector2(6,300),true))

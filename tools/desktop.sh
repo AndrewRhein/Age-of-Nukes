@@ -93,6 +93,7 @@ node tools/scenario_triggers_test.mjs
 node tools/secondary_deadline_bridge_test.mjs | real time
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
+node tools/formation_envelope_test.mjs
 node tools/friendly_formation_yield_test.mjs
 node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
@@ -392,6 +393,8 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
+90 godot --headless --audio-driver Dummy --script tools/formation_gesture_native_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/destination_emblems_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/city_views_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors

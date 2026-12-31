@@ -1,6 +1,6 @@
 extends Node3D
-const LeaderProfiles=preload("res://leader_profiles.gd")
 const DestinationEmblems=preload("res://destination_emblems.gd")
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
@@ -545,13 +545,28 @@ func receive(p):
  elif p.has("squadPreview"):
   if squad_drag and squad_drag.request and squad_drag.request==int(p.squadPreview):
    squad_drag.request=0
-   squad_drag.hull=PackedVector2Array()
-   if p.squads.size()==1 and p.squads[0].size()==squad_drag.count:
+   clear_facing_preview()
+   if facing_allowed() and facing_tokens()==squad_drag.tokens:
     var center=Vector2.ZERO
-    for slot in p.squads[0]:center+=Vector2(slot[0],slot[1])
-    squad_drag.center=center/float(squad_drag.count)
-    squad_drag.hull=squad_destination_hull(p.squads[0])
-    squad_drag.angle=squad_drag.sent
+    var count=0
+    for squad in p.get("squads",[]):
+     var hull=squad_destination_hull(squad)
+     if hull.size()>2:squad_drag.hulls.append(hull)
+     for slot in squad:
+      center+=Vector2(slot[0],slot[1])
+      count+=1
+    for slot in p.get("slots",[]):
+     var pt=Vector2(slot[0],slot[1])
+     squad_drag.points.append(pt)
+     center+=pt
+     count+=1
+    if count>0:
+     squad_drag.center=center/float(count)
+     if squad_drag.hulls.size()==1:squad_drag.hull=squad_drag.hulls[0]
+     squad_drag.angle=squad_drag.sent
+     squad_drag.preview_columns=squad_drag.sent_columns
+     squad_drag.entities=p.get("entities",[])
+     squad_drag.emblems=DestinationEmblems.prepare(squad_drag.entities,deck.illustrations)
  elif p.has("mark"):
   for mark in order_marks:
    if mark.serial==int(p.mark):
@@ -561,6 +576,8 @@ func receive(p):
      if hull.size()>2:
       if not mark.has("squads"):mark.squads=[]
       mark.squads.append(hull)
+    mark.entities=p.get("entities",[])
+    mark.emblems=DestinationEmblems.prepare(mark.entities,deck.illustrations)
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
@@ -3755,10 +3772,10 @@ func command_ids(ids):
    tokens.append(token)
  return tokens
 
-func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
+func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT),ids_override=[]):
  # A read-only neutral inspection cannot create an empty order packet.
  if not neutral_selection.is_empty() and selected.is_empty():return
- send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":command_ids(selected),"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
+ send({"op":"command","mark":mark,"data":{"kind":kind,"what":what,"ids":command_ids(selected) if ids_override.is_empty() else ids_override,"x":roundi(point.x*100),"y":roundi(point.y*100),"target":maxi(0,target),"queue":queued,"attack":attack}})
  desk.cue.play(self,"order")
 
 # Delete removes one of your selected units or buildings per press, the
@@ -4719,81 +4736,137 @@ func pipe_gap(pt):
   if selected.all(func(id):return units.has(id) and own(units[id]) and units[id][1] in ["worker","engineer"]):return gap
  return []
 
-# Right-drag starts only on empty ground with one owned squad. Capture
-# the destination in world space so camera motion cannot shift the order.
+# Hold right-click over empty ground or a selected member to choose the
+# facing of a game formation. A multi-entity drag also chooses its columns.
 var squad_drag={}
 var facing_serial=0
 
-func selected_squad_token()->int:
- if not selected or not session.has("seat"):return 0
- var token=0
+func facing_tokens()->Array:
+ if not selected or not session.has("seat"):return []
  for id in selected:
   var u=units.get(id)
-  if not u or not own(u) or not squad_of(u):return 0
-  if token and token!=-squad_of(u):return 0
-  token=-squad_of(u)
- return token
+  if not u or not own(u) or u[7]==null or u[7]<=0 or db.types.get(u[1],{}).get("b",false) or u[1]=="fpv":return []
+ var tokens=command_ids(selected)
+ tokens.sort()
+ # Ordinary individual orders remain immediate; a deployed squad is one
+ # formation entity, and mixed movable selections may use an envelope.
+ return [] if tokens.size()==1 and tokens[0]>0 else tokens
+
+func selected_squad_token()->int:
+ var tokens=facing_tokens()
+ return int(tokens[0]) if tokens.size()==1 and tokens[0]<0 else 0
 
 func facing_allowed():
  return (page=="game" and group_controls_allowed() and not battle_book.armed
   and not is_instance_valid(guide) and not is_instance_valid(deck.get("research_browser"))
   and not (place or attack or intent or choosing_rally or dragging or pan or minimoving))
 
+# A turn begun on a selected actor stays at the existing group center.
+# Each squad is one entity even if it has more members than other blocks.
+func facing_center():
+ var parts={}
+ for id in selected:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var token=-squad_of(u) if squad_of(u) else int(id)
+  if not parts.has(token):parts[token]=[Vector2.ZERO,0]
+  parts[token][0]+=Vector2(u[3],u[4])
+  parts[token][1]+=1
+ var pt=Vector2.ZERO
+ for part in parts.values():pt+=part[0]/float(part[1])
+ return pt/maxf(1.,parts.size())
+
 func facing_heading(cursor)->int:
  if cursor.distance_to(squad_drag.start)<9.:return -1
- var delta=at(cursor)-squad_drag.point
+ var delta=at(cursor)-squad_drag.origin
  if delta.length_squared()<.0001:return -1
  return posmod(roundi(rad_to_deg(delta.angle())),360)
 
+func facing_columns(cursor)->int:
+ var count=squad_drag.tokens.size()
+ if count<=1:return 1
+ var reach=clampf(50.+15.*count,80.,230.)
+ var spread=clampf((cursor.distance_to(squad_drag.start)-9.)/(reach-9.),0.,1.)
+ return clampi(roundi(lerpf(1.,float(count),spread)),1,count)
+
+func facing_what(heading,columns):
+ return "unit@"+str(heading) if squad_drag.tokens.size()==1 else "unit@"+str(heading)+":"+str(columns)
+
+func clear_facing_preview():
+ squad_drag.hull=PackedVector2Array()
+ squad_drag.hulls=[]
+ squad_drag.points=PackedVector2Array()
+ squad_drag.entities=[]
+ squad_drag.emblems=[]
+ squad_drag.preview_columns=0
+
 func update_facing():
- if not facing_allowed() or selected_squad_token()!=squad_drag.token:
+ if not facing_allowed() or facing_tokens()!=squad_drag.tokens:
   squad_drag={}
   return
  var heading=facing_heading(mouse)
+ var columns=facing_columns(mouse)
  var now=Time.get_ticks_msec()
  squad_drag.heading=heading
+ squad_drag.columns=columns
  if selected.size()!=squad_drag.count:
   squad_drag.count=selected.size()
-  squad_drag.hull=PackedVector2Array()
+  clear_facing_preview()
   squad_drag.request=0
   squad_drag.after=0
   squad_drag.retry=0
  # One pending local request, capped at 20 Hz. Refresh a held pose
  # twice a second for terrain changes or a newly available queue slot.
  if heading<0 or now<squad_drag.after:return
- if now<squad_drag.retry and (squad_drag.request or squad_drag.sent==heading):return
+ if now<squad_drag.retry and (squad_drag.request or squad_drag.sent==heading and squad_drag.sent_columns==columns):return
  squad_drag.sent=heading
+ squad_drag.sent_columns=columns
  facing_serial+=1
  squad_drag.request=facing_serial
  squad_drag.after=now+50
  squad_drag.retry=now+500
  var pt=squad_drag.point
- send({"op":"squadPreview","request":facing_serial,"data":{"kind":"go","what":"unit@"+str(heading),
-  "ids":[squad_drag.token],"x":roundi(pt.x*100),"y":roundi(pt.y*100),"queue":squad_drag.queued}})
+ send({"op":"squadPreview","request":facing_serial,"data":{"kind":"go","what":facing_what(heading,columns),
+  "ids":squad_drag.tokens,"x":roundi(pt.x*100),"y":roundi(pt.y*100),"queue":squad_drag.queued}})
 
 func finish_facing(cursor):
  var drag=squad_drag
  var heading=facing_heading(cursor)
+ var columns=facing_columns(cursor)
+ var what=facing_what(heading,columns) if heading>=0 else formation+" "
  squad_drag={}
- if not facing_allowed() or selected_squad_token()!=drag.token:return
- if cursor.y<32 or cursor.y>=size.y-panel_y or group_strip_contains(cursor) or city_view_strip_contains(cursor) or deck.hero_strip_contains(cursor):return
- var what="unit@"+str(heading) if heading>=0 else formation+" "
- send_move(drag.point,0,what,drag.queued)
+ if not facing_allowed() or facing_tokens()!=drag.tokens:return
+ if cursor.x<0 or cursor.x>=size.x or cursor.y<32 or cursor.y>=size.y-panel_y or group_strip_contains(cursor) or city_view_strip_contains(cursor) or deck.hero_strip_contains(cursor):return
+ if heading<0:
+  # A quick click retains the original actor/ground context and the
+  # modifier held at press. Never redirect a stale clicked actor.
+  if drag.target:
+   var u=units.get(int(drag.target))
+   if not u or not own(u) or u[7]==null or u[7]<=0 or int(drag.target) not in selected:return
+  send_move(drag.origin,drag.target,what,drag.queued)
+ else:send_move(drag.point,0,what,drag.queued,drag.tokens)
 
 func draw_facing():
  if squad_drag.heading<0:return
  var rim=Color("15170f",.88)
  var tint=Color("a4ffaf")
- var edge=PackedVector2Array()
- # Rotate the most recent footprint between replies so it never blinks
- # while dragging. The bridge corrects the center near walls and edges.
- if squad_drag.hull:
+ # Between replies rotate only the latest footprint for the SAME width.
+ # A new column count never displays the old layout as if it were current.
+ if squad_drag.preview_columns==squad_drag.columns and squad_drag.has("center"):
   var turn=deg_to_rad(squad_drag.heading-squad_drag.angle)
   var center=squad_drag.center
-  for pt in squad_drag.hull:edge.append(screen(center+(pt-center).rotated(turn)))
- if edge.size()>2:
-  hud.draw_polyline(edge,rim,4.,true)
-  hud.draw_polyline(edge,tint,1.8,true)
+  var project=func(pt):return screen(center+(pt-center).rotated(turn))
+  for hull in squad_drag.hulls:
+   var edge=PackedVector2Array()
+   for pt in hull:edge.append(project.call(pt))
+   if edge.size()>2:
+    hud.draw_polyline(edge,rim,4.,true)
+    hud.draw_polyline(edge,tint,1.8,true)
+  for pt in squad_drag.points:
+   var q=project.call(pt)
+   hud.draw_circle(q,5.0*zoom,rim,true,-1.,true)
+   hud.draw_circle(q,3.2*zoom,tint,true,-1.,true)
+  DestinationEmblems.draw(hud,squad_drag.emblems,project,Rect2(0,32,size.x,size.y-panel_y-32),zoom,tint)
  var start=screen(squad_drag.point)
  var axis=screen(squad_drag.point+Vector2.from_angle(deg_to_rad(squad_drag.heading)))-start
  var tip=start+axis.normalized()*clampf(axis.length()*2.,32.,88.)
@@ -4803,6 +4876,13 @@ func draw_facing():
   var ink=rim if width>2. else tint
   hud.draw_line(start,tip,ink,width,true)
   hud.draw_polyline(head,ink,width,true)
+ if squad_drag.tokens.size()>1:
+  var caption="%d columns · %d rows"%[squad_drag.columns,ceili(float(squad_drag.tokens.size())/squad_drag.columns)]
+  var font=ThemeDB.fallback_font
+  var extent=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13)
+  var label=Vector2(clampf(tip.x-extent.x*.5,6.,size.x-extent.x-6.),clampf(tip.y-12.,50.,size.y-panel_y-8.))
+  hud.draw_rect(Rect2(label-Vector2(4,15),extent+Vector2(8,4)),rim)
+  hud.draw_string(font,label,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
 
 # Wildlife IDs have their own space, including depleted-health carcasses.
 # Ordinary terrain and unit picks continue to win over a neutral contact.
@@ -4845,11 +4925,16 @@ func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
   var center=pt.floor()+Vector2.ONE*.5
   give("up","patch",center,gap.size())
   return
- if id==-1 and facing_allowed():
-  var token=selected_squad_token()
-  if token:
-   squad_drag={"token":token,"point":pt,"start":mouse,"queued":queued,"heading":-1,
-    "count":selected.size(),"hull":PackedVector2Array(),"sent":-1,"request":0,"after":0,"retry":0}
+ if facing_allowed():
+  var tokens=facing_tokens()
+  var member=units.get(id)
+  var own_member=id>0 and id in selected and member and own(member) and member[7]!=null and member[7]>0
+  if not tokens.is_empty() and (id==-1 or own_member):
+   squad_drag={"tokens":tokens,"token":tokens[0] if tokens.size()==1 else 0,
+    "point":facing_center() if own_member else pt,"origin":pt,"target":maxi(0,id),
+    "start":mouse,"queued":queued,"heading":-1,"columns":1,"count":selected.size(),
+    "sent":-1,"sent_columns":0,"request":0,"after":0,"retry":0}
+   clear_facing_preview()
    return
  order(pt,id)
 
@@ -4906,7 +4991,7 @@ func order(pt,id):
   pt=Vector2(nodes[id][1],nodes[id][2])
  send_move(pt,id,formation+" "+intent,Input.is_key_pressed(KEY_SHIFT))
 
-func send_move(pt,id,what,queued):
+func send_move(pt,id,what,queued,ids_override=[]):
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and not intent in ["bombard","mine"]
  order_serial+=1
@@ -4914,7 +4999,7 @@ func send_move(pt,id,what,queued):
  if order_marks.size()>=4:order_marks.pop_front()
  order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
   "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
- give("go",what,pt,id,order_serial if id<=0 else 0,queued)
+ give("go",what,pt,id,order_serial if id<=0 else 0,queued,ids_override)
  intent=""
  attack=false
 func _unhandled_input(e):
@@ -5133,6 +5218,9 @@ func finish_drag(e):
 
 # Capture release even if a Control has moved under the pointer.
 func facing_input(e)->bool:
+ # Motion over native controls is consumed before _unhandled_input.
+ # Still update the held gesture from the real global pointer event.
+ if e is InputEventMouse:mouse=e.position
  if e is InputEventMouseButton:
   if e.button_index==MOUSE_BUTTON_RIGHT and not e.pressed:
    finish_facing(e.position)

@@ -44,6 +44,7 @@ import {readFileSync,writeFileSync,mkdirSync,rmSync,renameSync} from 'node:fs'
 import {writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {Timeline} from './timeline.mjs'
+import {formationEnvelope} from './formations.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize,T,queueMembers,queueDuration} from './sim.mjs'
@@ -1119,9 +1120,9 @@ async function handle(m){
   // Use the same visibility-safe placement as the post-order marker.
   if(m.op==='squadPreview'){
    const c=m.data
-   if(!watch&&c?.kind==='go'&&c.ids?.length===1&&Number.isSafeInteger(c.ids[0])&&c.ids[0]<0&&
-      Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isSafeInteger(m.request))
-    send({squadPreview:m.request,squads:view.markers(seat,c,true).squads})
+   const legacy=c?.kind==='go'&&c.ids?.length===1&&Number.isSafeInteger(c.ids[0])&&c.ids[0]<0
+   if(!watch&&(legacy||formationEnvelope(c))&&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isSafeInteger(m.request))
+    send({squadPreview:m.request,...view.markers(seat,c,true,true)})
    return
   }
   if(m.op==='follow'){
@@ -1137,7 +1138,7 @@ async function handle(m){
     const {heroModel:ignored,...ordinary}=m.data
     m.data=ordinary
    }
-   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
+   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
    // A demolished building stays on the field until the next step reports its

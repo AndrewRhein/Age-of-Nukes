@@ -78,7 +78,7 @@ export function secondaryDeadlineMinutes(room){
 export const colors=['#3687ff','#f2574c','#00c198','#edb12b','#a65ee8','#35d0e3','#ff8a2b','#b9b9b9','#ff6fc0','#94673a','#a3dd2f','#8c1f43']
 const GOD_STOCK=999999,DEFEND_RANGE=4
 import {types,price,swivels,sight,foot,excludedFlyingPlane,canBuild,liveConstructionReason,QUEUE_LIMIT,maps,queueMembers,queuePopulation,queuePrice} from './roster.mjs'
-import {slots,fit,formations,common} from './formations.mjs'
+import {slots,fit,formations,common,formationEnvelope} from './formations.mjs'
 export * from './roster.mjs'
 // The match's random numbers. The state rides on the function, so a copied
 // match (engine/clone.mjs) draws the same numbers as the original.
@@ -861,9 +861,15 @@ export class World{
    const degrees=Number(c.what.slice(5))
    if(degrees<360)facing=(degrees>180?degrees-360:degrees)*Math.PI/180
   }
+  const requested=formationEnvelope(c)
+  const tokens=requested?new Set(c.ids):null
+  // Only canonical owned command entities enter the new envelope. A member
+  // lost after selection may shrink it, but cannot add an unrelated actor.
+  const envelope=requested&&group.length&&group.every(u=>tokens.has(u.sq?-u.sq:u.id))?requested:null
+  if(envelope)facing=envelope.heading
   // The first queued turn starts at the current leg's formation slots.
   const origin=u=>c.queue&&(u.route.at(-1)||u.sq&&(u.job==='move'||u.job==='advance')&&u.dest)||u
-  const plan=this.squadSlots(group,x,y,shape,origin,facing,assault)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
+  const plan=this.squadSlots(group,x,y,shape,origin,facing,assault,envelope)||slots(group,{x,y},shape,this.spacing(group),origin,facing)
   if(c.target)for(const s of plan){s.x=clamp(s.x,1,N-1);s.y=clamp(s.y,1,N-1)}
   else{
    fit(plan,x,y,N)
@@ -875,15 +881,19 @@ export class World{
  // Each squad in an order stands as one tight block, and the group's
  // formation arranges the blocks (and any other units, as one more block)
  // side by side, so soldiers of different squads never mix.
- squadSlots(group,x,y,shape,origin,facing,assault){
+ squadSlots(group,x,y,shape,origin,facing,assault,envelope){
   const bySq=new Map()
   for(const u of group)if(u.sq){let m=bySq.get(u.sq);if(!m)bySq.set(u.sq,m=[]);m.push(u)}
   // The last surviving actor still represents its own squad block.
   const blocks=[...bySq.values()]
-  if(!blocks.length)return null
+  if(!blocks.length&&!envelope)return null
   const inBlock=new Set(blocks.flat()),rest=group.filter(u=>!inBlock.has(u))
-  const parts=blocks.map(m=>({m,shape:'squad',spacing:SQUAD_SPACING}))
-  if(rest.length)parts.push({m:rest,shape,spacing:this.spacing(rest)})
+  const parts=blocks.map(m=>({m,shape:'squad',spacing:SQUAD_SPACING,token:-m[0].sq}))
+  if(envelope){
+   // Each independent game actor reserves its own block in a user-sized
+   // mixed envelope. Keep entire squads as indivisible blocks.
+   for(const u of rest)parts.push({m:[u],shape,spacing:this.spacing([u]),token:u.id})
+  }else if(rest.length)parts.push({m:rest,shape,spacing:this.spacing(rest)})
   const mid=(m,k)=>m.reduce((t,u)=>t+origin(u)[k],0)/m.length
   const all=group.length,cx=group.reduce((t,u)=>t+origin(u).x,0)/all,cy=group.reduce((t,u)=>t+origin(u).y,0)/all
   const heading=facing??Math.atan2(y-cy,x-cx),co=Math.cos(heading),si=Math.sin(heading)
@@ -893,14 +903,22 @@ export class World{
    let wide=0,deep=0
    for(const t of local){wide=Math.max(wide,Math.abs(t.y*co-t.x*si));deep=Math.max(deep,Math.abs(t.x*co+t.y*si))}
    q.wide=2*wide+1;q.deep=2*deep+1
+   if(envelope){
+    // Singletons have no inner width: reserve the same ordinary game
+    // spacing envelope as the existing movement layout.
+    q.wide=Math.max(q.wide,typeof q.spacing==='number'?q.spacing:q.spacing.side)
+    q.deep=Math.max(q.deep,typeof q.spacing==='number'?q.spacing:q.spacing.front)
+    const displayRange=spec(this.players[q.m[0].i],q.m[0].k).range
+    q.displayRange=Number.isFinite(displayRange)?displayRange:0
+   }
    q.side=(mid(q.m,'y')-cy)*co-(mid(q.m,'x')-cx)*si
    q.front=(mid(q.m,'x')-cx)*co+(mid(q.m,'y')-cy)*si
   }
   // Rows of blocks: the leading parts in front, each row left to right.
-  parts.sort((a,b)=>b.front-a.front||a.m[0].id-b.m[0].id)
-  const per=Math.min(parts.length,Math.ceil(Math.sqrt(parts.length)*(shape==='box'?1:1.9)))
+  parts.sort(envelope?(a,b)=>a.displayRange-b.displayRange||a.token-b.token:(a,b)=>b.front-a.front||a.m[0].id-b.m[0].id)
+  const per=Math.min(parts.length,envelope?envelope.columns:Math.ceil(Math.sqrt(parts.length)*(shape==='box'?1:1.9)))
   const rows=[]
-  for(let i=0;i<parts.length;i+=per)rows.push(parts.slice(i,i+per).sort((a,b)=>a.side-b.side||a.m[0].id-b.m[0].id))
+  for(let i=0;i<parts.length;i+=per)rows.push(parts.slice(i,i+per).sort(envelope?(a,b)=>a.side-b.side||a.token-b.token:(a,b)=>a.side-b.side||a.m[0].id-b.m[0].id))
   // When a broad line attacks a building, sorting by depth first
   // can send a whole flank across the other squads to join a short
   // back row. Match left to right across all rows, using the relative
@@ -936,25 +954,35 @@ export class World{
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
  // as dispatch. Never send preview data to the room or look up hidden foes.
- markers(i,c,detailed=false){
+ markers(i,c,detailed=false,identity=false){
   if(N!==this.n)useSize(this.n)
-  if(c.kind!=='go'||c.target||String(c.what).endsWith(' bombard'))return detailed?{slots:[],squads:[] }:[]
+  if(c.kind!=='go'||c.target||String(c.what).endsWith(' bombard'))return detailed?{slots:[],squads:[],...identity?{entities:[]}:{} }:[]
   const group=this.selection(i,c).filter(u=>!u.b)
   const cohorts=this.players[i].bot?new Map():queueCohorts(group,c.queue)
   const plan=this.positions(group,c,clamp(c.x/100,1,N-1),clamp(c.y/100,1,N-1))
    .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.route.length>=20)&&!cohorts.get(u.sq)?.full)
   if(!detailed)return plan.map(s=>[round(s.x),round(s.y)])
-  const slots=[],blocks=new Map()
+  const slots=[],blocks=new Map(),kinds=new Map(),entities=[]
   for(const {unit,x,y} of plan){
    const pt=[round(x),round(y)]
-   if(!unit.sq)slots.push(pt)
-   else{
+   if(!unit.sq){
+    slots.push(pt)
+    if(identity)entities.push({token:unit.id,kind:unit.k,point:pt,count:1})
+   }else{
     let m=blocks.get(unit.sq)
     if(!m)blocks.set(unit.sq,m=[])
     m.push(pt)
+    if(identity&&!kinds.has(unit.sq))kinds.set(unit.sq,unit.k)
    }
   }
-  return {slots,squads:[...blocks.values()]}
+  // Optional local-only marker identity comes from the exact filtered
+  // planned slots, never from the UI selection's ordering.
+  if(identity)for(const [sq,points] of blocks){
+   const point=[0,1].map(axis=>round(points.reduce((t,p)=>t+p[axis],0)/points.length))
+   entities.push({token:-sq,kind:kinds.get(sq),point,count:points.length})
+  }
+  if(identity)entities.sort((a,b)=>a.token-b.token)
+  return {slots,squads:[...blocks.values()],...identity?{entities}:{}}
  }
  command(i,c){
  if(N!==this.n)useSize(this.n)
