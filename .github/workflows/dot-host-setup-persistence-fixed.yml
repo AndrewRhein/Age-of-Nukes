@@ -1,0 +1,127 @@
+name: Dot exact accepted host setup persistence
+on:
+  push:
+    branches: ['dot/qa-host-setup-persistence-fixed-dec31']
+jobs:
+  new_native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = 'dc70fb5c38984758418fb03d96eb0cd27f2fa98d'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '6e3001b7549956d9e64f261350c59e81a551cd70'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Install exact native Godot
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual two native clients held poll and accepted edit contexts
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME=/tmp/check-host-setup-$GITHUB_RUN_ID
+          mkdir -p "$XDG_DATA_HOME"
+          godot --headless --audio-driver Dummy --script tools/host_setup_persistence_test.gd 2>&1 | tee /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_test.gd 2>&1 | tee -a /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/standard_membership_native_test.gd 2>&1 | tee -a /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/ready_context_native_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  prior_native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = 'dc70fb5c38984758418fb03d96eb0cd27f2fa98d'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '6e3001b7549956d9e64f261350c59e81a551cd70'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Install exact native Godot
+        run: |
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Existing native lobby and scenario readiness compatibility
+        run: |
+          set -o pipefail
+          for test in hotkey_persistence_test hotkeys_test dashboard_hotkeys_test field_manual_test map_seed_ui_test seat_eras_ui_test match_presets_test setup_share_test preset_playtest_notice_test setup_details_test; do export XDG_DATA_HOME=/tmp/check-host-prefs-$GITHUB_RUN_ID-$test; mkdir -p "$XDG_DATA_HOME"; godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log; done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  prior_peer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = 'dc70fb5c38984758418fb03d96eb0cd27f2fa98d'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '6e3001b7549956d9e64f261350c59e81a551cd70'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Existing authenticated Ready, shared, legacy and match options peers
+        run: |
+          node tools/shared_rules_test.mjs
+          node tools/shared_ready_peer_test.mjs
+          node tools/shared_rules_peer_test.mjs
+          node tools/match_options_peer_test.mjs
