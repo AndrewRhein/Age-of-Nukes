@@ -132,7 +132,11 @@ export function spec(p,k){
    if(d[stat]===undefined)continue
    if(stat==='cost'){
     if(d.specialistSquad){
-     v.singleCost=d.singleCost.map(n=>Math.round(n*f));v.cost=v.singleCost.map(n=>n*d.squad)
+     // The full order may now have its own member-equivalent price.
+     // Round each current order share before multiplying, exactly as before;
+     // singleCost remains the separate historic one-person queue quote.
+     v.singleCost=d.singleCost.map(n=>Math.round(n*f))
+     v.cost=d.cost.map(n=>Math.round(n/d.squad*f)*d.squad)
     }else v.cost=v.cost.map(n=>Math.round(n*f))
    }
    else if(stat==='hp'||stat==='delay'||stat==='capacity')v[stat]=Math.round(d[stat]*f)

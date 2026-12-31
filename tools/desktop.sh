@@ -238,6 +238,7 @@ node tools/infantry_balance_test.mjs
 node tools/infantry_air_peer_gate.mjs | real time
 node tools/infantry_squads_test.mjs
 node tools/rifle_budget_test.mjs
+node tools/mg_budget_test.mjs
 node tools/infantry_squads_bridge_test.mjs
 node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs

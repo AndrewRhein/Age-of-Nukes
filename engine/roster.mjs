@@ -219,6 +219,9 @@ for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,
  d.cost=d.cost.map(v=>v*count);d.pop=count;d.time=Math.ceil(d.time*count*.65)
  d.desc='Squad of '+count+'; listed combat statistics are per member. '+d.desc
 }
+// Current six-member MG order only. Keep the historical per-member
+// singleCost for legacy receipt-less queue refunds and completion.
+types.mg.cost=[216,0,0,0,18]
 // Dec 31 playtest: squad members are individual attacking game actors. Reduce
 // per-member attack while retaining paid squad size, HP, and support roles.
 // Specialists keep more of their game attack budget so their counter classes
@@ -284,7 +287,14 @@ function legacyRiflePrice(p){
  const factor=doctrine(p?.civ).change?.({...types.rifle,cost:old})?.cost??1
  return old.map(v=>Math.round(v*factor))
 }
-export const queuePrice=(p,q)=>q.paid||(q.k==='rifle'?legacyRiflePrice(p):types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
+// Old MG queues used the former one-person quote, with full squad orders
+// multiplying the nation-adjusted legacy member price. Preserve both when
+// no recorded receipt is available, regardless of the new order price.
+function legacyMgPrice(p,q){
+ const old=spec(p,'mg').singleCost
+ return queueMembers(q)===1?old:old.map(v=>v*members('mg'))
+}
+export const queuePrice=(p,q)=>q.paid||(q.k==='rifle'?legacyRiflePrice(p):q.k==='mg'?legacyMgPrice(p,q):types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.

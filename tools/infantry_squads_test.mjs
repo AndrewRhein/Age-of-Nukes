@@ -29,7 +29,9 @@ for(const [k,count] of Object.entries(expected)){
  const {w,p,camp,academy}=arena(),d=types[k],site=d.facility==='camp'?camp:academy
  assert(offered(p.civ,k),k+' fixture nation')
  assert.equal(d.squad,count);assert.equal(d.pop,count)
- assert.deepEqual(price(p,k),d.singleCost.map(n=>n*count),k+' whole-order quote')
+ // MG has a deliberate current whole-order discount; historic single
+ // receipts remain independent. All other specialist quotes are unchanged.
+ assert.deepEqual(price(p,k),k==='mg'?[216,0,0,0,18]:d.singleCost.map(n=>n*count),k+' whole-order quote')
  const stock=p.stock.slice(),used=p.used
  train(w,site,k);const q=site.q[0]
  assert(q&&q.members===count&&q.left===queueDuration(p,q)*T,k+' actual training offer')
