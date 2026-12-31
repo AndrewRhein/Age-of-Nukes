@@ -1,0 +1,205 @@
+name: Exact neutral authored Select Move native and peers
+on:
+  push:
+    branches: ['dot/qa-scenario-neutral-select-move-v1-dec31']
+permissions:
+  contents: read
+jobs:
+  graphics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 08f2420ca7f6fbeaa34a2a111df6bdf0a985f51b
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '08f2420ca7f6fbeaa34a2a111df6bdf0a985f51b'
+          test "$(git -C current rev-parse HEAD^{tree})" = '824ce46116657cad45f885c3396940bfab6516b1'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Actual graphical native editor and actual local authority
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/editor-world"
+          export AON_EDITOR_WORLD_SCREENSHOT="$RUNNER_TEMP/editor-world" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 1500s xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_select_move_native_test.gd > "$RUNNER_TEMP/editor-world.log" 2>&1 || { tail -100 "$RUNNER_TEMP/editor-world.log"; exit 1; }
+          grep -E '^Pass|OpenGL' "$RUNNER_TEMP/editor-world.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:|Message queue out of memory' "$RUNNER_TEMP/editor-world.log"; then tail -100 "$RUNNER_TEMP/editor-world.log"; exit 1; fi
+          python - <<'PY'
+          import os,glob,struct
+          paths=glob.glob(os.path.join(os.environ["AON_EDITOR_WORLD_SCREENSHOT"],"*.png"))
+          assert len(paths)==1,paths
+          for p in paths:
+           data=open(p,"rb").read()
+           assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(1920,1080) and len(data)>10000
+           print("Verified actual rendered screenshot",os.path.basename(p),len(data))
+          PY
+      - name: Adjacent original native full rendered world
+        working-directory: current
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-adjacent-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-adjacent-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-adjacent-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 900s godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd > "$RUNNER_TEMP/editor-original.log" 2>&1 || { tail -100 "$RUNNER_TEMP/editor-original.log"; exit 1; }
+          grep -E '^Pass' "$RUNNER_TEMP/editor-original.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/editor-original.log"; then tail -100 "$RUNNER_TEMP/editor-original.log"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Age-of-Nukes-actual-neutral-select-move
+          path: |
+            ${{ runner.temp }}/editor-world/*.png
+            ${{ runner.temp }}/editor-world.log
+          if-no-files-found: warn
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 08f2420ca7f6fbeaa34a2a111df6bdf0a985f51b
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '08f2420ca7f6fbeaa34a2a111df6bdf0a985f51b'
+          test "$(git -C current rev-parse HEAD^{tree})" = '824ce46116657cad45f885c3396940bfab6516b1'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Existing V1–V5 authoritative scenario and peer gates
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          for t in scenario_select_move_authority_test scenario_editor_world_data_test scenario_data_test scenario_multiplayer_qa scenario_v2_peer_gate scenario_v3_peer_gate scenario_v4_peer_gate scenario_v5_peer_gate scenario_region_copy_test scenario_move_region_test scenario_paste_region_test; do
+            echo "RUN $t"; timeout 270s node "tools/$t.mjs" > "$RUNNER_TEMP/$t.log" 2>&1 || { tail -100 "$RUNNER_TEMP/$t.log"; exit 1; }; tail -5 "$RUNNER_TEMP/$t.log"
+          done
+      - name: Import existing native resources (overhead compatibility)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then tail -80 "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Existing native editor and local-room paths
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/old-data" XDG_CONFIG_HOME="$RUNNER_TEMP/old-config" XDG_CACHE_HOME="$RUNNER_TEMP/old-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for t in scenario_editor_test scenario_eraser_size_test scenario_preview_error_status_test scenario_native_tcp_qa scenario_native_v2_tcp_qa scenario_native_v3_tcp_qa scenario_native_v4_tcp_qa scenario_native_v5_tcp_qa scenario_native_region_tcp_qa scenario_repeat_region_test scenario_native_room_tcp_qa scenario_playtest_return_test terrain_preference_test; do
+            echo "RUN $t"; timeout 180s godot --headless --audio-driver Dummy --script "tools/$t.gd" > "$RUNNER_TEMP/$t.log" 2>&1 || { tail -100 "$RUNNER_TEMP/$t.log"; exit 1; }; tail -5 "$RUNNER_TEMP/$t.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/$t.log"; then tail -100 "$RUNNER_TEMP/$t.log"; exit 1; fi
+          done
