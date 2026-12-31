@@ -1,0 +1,64 @@
+name: Exact result accounting diagnostic with current and legacy fractional fixtures
+on:
+  push:
+    branches: ['dot/qa-dec31-results-affordability-diagnostic-20261231']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 25ff3deb7ceff62d9d7eac70842c86d77563b5b8
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: previous
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact current source and former released fixture
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git -C current rev-parse HEAD^{tree})" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          test "$(git -C previous rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          test "$(git -C current hash-object tools/results_test.mjs)" = "$(git -C previous hash-object tools/results_test.mjs)"
+          test "$(node --version)" = 'v22.17.0'
+          cd previous
+          node tools/results_test.mjs
+      - name: Test-only current expectations and isolated fractional proof
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('current/tools/results_test.mjs')
+          source=p.read_text()
+          replacements=json.loads(r'''[["import assert from 'node:assert/strict'","import assert from 'node:assert/strict'\nimport {spawnSync} from 'node:child_process'\nimport {fileURLToPath} from 'node:url'"],["// A full squad adds exactly one order's price on every surface. The\n// per-soldier share is fractional, so rounding before the sum loses a point.","// A full squad adds exactly one current order's price on every surface.\n// The isolated legacy fractional fixture below also checks fractional shares."],[" assert.equal(scores(w,0)[1]-army,34)"," assert.equal(price,285,'Current standard squad order fixture')\n assert.equal(scores(w,0)[1]-army,29,'Current full-order score delta')"],["// At current prices, two riflemen and a scout beat a medic by 1/3.\n// A rounded tie here would give victory to the wrong seat.","// At current prices four standard squad members are worth 76, a medic 75.\n// Their rounded score ties; exact standing investment decides the winner."],[" for(const k of ['scout','rifle','rifle'])w.add(1,k,90,90)"," for(let i=0;i<4;i++)w.add(1,'rifle',90,90)"],[" assert(Math.abs(b.timeValue-a.timeValue-1/3)<1e-9)"," assert.equal(b.timeValue-a.timeValue,1)"],["// Team Islands: one side splits the same three soldiers between allies.","// Preserve fractional rounding coverage with an isolated synthetic old-price\n// roster initialized before importing the real World and Results modules.\n{\n const child=spawnSync(process.execPath,[fileURLToPath(new URL('./results_fractional_fixture.mjs',import.meta.url))],{stdio:'inherit',timeout:30000})\n assert.equal(child.status,0,'Isolated fractional investment fixture failed: '+(child.error||child.signal||''))\n}\n// Team Islands: one side splits the same three soldiers between allies."]]''')
+          for old,new in replacements:
+              assert source.count(old)==1, repr(old)
+              source=source.replace(old,new)
+          p.write_text(source)
+          Path('current/tools/results_fractional_fixture.mjs').write_text(json.loads(r'''"// Isolated test process: keep the former fractional order total as a\n// controlled test fixture without mutating production data or its cached weights.\nimport assert from 'node:assert/strict'\nconst {types}=await import('../engine/roster.mjs')\ntypes.rifle.cost=[315,0,0,0,25]\nconst {World}=await import('../engine/sim.mjs')\nconst {Results,scores}=await import('../engine/results.mjs')\nconst {clone}=await import('../engine/clone.mjs')\nconst {sample}=await import('../engine/dispatch.mjs')\nfunction game(options={}){\n const players=Array.from({length:2},(_,i)=>({name:'Commander',civ:i%4}))\n const w=new World({map:0,seed:72,players,...options})\n w.results=new Results(w)\n return w\n}\nfunction advance(w){w.step();w.results.record(w)}\n{\n const w=game(),p=w.players[0],before=w.worth(p),army=scores(w,0)[1]\n const initial=w.timeline[0][1][1],price=types.rifle.cost.reduce((a,b)=>a+b)\n assert.equal(price,340)\n const squad=Array.from({length:types.rifle.squad},()=>w.add(0,'rifle',80,80))\n sample(w)\n assert.equal(w.worth(p),before+price)\n assert.equal(w.timeline.at(-1)[1][1],initial+price)\n assert.equal(scores(w,0)[1],Math.floor((initial+price)/10))\n assert.equal(scores(w,0)[1]-army,34)\n const carrier=w.add(0,'apc',80,80)\n squad[0].inside=carrier.id\n assert.equal(w.worth(p),before+price+types.apc.cost.reduce((a,b)=>a+b))\n carrier.hp=0\n sample(w)\n const survivors=price*(squad.length-1)/squad.length\n assert(Math.abs(w.worth(p)-before-survivors)<1e-9)\n assert(Math.abs(w.timeline.at(-1)[1][1]-initial-survivors)<1e-9)\n}\n{\n const w=game({victory:'time',minutes:5})\n w.add(0,'medic',80,80)\n for(const k of ['scout','rifle','rifle'])w.add(1,k,90,90)\n w.recount()\n w.tick=w.deadlineTick-1\n const replay=clone(w)\n advance(w)\n assert.equal(w.win,1)\n const [a,b]=w.results.rows\n assert.equal(a.total,b.total)\n assert(Math.abs(b.timeValue-a.timeValue-1/3)<1e-9)\n advance(replay)\n assert.deepEqual(replay.results.rows,w.results.rows)\n}\nconsole.log('Pass: isolated fractional whole-order, surviving member shares, exact time-limit tiebreak and clone results')\n"'''))
+          PY
+          cd current
+          node tools/results_test.mjs
+          node tools/rifle_budget_test.mjs
+          node tools/mg_budget_test.mjs
+          git diff --exit-code -- engine data
