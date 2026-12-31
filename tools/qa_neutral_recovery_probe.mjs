@@ -42,7 +42,8 @@ function row(w,p,m,streak){
   eligible++;const since=streak.get(u.id)??w.tick;streak.set(u.id,since)
   if(w.tick-since>=100)longEligible++
  }
- return {tick:w.tick,jobs:groups,resourceAssignments:resources,loads,stock:p.stock.map(Math.round),eligible,longEligible}
+ const wood=workers.filter(u=>u.resource===1&&['gather','return'].includes(u.job)).map(u=>{const a=w.ids[u.source];return {id:u.id,job:u.job,source:u.source,live:!!sourceFor(u,a,1),stock:a?.stock||0,range:a?Math.round(Math.hypot(u.x-a.x,u.y-a.y)*10)/10:null,haul:a?Math.round(Math.hypot(a.x-p.hq.x,a.y-p.hq.y)*10)/10:null,cargo:u.cargo||0,path:u.path?.length||0,move:!!u.move}})
+ return {tick:w.tick,jobs:groups,resourceAssignments:resources,loads,stock:p.stock.map(Math.round),eligible,longEligible,wood}
 }
 for(const [seats,seed,hard] of [[2,151,false],[4,81,true],[12,198,false]]){
  const original=init(seats,seed,hard)
@@ -50,7 +51,7 @@ for(const [seats,seed,hard] of [[2,151,false],[4,81,true],[12,198,false]]){
  const minds=worlds.map(w=>({want:[380,330,220],sources:[[],[],[]],threats:[],rivalLand:()=>false,moved:0}))
  const streaks=worlds.map(()=>new Map()),samples=worlds.map(()=>[]),baselineHuman=worlds.map(w=>crew(w,w.players[0]).map(u=>u.id))
  let damaged=0,loss=0
- for(let t=1;t<=1100;t++){
+ for(let t=1;t<=2400;t++){
   for(let j=0;j<2;j++){
    const w=worlds[j],p=w.players[1],m=minds[j]
    // Keep ordinary workers and their real gather/unload/retry simulation, but
@@ -63,7 +64,7 @@ for(const [seats,seed,hard] of [[2,151,false],[4,81,true],[12,198,false]]){
    }
    if(t%20===1)pulse(w,p,m)
    w.step()
-   if([160,260,360,460,660,860,1100].includes(t))samples[j].push(row(w,p,m,streaks[j]))
+   if([160,660,1100,1500,2000,2400].includes(t))samples[j].push(row(w,p,m,streaks[j]))
    else if(t%20===2&&t>160)row(w,p,m,streaks[j])
    assert(p.stock.every(Number.isFinite)&&p.stock.every(x=>x>=0))
   }
