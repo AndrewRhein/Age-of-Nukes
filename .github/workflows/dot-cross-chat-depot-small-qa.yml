@@ -1,0 +1,73 @@
+name: Exact small-depot timing controls
+on:
+  push:
+    branches: ['dot/qa-dec31-cross-chat-depot-small-controls']
+permissions:
+  contents: read
+jobs:
+  paired_timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 59f008290110860bb68245c658d53549322ae874
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only two reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '59f008290110860bb68245c658d53549322ae874'
+          test "$(git rev-parse HEAD^{tree})" = 'e1051d38bb98a4608a2e5f194df48145f68fca80'
+          test "$(git rev-parse HEAD^)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^1^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '8d31c5a9a6ec026f3683212b6a7596ee9c419b46'
+          test "$(git rev-parse HEAD:tools/cargo_estimate_memo_test.mjs)" = '53e367bb5b12261b0be6e723bb49312427f71d03'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Exact frozen comparison engine
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          mkdir -p /tmp/frozen-baseline
+          git archive HEAD^ engine | tar -x -C /tmp/frozen-baseline
+          test "$(git hash-object /tmp/frozen-baseline/engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+      - name: Actual alternating small-depot baseline A/A and two additional A/B controls
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/frozen-baseline/tools
+          cp tools/city_haul_benchmark.mjs /tmp/frozen-baseline/tools/
+          echo "START prior A/A"
+          AON_HAUL_SMALL=1 timeout 900s node /tmp/frozen-baseline/tools/city_haul_benchmark.mjs /tmp/frozen-baseline/engine
+          echo "START candidate A/A"
+          AON_HAUL_SMALL=1 timeout 900s node tools/city_haul_benchmark.mjs "$PWD/engine"
+          for i in 1 2; do
+            echo "START small AB $i"
+            AON_HAUL_SMALL=1 timeout 900s node tools/city_haul_benchmark.mjs /tmp/frozen-baseline/engine
+          done
