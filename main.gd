@@ -100,6 +100,8 @@ var units={}
 # Local, derived HUD membership; never used for orders, visibility or simulation.
 const HudOwnedRows=preload("res://hud_owned_rows.gd")
 var hud_owned_index=HudOwnedRows.new()
+const ViewportRows=preload("res://viewport_rows.gd")
+var viewport_index=ViewportRows.new()
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
@@ -616,6 +618,7 @@ func receive(p):
   state={}
   visible_squads=null
   hud_owned_index.invalidate()
+  viewport_index.invalidate()
   units.clear()
   units_in_view.clear()
   others=[]
@@ -741,6 +744,7 @@ func receive(p):
   units=fresh
   if hud_owned_index.valid or units.size()>=HudOwnedRows.MIN_VISIBLE:
    hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
+  if viewport_index.valid or viewport_index.blocked:viewport_index.advance(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
   visible_squads=null
   view_dirty=true
   lap("  scenery")
@@ -812,6 +816,7 @@ func restore_resource(id):
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
  hud_owned_index.invalidate()
+ viewport_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
  clear_neutral_selection()
  if correction.restored:
@@ -972,6 +977,7 @@ func jubilant_seats()->Dictionary:
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
+ viewport_index.invalidate()
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+VIEW_OFFSET*190
@@ -1003,6 +1009,9 @@ func on_field(p):
 # Match visibility uses the snapshot position and the viewport. Neither
 # changes between packets while the camera is still.
 func update_units_in_view():
+ if viewport_index.valid and viewport_index.try_update(units,units_in_view,vis.objs,focus,size,zoom,session.get("seat",-1)):
+  view_dirty=false
+  return
  units_in_view.clear()
  # The view is a box in these two screen directions (see screen()).
  var wide:float=(size.x*.5+170*zoom)/(20.*zoom)
@@ -1022,6 +1031,8 @@ func update_units_in_view():
   if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
   if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
+ if units.size()>=ViewportRows.MIN_ROWS:viewport_index.seed(units,units_in_view,known,focus,size,zoom,session.get("seat",-1))
+ elif viewport_index.valid:viewport_index.invalidate()
  view_dirty=false
 
 func adjust_view():
@@ -1405,7 +1416,9 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
- if page!="game":clear_neutral_selection()
+ if page!="game":
+  viewport_index.invalidate()
+  clear_neutral_selection()
  if is_instance_valid(local_playtest_panel) and (page not in ["setup","lobby"] or page=="setup" and local_playtest_panel.shared_mode!=0 or page=="lobby" and (local_playtest_panel.shared_mode==0 or local_playtest_panel.shared_mode==1 and in_room() or local_playtest_panel.shared_mode==2 and not in_room())):close_local_playtest_panel()
  if is_instance_valid(hero_choice_modal) and page not in ["setup","game"] and not shared_hero_setup_allowed():close_hero_choice()
  benchmark_controls.clear()
