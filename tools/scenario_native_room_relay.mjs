@@ -46,7 +46,10 @@ function reply(b){
 }
 const server=createServer(async(req,res)=>{
  let input='';for await(const text of req)input+=text
- let result;try{result=reply(JSON.parse(input))}catch(e){result={error:'Local QA relay assertion: '+e.message}}
+ let result,b;try{b=JSON.parse(input);result=reply(b)}catch(e){result={error:'Local QA relay assertion: '+e.message}}
+ // Explicit test-only delay: relay mutation happens now, but the bridge
+ // response is held so native cancellation exercises stale generation.
+ if(process.argv[3]==='delay-editor-membership'&&['create','join'].includes(b?.op)&&String(b.name).startsWith('Timeout '))await new Promise(r=>setTimeout(r,3500))
  res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result))
 })
 server.listen(0,'127.0.0.1',()=>writeFileSync(process.argv[2],String(server.address().port)))
