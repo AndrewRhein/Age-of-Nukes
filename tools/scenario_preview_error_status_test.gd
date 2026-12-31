@@ -12,7 +12,7 @@ func run():
  await validate(g,e);await button_click(e.version_button);e.version_menu.id_pressed.emit(3);await process_frame
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
  await validate(g,e)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.map_button);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1)
  var p=await validate(g,e)
  check(e.model.v2() and e.model.config.template.kind=="blank","Actual blank V2 draft missing")
@@ -30,7 +30,7 @@ func run():
  check(not locked_actions(e) and not e.host_button.disabled,"Valid two-human scenario not playable/exportable/hostable")
  for viewport in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
   root.size=viewport;g.size=Vector2(viewport);e.arrange();await process_frame;await process_frame
-  await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+  await button_click(e.objects_button);await process_frame
   await choose(option_tooltip(e.sidebar_items,"Placement layer"),1)
   await choose(option_tooltip(e.sidebar_items,"Civilian type"),Draft.CIVILIAN_UNITS.find("worker"))
   await choose(option_tooltip(e.sidebar_items,"Owner"),0)
@@ -43,7 +43,7 @@ func run():
   var error=str(response.error);g.release(id);await process_frame
   check(e.validation_badge.text=="Not validated" and locked_actions(e) and e.status_box.text==error and e.status_box.tooltip_text==error and e.validation_badge.tooltip_text==error,"Actual rejection did not show exact error initially")
   var invalid_doc=e.model.serialized().duplicate(true);var rev=e.model.revision;var history=e.model.past.duplicate(true)
-  await button_click(named_button(e.sidebar_items,"Terrain / nodes"));await process_frame
+  await button_click(e.tabs[0]);await process_frame
   e.set_brush("water");e.brush_size=1
   var sent=g.sent.size()
   await drag(e.map_canvas,base,base)
@@ -73,7 +73,7 @@ func run():
   e.undo();p=await validate(g,e);g.release(stale);await process_frame
   check(p.hash==start_hash and e.model.serialized()==start_doc and e.is_valid() and not locked_actions(e) and not e.host_button.disabled and e.preview_error.is_empty() and error not in e.status_box.text and error not in e.validation_badge.tooltip_text,"Actual undo/repair or stale response did not restore exact valid draft")
  # Accepted import is a new current valid draft, never carries old error.
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  await choose(option_tooltip(e.sidebar_items,"Placement layer"),1)
  await choose(option_tooltip(e.sidebar_items,"Civilian type"),Draft.CIVILIAN_UNITS.find("worker"))
  await choose(option_tooltip(e.sidebar_items,"Owner"),0)
@@ -81,7 +81,7 @@ func run():
  check(not e.preview_error.is_empty(),"Current invalid reason missing before good import")
  e.import_text(good_canonical);var id=e.import_pending;var accepted=await packet(g,id)
  check(accepted.get("ok",false) and e.is_valid() and e.validated.hash==start_hash and e.preview_error.is_empty() and str(rejected.error) not in e.status_box.text,"Good exact import retained old invalid reason")
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  await choose(option_tooltip(e.sidebar_items,"Placement layer"),1)
  await choose(option_tooltip(e.sidebar_items,"Civilian type"),Draft.CIVILIAN_UNITS.find("worker"))
  await choose(option_tooltip(e.sidebar_items,"Owner"),0)
