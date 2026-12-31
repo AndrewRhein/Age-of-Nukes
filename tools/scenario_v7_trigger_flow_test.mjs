@@ -98,3 +98,20 @@ for(const mutate of [
 ]){const x=copy(a.scenarioTriggers);mutate(x);assert(!validScenarioTriggerProgress(x,a.tick,2))}
 assert.deepEqual(checkpoint,immutable)
 console.log('Pass: actual World next-tick activation, ordered conflicts, disabled dwell reset, cooldown+dwell before repeat, finite exhaustion, audience privacy, exact cloned independent/save-resumed World and strict checkpoint rejection')
+// The occurrence log must not claim a dependency fired in the same tick
+// as its prerequisite. Recompute all redundant log/state fields so the
+// forged checkpoint fails specifically on the prior-tick condition.
+const forged=copy(a.scenarioTriggers),followIndex=story.triggers.findIndex(t=>t.id==='follow')
+forged.fired.find(f=>f.id==='follow').tick=7
+forged.messages.find(m=>m.title==='Next tick').tick=7
+forged.flow[followIndex].nextTick=7
+assert(!validScenarioTriggerProgress(forged,a.tick,2),'Prior-tick objective readiness is mandatory for checkpoint occurrences')
+// Existing one-shot scenario outcome remains supported; its trigger IDs
+// follow the same authored occurrence ordering, not an arbitrary saved list.
+const outcomeStory=doc([trigger('one',[start],[{kind:'victory',seat:0}]),trigger('two',[start],[{kind:'victory',seat:0}])])
+const outcomeRoom=scenarioRoom(scenario(outcomeStory),{server:{code:'FLOW-OUTCOME',start:1000},members:[{name:'One'},{name:'Two'}],seat:0})
+const winner=new World(outcomeRoom);winner.step()
+assert.deepEqual(winner.scenarioTriggers.outcome.triggers,['one','two']);assert(validScenarioTriggerProgress(winner.scenarioTriggers,winner.tick,2))
+const wrongOrder=copy(winner.scenarioTriggers);wrongOrder.outcome.triggers.reverse()
+assert(!validScenarioTriggerProgress(wrongOrder,winner.tick,2),'Checkpoint reordered outcome trigger list')
+console.log('Pass: V4 checkpoint enforces prior-tick objective prerequisites and exact authored one-shot outcome order')

@@ -193,7 +193,7 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
    if(!exactKeys(f,['id','tick'])||i===undefined||i<=previousIndex)return false
    previousIndex=i;const t=rows[i],p=state[i]
    if(!p.enabled||p.count>=t.maxFires||stamp<p.nextTick)return false
-   if(t.when.some(c=>c.kind==='start'&&stamp!==1||c.kind==='timer'&&stamp<c.ticks))return false
+   if(t.when.some(c=>c.kind==='start'&&stamp!==1||c.kind==='timer'&&stamp<c.ticks||c.kind==='objectiveComplete'&&!done.has(c.objective)))return false
    p.count++;p.nextTick=stamp+t.cooldownTicks
    if(!Number.isSafeInteger(p.nextTick))return false
    group.push(i)
@@ -215,6 +215,8 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
  if(s.outcome!==null){
   const o=s.outcome,eligible=victories.get(o?.tick)
   if(!exactKeys(o,['winner','tick','triggers'])||!safe(o.tick,1,s.lastTick)||o.tick!==s.lastTick||!(o.winner===-2||safe(o.winner,0,seats-1))||!Array.isArray(o.triggers)||!o.triggers.length||!eligible||new Set(o.triggers).size!==o.triggers.length||o.triggers.some(k=>!eligible.has(k)))return false
+  const ordered=[...eligible];let index=-1
+  for(const id of o.triggers){const next=ordered.indexOf(id);if(next<=index)return false;index=next}
  }
  return rows.every((t,i)=>{
   const h=s.regionHolds[i],p=state[i],inactive=!p.enabled||p.count>=t.maxFires||p.nextTick>s.lastTick
