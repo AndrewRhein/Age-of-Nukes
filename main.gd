@@ -2243,6 +2243,7 @@ var hero_choice_entry:Button
 var shared_hero_entry:Button
 var shared_hero_draft={}
 var shared_hero_pending=false
+var shared_hero_epoch=0 # Native room action scope; not a wire value.
 var shared_hero_pending_scope={}
 var shared_hero_starting=false
 var shared_hero_notice=""
@@ -2329,10 +2330,34 @@ func shared_hero_setup_allowed():
  if not shared_hero_room() or shared_hero_pending or shared_hero_starting:return false
  var id=int(lobby.seat);var players=lobby.room.get("players",[])
  return id>=0 and id<players.size() and (id==0 or not players[id].get("ready",false))
+# Missing acknowledgement is not an explicitly confirmed Random choice.
+func shared_hero_confirmed_draft():
+ if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return false
+ var raw=shared_hero_draft.get("heroModel",-2)
+ return (raw is int or raw is float) and is_finite(float(raw)) and float(raw)==float(int(raw)) and (int(raw)==-1 or not hero_choice_model(int(raw)).is_empty())
 func shared_hero_current_draft():
- if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return -1
- return int(shared_hero_draft.get("heroModel",-1))
+ return int(shared_hero_draft.heroModel) if shared_hero_confirmed_draft() else -1
+
+# Only native enabled-room controls require an explicit acknowledged
+# opening choice. The existing bridge, Ready proof and Random fallback
+# remain unchanged; confirming the portrait never queues Ready/Start.
+func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int):
+ if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
+ var players=lobby.room.get("players",[])
+ if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
+ if action=="start":
+  if seat!=0 or not room_ready() or setup_problem()!="":return
+ elif action=="ready":
+  var ready=args.get("ready")
+  if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
+  if not ready:request(action,args);return
+ else:return
+ if not shared_hero_confirmed_draft():
+  if shared_hero_setup_allowed():open_hero_choice()
+  return
+ request(action,args)
 func reset_shared_hero():
+ shared_hero_epoch+=1
  shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
  if page=="lobby" and is_instance_valid(hero_choice_modal):close_hero_choice()
 func hero_choice_setup_allowed():
@@ -2860,7 +2885,7 @@ func settings_panel():
    shared_hero_entry=button("Choose hero",r.end.x-226,r.position.y+4,112,26,open_hero_choice)
    shared_hero_entry.focus_mode=Control.FOCUS_ALL
    shared_hero_entry.disabled=not shared_hero_setup_allowed()
-   shared_hero_entry.tooltip_text="Starting request: "+str(model.get("name","Random"))+" · confirmed when all seats agree. Duplicate requests resolve by seat order."
+   shared_hero_entry.tooltip_text=("Starting request confirmed locally: "+str(model.get("name","Random"))+" · resolved when all seats agree. Duplicate requests resolve by seat order.") if shared_hero_confirmed_draft() else "Starting request not chosen. Choose a hero or explicitly confirm Random before Ready or Start."
  if handicap_available:
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
@@ -3696,11 +3721,18 @@ func room_ui():
  button("Send",side.end.x-96,talk_y,80,36,talk)
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
+ var shared_opening=shared_hero_room()
+ var needs_opening=shared_opening and not shared_hero_confirmed_draft()
  if id==0:
-  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
+  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("start")
+  var start_hint="Choose a hero or Random first; then click Start Game after your choice is accepted." if needs_opening else "Starts for everyone, with the settings shown here."
+  menu_button("Start Game",size.x-286,by,270,52,start_action,start_hint).disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
-  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}),"Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else "").disabled=shared_hero_pending or shared_hero_starting
+  var ready_args={"ready":not rdy}
+  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("ready",ready_args)
+  var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
+  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
  var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
