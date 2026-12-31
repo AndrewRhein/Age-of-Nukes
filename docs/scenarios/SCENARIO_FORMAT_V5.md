@@ -20,7 +20,7 @@ multiplayer behavior stay unchanged.
 ## Regional trigger document
 
 For a complete portable original V5 example, see
-[tools/scenario_v5_regions_example.json](tools/scenario_v5_regions_example.json).
+[tools/scenario_v5_regions_example.json](../../tools/scenario_v5_regions_example.json).
 The nested trigger value is a version-3 document with these fields:
 
 ```json

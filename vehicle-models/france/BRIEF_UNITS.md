@@ -2,7 +2,7 @@
 
 You make French units for Age of Nukes, a real-time strategy game. The owner asked for French versions of all units and buildings with the exact same feel and method as the US and Russia. Your unit must look as if the same artist made it on the same day as the current models named in your task, seen side by side at game distance.
 
-`$R` = `/home/claude/age-of-nukes/vehicle-models`. The table of roles and starting files is `$R/france/PLAN.md`.
+From the repository root, set `R="$PWD/vehicle-models"`. The original design references are in `$R/france/PLAN.md`.
 
 ## The standard: realistic, not a toy
 - True proportions in metres from the real machine's published dimensions. Guns, missiles, antennas and wheels at real size. Thin things thin.
@@ -11,14 +11,14 @@ You make French units for Age of Nukes, a real-time strategy game. The owner ask
 - Small real detail instead of big simple parts: rails, hatches, handles, cables, tools, vents, straps, bolts in fused rows.
 - French look, the same on every unit so the army reads as one force:
   - Army vehicles and helicopters: `K.camo(['#525c3a','#5b4531','#2b2b25','#525c3a'],{scale:.9,seed:32,color:new THREE.Color(1,1,1)})` for body panels, plain `K.paint('#525c3a')` for small parts. The green is listed twice so it leads, and the white colour keeps the texture as bright as the plain paint. For thin leaning plates copy `slab()` from `02-fr-vbci.js`, because the kit's `frustum()` turns their faces inside out. Copy `drape()` from the end of `06-fr-leclerc.js` (or `wrapCamo()` from `01-fr-vbl.js`), which runs the pattern on from plate to plate.
-  - Air force jets: two close blue-greys. Naval ships (hull and deck helpers, French weapons, radars and an NH90 are ready in `/home/user/work/u-ships/src/`: `fr.js`, `mk.py`, `go.sh`): light cool grey hull and superstructure, dark grey decks, black boot-topping.
+  - Air force jets: two close blue-greys. Naval ships: light cool grey hull and superstructure, dark grey decks, black boot-topping.
   - Soldiers: olive, tan and brown fatigues, helmet with cover, tan or olive vest.
   - Text, if any, in French with correct accents. No national flags or roundels.
 - Glass is `mats.glass` (dark). Tyres and tracks near-black brown with real tread.
 - No flags, roundels, real unit insignia or political symbols. A plain hull number is fine.
 
 ## Files
-- Output: `$R/france/vehicles/<NN>-<id>.js`, the exact name in your task. One `registerVehicle({id, nation:'France', name, role, build(K){...}})` per file. Edit nothing else in the repository.
+- Output: `$R/france/vehicles/<NN>-<id>.js`, the exact name in your task. One `registerVehicle({id, nation:'France', name, role, build(K){...}})` per file.
 - API: read `makeHelpers` and `window.KIT` in `$R/russia/index.html`. +X is the front, +Y up, +Z the right side, metres, ground at y = 0.
 - Read your task's quality references for technique (fused detail, lofted shapes, running gear). Copy helper functions freely. Do not copy a different machine's shape.
 - Ships add `naval:true, draft:<metres>`: model the underwater hull too, simply.
@@ -38,14 +38,8 @@ The game splits a model into moving parts by tags. Set them exactly:
 
 ## Check
 ```
-$R/russia/unit.sh $R/france/vehicles/<NN>-<id>.js --out <your own temp dir> --dist .55
+"$R/russia/unit.sh" "$R/france/vehicles/01-fr-vbl.js" --out "$(mktemp -d)" --dist .55
 ```
-It writes `_hero _front _rear _top _low` PNGs and prints `{parts, floating, size, minY, errors}`. It takes about 3 seconds. Look at every picture with the Read tool. Run it on a reference model too and put both in one sheet: `python3 $R/russia/sheet.py out.png 2 700 a.png b.png`.
+It writes `_hero _front _rear _top _low` PNGs and prints `{parts, floating, size, minY, errors}`. It takes about 3 seconds. Look at every picture at game zoom. Run it on a reference model too and put both in one sheet: `python3 $R/russia/sheet.py out.png 2 700 a.png b.png`.
 
 Done means: `floating` is `[]`, `errors` is `[]`, `minY` is about 0, size within 3% of the real machine, and after two full look-and-fix rounds (stop after three) you would not be able to tell from the sheet which one was made later. A fan should name the machine from the hero view.
-
-## Working rules
-- The machine has 4 cores shared by several builders: run one render at a time.
-- Install nothing. Do not commit, push or touch git. Use your own temp folder, `/home/user/work/<your id>/`.
-- Do not call any `mcp__hearthbot__` tool. If something needs the owner's decision, say so in your report.
-- Finish with 5 lines at most per model: file, parts, size, floating, main features, anything invented or unsure.

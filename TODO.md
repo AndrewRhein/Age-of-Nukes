@@ -83,7 +83,7 @@ Keep these open until verified in the private PC launcher.
 - [x] Build six-segment gates with a lock over existing walls. Preserve ownership, pathfinding, corners, traffic blocks and safe replacement.
 - [x] Make walls wider and taller. Strengthen walls, towers, anti-tank guns and other dedicated defenses.
 - [x] Integrate 32 city styles, broaden narrow apartment models and fit the open runway hangar and taxiing aircraft to the 11 by 3 lot.
-- [x] Evaluate larger airfield lots and full-size runway clearances. Keep 11 by 3; see the README airfield table.
+- [x] Evaluate larger airfield lots and full-size runway clearances. Keep 11 by 3. See the [airfield comparison](docs/checks.md#airfield-size-comparison).
 - [x] Anchor fire to building surfaces, with eventual structural damage.
 - [x] After finishing, go build any unfinished friendly site in sight, site after site, until given another order (Dec 24).
 - [x] A group told to build fields takes one field per worker; extra workers wait beside the plots (Dec 24).

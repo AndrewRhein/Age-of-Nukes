@@ -1,8 +1,6 @@
-# Derived civilian source-claim index (draft verification)
+# Derived civilian source-claim index
 
-Do not merge, publish, or advertise a final timing improvement until the exact
-unchanged `88ba438327df648f58b1fb0012dfd6a609b2d52c` engine comparison and
-native package gates pass. This optimization has no new match setting,
+This historical draft compared the engine with `88ba438327df648f58b1fb0012dfd6a609b2d52c`. Its original verification plan required both engine and native checks before drawing timing conclusions. This optimization has no new match setting,
 persistent entity field, protocol value, scenario version, visual, economy
 rule, combat/weapon changes, or timing threshold.
 

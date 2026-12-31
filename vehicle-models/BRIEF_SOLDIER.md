@@ -26,4 +26,3 @@ Change, so each soldier is clearly a different person and role:
 2. Change uniform/kit/nationality, render.
 3. Build the weapon and the pose, render; fix arm/body intersections.
 4. Two review passes over the five renders plus your own close-ups (copy render.py and use `__view(az, el, __home().dist*0.5)`).
-Then do the second soldier the same way. Finish with a short report for both: file, parts, size, floating, and 2 lines on what you made.

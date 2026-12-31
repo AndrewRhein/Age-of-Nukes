@@ -48,7 +48,7 @@ uses Legacy defaults.
 ## Multiplayer policy (unchanged by local default)
 
 Shared Standard rooms already have a separate, explicitly selected starting-hero
-option and agreed readiness/identity semantics; see [shared ordinary rules](docs/shared-ordinary-rules.md).
+option and agreed readiness/identity semantics; see [shared ordinary rules](../shared-ordinary-rules.md).
 Shared replacement identity choices and default activation require separate
 coordination. The local Standard Solo capability does not activate in online rooms.
 

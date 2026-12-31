@@ -3,10 +3,8 @@
 You are building ONE vehicle model for an RTS unit roster, as a JavaScript file loaded by a shared Three.js (r128) viewer.
 
 ## Files
-- Viewer: `/home/claude/russia/index.html` — DO NOT edit it. Read its `KIT` and `makeHelpers` sections to learn the API.
-- Style reference (the user's approved model): `/home/claude/russia/reference-bradley.html` (an M2 Bradley). Study it for STYLE ONLY: chamfered blocky parts, frustum-shaped sloped armour, segmented skirt panels with grooves and bolts, team-colour stripes, small details. Do NOT copy its code structure or parts list; build your vehicle from scratch around its own real shape.
-- Your output: `/home/claude/russia/vehicles/<file>.js` (exact name given below). Do NOT open other files in `vehicles/` — every vehicle must be built independently so they don't look alike.
-- Render + check: `python3 /home/claude/russia/render.py <id>` → writes `/home/claude/russia/renders/<id>_{hero,front,rear,top,low}.png` and prints JSON `{parts, floating, size, minY, errors}`. Look at the PNGs with the Read tool. Each run takes ~20–40 s (software rendering; other agents run at the same time).
+
+Use the [viewer](index.html) for the kit API and [Bradley](reference-bradley.html) for the original detailing style. Follow the [current model guide](../docs/models.md) for assignments and the [viewer instructions](README.md#checks) to render five views and check for floating parts. Keep each vehicle in its numbered source file.
 
 ## File format
 ```js
@@ -41,4 +39,3 @@ Every single mesh must physically touch or overlap another mesh, through a chain
 2. Add turret / superstructure / mission equipment, render.
 3. Add detail up to the target count, markings, render.
 4. Review all 5 renders critically, fix anything that looks wrong, floating, intersecting badly, or unlike the real vehicle. Do at least two full review passes.
-5. Finish with a short report: file name, final `parts` count vs target, `size`, `floating`, and 1–2 lines on the main features you modelled. Don't paste the code.
