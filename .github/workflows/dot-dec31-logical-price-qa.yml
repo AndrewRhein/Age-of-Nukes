@@ -1,0 +1,239 @@
+name: Exact integrated logical and price QA
+on:
+  push:
+    branches: ['dot/qa-dec31-logical-price-20261231']
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b32ee0d93c413c1f30d082472167678ea59aaeec
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f6a86200994ed8be5ee7cc131df7b8104a663e84
+          path: original
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 207e03ccd9713059c1cdb15954ff1f0827c48517
+          path: price-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_audit.mjs
+            /tools/qa_mg_budget_bridge.mjs
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2116eca55ffbd4ee68cae86b446c7e7123262209
+          path: carrier-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/dot_carrier_save_qa.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and historical save fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'b32ee0d93c413c1f30d082472167678ea59aaeec'
+          test "$(git -C current rev-parse HEAD^{tree})" = '1b7e8ab9543f15d206eeb20b792aef12bbcb51e2'
+          test "$(git -C original rev-parse HEAD)" = 'f6a86200994ed8be5ee7cc131df7b8104a663e84'
+          test "$(git -C price-qa rev-parse HEAD)" = '207e03ccd9713059c1cdb15954ff1f0827c48517'
+          test "$(git -C carrier-qa rev-parse HEAD)" = '2116eca55ffbd4ee68cae86b446c7e7123262209'
+          test "$(node --version)" = 'v22.17.0'
+          cp current/tools/mg_budget_test.mjs original/tools/mg_budget_test.mjs
+          cp price-qa/tools/qa_mg_budget_{audit,bridge}.mjs current/tools/
+          cp carrier-qa/tools/dot_carrier_save_qa.mjs current/tools/
+          cd original
+          node tools/mg_budget_test.mjs prepare-old "$RUNNER_TEMP/old"
+          cd ../current
+          node tools/mg_budget_test.mjs verify-old "$RUNNER_TEMP/old"
+      - name: Actual game formation and fictional paid production/save
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/friendly_formation_yield_test.mjs
+          node tools/formation_test.mjs
+          node tools/carrier_production_test.mjs
+          node tools/dot_carrier_save_qa.mjs
+          node tools/airfields_test.mjs
+          node tools/save_test.mjs
+          node tools/clone_test.mjs
+      - name: Actual current price receipts, population and economy
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/rifle_budget_test.mjs
+          node tools/mg_budget_test.mjs
+          for budget in 1000 1500 2400; do node tools/qa_mg_budget_audit.mjs market "$budget"; done
+          node tools/qa_mg_budget_audit.mjs pop
+          node tools/infantry_squads_test.mjs
+          node tools/infantry_squads_bridge_test.mjs
+          node tools/qa_mg_budget_bridge.mjs
+          node tools/balance_test.mjs
+          node tools/infantry_balance_test.mjs
+          node tools/vehicle_squad_balance_test.mjs
+          node tools/market_test.mjs
+          node tools/market_restock_test.mjs
+      - name: Existing complete local commander regression
+        working-directory: current
+        run: |
+          set -euo pipefail
+          timeout 900s node tools/commander_test.mjs
+          git diff --exit-code
+  peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b32ee0d93c413c1f30d082472167678ea59aaeec
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 207e03ccd9713059c1cdb15954ff1f0827c48517
+          path: price-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_peer.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged isolated local peer fixtures
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'b32ee0d93c413c1f30d082472167678ea59aaeec'
+          test "$(git -C current rev-parse HEAD^{tree})" = '1b7e8ab9543f15d206eeb20b792aef12bbcb51e2'
+          test "$(git -C price-qa rev-parse HEAD)" = '207e03ccd9713059c1cdb15954ff1f0827c48517'
+          test "$(node --version)" = 'v22.17.0'
+          cp price-qa/tools/qa_mg_budget_peer.mjs current/tools/
+      - name: Actual private independent paid peer orders and rejoin
+        working-directory: current
+        run: |
+          set -euo pipefail
+          AON_SCENARIO_CASE=v4-mg-paid-orders node tools/qa_mg_budget_peer.mjs
+          node tools/match_options_test.mjs
+          node tools/match_options_bridge_test.mjs
+          node tools/match_options_peer_test.mjs
+          node tools/shared_rules_test.mjs
+          node tools/shared_rules_peer_test.mjs
+          node tools/vehicle_balance_peer_gate.mjs
+      - name: Existing isolated authored scenario peer gates
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/scenario_multiplayer_qa.mjs
+          for v in 2 3 4 5; do node "tools/scenario_v${v}_peer_gate.mjs"; done
+          git diff --exit-code
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b32ee0d93c413c1f30d082472167678ea59aaeec
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 207e03ccd9713059c1cdb15954ff1f0827c48517
+          path: price-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_guide.gd
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2116eca55ffbd4ee68cae86b446c7e7123262209
+          path: carrier-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/dot_carrier_bridge_qa.mjs
+            /tools/dot_carrier_native_qa.gd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source, test-only fixtures, pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'b32ee0d93c413c1f30d082472167678ea59aaeec'
+          test "$(git -C current rev-parse HEAD^{tree})" = '1b7e8ab9543f15d206eeb20b792aef12bbcb51e2'
+          test "$(git -C price-qa rev-parse HEAD)" = '207e03ccd9713059c1cdb15954ff1f0827c48517'
+          test "$(git -C carrier-qa rev-parse HEAD)" = '2116eca55ffbd4ee68cae86b446c7e7123262209'
+          test "$(node --version)" = 'v22.17.0'
+          cp price-qa/tools/qa_mg_budget_guide.gd current/tools/
+          cp carrier-qa/tools/dot_carrier_bridge_qa.mjs carrier-qa/tools/dot_carrier_native_qa.gd current/tools/
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import complete existing tracked native fixture resources
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual integrated price and carrier guide, paid TCP and Market
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in qa_mg_budget_guide dot_carrier_native_qa carrier_guide_ui_test game_matchup_guide_ui_test guide_inspector_test guide_ui_test research_guide_test market_policy_selection_native_test market_queue_native_test airfield_traffic_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
