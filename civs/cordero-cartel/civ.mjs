@@ -35,7 +35,7 @@ export default {
   {who:'ships',health:-8},
   {who:'planes',damage:-5},
  ],
- perks:{moneyPerBuilding:8,factorySpeed:5},
+ perks:{moneyPerBuilding:4,factorySpeed:5},
  specialUnits:['shahed','kamikaze'],
  // --- names ------------------------------------------------------------------
  names:{
