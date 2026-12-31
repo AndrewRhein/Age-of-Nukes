@@ -199,7 +199,7 @@ func configure_preview(source,nation_keys:Array):
 
 func _fit_preview():
  if not is_instance_valid(catalog_preview) or not is_instance_valid(inspector_frame):return
- catalog_preview.custom_minimum_size.x=88. if inspector_frame.size.x<900. else 118.
+ catalog_preview.custom_minimum_size.x=88. if inspector_frame.size.x<900. else 146.
 
 func sync_catalog_preview(row:Dictionary):
  if not is_instance_valid(catalog_preview):return

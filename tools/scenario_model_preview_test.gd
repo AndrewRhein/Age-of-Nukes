@@ -35,7 +35,8 @@ func bounds(g,e,w,h):
    var b=controls[j]
    if b.is_visible_in_tree():check(not a.get_global_rect().intersects(b.get_global_rect()),"Inspector controls overlap %dx%d: %s / %s"%[w,h,str(a),str(b)])
  var stage=p.catalog_preview.stage
- check(stage.size.x>=60 and stage.size.y>=45 and stage.size.x<=150 and stage.size.y<=135,"Bounded model viewport %s at %dx%d"%[str(stage.size),w,h])
+ check(stage.size.x>=60 and stage.size.y>=45 and stage.size.x<=150 and stage.size.y<=160,"Bounded model viewport %s at %dx%d"%[str(stage.size),w,h])
+ if w>=1600 and h>=900:check(stage.size.x>=135 and stage.size.y>=108,"Desktop model preview too small: "+str(stage.size))
  check(stage.viewport.own_world_3d and stage.viewport.msaa_3d==Viewport.MSAA_DISABLED,"Model preview not isolated/compact")
 func check_model(e,kind,civ,seat):
  var preview=e.object_panel.catalog_preview

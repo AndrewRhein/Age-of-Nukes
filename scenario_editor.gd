@@ -273,6 +273,9 @@ func arrange():
  var sw=clampf(w*.23,292.,340.)
  var mx=sw+30.;var mw=w-mx-14.
  var dock_h=clampf(h*.17,154.,184.)
+ # Give the rotating object inspector a readable desktop preview while
+ # preserving the original narrow/short layout and the main map workspace.
+ if object_workspace_active() and w>=1550. and h>=800.:dock_h=clampf(h*.22,184.,224.)
  var dock_y=h-dock_h
  var nav_w=clampf(w*.17,238.,300.)
  var content_w=w-42.-nav_w
