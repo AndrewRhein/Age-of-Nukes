@@ -76,6 +76,7 @@ func _init(game):g=game;scenario_ui=ScenarioObjectives.new(g);civic=CivicSites.n
 func reset():
  journal.reset()
  scenario_ui.reset()
+ scenario_ui.cue_presenter.reset()
  civic.reset()
  budget.reset()
  idle_assignment.reset()
@@ -113,6 +114,7 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ scenario_ui.cue_presenter.receive(packet,previous)
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or (gift_draw_seat>=0 and gift_draw_seat!=int(g.session.get("seat",-1))):clear_gift_context()
  journal.observe(packet)
  if page==CityJournal.PAGE and (packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or not journal.session_allowed()):toggle(CityJournal.PAGE)
@@ -388,6 +390,7 @@ func gift_button(r,i,resource)->String:
 
 
 func mouse(e):
+ if scenario_ui.cue_presenter.mouse(e):return true
  if civic.mouse(e):return true
  if powerbook_release and e.button_index==MOUSE_BUTTON_LEFT:
   powerbook_release=false
@@ -611,6 +614,7 @@ func draw():
   panel()
   return
  scenario_ui.indicator()
+ scenario_ui.cue_presenter.banner()
  if g.over():
   var banner=g.result_rect()
   var shortcut=Rect2(g.size.x-146,44,132,29)

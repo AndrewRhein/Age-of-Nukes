@@ -96,6 +96,8 @@ const WildlifeInfo=preload("res://wildlife_info.gd")
 const ScoreDisplay=preload("res://score_display.gd")
 var high_contrast_health=false
 var player_scores_visible=true # Local HUD preference, never a match rule.
+var scenario_cue_banners=true # Local presentation only.
+var scenario_cue_links=true # Explicit clicks only, never automatic camera motion.
 var session={}
 var last_wonder=null
 var objective_names={}
@@ -1606,6 +1608,8 @@ func load_profile():
  key_bindings=Hotkeys.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
  player_scores_visible=ScoreDisplay.read(cfg)
+ var cue_banners=cfg.get_value("options","scenario_cue_banners",true);scenario_cue_banners=cue_banners if cue_banners is bool else true
+ var cue_links=cfg.get_value("options","scenario_cue_links",true);scenario_cue_links=cue_links if cue_links is bool else true
  if deck:deck.scores_open=player_scores_visible
  vis.load_models(cfg)
 func save_profile():
@@ -1622,6 +1626,8 @@ func save_profile():
  Hotkeys.write(cfg,key_bindings)
  HealthDisplay.write(cfg,high_contrast_health)
  ScoreDisplay.write(cfg,player_scores_visible)
+ cfg.set_value("options","scenario_cue_banners",scenario_cue_banners)
+ cfg.set_value("options","scenario_cue_links",scenario_cue_links)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
  return cfg.save("user://setup.cfg")
@@ -4344,6 +4350,19 @@ func set_economy_needs(on):
   dash_age=1.
   if state:refresh()
  save_profile()
+
+func set_scenario_cue_preference(key:String,on:bool)->bool:
+ if not key in ["banners","links"]:return false
+ var before=scenario_cue_banners if key=="banners" else scenario_cue_links
+ if before==on:return true
+ if key=="banners":scenario_cue_banners=on
+ else:scenario_cue_links=on
+ var result=save_profile()
+ if result!=OK:
+  if key=="banners":scenario_cue_banners=before
+  else:scenario_cue_links=before
+  return false
+ return true
 
 func set_player_scores_visible(on:bool):
  if player_scores_visible==on:return
