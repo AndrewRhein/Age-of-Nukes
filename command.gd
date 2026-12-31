@@ -821,7 +821,7 @@ func selection_rows():
 func draw_panel():
  layout()
  selection_rows()
- var picked=g.command_ids(g.selected)
+ var picked=g.display_command_prefix(g.selected) if g.has_method("display_command_prefix") else g.command_ids(g.selected)
  var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
  var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0

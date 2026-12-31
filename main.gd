@@ -3784,6 +3784,16 @@ func command_ids(ids):
    tokens.append(token)
  return tokens
 
+# Only the local selection page marker needs the first emitted token.
+# Actual commands still use the complete ordered command_ids stream.
+func display_command_prefix(ids):
+ for id in ids:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var sq=squad_of(u)
+  return [-sq if sq else int(id)]
+ return []
+
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
  # A read-only neutral inspection cannot create an empty order packet.
  if not neutral_selection.is_empty() and selected.is_empty():return

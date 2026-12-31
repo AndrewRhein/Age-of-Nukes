@@ -40,6 +40,15 @@ class Art:
  func plant(_n):pass
  func update(_u,_dt,_clock,_intel):pass
 
+# Existing UI atlas assets only; world rigs remain mocked. The actual
+# civilian native panel draws on its CanvasItem below.
+class PanelArt extends Art:
+ func _init():
+  for k in ["flags","icons","people","town","armor","defense","fighters","fleet","planes","ships","tanks","warships","poses-aviation","poses-layers"]:
+   if ResourceLoader.exists("res://art/"+k+".webp"):textures[k]=load("res://art/"+k+".webp")
+ func model_for(_k,_civ,_seat=-1):return {}
+ func seat_hero(_seat):return {"name":"Civilian fixture","heroModel":-1}
+
 # Capture the actual static chart's ordered CanvasItem operations with the
 # same texture object IDs. The real chart and lens also draw in native nodes.
 class Ink:
@@ -56,6 +65,11 @@ class Ink:
  func draw_set_transform(p,rot=0.,scale=Vector2.ONE):ops.append(["transform",p,rot,scale])
  func draw_multiline_colors(p,c,w):ops.append(["multiline",p,c,w])
  func fingerprint():return var_to_bytes(ops).hex_encode().sha256_text()
+
+class PanelInk extends Ink:
+ func draw_string(font,pos,s,align,w,fs,c):ops.append(["string",font.get_instance_id(),pos,s,align,w,fs,c])
+ func draw_texture_rect_region(tex,rect,source,tint=Color.WHITE,_transpose=false,_clip_uv=true):ops.append(["region",tex.get_instance_id(),rect,source,tint])
+ func draw_dashed_line(a,b,c,w=-1.,dash=2.,aligned=true):ops.append(["dashed",a,b,c,w,dash,aligned])
 
 class NativeChart extends Game:
  var chart_calls=0
@@ -102,9 +116,10 @@ class NativeChart extends Game:
   lens_calls+=1
   if page=="game" and state:on_canvas(lens,deck.draw_lens)
   if capture and page=="game" and state:last_lens_hash=record_lens()
- func setup_fixture(info,news):
-  vis=Art.new()
-  db={"types":{"hq":{"b":true,"category":"Civil"},"home":{"b":true,"category":"Civil"},"worker":{"category":"Civil"}}}
+ func dash_sample():dash_calls+=1
+ func setup_fixture(info,news,panel=false):
+  vis=PanelArt.new() if panel else Art.new()
+  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json")) if panel else {"types":{"hq":{"b":true,"category":"Civil"},"home":{"b":true,"category":"Civil"},"worker":{"category":"Civil"}}}
   add_child(world);add_child(camera)
   var layer=CanvasLayer.new();add_child(layer)
   glass=SubViewport.new();glass.transparent_bg=true;glass.disable_3d=true;glass.gui_disable_input=true
@@ -115,7 +130,7 @@ class NativeChart extends Game:
   for c in [hud,chart,dash,lens,ui]:c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
   deck=Deck.new(self)
   chart.draw.connect(chart_sample)
-  dash.draw.connect(func():dash_calls+=1)
+  dash.draw.connect(dash_sample)
   lens.draw.connect(lens_sample)
   # Production init and snapshot entry points, not a fake dirty flag.
   receive(info.duplicate(true))
@@ -148,6 +163,23 @@ class NativeChart extends Game:
    dash_age=0.;dash.queue_redraw()
    glass.render_target_update_mode=SubViewport.UPDATE_ONCE
   lens.queue_redraw()
+
+class NativePanel extends NativeChart:
+ var full_reference=false
+ var last_panel=[]
+ # The reference feeds the exact original full token stream to the same
+ # native display `.front`. No network order is issued by this test.
+ func display_command_prefix(ids):
+  return command_ids(ids) if full_reference else super.display_command_prefix(ids)
+ func record_panel():
+  var ink=PanelInk.new();var old=deck.h
+  deck.h=ink;deck.draw_panel();deck.h=old
+  return [ink.ops,deck.buttons.duplicate(true),deck.shortcuts.duplicate(true),deck.hover.duplicate(true),deck.selection_tag,deck.roster_page,deck.page,deck.group.duplicate(),deck.producers.duplicate(),deck.squad_totals.duplicate(true),deck.shape]
+ func dash_sample():
+  dash_calls+=1
+  if page=="game" and state:
+   on_canvas(dash,deck.draw_panel)
+   last_panel=record_panel()
 
 var failures=0
 func check(v,why):
@@ -361,11 +393,44 @@ func sample(file):
  g.queue_free()
  await process_frame
 
+func display_prefix_behavior(file):
+ var fixture=JSON.parse_string(FileAccess.get_file_as_string(file))
+ var info=fixture.init.duplicate(true);info.watch=false
+ var g=NativePanel.new();root.add_child(g);g.setup_fixture(info,fixture.news,true);g.mouse=Vector2(-100,-100)
+ if g.deck_due:g.refresh_deck_data();g.deck_due=false
+ var own_ids=g.units.values().filter(func(u):return g.own(u) and u[1]=="worker").map(func(u):return int(u[0]))
+ var foreign=g.units.values().filter(func(u):return not g.own(u)).map(func(u):return int(u[0]))
+ var reverse=own_ids.duplicate();reverse.reverse()
+ var cases=[[],[99999999],foreign.slice(0,3),own_ids,reverse,foreign.slice(0,2)+[99999999]+own_ids+own_ids.slice(0,2)]
+ for ids in cases:
+  check(g.display_command_prefix(ids)==g.command_ids(ids).slice(0,1),"display prefix exact original full token ordering/filter")
+  g.selected=ids.duplicate();g.dash_age=1.
+  var before=g.dash_calls;await frame(g)
+  check(g.dash_calls>before,"actual native civilian panel callback")
+  var current=g.last_panel
+  g.full_reference=true;var original=g.record_panel();g.full_reference=false
+  check(current==original and g.selected==ids,"prefix exact native ordered text/draw/button and selection/page identity")
+ # The stable negative squad token is covered using isolated copies of
+ # actual civilian rows; never modify the live fixture or issue an order.
+ var probe=Game.new();probe.session={"seat":g.session.seat}
+ for id in own_ids.slice(0,3):probe.units[id]=g.units[id].duplicate(true)
+ var a=probe.units[own_ids[0]];var b=probe.units[own_ids[1]]
+ a.resize(maxi(a.size(),37));b.resize(maxi(b.size(),37));a[36]=77;b[36]=77
+ var staged=[99999999,own_ids[1],own_ids[0],own_ids[2],own_ids[1]]
+ check(probe.display_command_prefix(staged)==[-77] and probe.display_command_prefix(staged)==probe.command_ids(staged).slice(0,1),"display squad prefix exact without changing actual dedup stream")
+ for node in [probe.camera,probe.world,probe.hud,probe.chart,probe.dash,probe.lens,probe.ui]:node.free()
+ if is_instance_valid(probe.civ_files):probe.civ_files.free()
+ probe.free()
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.queue_free();await process_frame
+ print("Pass: actual native civilian panel ordered draw/selection and empty/stale/foreign/mixed/reverse/duplicate/squad prefix parity")
+
 func _initialize():call_deferred("run")
 func run():
  var dir=OS.get_environment("AON_MINIMAP_FIXTURE_DIR")
  await sample(dir.path_join("small.json"))
  await sample(dir.path_join("colossal.json"))
+ await display_prefix_behavior(dir.path_join("colossal.json"))
  if failures:quit(1)
  else:
   print("Pass: actual static chart redraw scheduling, ordered geometry, same-tick packet/replay/init/resize/filter/selection/cinematic and unchanged dynamic canvases")
