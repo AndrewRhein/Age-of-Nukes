@@ -1,0 +1,61 @@
+name: Exact neutral civilian recovery audit
+on:
+  push:
+    branches: ['dot/qa-neutral-civilian-recovery-audit-jan01']
+permissions:
+  contents: read
+jobs:
+  neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [depletion,worker,housing-market]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f06de225c35f6c5cdf60916749eac85f31157b56
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_neutral_recovery_probe.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact neutral tests
+        working-directory: current
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f06de225c35f6c5cdf60916749eac85f31157b56
+          test "$(git rev-parse HEAD^{tree})" = aef9dcc9b791b68d96c7e0750f0bb7ef811a33c8
+          test "$(node --version)" = v22.17.0
+          case "$SHARD" in
+            depletion)
+              cp ../qa/tools/qa_neutral_recovery_probe.mjs tools/
+              timeout 1000s node tools/qa_neutral_recovery_probe.mjs
+              ;;
+            worker)
+              for name in ai_civilian_idle_assignment_test ai_civilian_nearest_transfer_test ai_civilian_incoming_cargo_test civilian_recovery_test civilian_haul_reallocation_test civilian_drop_rescue_test; do
+                timeout 360s node "tools/$name.mjs"
+              done
+              ;;
+            housing-market)
+              for name in civilian_housing_rescue_test ai_civilian_berry_transition_test ai_civilian_market_shortfall_test ai_civilian_tax_investment_test civilian_market_repair_queue_test; do
+                timeout 480s node "tools/$name.mjs"
+              done
+              ;;
+          esac
