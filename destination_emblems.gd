@@ -6,6 +6,8 @@ const MIN_SIDE=7.
 const MAX_SIDE=24.
 const CELL_SAMPLES=8
 
+static func number(v)->bool:return v is int or v is float
+
 static func fallback_base(kind:String)->String:
  # Prefer the catalogue leaf rather than a shared custom-pack namespace.
  var s=kind.get_slice(":",kind.get_slice_count(":")-1)
@@ -21,17 +23,21 @@ static func prepare(entities:Array,illustrations:Dictionary)->Array:
  var bare={}
  for item in entities:
   if not item is Dictionary:continue
-  var token=int(item.get("token",0))
-  var kind=str(item.get("kind",""))
+  var value=item.get("token",0)
+  var kind=item.get("kind","")
   var point=item.get("point",[])
+  if not number(value) or not is_finite(float(value)) or float(value)!=floorf(float(value)) or not kind is String:continue
+  var token=int(value)
   if token==0 or seen.has(token) or kind.is_empty():continue
   var at=Vector2.ZERO
   if point is Vector2:at=point
-  elif point is Array and point.size()==2:at=Vector2(float(point[0]),float(point[1]))
+  elif point is Array and point.size()==2 and number(point[0]) and number(point[1]):at=Vector2(float(point[0]),float(point[1]))
   else:continue
   if not is_finite(at.x) or not is_finite(at.y):continue
   seen[token]=true
-  var e={"token":token,"kind":kind,"point":at,"count":maxi(1,int(item.get("count",1))),"texture":null,"region":Rect2(),"tag":""}
+  var count=item.get("count",1)
+  if not number(count) or not is_finite(float(count)):count=1
+  var e={"token":token,"kind":kind,"point":at,"count":maxi(1,int(count)),"texture":null,"region":Rect2(),"tag":""}
   var art=illustrations.get(kind,[])
   if art is Array and art.size()>=2 and art[0] is Texture2D and art[1] is Rect2 and art[1].has_area():
    e.texture=art[0]
@@ -105,24 +111,32 @@ static func draw(canvas:CanvasItem,prepared:Array,project:Callable,bounds:Rect2,
  var placed=layout(prepared,project,bounds,zoom)
  if placed.is_empty():return 0
  var style=square(tint,alpha)
+ # Separate backing and atlas passes: keep existing texture draws contiguous
+ # rather than switching between a style box and texture for every actor.
+ for p in placed:
+  var side=p.side
+  canvas.draw_style_box(style,Rect2(p.center-Vector2.ONE*side*.5,Vector2.ONE*side))
+ for p in placed:
+  var e=p.entry
+  if not e.texture:continue
+  var side=p.side
+  var rect=Rect2(p.center-Vector2.ONE*side*.5,Vector2.ONE*side)
+  var inset=clampf(side*.1,1.,2.)
+  canvas.draw_texture_rect_region(e.texture,rect.grow(-inset),e.region,Color(1.,1.,1.,alpha))
  for p in placed:
   var e=p.entry
   var side=p.side
   var rect=Rect2(p.center-Vector2.ONE*side*.5,Vector2.ONE*side)
-  canvas.draw_style_box(style,rect)
-  if e.texture:
-   var inset=clampf(side*.1,1.,2.)
-   canvas.draw_texture_rect_region(e.texture,rect.grow(-inset),e.region,Color(1.,1.,1.,alpha))
-  else:
+  if not e.texture:
    var label=str(e.tag)
    var font_size=clampi(floori((side-2.)/maxf(1.,label.length()*.66)),5,11)
    canvas.draw_string(FONT,Vector2(rect.position.x,p.center.y+font_size*.34),label,HORIZONTAL_ALIGNMENT_CENTER,side,font_size,Color("f4ecda",alpha))
   # A squad has one destination emblem. At readable sizes its member count
   # is simply a compact existing-font badge, never additional unit markers.
   if e.count>1 and side>=18.:
-   var number=str(e.count)
-   var width=maxf(7.,number.length()*5.+2.)
+   var label=str(e.count)
+   var width=maxf(7.,label.length()*5.+2.)
    var chip=Rect2(rect.end-Vector2(width,9.),Vector2(width,9.))
    canvas.draw_rect(chip,Color("10191d",alpha*.95))
-   canvas.draw_string(FONT,chip.position+Vector2(0,7.),number,HORIZONTAL_ALIGNMENT_CENTER,width,8,Color("f4ecda",alpha))
+   canvas.draw_string(FONT,chip.position+Vector2(0,7.),label,HORIZONTAL_ALIGNMENT_CENTER,width,8,Color("f4ecda",alpha))
  return placed.size()
