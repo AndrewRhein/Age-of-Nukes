@@ -67,7 +67,11 @@ func test():
      var sheet=vis.textures.get(look.texture)
      if not sheet or sheet.get_width()*int(model.poses)!=sheet.get_height()*int(model.dirs):return fail(78,"%s %s has a bad sheet"%[nation,k])
     if model.poses!=base.poses or model.clips!=base.clips:return fail(79,"%s %s moves differently"%[nation,k])
-   if (model.tip==null)!=(base.tip==null) and not k in ["sam"]:return fail(80,"%s %s fires from nowhere"%[nation,k])
+   # Custom building sheets use defense_tip instead of a 3D barrel.
+   # Verify the actual socket in the live rig below.
+   if custom and d.get("b",false) and model.get("flat",false) and base.tip!=null:
+    if vis.defense_tip({"tile":model,"frame":0},k)==null:return fail(80,"%s %s lacks a flat firing point"%[nation,k])
+   elif (model.tip==null)!=(base.tip==null) and not k in ["sam"]:return fail(80,"%s %s fires from nowhere"%[nation,k])
   # Exercise each original model and its height maps beside the default.
   # unit_models_test.gd covers which ones are chosen in a match.
   vis.studying=true
@@ -111,6 +115,10 @@ func test():
      if tops!=vis.textures[rig.model.get("tops","tops")]:return fail(82,k+" reads another nation's height maps")
     var at=vis.muzzle({"k":k,"from":id,"x":u[3],"y":u[4],"angle":.9,"seat":seat})
     if not at.is_finite():return fail(83,k+" has no muzzle")
+    if seat==0 and custom and own.has(k) and d.get("b",false) and rig.model.get("flat",false) and vis.db.catalog[k].tip!=null:
+     var socket=vis.defense_tip(rig,k)
+     if socket==null or socket.y<=0 or not at.is_equal_approx(rig.root.position+socket):
+      return fail(83,"%s %s did not fire from its flat defense socket"%[nation,k])
     vis.retire({"from":id,"t":10,"seat":seat,"k":k})
    vis.advance_remains(14)
    vis.advance_remains(70)
