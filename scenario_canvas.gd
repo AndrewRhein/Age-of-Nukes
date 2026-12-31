@@ -54,6 +54,9 @@ var world_values={}
 var pending_image:Image
 var pending_texture:ImageTexture
 var latest_world_packet={}
+# Accepted local neutral opening poses are also available without a 3D source.
+var relocation_visual_hash=""
+var relocation_visual_rows=[]
 var latest_world_bytes=PackedByteArray()
 var overhead_signature=[]
 var mask_signature=[]
@@ -224,6 +227,13 @@ func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
  authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
+ relocation_visual_hash=str(packet.get("hash",""));relocation_visual_rows=[]
+ var relocation_visual=packet.get("editorVisual",{})
+ if editor.has_method("relocation_eligible") and relocation_visual is Dictionary and relocation_visual.get("objects") is Array:
+  for row in relocation_visual.objects:
+   if not row is Array or row.size()!=9:continue
+   var kind=str(row[1]);var layer="site" if editor.g.db.types.get(kind,{}).get("b",false) else "unit"
+   if kind=="hq" or editor.relocation_eligible(layer,kind):relocation_visual_rows.append(row)
  var edge=int(packet.n)
  var next_overhead=[edge,raw,nodes,oil_fields]
  if base_texture==null or overhead_signature!=next_overhead:
@@ -525,14 +535,12 @@ func relocation_pick(tile:Vector2i)->Dictionary:
  if not best.is_empty():return best
  # Generated opening data is inspect-only and never a movable identity.
  # Exact current visual rows are local preview metadata, not durable IDs.
- var data=latest_world_packet.get("editorVisual",{})
- if not data is Dictionary or latest_world_packet.get("hash","")!=editor.validated.hash:return {}
+ if relocation_visual_hash!=editor.validated.hash:return {}
  var authored_visual={}
  for row in authored_sites+authored_units:
   if row is Array and row.size()>=6:
    authored_visual[relocation_visual_key(row[1],row[0],Vector2(row[4],row[5]))]=true
- for row in data.get("objects",[]):
-  if not row is Array or row.size()!=9:continue
+ for row in relocation_visual_rows:
   var kind=str(row[1]);var layer="site" if editor.g.db.types.get(kind,{}).get("b",false) else "unit"
   if kind!="hq" and not editor.relocation_eligible(layer,kind):continue
   var center=Vector2(row[3],row[4])

@@ -146,7 +146,24 @@ func actual_move_case(g,e,v,rendered,full):
   await move_hit(e,Vector2i(68,70))
   expect_unchanged(e,frozen,prior,"Cancel from V2 must not stamp a legacy placement until explicit Place")
   check(not e.can_click_map(),"Cancelled V2 movement left an implicit placement tool armed")
+  await visible_click(e,e.v2_place_button)
+  check(e.can_click_map(),"Explicit V2 Place failed to re-arm existing placement")
+  await move_hit(e,Vector2i(68,70))
+  var placement=await validate(g,e)
+  check(placement.get("ok",false) and placement.hash!=next.hash and e.model.past.size()==prior.size()+1,"Explicit native V2 legacy Place no longer authors one item")
+  await button_click(e.undo_button);var restore=await validate(g,e)
+  check(restore.hash==next.hash,"Undo after explicit legacy Place failed exact moved hash")
  if full:
+  # A different authored owner must not be implicitly replaced by the
+  # currently selected placement palette owner.
+  var current_palette=e.asset_seat
+  var other=await select_authored(e,Vector2i(142,145),"unit")
+  check(not other.is_empty() and int(other.row[0])==1,"Actual second-owner authored worker not selectable")
+  var second=await move_target(g,e,Vector2i(125,130))
+  if not second.get("ok",false):check(false,"Actual second-owner worker move rejected: "+str(second.get("error","")));return
+  if not await until(func():return e.is_valid() and e.validated.hash==second.hash and e.move_request==0,"Second-owner exact native relocation"):return
+  check(e.asset_seat==current_palette and Move.matches(JSON.parse_string(next.canonical),JSON.parse_string(second.canonical),other,Vector2i(125,130)),"Native relocation changed actual owner or selected palette")
+  next=second
   # Read-only generated opening from actual authority pose; never a durable ID.
   var generated=[]
   for row in next.editorVisual.objects:
