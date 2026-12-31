@@ -1,0 +1,37 @@
+name: Dot actual repeated same civilian route peer repair
+on:
+  push:
+    branches: ['dot/qa-freight-same-route-peer4-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '23bf9d461f4c9d36f4f95e52c4a22478da4fe818'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '3ce817c42da70a13809489d2f646e56f8410e71f'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual paid same route freight reissue
+        run: |
+          AON_SCENARIO_CASE=civilian-same-route-peer node tools/dot_freight_same_route_peer_qa.mjs
