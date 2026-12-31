@@ -60,6 +60,8 @@ func run():
  var tank=Emblems.glyph_image("tank")
  if tank:
   check(tank.get_pixel(32,109).a<.05 and tank.get_pixel(72,78).a>.95,"Tank negative-space track wheels/solid hull missing")
+ var mortar=Emblems.glyph_image("mortar")
+ if mortar:check(mortar.get_pixel(92,29).a<.05,"Mortar abstract open-ended negative space missing")
  check(classes.size()>=55,"Stock catalogue coverage unexpectedly small")
  var catalogue=[]
  for i in classes.size():catalogue.append(item(8000+i,classes[i],25+i%10*35,25+floori(i/10.)*35))

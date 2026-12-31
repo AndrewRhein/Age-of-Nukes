@@ -203,7 +203,7 @@ static func glyph(kind:String)->String:
   "worker":return worker_sign()
   "rifle":return human()
   "mg":return path("M5 22 Q5 18 9 18 H19 L23 15 H40 Q45 15 45 20 V28 H34 L31 34 H24 L22 28 H9 Q5 28 5 24Z")+round_box(42,20,19,5,2.5)+path("M26 29 H33 L34 35 Q34 39 30 39 H27 L25 33Z")+line("M30 34 L17 54 M30 34 L44 54",6)
-  "mortar":return line("M25 46 L39 10",11)+path("M10 50 Q10 43 32 43 Q54 43 54 50 Q54 56 32 56 Q10 56 10 50Z")
+  "mortar":return cut("M21 45 L34 10 Q36 5 41 7 L45 9 Q49 11 47 15 L35 46Z"+hole(41,13,3))+line("M29 31 L17 46",5.5)+path("M10 51 Q10 45 17 45 H47 Q54 45 54 51 V55 H10Z")
   "rocket":return group(human(),"translate(-4 7) scale(.72)")+path("M38 18 L59 30 Q62 32 59 34 L38 46 V37 H30 V27 H38Z")
   "manpad":return group(human(),"translate(-4 7) scale(.72)")+path("M42 5 L58 25 H49 V44 H36 V25 H27Z")
   "sniper":return group(human(),"translate(-3 8) scale(.72)")+path("M48 7 L61 22 L48 37 L35 22Z")
