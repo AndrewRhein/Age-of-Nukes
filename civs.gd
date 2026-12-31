@@ -122,38 +122,54 @@ static func plain(texture):
  image.clear_mipmaps()
  return image
 
-# Looks for new civs without holding up the game. Until every file of a new list
-# is here and whole, the old list stays in force.
+# Looks for new civs without holding up the game. Each civ counts as soon as its
+# file is here and whole, so closing the game early or one bad file costs only
+# the civs that are still missing. The next start asks for those again.
 func fetch():
  if not baked().is_empty():return
  DirAccess.make_dir_recursive_absolute(FOLDER)
  var source=OS.get_environment("AGE_OF_NUKES_CIV_SOURCE") if OS.has_environment("AGE_OF_NUKES_CIV_SOURCE") else SOURCE
  var got=await ask(source+"index.json","")
- if got==null:return
+ if got==null:
+  if not read(INDEX) is Array:note="Custom civs could not be downloaded. Check the connection and restart."
+  return
  var index=JSON.parse_string(got.get_string_from_utf8())
  if not index is Array or index.size()>200:return
- var old=read(INDEX)
+ var before=read(INDEX)
+ var old=before if before is Array else []
  var missing=[]
  for civ in index:
   if not civ is Dictionary or not valid(civ.get("file","")) or not str(civ.get("sha256","")).begins_with(str(civ.file).get_slice(".",1)):return
   if not FileAccess.file_exists(FOLDER+str(civ.file)):missing.append(civ)
- if missing.is_empty() and JSON.stringify(old)==JSON.stringify(index):return
+ keep(index,old)
+ var failed=0
  for i in missing.size():
   var civ=missing[i]
   note="Getting new civs: %s   (%d of %d)"%[str(civ.get("name","")),i+1,missing.size()]
   var part=FOLDER+str(civ.file)+".part"
-  if await ask(source+str(civ.file),part)==null or FileAccess.get_sha256(part)!=str(civ.sha256):
+  if await ask(source+str(civ.file),part)==null or FileAccess.get_sha256(part)!=str(civ.sha256) or DirAccess.rename_absolute(part,FOLDER+str(civ.file))!=OK:
    DirAccess.remove_absolute(part)
-   note=""
-   return
-  DirAccess.rename_absolute(part,FOLDER+str(civ.file))
- var out=FileAccess.open(INDEX,FileAccess.WRITE)
- out.store_string(JSON.stringify(index))
- out.close()
- note=""
- if told:return
+   failed+=1
+   continue
+  keep(index,old)
+ note="Some custom civs could not be downloaded. Restart the game to try again." if failed else ""
+ if told or JSON.stringify(read(INDEX))==JSON.stringify(before):return
  told=true
  fresh.emit()
+# Writes the list of the civs that are here. One whose new file is still missing
+# stays in its old version.
+static func keep(index,old):
+ var list=[]
+ for civ in index:
+  if FileAccess.file_exists(FOLDER+str(civ.file)):list.append(civ)
+  else:
+   for was in old:
+    if was is Dictionary and str(was.get("file","")).get_slice(".",0)==str(civ.file).get_slice(".",0) and FileAccess.file_exists(FOLDER+str(was.file)):list.append(was)
+ if list.is_empty() and not index.is_empty() or JSON.stringify(read(INDEX))==JSON.stringify(list):return
+ var out=FileAccess.open(INDEX,FileAccess.WRITE)
+ if out==null:return
+ out.store_string(JSON.stringify(list))
+ out.close()
 func ask(url,file):
  var web=HTTPRequest.new()
  web.use_threads=true
