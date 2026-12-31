@@ -161,7 +161,7 @@ registerVehicle({
   const glassM = M(0x3a5e6c, sm({roughness:0.15}));
   const team = mats.team;
   const buff = paint(0xcfa468, sm({roughness:0.82})), buffD = paint(0x946f42, sm()), buffL = paint(0xd8b078, sm()), white = paint(0xe9e6da, sm({roughness:0.85})), whiteD = paint(0xc9c5b6, sm()), brass = M(0x9a8146, sm({roughness:0.4, metalness:0.4}));
-  const epG = paint(0x2f4a35, sm()), epR = paint(0x7d2b24, sm()), hair = paint(0x6b4526, sm({roughness:0.95})), hairD = paint(0x51341e, sm({roughness:0.95})), lip = M(0x8f5648, sm());
+  const epG = paint(0x2f4a35, sm()), epR = paint(0x7d2b24, sm()), hair = paint(0x5f4128, sm({roughness:0.95})), hairD = paint(0x483020, sm({roughness:0.95})), lip = M(0x8f5648, sm());
   const wood = paint(0x8a6a40, sm()), woodD = paint(0x5f472b, sm()), steelF = M(0x4a4e50, {roughness:0.5, metalness:0.35}), edgeM = M(0xb9bdbd, {roughness:0.3, metalness:0.5});
 
   // ---------- geometry helpers ----------
