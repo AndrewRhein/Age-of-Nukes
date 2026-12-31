@@ -10,6 +10,8 @@ const MIN_COOLDOWN=100
 const MAX_EXECUTED_EFFECTS=256
 const MAX_REGIONS=16
 const MAX_COUNTERS=16
+const MIN_CUE_TICKS=10
+const MAX_CUE_TICKS=300
 const COUNTER_MAGNITUDE=1000000
 const COUNTER_OPERATORS=["eq","gte","lte"]
 const COUNTER_WRITES=["setCounter","addCounter"]
@@ -68,6 +70,7 @@ static func effect(kind:String,objective_id:String="",trigger_id:String="",count
   "grant":return {"kind":"grant","seat":0,"resource":"food","amount":100}
   "victory":return {"kind":"victory","seat":0}
   "setTriggerEnabled":return {"kind":"setTriggerEnabled","trigger":trigger_id,"enabled":true}
+  "showCue":return {"kind":"showCue","audience":"all","title":"Tutorial cue","text":"A new chapter begins.","durationTicks":50,"region":null}
   "setCounter":return {"kind":"setCounter","counter":counter_id,"value":0}
   "addCounter":return {"kind":"addCounter","counter":counter_id,"delta":1}
  return effect("message")
@@ -112,6 +115,7 @@ static func summary(entry:Dictionary,doc:Dictionary)->String:
   "grant":return "Grant %d %s to %s (authored gift)"%[int(entry.get("amount",0)),str(entry.get("resource","")).capitalize(),human_audience(entry.get("seat",0))]
   "victory":return "Declare scenario victory for "+human_audience(entry.get("seat",0))
   "setTriggerEnabled":return ("Enable: " if entry.get("enabled",false) else "Disable: ")+trigger_label(doc,str(entry.get("trigger","")))+" · next tick"
+  "showCue":return "Cue to "+human_audience(entry.get("audience","all"))+": "+str(entry.get("title",""))+" · %.1fs"%[float(entry.get("durationTicks",0))/10.]+(" · "+region_label(doc,str(entry.region)) if entry.get("region")!=null else "")
   "counterCompare":return counter_label(doc,str(entry.get("counter","")))+" "+str({"eq":"equals","gte":"at least","lte":"at most"}.get(entry.get("operator"),"?"))+" "+str(int(entry.get("value",0)))
   "setCounter":return "Set "+counter_label(doc,str(entry.get("counter","")))+" to "+str(int(entry.get("value",0)))
   "addCounter":return "Add "+str(int(entry.get("delta",0)))+" to "+counter_label(doc,str(entry.get("counter","")))+" · clamp"
@@ -272,8 +276,13 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0,allow_flo
   for j in mini(effects.size(),MAX_ROWS+1):
    var e=effects[j];var path=at+", effect %d"%(j+1);total+=1
    if not e is Dictionary:errors.append(path+": expected an object");continue
-   if flow and (max_fires>1 or counter_related) and not e.get("kind") in (["message","complete","setTriggerEnabled"]+COUNTER_WRITES):errors.append(path+": counter-related effects must remain neutral" if counter_related else path+": repeat effects are limited to messages, objective completion and named activation")
+   if flow and (max_fires>1 or counter_related) and not e.get("kind") in (["message","complete","setTriggerEnabled","showCue"]+COUNTER_WRITES):errors.append(path+": counter-related effects must remain neutral" if counter_related else path+": repeat effects are limited to messages, objective completion and named activation")
    match e.get("kind"):
+    "showCue":
+     if not flow:errors.append(path+": tutorial cues require V4 named flow");continue
+     _fields(e,["kind","audience","title","text","durationTicks","region"],[],path,errors);_audience(e.get("audience"),seat_count,path+" audience",errors);_text(e.get("title"),48,path+" title",errors);_text(e.get("text"),160,path+" message",errors)
+     _integer(e.get("durationTicks"),MIN_CUE_TICKS,MAX_CUE_TICKS,path+" duration",errors)
+     if e.get("region")!=null and (not valid_id(e.get("region")) or not region_ids.has(e.get("region"))):errors.append(path+": unknown named region")
     "message":
      _fields(e,["kind","audience","title","text"],[],path,errors);_audience(e.get("audience"),seat_count,path+" audience",errors);_text(e.get("title"),48,path+" title",errors);_text(e.get("text"),160,path+" message",errors)
     "complete":

@@ -404,7 +404,7 @@ export function applyScenario(input,expectedHash,rawOps){
     if(regional&&c.kind==='civilianRegion'&&c.region===from)c.region=to
     else if(!regional&&c.kind==='objectiveComplete'&&c.objective===from)c.objective=to
    }
-   if(!regional)for(const e of tr.effects)if(e.kind==='complete'&&e.objective===from)e.objective=to
+   for(const e of tr.effects){if(regional&&e.kind==='showCue'&&e.region===from)e.region=to;else if(!regional&&e.kind==='complete'&&e.objective===from)e.objective=to}
   }
   storeTriggers(doc)
  }
