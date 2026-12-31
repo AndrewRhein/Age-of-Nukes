@@ -90,6 +90,7 @@ try{
   assert.equal(native.status,0,'Native research guide availability verification '+viewport)
   assert(!/(^ERROR:|SCRIPT ERROR|Message queue out of memory)/m.test(native.stdout+native.stderr),'Native diagnostic error '+viewport)
  }
+ console.log('Pass: actual paid/native research guide all three independent viewport processes')
 }finally{
  clearTimeout(kill)
  child.kill()

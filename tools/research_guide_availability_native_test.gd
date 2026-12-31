@@ -223,21 +223,22 @@ func run():
   await inspect_precision(guide,res,"lobby static planning",false,false)
   key(KEY_ESCAPE);await settle()
   check(not is_instance_valid(g.guide) and g.sent.is_empty(),"Lobby close sent packet")
+  # Keep the real F2 panel open while successive actual World snapshots
+  # arrive, as in a live match. All phase/card checks remain identical.
+  setup_actual(g,f,f.before)
+  guide=await open_match(g)
+  check(is_instance_valid(guide) and guide.match_tree,"Actual F2 match guide missing")
+  if not is_instance_valid(guide):continue
   for name in ["before","queued","after"]:
-   setup_actual(g,f,f[name])
-   guide=await open_match(g)
-   check(is_instance_valid(guide) and guide.match_tree,"Actual F2 match guide missing")
-   if not is_instance_valid(guide):continue
+   if name!="before":
+    setup_actual(g,f,f[name]);guide.sync_live();await settle()
    await inspect_precision(guide,res,"F2 actual "+name,true,name!="after")
    await inspect_rotation(guide,res,name)
    if name=="after":
     await display_controls(g,guide,f,res)
     await inspect_detailed(g,guide,res)
-   else:
-    key(KEY_ESCAPE);await settle()
-    check(not g.deck.tree_open and not is_instance_valid(g.guide),"F2 close failed")
    check(g.sent.is_empty(),"Actual guide generated unexpected packet")
- print("Pass: actual paid prerequisite completes and F2 Unlocked/current affordability matches detailed Research at three native resolutions, static lobby, dynamic quote/stock controls and no orders") if not failures else printerr(failures," guide availability failures")
+ print("Pass: actual paid prerequisite completes and F2 Unlocked/current affordability matches detailed Research at native viewport(s) "+str(sizes)+", static lobby, dynamic quote/stock controls and no orders") if not failures else printerr(failures," guide availability failures")
  g.queue_free();await process_frame
  quit(1 if failures else 0)
 func pressed_f2():
