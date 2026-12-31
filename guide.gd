@@ -863,6 +863,7 @@ func refresh_details():
   if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
  field("cost",cost_text)
  var stats=[("Time (order)" if squad>1 else "Time")+"  ·  "+str(d.get("time",0))+" game s"]
+ if k in ["home","flats"]:stats.append("Housing capacity  ·  "+str(int(d.capacity)))
  if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
  if squad>1:stats.append("Squad members  ·  "+str(squad))
  for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"]]:
@@ -881,6 +882,8 @@ func refresh_details():
   if req and db.types.has(req):needs.append("Requires · "+title(req))
  field("requires","\n".join(needs) if needs else "")
  var desc=str(d.get("desc",""))
+ if k in ["home","flats"]:
+  desc="Base Money/min before bonuses · %d\nActual city income also depends on national modifiers and commercial support."%(30 if k=="home" else 90)
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)
