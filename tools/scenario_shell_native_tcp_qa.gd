@@ -33,7 +33,7 @@ func run():
  var e=g.scenario_editor
  if not is_instance_valid(e):g.queue_free();quit(1);return
  var p=await validate(g,e);var canvas=e.map_canvas
- check(e.workspace_buttons.map(func(b):return b.text)==["Map","Terrain","Players","Objects","Match rules","Tools","Objectives & triggers","Rooms"],"actual full-width supported workspace modes")
+ check(e.workspace_buttons.map(func(b):return b.text)==["Map","Terrain","Players","Teams","Objects","Match rules","Tools","Objectives & triggers","Rooms"],"actual full-width supported workspace modes")
  check(e.objects_button.disabled and e.trigger_button.disabled and e.navigation.visible and e.navigation.current,"V1 unavailable modes and default validated minimap")
  safe_layout(e,Vector2(1024,600))
  await button_click(e.map_button);await process_frame
