@@ -27,7 +27,35 @@ static func style(info,local_surface="auto"):
 # Setup thumbnails have only four material colors. Fill contiguous spans
 # instead of allocating a Color and calling set_pixel for each tile.
 # The old RGBA8 palette and tile thresholds remain byte-for-byte identical.
-static func preview(raw:PackedByteArray,n:int,paint)->Image:
+# R8 codes 0=map/local default; 1–4=the exact four installed appearances.
+const AUTHORED=["grass","dead_grass","desert","snow"]
+static func surface_mask(info,n):
+ var encoded=info.get("surfaceMask","")
+ if not encoded is String or encoded.length()>ceili(n*n*4./3.)+4:return PackedByteArray()
+ var bytes=Marshalls.base64_to_raw(encoded)
+ if bytes.size()!=n*n:return PackedByteArray()
+ var count=0
+ for i in 5:count+=bytes.count(i)
+ return bytes if count==bytes.size() else PackedByteArray()
+static func valid_surface_packet(packet,doc,n):
+ if int(doc.get("version",1))<6:return not doc.has("surfaces") and not packet.has("surfaceMask")
+ var runs=doc.get("surfaces")
+ if not runs is Array:return false
+ if runs.is_empty():return not packet.has("surfaceMask")
+ var bytes=surface_mask(packet,n)
+ if bytes.size()!=n*n:return false
+ var expected=PackedByteArray();expected.resize(n*n)
+ for row in runs:
+  if not row is Array or row.size()!=4:return false
+  var x=int(row[0]);var y=int(row[1]);var length=int(row[2]);var code=AUTHORED.find(row[3])+1
+  if x<0 or y<0 or y>=n or length<1 or x+length>n or code<=0:return false
+  for i in range(x+y*n,x+y*n+length):expected[i]=code
+ return expected==bytes
+static func appearance_color(code,shore=false):
+ if code<1 or code>AUTHORED.size():return Color.TRANSPARENT
+ var value=PAINT[AUTHORED[code-1]]
+ return Color(value[2] if shore else value[1])
+static func preview(raw:PackedByteArray,n:int,paint,appearance=PackedByteArray())->Image:
  if n<=0 or raw.size()!=n*n:return null
  var image=Image.create_empty(n,n,false,Image.FORMAT_RGBA8)
  var colors=[Color("0b2f49"),Color("15506a"),paint[2],paint[1]]
@@ -45,6 +73,9 @@ static func preview(raw:PackedByteArray,n:int,paint)->Image:
     first=x
     previous=next
   image.fill_rect(Rect2i(first,y,n-first,1),colors[previous])
+ if appearance.size()==n*n:
+  for i in raw.size():
+   if raw[i]>=128 and appearance[i]>0:image.set_pixel(i%n,i/n,appearance_color(appearance[i],raw[i]<=150))
  return image
 
 # The same existing cliff tint marks actual collision cells in the setup
@@ -58,7 +89,7 @@ static func cliff_marks(image,runs):
 # Match the world surface without generating a second noise field or
 # reading the hills texture back from the GPU. Forest stores these colors
 # underneath trees so clearing a tree restores the exact terrain.
-static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray):
+static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray,appearance=PackedByteArray()):
  var water=PackedColorArray()
  for depth in 128:
   var blue=Color("092741").lerp(Color("175677"),smoothstep(0.,90.,depth))
@@ -69,6 +100,7 @@ static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray):
    var i=y*n+x
    var tile=raw[i]
    var color:Color=water[tile] if tile<128 else paint[2] if tile<=150 else paint[1]
+   if tile>=128 and appearance.size()==n*n and appearance[i]>0:color=appearance_color(appearance[i],tile<=150)
    # Keep the map perimeter flat where the slope samples are clamped.
    if tile>150 and x>0 and y>0 and x<n-1 and y<n-1:
     var light=1.+(relief[2*i]-128)*.0008+(relief[2*i+1]-128)*.00045

@@ -12,11 +12,13 @@ uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 // before the guard, with pre-fold gradients to avoid bright seams at turns.
 uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
+uniform bool has_authored_surface=false;
+uniform sampler2D authored_surface:filter_nearest,repeat_disable;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
  return textureGrad(materials,.5*quadrant+.018+.464*folded,dFdx(q)*.464,dFdy(q)*.464).rgb;
 }
-vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
+vec3 soil(vec2 p,vec2 relief,float grain,int local_climate,out vec3 beach){
  // World locked. Long folds, broken margins and grit use unrelated scales.
  vec2 drift=texture(ground,p/57.).rg-vec2(.46,.48);
  float patchiness=texture(ground,p/19.+.07*drift).g-.48;
@@ -27,14 +29,14 @@ vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
  beach=vec3(.836,.729,.501)+fleck*.79;
  float wear=patchiness*.88+drift.y*.84+relief.y*.66+grain*.27;
  vec3 col;
- if(climate==2){
+ if(local_climate==2){
   float dune=.5+.5*sin(dot(p,vec2(.157,.11))+1.8*drift.y+patchiness);
   float gravel=smoothstep(.085,.32,wear+.4*fleck);
   vec3 grit=swatch(crosscut/8.,vec2(0.,1.));
   vec3 base=mix(vec3(.71,.537,.342),vec3(.89,.755,.536),dune);
   col=base+.76*fleck+.66*(grit.g-.74)+.12*(sand-sand.g);
   col=mix(col,col*vec3(.79,.79,.73)+grain*.24,gravel*.82);
- }else if(climate==3){
+ }else if(local_climate==3){
   vec3 snow=swatch(q/19.,vec2(1.));
   float drifted=swatch(crosscut/10.,vec2(1.)).g-.89;
   col=vec3(.773,.823,.874)+(snow.g-.89)*.94+drifted*.68+grain*.25;
@@ -44,7 +46,7 @@ vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
  }else{
   vec3 turf=swatch(q/13.,vec2(0.));
   vec3 straw=swatch(crosscut/12.,vec2(1.,0.));
-  float dry=climate==1?smoothstep(-.39,.03,wear):smoothstep(.121,.416,wear);
+  float dry=local_climate==1?smoothstep(-.39,.03,wear):smoothstep(.121,.416,wear);
   vec3 lawn=vec3(.372,.474,.166)+.63*(turf.g-.39)+.35*(turf-turf.g)*vec3(1.,1.,.45);
   vec3 fall=vec3(.665,.527,.293)+.72*(straw.g-.48)+.16*(straw-straw.g);
   col=mix(lawn,fall,dry)+.29*grain+.18*drift.y;
@@ -96,11 +98,16 @@ void fragment(){
  float h=height+noise*.066;
  vec2 relief=texture(hills,UV).rg-.5;
  vec3 sand;
- vec3 grass=soil(p,relief,noise,sand);
+ int local_climate=climate;
+ if(has_authored_surface&&height>=.5){
+  int authored=int(round(texture(authored_surface,UV).r*255.));
+  if(authored>=1&&authored<=4)local_climate=authored-1;
+ }
+ vec3 grass=soil(p,relief,noise,local_climate,sand);
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.
- color*=1.+(climate==3?.24:climate==2?.39:.47)*relief.x;
+ color*=1.+(local_climate==3?.24:local_climate==2?.39:.47)*relief.x;
  color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
  color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));

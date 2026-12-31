@@ -7,8 +7,8 @@ const GOLD=Color("edc889")
 const FADE=Color("a2b7bf")
 const GOOD=Color("9cda98")
 const WARN=Color("f1ae70")
-const KEYS=["summary","metadata","template","rules","seats","terrain","resources","removals","sites","units","berths","objectives","triggers","regions","actualStarts","actualTerrain","actualNeutral"]
-const NAMES=["Overview","Metadata","Map template","Match rules","Player seats","Authored terrain","Authored resource additions","Generated deposit removals","Authored sites","Authored units","Ready facility rows","Objectives","Triggers","Named regions","Actual HQ starts","Actual terrain / land","Actual neutral deposits"]
+const KEYS=["summary","metadata","template","rules","seats","terrain","resources","removals","sites","units","berths","objectives","triggers","regions","actualStarts","actualTerrain","actualNeutral","surfaces"]
+const NAMES=["Overview","Metadata","Map template","Match rules","Player seats","Authored terrain","Authored resource additions","Generated deposit removals","Authored sites","Authored units","Ready facility rows","Objectives","Triggers","Named regions","Actual HQ starts","Actual terrain / land","Actual neutral deposits","Authored ground appearance"]
 signal compare_requested(raw:String,expected_hash:String,local_revision:int)
 signal closed
 var shell:PanelContainer
@@ -89,9 +89,9 @@ func hash_valid(value)->bool:
  for character in value:
   if not character in "0123456789abcdef":return false
  return true
-func setup(raw:PackedByteArray,edge:int,hash_value:String,last_raw:String,last_hash:String)->bool:
+func setup(raw:PackedByteArray,edge:int,hash_value:String,last_raw:String,last_hash:String,appearance=PackedByteArray())->bool:
  build()
- if not hash_valid(hash_value) or not viewer.set_current(raw,edge):return false
+ if not hash_valid(hash_value) or not viewer.set_current(raw,edge,appearance):return false
  current_hash=hash_value;current_edge=edge
  saved_hash=last_hash if hash_valid(last_hash) and last_raw.sha256_text()==last_hash and last_raw.to_utf8_buffer().size()<=MAX_BYTES else ""
  saved_raw=last_raw if not saved_hash.is_empty() else ""
@@ -152,6 +152,7 @@ func valid_report(result:Dictionary,before_hash:String,after_hash:String)->bool:
   if not viewer.whole(result.summary.get(k),0,1000000):return false
  for k in ["actualTerrainTiles","actualNeutralChanges"]:
   if result.alignment.actualComparable and not viewer.whole(result.summary.get(k),0,1000000) or not result.alignment.actualComparable and result.summary.get(k)!=null:return false
+ if result.has("surfaces") and (not result.surfaces is Dictionary or not viewer.whole(result.summary.get("authoredSurfaceTiles"),0,1000000)):return false
  if not result.get("seats") is Array or not result.actual.get("starts") is Array or not result.actual.get("terrain") is Dictionary or not result.actual.get("neutralResources") is Dictionary:return false
  return result.actual.terrain.get("comparable")==result.alignment.actualComparable and result.actual.neutralResources.get("comparable")==result.alignment.actualComparable
 func show_result(local_revision:int,before_hash:String,after_hash:String,result:Dictionary)->bool:
@@ -161,14 +162,15 @@ func show_result(local_revision:int,before_hash:String,after_hash:String,result:
  pending=-1;report=result.duplicate(true)
  before_sha.disabled=false;before_sha.text="Baseline SHA "+before_hash.left(16)+"…";before_sha.tooltip_text=before_hash+"\nClick to copy full canonical baseline digest."
  section.clear()
- for i in KEYS.size():section.add_item(NAMES[i]+section_count(KEYS[i]))
+ for i in KEYS.size():
+  if KEYS[i]!="surfaces" or report.has("surfaces"):section.add_item(NAMES[i]+section_count(KEYS[i]))
  section.disabled=false;section.select(0);compare_button.disabled=false
  show_section(0)
  notice("Exact canonical files are identical." if report.sameHash else "Both actual openings validated. Select a layer to review exact changes.",GOOD)
  return true
 func section_count(key:String)->String:
  var s=report.summary
- var values={"metadata":s.get("metadataFields"),"template":s.get("templateFields"),"rules":s.get("ruleFields"),"seats":s.get("seatChanges"),"terrain":s.get("authoredTerrainTiles"),"resources":s.get("resourceChanges"),"removals":s.get("removalChanges"),"sites":s.get("siteChanges"),"units":s.get("unitChanges"),"berths":int(s.get("berthRowsAdded",0))+int(s.get("berthRowsRemoved",0)),"objectives":s.get("objectiveChanges"),"triggers":s.get("triggerChanges"),"regions":s.get("regionChanges"),"actualStarts":s.get("actualStartChanges"),"actualTerrain":s.get("actualTerrainTiles"),"actualNeutral":s.get("actualNeutralChanges")}
+ var values={"surfaces":s.get("authoredSurfaceTiles"),"metadata":s.get("metadataFields"),"template":s.get("templateFields"),"rules":s.get("ruleFields"),"seats":s.get("seatChanges"),"terrain":s.get("authoredTerrainTiles"),"resources":s.get("resourceChanges"),"removals":s.get("removalChanges"),"sites":s.get("siteChanges"),"units":s.get("unitChanges"),"berths":int(s.get("berthRowsAdded",0))+int(s.get("berthRowsRemoved",0)),"objectives":s.get("objectiveChanges"),"triggers":s.get("triggerChanges"),"regions":s.get("regionChanges"),"actualStarts":s.get("actualStartChanges"),"actualTerrain":s.get("actualTerrainTiles"),"actualNeutral":s.get("actualNeutralChanges")}
  if key=="summary":return ""
  return " · %d"%int(values[key]) if values.get(key)!=null else " · not aligned"
 func fmt(value)->String:
@@ -193,7 +195,7 @@ func diff_rows(rows:Array)->Array:
   else:lines.append(title+"\n"+fmt(row.get("before"))+" → "+fmt(row.get("after")))
  return lines
 func show_section(index:int):
- if report.is_empty() or index<0 or index>=KEYS.size():return
+ if report.is_empty() or index<0 or index>=KEYS.size() or KEYS[index]=="surfaces" and not report.has("surfaces"):return
  var key=KEYS[index];var lines=[NAMES[index]];var mask={};var edge=current_edge
  if key=="summary":
   var b=report.before;var a=report.after
@@ -219,7 +221,7 @@ func show_section(index:int):
   if key in ["actualTerrain","actualNeutral"] and not report.alignment.actualComparable:
    lines.append("Different actual map dimensions — no coordinate-level comparison or overlay.")
   else:
-   if key=="terrain":
+   if key in ["terrain","surfaces"]:
     lines.append("%d → %d painted cells · %d added, %d removed, %d modified"%[int(item.beforeCells),int(item.afterCells),int(item.added),int(item.removed),int(item.modified)])
     for transition in item.transitions:lines.append("%s → %s: %d tiles"%[fmt(transition.before),fmt(transition.after),int(transition.cells)])
    elif key=="actualTerrain":lines.append("%d numerical terrain changes · %d land-grid changes (%d land→water, %d water→land)"%[int(item.terrainChanged),int(item.landChanged),int(item.landToWater),int(item.waterToLand)])
