@@ -1,4 +1,9 @@
-# Experimental fireball presentation
+# Retired experimental fireball presentation
+
+This note is retained as historical context. The fireball experiment is no
+longer part of the current artillery presentation and should not be used as a
+design or testing requirement. See the current projectile rules in the play
+guide and the open artillery cleanup work before restoring any of this effect.
 
 **Options → Artillery visuals → Fireball test / Normal projectiles.** The
 experimental appearance defaults on for this test; the choice is saved as a

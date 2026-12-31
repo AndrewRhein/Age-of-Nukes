@@ -16,6 +16,10 @@ Start with [the repository overview](../README.md) for setup, [TODO](../TODO.md)
 - [Dashboard hotkeys](features/DASHBOARD_HOTKEYS.md) · [City journal](features/CITY_JOURNAL.md) · [Budget](features/CIVIC_BUDGET.md) · [Sites](features/CIVIC_SITES.md) · [Idle workers](features/IDLE_ASSIGNMENT.md)
 - [Squads](squad-command-entities.md) · [Ability targeting](ability-range-orders.md) · [Battle powers](battle-power-progression.md) · [Finite farms](finite-farms-prototype.md)
 
+Retired experiments and old implementation reports live in [history](history/). In
+particular, the [fireball experiment](history/experimental-fireball-vfx.md) is
+archived and is not a current artillery requirement.
+
 ## Background
 
 [Design goals](../VISION.md), [gameplay references](../references/bfme/), [power references](../references/battle-powers/) and [retired civic mechanics](history/CIVIC_FEATURE_REVIEW.md) provide context. Check live rules in the engine before applying them. [Earlier planner benchmarks](history/planner-benchmarks.md) and [implementation reports](history/) describe the named builds only. Old integration reports are available in [Git history](https://github.com/AndrewRhein/Age-of-Nukes/tree/761b0eaf41c66071359b29f051a484f77ddaf895/docs).
