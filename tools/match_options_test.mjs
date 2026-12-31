@@ -13,7 +13,7 @@ import {localInvoker} from '../engine/invocation.mjs'
 import {callStrike,visibleWildlife,wildlife} from '../engine/frontier.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode as save,decode as load} from '../engine/save.mjs'
-const build='AoN2027010110'
+const build='AoN2027010190'
 const seats=n=>Array.from({length:n},(_,i)=>({name:'QA'+i,civ:i%nations.length,color:i,team:0,bot:i>1}))
 const options=(mask,map,n,mode=0)=>({map,size:0,mode,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n).map(({name,...s})=>s),...mask?{sharedRules:mask}:{}})
 for(let mask=0;mask<=63;mask++)for(let map=0;map<biomes.length;map++)for(let n=2;n<=12;n++){

@@ -1177,13 +1177,13 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
 // Actual preceding desktop release with SAME installed civ mark, not a
 // fabricated title. Both directions reject before relay join or World.
 if(only==='civilization-previous-build')await runCase('civilization-previous-build',async()=>{
- const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207, PC212 or civilization-calibration backend')
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207, PC212, civilization-calibration, PC247, PC254 or PC260 backend')
  const text=readFileSync(join(resolve(old),'engine/bridge.mjs'),'utf8')
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
- const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105']]
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116']]
  const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
- assert(known,'expected exact PC207, PC212 or civilization-calibration protocol block, got '+previousTokens.join(','))
- const currentTokens=['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116']
+ assert(known,'expected exact PC207, PC212, civilization-calibration or PC247/254/260 protocol block, got '+previousTokens.join(','))
+ const currentTokens=['AoN2027010190','AoN2027010191','AoN2027010192','AoN2027010193','AoN2027010194','AoN2027010195']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
