@@ -19,7 +19,9 @@
 //   IL-001, IL-mill  the same for Israel
 //   IR-001, IR-mill  the same for Iran
 //   CN-001, CN-mill  the same for China
-//   JP-001  the same for Japan, which has units only
+//   JP-001, JP-mill  the same for Japan
+//   DE-001, DE-mill  the same for Germany
+//   GB-001, GB-mill  the same for the United Kingdom
 //   X-001  vehicle-models/special/vehicles/01-*.js (units only one or two nations can build)
 //   P-001  models built in code, with no model file (table below)
 import fs from 'node:fs'
@@ -38,6 +40,8 @@ const FOLDERS=[
  {dir:'iran/vehicles',prefix:'IR'},
  {dir:'china/vehicles',prefix:'CN'},
  {dir:'japan/vehicles',prefix:'JP'},
+ {dir:'germany/vehicles',prefix:'DE'},
+ {dir:'united-kingdom/vehicles',prefix:'GB'},
  {dir:'special/vehicles',prefix:'X'},
 ]
 
@@ -90,9 +94,13 @@ const field=(head,key)=>{
 }
 
 // Buildings of one nation: folder in building-standard, id prefix.
-const NATIONS=[{dir:'russia',ids:'ru-',prefix:'RU'},{dir:'france',ids:'fr-',prefix:'FR'},{dir:'israel',ids:'il-',prefix:'IL'},{dir:'iran',ids:'ir-',prefix:'IR'},{dir:'china',ids:'cn-',prefix:'CN'}]
+const NATIONS=[{dir:'russia',ids:'ru-',prefix:'RU'},{dir:'france',ids:'fr-',prefix:'FR'},{dir:'israel',ids:'il-',prefix:'IL'},{dir:'iran',ids:'ir-',prefix:'IR'},{dir:'china',ids:'cn-',prefix:'CN'},{dir:'japan',ids:'jp-',prefix:'JP'},{dir:'germany',ids:'de-',prefix:'DE'},{dir:'uk',ids:'gb-',prefix:'GB'}]
 
+// Unique units of single nations (engine/national_units.mjs) sit outside the number ranges.
+const UNIQUE={Aircraft:/us-(growler|ac130)|gb-harrier|jp-us2|fr-super-etendard|il-harop/,Ship:/type212a|gb-type45|railgun-ship|fr-mistral|ru-ekranoplan|cn-militia/,Infantry:/gb-gurkha|legion-pioneer/}
 function category(prefix,num,slug){
+ for(const [kind,test] of Object.entries(UNIQUE))if(test.test(slug))return kind
+ if(num>90&&['CN','JP','RU','FR','IL','IR'].includes(prefix)||prefix==='DE'||prefix==='GB')return 'Ground vehicle'
  if(prefix==='X')return num===1?'Aircraft':'Ground vehicle'
  if(prefix==='CN'||prefix==='JP')return num<20?'Ground vehicle':num<40?'Aircraft':num<60||num===66||num===67?'Ship':num<65?'Civilian':num<70?'Ground vehicle':'Infantry'
  if(['RU','FR','IL','IR'].includes(prefix))return num<20?({18:'Ship',19:'Ship'}[num]||'Ground vehicle'):num<40?'Aircraft':num<60?'Ship':num<80?'Infantry':'Civilian'

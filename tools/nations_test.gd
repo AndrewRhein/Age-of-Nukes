@@ -43,14 +43,15 @@ func test():
   if not custom and vis.meshes.size()<=shared:return fail(71,nation+" loaded no meshes")
   # A nation may bring units only and keep the shared buildings.
   var builds=own.has("hq") and not custom
-  if not custom and not vis.textures[own.tank.shared if own.has("tank") else own.rifle.shared]:return fail(72,nation+" has no portraits")
+  if not custom and not vis.textures[own.values()[0].shared]:return fail(72,nation+" has no portraits")
   for k in vis.db.types:
    var d=vis.db.types[k]
    if builds and d.get("b",false) and not d.get("surface",false) and k!="field" and not own.has(k):return fail(73,nation+" has no "+k)
   for k in own:
    var model=own[k]
-   var base=vis.db.catalog[k]
    var d=vis.db.types[k]
+   # A unit of this nation alone is compared with the shared one it is modelled on.
+   var base=vis.db.catalog.get(k,vis.db.catalog.get(d.get("look","")))
    for frame in model.get("frames",[]):
     for part in frame:
      if int(part[0])<shared or int(part[0])>=vis.meshes.size():return fail(74,"%s %s points at another nation's mesh"%[nation,k])
@@ -67,7 +68,7 @@ func test():
      var sheet=vis.textures.get(look.texture)
      if not sheet or sheet.get_width()*int(model.poses)!=sheet.get_height()*int(model.dirs):return fail(78,"%s %s has a bad sheet"%[nation,k])
     if model.poses!=base.poses or model.clips!=base.clips:return fail(79,"%s %s moves differently"%[nation,k])
-   if (model.tip==null)!=(base.tip==null) and not k in ["sam"]:return fail(80,"%s %s fires from nowhere"%[nation,k])
+   if (model.tip==null)!=(base.tip==null) and not k in ["sam"] and not d.get("native",false):return fail(80,"%s %s fires from nowhere"%[nation,k])
   # Exercise each original model and its height maps beside the default.
   # unit_models_test.gd covers which ones are chosen in a match.
   vis.studying=true
@@ -84,6 +85,7 @@ func test():
     vis.update(u,.1,1.4)
     var rig=vis.objs.get(id)
     if not rig or not rig.get("model"):continue
+    if seat==1 and d.has("only_for"):continue
     var want=own.get(k,vis.db.catalog.get(k)) if seat==0 else vis.db.catalog.get(k)
     # Study mode deliberately previews the chosen hero, rather than the
     # ordinary default or a nation's model. Its initial style is index 0.

@@ -70,6 +70,11 @@ export const mounts={
   0,
   0
  ],
+ "himars": [
+  -0.5005,
+  0,
+  0
+ ],
  "atGun": [
   0,
   0,

@@ -44,7 +44,7 @@ const V='Vehicles',A='Air',S='Navy',I='Infantry'
 // key, name, category, art, facility, hp, speed, sight, range, damage, reload, cost, seconds, text, extra
 const ROWS=[
  // ---- United States
- ['himars','HIMARS',V,'arty','works',170,2.9,16,25,72,115,[0,0,260,170,60],20,'Precision rockets that wreck buildings and gun batteries from far away. Drives off fast before the answer comes.',{like:'mlrs',age:2,indirect:true,splash:1,versus:{b:1.9}}],
+ ['himars','HIMARS',V,'arty','works',170,2.9,16,25,72,115,[0,0,260,170,60],20,'Precision rockets that wreck buildings and gun batteries from far away. Drives off fast before the answer comes.',{like:'mlrs',mount:[-.5005,0,0],age:2,indirect:true,splash:1,versus:{b:1.9}}],
  ['growler','EA-18G Growler',A,'jet','airport',118,6.9,22,8.5,34,16,[0,0,170,125,60],17,'Electronic attack jet. Enemy air defense within 10 tiles fires at half speed. Its missiles home in on radars and launchers.',{like:'jet',anti:true,jam:{airDefense:10},versus:{airDefense:3}}],
  ['gunship','AC-130 gunship',A,'bomber','airport',300,4.3,16,8,40,8,[0,0,280,210,150],26,'Circles a target and pours fire on it from the side. Ruins ground forces, cannot shoot at aircraft.',{look:'airlift',like:'cas',pop:3,orbit:true,splash:1.1}],
  // ---- Russia

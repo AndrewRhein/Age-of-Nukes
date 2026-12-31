@@ -162,10 +162,12 @@ const vehicles={
  flameTank:[14,.30,'T','B','muzzle'],
  // Units of single doctrines (engine/doctrine.mjs) and the sea mine.
  superTank:[2,.33,'T','GN','muzzle',special],superArty:[3,.315,'T','GN','muzzle',special],
- seaMine:[45,.42,null,null,null,rounds]
+ seaMine:[45,.42,null,null,null,rounds],
+ // Units of single nations without a folder of their own (engine/national_units.mjs).
+ himars:[20,.286,'T','GN',[3.7,.59,0],special]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
- fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55],heavyBomber:[1,6.1,,,,special]}
+ fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55],heavyBomber:[1,6.1,,,,special],growler:[21,3.55,,,,special],gunship:[22,5.6,,,,special]}
 const guns={atGun:['atGun',null,'TG','BG',[9.65,0,0]],flak:['flak',null,'TR','E',[4.75,.55,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
@@ -333,6 +335,9 @@ function realize(batches,parts={},kind=0,flying=false){
 // Enlarge the two truck roles across all nations. Scale the mesh tolerances
 // with them so a convoy keeps the same triangle budget.
 const TRUCK_SCALE=2
+// Turning weapons whose pivot in engine/national_units.mjs is missing or out of date.
+const unmounted=[]
+const mounted=()=>{if(unmounted.length)throw Error('Set in engine/national_units.mjs: '+unmounted.join(', '))}
 function mobile(k,config,folder,types,catalog,encode,mounts){
  // A unit taken out of the game keeps its model files but is not baked.
  if(!types[k])return
@@ -378,7 +383,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  // The propeller of a nation's own one-way drone.
  const prop=k==='fpv'&&groups.prop
  if(prop)points.prop=world(prop)
- const hinge=own?own.hinges[k]:k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
+ const hinge=own?own.hinges?.[k]:k==='fighter'?[-6.4,1.98,1.78]:k==='jet'?[-5.85,1.92,1.1]:null
  if(hinge){
   points.stabR=world(root,hinge)
   points.stabL=world(root,[hinge[0],hinge[1],-hinge[2]])
@@ -392,7 +397,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(o.name==='stab'||names.includes('stab')||detail)return center.z<0?'stabL':'stabR'
   }
   if(dome&&names.includes(dome))return 'dome'
-  if((own||k==='heavyBomber')&&names.includes('gear'))return 'gear'
+  if((own||k==='heavyBomber'||d.native)&&names.includes('gear'))return 'gear'
   if(prop&&names.includes('prop'))return 'prop'
   if(!own&&k==='truck'&&(names.includes('T')||center.x<-.34&&center.y>1.45))return null
   if(!own&&(k==='aa'&&(o.userData.tube||o.userData.clamp)||k==='sam'&&o.userData.cannon))return null
@@ -401,7 +406,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('rotor2'))return 'rotor2'
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
-  }else if(!own&&k!=='heavyBomber'&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
+  }else if(!own&&k!=='heavyBomber'&&!d.native&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
   if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
@@ -437,7 +442,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
  else if(d.damage&&!d.buoy){
-  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],
+  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],growler:[.58,1.67,4.28],gunship:[-4.88,1.99,-5.42],
    fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
   if(!socket)throw Error('Missing launch socket for '+k)
   muzzle=new V(...socket)
@@ -453,7 +458,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    muzzle.x*=fit;muzzle.z*=fit
   }
  }
- if(yaw)mounts[k]=[parts.turret[0],parts.turret[2],+(muzzle.z*scale).toFixed(6)]
+ if(yaw&&muzzle)mounts[k]=[parts.turret[0],parts.turret[2],+(muzzle.z*scale).toFixed(6)]
+ // The rules turn this weapon round the same point (national_units.mjs).
+ if(d.native&&mounts[k]&&(!d.mount||d.mount.some((v,i)=>Math.abs(v-mounts[k][i])>.01)))unmounted.push(k+' mount:'+JSON.stringify(mounts[k]))
  const portrait=next++,frame=model.real?photo(atlas,portrait,side,batches,parts,0,null,{meters:1/scale}):raster(atlas,portrait,side,batches,parts,0,null,1.16,Infinity,d.b)
  const real=model.real&&realize(batches,parts,0,!!d.air)
  for(const key of keys){
@@ -465,7 +472,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const tipPart=keys.includes('barrel')?'barrel':yaw?'turret':'body'
  const footprint=d.b?[d.size,d.size]:d.air?[ratio*.72,ratio*.64]:[scale*size.z*2.25,scale*size.z*1.15]
  // Socket centers at the authored F-22 and F-35 nozzle exits.
- const outlets=own?own.outlets:{fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]],heavyBomber:[[-4,3.75,-3.75],[-4,3.75,3.75]]}
+ const outlets=own?own.outlets:{fighter:[[-8.39,1.9,-.62],[-8.39,1.9,.62]],jet:[[-7.54,1.9,0]],heavyBomber:[[-4,3.75,-3.75],[-4,3.75,3.75]],growler:[[-9,2.02,-.56],[-9,2.02,.56]]}
  const exhaust=outlets[k]?.map(p=>arr(world(root,p).multiplyScalar(scale)))
  catalog[k]={kit:true,name:spec.name,source:model.file,portrait,...frame,footprint,exhaust,
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
@@ -967,7 +974,7 @@ function submarines(catalog,encode){
   const batches=collect(model,scale,origin,lids.length?{lid:world(lids[0])}:{},o=>{const lid=under(o,lids);return lid?lid===lids[0]?'lid':null:'body'})
   const body=simplify(afloat(batches.body),.008),hinge=lids.length?local(world(lids[0])):null
   const real=realize({body},{},2);real(body,'body')
-  const entry=catalog[k]={kit:true,name:k==='missileSub'?'Missile submarine':'Attack submarine',source:file,
+  const entry=catalog[k]={kit:true,name:k==='missileSub'?'Missile submarine':k==='sub'?'Attack submarine':spec.name,source:file,
    portrait,...frame,footprint:[length,size.z*scale],s:1,keys:['body'],frames:[[[encode(body),0,0,0]]],
    tip:local(new V(bounds.max.x,bounds.min.y+spec.draft,0)),tipPart:0,turret:false,dive:.11}
   if(lids.length){
@@ -1279,6 +1286,7 @@ export function bakeKit(types,catalog,encode){
  for(const [folder,list] of [[ground,vehicles],[air,planes],[standard,guns]]){
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,mounts)
  }
+ mounted()
  infantry(catalog,"rifle")
  standardSites(types,catalog,encode)
  pipeline(catalog,encode)
@@ -1318,16 +1326,17 @@ export function bakeNation(nation,types,catalog,encode){
  }
  // A nation of units only (no "buildings") keeps every shared building.
  const builds=!!own.buildings
- if(builds)sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.key+'.json','utf8'))
+ if(builds)sprites=JSON.parse(fs.readFileSync('data/building-sprites-'+own.buildings+'.json','utf8'))
  const share='shared-'+own.key,top='tops-'+own.key
  for(const [folder,list] of [[own.folder,own.vehicles],[own.folder,own.planes],...builds?[[standard,guns]]:[]])
   for(const [k,config] of Object.entries(list))mobile(k,config,folder,types,catalog,encode,{})
+ mounted()
  if(builds){standardSites(types,catalog,encode);facilities(types,catalog,encode)}
  submarines(catalog,encode)
  warships(types,catalog,encode)
  freight(types,catalog,encode)
  for(const k of Object.keys(own.soldiers))infantry(catalog,k)
- workerSprite(catalog)
+ if(own.trades?.length)workerSprite(catalog)
  // Without a file of its own a nation shares the scout dog and the small drone.
  if(own.dog)dogSprite(types,catalog)
  if(own.fpv)fileDrone(catalog,encode,own.folder,own.fpv)

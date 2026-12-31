@@ -77,7 +77,7 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `fishing` | Fishing boat | Naval yard | 1970s | 12 | fishingboat |
 | `cargo` | Container vessel | Naval yard | 1970s | 14 | cargoship |
 
-## Infantry (13)
+## Infantry (15)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -94,8 +94,10 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `operator` | FPV drone operator | Military academy | Modern Day | 12 | us-drone-op |
 | `special` | Special forces | Military academy | Modern Day | 15 | us-seal |
 | `flamer` | Flamethrower | Barracks | 1970s | 10 | ru-rpo |
+| `gurkha` | Gurkhas | Barracks | 1970s | 12 | rifle |
+| `pioneer` | Legion pioneers | Barracks | 1970s | 11 | worker |
 
-## Vehicles (16)
+## Vehicles (33)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -115,8 +117,25 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `recovery` | Recovery vehicle | Vehicle factory | 2000s | 10 | btr-mdm |
 | `superTank` | Super heavy tank | Fortress | Modern Day | 11 | super-tank |
 | `superArty` | Super heavy artillery | Fortress | Modern Day | 15 | super-arty |
+| `himars` | HIMARS | Artillery factory | Modern Day | 16 | us-himars |
+| `iskander` | Iskander-M | Artillery factory | Modern Day | 16 | arty |
+| `krasukha` | Krasukha-4 jammer | Vehicle factory | Modern Day | 20 | humvee |
+| `tyulpan` | Tyulpan siege mortar | Artillery factory | 2000s | 13 | arty |
+| `carrierKiller` | DF-21D carrier killer | Artillery factory | Modern Day | 16 | arty |
+| `swarmTruck` | Drone swarm truck | Vehicle factory | Modern Day | 15 | arty |
+| `robotWolf` | Robot wolf | Vehicle factory | Modern Day | 12 | humvee |
+| `shoreMissile` | Type 12 shore missile | Artillery factory | 2000s | 16 | arty |
+| `fiberMissile` | Type 96 fiber missile | Tank factory | 2000s | 13 | arty |
+| `skyranger` | Skyranger 30 | Artillery factory | 2000s | 14 | aa |
+| `wiesel` | Wiesel tankette | Tank factory | 2000s | 13 | tank |
+| `jackal` | SAS Jackal patrol | Vehicle factory | 2000s | 16 | humvee |
+| `dragonfire` | DragonFire laser | Artillery factory | Modern Day | 16 | aa |
+| `commandPost` | Scorpion command post | Vehicle factory | 2000s | 20 | humvee |
+| `ironBeam` | Iron Beam | Artillery factory | Modern Day | 16 | aa |
+| `bulldozer` | D9 armored bulldozer | Vehicle factory | 2000s | 10 | tank |
+| `rpgBike` | RPG motorcycle | Vehicle factory | 2000s | 14 | humvee |
 
-## Air (14)
+## Air (20)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -134,8 +153,14 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `heavyBomber` | Heavy bomber | Airfield | Modern Day | 16 | heavy-bomber |
 | `shahed` | Heavy one-way drone | Helipad | Modern Day | 10 | jet |
 | `kamikaze` | One-way attack plane | Airfield | Modern Day | 12 | jet |
+| `growler` | EA-18G Growler | Airfield | Modern Day | 22 | us-growler |
+| `gunship` | AC-130 gunship | Airfield | Modern Day | 16 | us-ac130 |
+| `seaplane` | US-2 rescue seaplane | Helipad | Modern Day | 18 | bomber |
+| `harrier` | Harrier jump jet | Helipad | 2000s | 16 | jet |
+| `etendard` | Super Étendard | Airfield | Modern Day | 18 | jet |
+| `harop` | Harop | Helipad | Modern Day | 14 | jet |
 
-## Navy (12)
+## Navy (20)
 
 | ID | Name | Available from | Era | Sight | Visual |
 |---|---|---|---|---:|---|
@@ -151,18 +176,26 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | `missileSub` | Missile submarine | Advanced shipyard | Modern Day | 21 | us-ohio |
 | `carrier` | Aircraft carrier | Advanced shipyard | Modern Day | 22 | us-ford |
 | `tender` | Repair ship | Naval yard | 2000s | 15 | navies/hospital |
+| `ekranoplan` | Lun ekranoplan | Advanced shipyard | Modern Day | 18 | ship |
+| `militia` | Maritime militia | Naval yard | 1970s | 14 | boat |
+| `railgunShip` | Railgun ship | Advanced shipyard | Modern Day | 22 | ship |
+| `fuelCellSub` | Type 212A submarine | Advanced shipyard | Modern Day | 15 | boat |
+| `daring` | Type 45 destroyer | Advanced shipyard | Modern Day | 22 | ship |
+| `mistral` | Mistral carrier | Advanced shipyard | Modern Day | 22 | ship |
+| `swarmBoat` | Seraj swarm boat | Naval yard | 1970s | 14 | boat |
+| `flyingBoat` | Bavar flying boat | Naval yard | 1970s | 16 | boat |
 
 ## National bonuses
 
-- **France** (Scorpion program): Units share what they see and converge on an enemy that a nearby unit is fighting; Everything on wheels drives 20% faster; Infantry is 10% better at everything.
-- **United States** (Air power and industry): Every building earns 10 Money per minute; Trade and market sales pay 20% more; Planes fly 10% faster; Bombers: +10% damage and blast; Heavy bomber: one concentrated run, two runs per sortie; Submarines: +15% range, nuclear powered, never have to surface.
-- **Germany** (Blitzkrieg): All factories, airfields and shipyards produce 20% faster; Infantry moves 10% faster, tanks 15% faster; Artillery: fires 30% sooner, +10% range, costs 15% more; Anti-aircraft guns: +25% damage, +10% range; Super heavy tank and super heavy artillery; No light tank, light armored vehicle or mortar; Weak air force: planes 15% weaker, no modern bomber.
-- **United Kingdom**: none yet.
-- **Russia** (Guns and armor): Artillery: +15% range and +10% blast; Tanks: +15% health; Oil pumps deliver 10% more; Refineries cost 30% less.
-- **Israel** (Iron Dome): Foreign aid: all Money income is 30% higher; SAM launchers and batteries: 20% cheaper, +20% range, missile speed and damage; Can buy the American heavy bomber at a high price.
-- **Iran** (Drones and mines): Heavy one-way drone and one-way attack plane; All drones cost 30% less; Vehicles are 20% weaker; Oil wells run dry 20% slower; No submarines. Patrol boats, corvettes, frigates and repair ships lay sea mines; Nuclear missiles cost twice as much and take three times as long, but launching one first carries no penalty.
-- **China** (Numbers): Infantry costs 20% less and trains 25% faster; Homes hold 25% more people, other buildings add 2 population; Research another country already has costs half.
-- **Japan** (High efficiency): All factories, airfields and shipyards produce 25% faster.
+- **France** (Scorpion program): Units share what they see and converge on an enemy that a nearby unit is fighting; Everything on wheels drives 20% faster; Infantry is 10% better at everything; Own units: Legion pioneers, Super Étendard, Mistral carrier, Scorpion command post.
+- **United States** (Air power and industry): Every building earns 10 Money per minute; Trade and market sales pay 20% more; Planes fly 10% faster; Bombers: +10% damage and blast; Heavy bomber: one concentrated run, two runs per sortie; Submarines: +15% range, nuclear powered, never have to surface; Own units: HIMARS, EA-18G Growler, AC-130 gunship.
+- **Germany** (Blitzkrieg): All factories, airfields and shipyards produce 20% faster; Infantry moves 10% faster, tanks 15% faster; Artillery: fires 30% sooner, +10% range, costs 15% more; Anti-aircraft guns: +25% damage, +10% range; Super heavy tank and super heavy artillery; No light tank, light armored vehicle or mortar; Weak air force: planes 15% weaker, no modern bomber; Own units: Skyranger 30, Wiesel tankette, Type 212A submarine.
+- **United Kingdom** (Special forces): Own units: SAS Jackal patrol, Gurkhas, Harrier jump jet, Type 45 destroyer, DragonFire laser.
+- **Russia** (Guns and armor): Artillery: +15% range and +10% blast; Tanks: +15% health; Oil pumps deliver 10% more; Refineries cost 30% less; Own units: Iskander-M, Krasukha-4 jammer, Tyulpan siege mortar, Lun ekranoplan.
+- **Israel** (Iron Dome): Foreign aid: all Money income is 30% higher; SAM launchers and batteries: 20% cheaper, +20% range, missile speed and damage; Can buy the American heavy bomber at a high price; Own units: Iron Beam, D9 armored bulldozer, Harop.
+- **Iran** (Drones and mines): Heavy one-way drone and one-way attack plane; All drones cost 30% less; Vehicles are 20% weaker; Oil wells run dry 20% slower; No submarines. Patrol boats, corvettes, frigates and repair ships lay sea mines; Nuclear missiles cost twice as much and take three times as long, but launching one first carries no penalty; Own units: RPG motorcycle, Seraj swarm boat, Bavar flying boat.
+- **China** (Numbers): Infantry costs 20% less and trains 25% faster; Homes hold 25% more people, other buildings add 2 population; Research another country already has costs half; Own units: DF-21D carrier killer, Drone swarm truck, Robot wolf, Maritime militia.
+- **Japan** (High efficiency): All factories, airfields and shipyards produce 25% faster; Own units: US-2 rescue seaplane, Type 12 shore missile, Type 96 fiber missile, Railgun ship.
 
 ## Technology tree
 
