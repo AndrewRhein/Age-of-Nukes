@@ -1,0 +1,62 @@
+name: Dot loaded worker queued paid drop rescue verification
+on:
+  push:
+    branches: ['dot/qa-worker-queued-drop-rescue-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 3
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = 'aecb4157714a00be67fc6fd42531257c480e89d6'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '7802b4b37b114a57eb1a58f6fe54f4f4b0605c22'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual queued paid drop rescue, old saves and desktop TCP
+        run: |
+          mkdir -p /tmp/worker-old
+          git archive 23bf9d461f4c9d36f4f95e52c4a22478da4fe818 engine | tar -x -C /tmp/worker-old
+          AON_WORKER_BASELINE=/tmp/worker-old/engine node tools/worker_queued_drop_rescue_test.mjs
+          node tools/worker_queued_drop_rescue_tcp_test.mjs
+      - name: Existing exact civilian finite, queued, haul and worker controls
+        run: |
+          node tools/finite_farms_test.mjs
+          node tools/finite_farms_legacy_test.mjs /tmp/worker-old/engine
+          node tools/civilian_field_haul_test.mjs
+          node tools/economy_plan_test.mjs
+          node tools/field_repair_retirement_test.mjs
+          node --max-old-space-size=1024 tools/civilian_queued_field_harvest_test.mjs
+          node tools/civilian_queued_field_isolated_test.mjs
+          node tools/civilian_haul_reallocation_test.mjs
+          node tools/civilian_haul_reallocation_legacy_test.mjs /tmp/worker-old/engine
+          node tools/workers_test.mjs
+      - name: Existing actual native private worker dashboard
+        run: |
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          /tmp/godot/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+          set -o pipefail
+          /tmp/godot/Godot_v4.8-stable_linux.x86_64 --headless --audio-driver Dummy --path . --script tools/worker_dashboard_test.gd 2>&1 | tee /tmp/worker-dashboard.log
+          ! grep -E '(^ERROR:|SCRIPT ERROR)' /tmp/worker-dashboard.log
+
