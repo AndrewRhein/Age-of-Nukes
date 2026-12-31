@@ -82,12 +82,19 @@ func tooltip_check(g,k):
 func _init():run.call_deferred()
 const FINITE_COPY="One farmer per plot. The assigned worker automatically replants at the current Field cost, or waits if you lack supplies."
 const LEGACY_COPY="One farmer per plot. Begins farming automatically; no paid replanting."
-func hover_case(g,session,worker,actual,expected,label):
+func hover_case(g,session,worker,actual,expected,label,unavailable=false):
  g.session=session
  for key in ["stock","era","tech","locks","tick","used","cap"]:
   if actual.has(key):g.state[key]=actual[key]
  g.mouse=Vector2(-1,-1);select_(g,worker);g.deck.page=0
- await draw_(g);await tooltip_check(g,"field")
+ await draw_(g)
+ if unavailable:
+  check(action(g,"field").is_empty(),"Non-controller unexpectedly has Field action: "+label)
+  check(FINITE_COPY not in text_(g) and LEGACY_COPY not in text_(g),"Non-controller sees Field tooltip: "+label)
+  check(g.sent.is_empty(),"Non-controller emitted game command")
+  print("Actual native ",g.size," ",label,": Field unavailable as expected")
+  return
+ await tooltip_check(g,"field")
  var shown=text_(g)
  check((FINITE_COPY if expected else LEGACY_COPY) in shown,"Wrong rule-aware field description: "+label+" / "+shown)
  check((LEGACY_COPY if expected else FINITE_COPY) not in shown,"Opposite rule copy visible: "+label)
@@ -122,7 +129,7 @@ func run():
    await hover_case(g,malformed,fixture.finiteWorker,fixture.finiteState,false,"invalid finite flag "+str(value))
   for patch in [{"init":false},{"watch":true},{"scenarioHash":"old"},{"stress":true},{"front":true},{"conquest":true},{"deathMatch":true},{"seat":1},{"localPlaytestRules":{"version":2,"finiteFarms":true}},{"localPlaytestRules":{"version":1,"finiteFarms":"true"}}]:
    var malformed=base.duplicate(true);malformed.merge(patch,true)
-   await hover_case(g,malformed,fixture.finiteWorker,fixture.finiteState,false,"invalid local report "+str(patch))
+   await hover_case(g,malformed,fixture.finiteWorker,fixture.finiteState,false,"invalid local report "+str(patch),patch.has("watch") or patch.has("seat"))
   var shared=base.duplicate(true);shared.online=true;shared.erase("localPlaytestRules")
   for report in [{"version":1,"mask":1},{"version":2,"mask":7},{"version":3,"mask":55}]:
    shared.sharedRules=report
@@ -131,7 +138,7 @@ func run():
    shared.sharedRules=report
    await hover_case(g,shared,fixture.finiteWorker,fixture.finiteState,false,"invalid/off shared report fixture "+str(report))
   shared.sharedRules={"version":2,"mask":7};shared.watch=true
-  await hover_case(g,shared,fixture.finiteWorker,fixture.finiteState,false,"shared watch fixture")
+  await hover_case(g,shared,fixture.finiteWorker,fixture.finiteState,false,"shared watch fixture",true)
  g.queue_free()
  await process_frame
  if failures:quit(1);return
