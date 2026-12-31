@@ -998,7 +998,11 @@ func set_brush(k):
  if not brush in Draft.TERRAIN:fill_mode=false
  if shape_brush().is_empty():shape_tool="freehand"
  refresh_brushes();map_canvas.queue_redraw()
+func single_item_erase():return active_brush() in ["erase-site","erase-unit"]
 func refresh_brushes():
+ if is_instance_valid(brush_size_picker):
+  brush_size_picker.disabled=single_item_erase()
+  brush_size_picker.tooltip_text="Single-item erase ignores brush size; other brushes keep your selected size." if single_item_erase() else ""
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in (Draft.V2_RESOURCES if model.v2() else Draft.RESOURCES)
@@ -1006,7 +1010,8 @@ func refresh_brushes():
   shape_picker.disabled=shape_brush().is_empty()
   if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
  if is_instance_valid(shape_hint):
-  if shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
+  if single_item_erase():shape_hint.text="Click one authored site or unit to erase it. Dragging does not erase more items."
+  elif shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
   elif fill_mode:shape_hint.text="Connected fill is active. B returns to freehand."
   elif shape_tool=="freehand":shape_hint.text="Freehand: continuous strokes. Choose a shape for precise layouts."
   elif not is_valid():shape_hint.text="Validate this draft before drawing the next shape."
@@ -1586,7 +1591,7 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
  elif e.keycode==KEY_M and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab!=3:toggle_navigation()
- elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
+ elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0 and not single_item_erase():
   map_canvas.cancel_shape()
   var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
   if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
