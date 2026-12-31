@@ -820,18 +820,29 @@ func refresh_details():
  field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
  if live():cost=host.state.get("researchPrices",{}).get(k,cost)
- var values=[]
- for i in mini(db.res.size(),cost.size()):
-  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
- if not values:values.append("No resource cost")
- field("cost","  ·  ".join(values))
  var base=spec(d.get("line",k))
  var age=int(d.get("tier",d.get("age",0)))
  if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
- var stats=["Time  ·  "+str(d.get("time",0))+" game s"]
- if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append("Population  ·  "+str(int(base.pop)))
- for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
-  if base.get(item[0],0)>0:stats.append(item[1]+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ var squad=int(base.get("squad",1)) if not d.get("tech",false) and not d.get("b",false) else 1
+ var values=[]
+ var averages=[]
+ for i in mini(db.res.size(),cost.size()):
+  if cost[i]>0:
+   values.append("%d %s"%[cost[i],db.res[i]])
+   if squad>1:averages.append("%.2f %s"%[float(cost[i])/squad,db.res[i]])
+ if not values:values.append("No resource cost")
+ var cost_text="  ·  ".join(values)
+ if squad>1:
+  cost_text="Squad order · "+str(squad)+" members\n"+cost_text
+  if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
+ field("cost",cost_text)
+ var stats=[("Time (order)" if squad>1 else "Time")+"  ·  "+str(d.get("time",0))+" game s"]
+ if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
+ if squad>1:stats.append("Squad members  ·  "+str(squad))
+ for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"]]:
+  if base.get(item[0],0)>0:
+   var label=item[1]+(" (per member)" if squad>1 else "")
+   stats.append(label+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))

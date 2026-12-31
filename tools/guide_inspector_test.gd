@@ -156,6 +156,21 @@ func run():
    check(vbar.value>0 and guide.scroll.scroll_horizontal==horizontal and guide.selected_key=="worker" and guide.pinned,"Inspector scroll altered the tree or pin")
    check(vbar.value>=vbar.max_value-vbar.page-1.,"Could not reach the complete description at bottom")
    capture(guide,res)
+  # A squad's paid quote and population are per order, while its actor
+  # statistics and average price are per member (not separately purchasable).
+  await first_result(guide,"rifleman")
+  var rifle=guide.spec("rifle")
+  var count=int(rifle.squad)
+  var quote=rifle.get("prices",[])[guide.selected_nation] if guide.selected_nation<rifle.get("prices",[]).size() else rifle.cost
+  check(guide.selected_key=="rifle" and count>1,"Squad guide did not select rifle")
+  var cost_text=guide.detail_fields.cost.text
+  check(cost_text.contains("Squad order · "+str(count)+" members") and cost_text.contains("Average per member (reference)"),"Squad order and per-member prices not distinguished")
+  for i in mini(g.db.res.size(),quote.size()):
+   if quote[i]>0:
+    check(cost_text.contains("%d %s"%[quote[i],g.db.res[i]]) and cost_text.contains("%.2f %s"%[float(quote[i])/count,g.db.res[i]]),"Squad order price or per-member average incorrect")
+  var squad_stats=guide.detail_fields.stats.text
+  check(squad_stats.contains("Population (order)  ·  "+str(int(rifle.pop))) and squad_stats.contains("Time (order)") and squad_stats.contains("Health (per member)"),"Squad statistics denominators unclear")
+  bounds(guide,Rect2(Vector2.ZERO,Vector2(res)))
   key(KEY_F,true)
   check(guide.search.has_focus(),"Ctrl+F did not focus native tree search")
   await first_result(guide,"precision farming")
