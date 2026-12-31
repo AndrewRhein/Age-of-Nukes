@@ -78,10 +78,12 @@ class NativeChart extends Game:
   # Rebuild independently so comparing to a stale retained cache cannot
   # mask missed invalidation. Restore the production cache afterwards.
   var prior=[deck.marker_batches,deck.marker_center,deck.marker_mode,deck.marker_edge,deck.supply_lines,deck.supply_colors,deck.supply_center,deck.supply_edge,deck.supply_revision,deck.supply_sight_id]
+  var marker_prior=[deck.marker_source,deck.marker_seat,deck.marker_palette,deck.marker_reusable]
   deck.marker_batches=[];deck.marker_center=null
   deck.supply_lines=PackedVector2Array();deck.supply_colors=PackedColorArray();deck.supply_center=null
   var result=record_chart()
   deck.marker_batches=prior[0];deck.marker_center=prior[1];deck.marker_mode=prior[2];deck.marker_edge=prior[3]
+  deck.marker_source=marker_prior[0];deck.marker_seat=marker_prior[1];deck.marker_palette=marker_prior[2];deck.marker_reusable=marker_prior[3]
   deck.supply_lines=prior[4];deck.supply_colors=prior[5];deck.supply_center=prior[6];deck.supply_edge=prior[7];deck.supply_revision=prior[8];deck.supply_sight_id=prior[9]
   return result
  func record_lens():
@@ -164,6 +166,84 @@ func changed(g,why,prior):
  await frame(g)
  check(g.chart_calls>prior,why+" must redraw native chart")
  assert_current(g,why)
+
+# The independent forced original chart rebuild above also protects the
+# accepted marker-source cache from false reuse on same-tick packets.
+func marker_delta(news,rows=[],gone=[]):
+ var p=news.duplicate(true)
+ p.full=false;p.units=rows.duplicate(true);p.gone=gone.duplicate();p.lost=[];p.drain=[];p.fog="";p.shade=""
+ return p
+
+func marker_packet(g,p,why,reuse):
+ var batch=g.deck.marker_batches.front()
+ var before=g.chart_calls
+ g.receive(p)
+ if g.deck_due:g.refresh_deck_data();g.deck_due=false
+ await changed(g,why,before)
+ check(is_same(batch,g.deck.marker_batches.front())==reuse,why+" ordered batch reused only when eligible")
+ check(g.deck.marker_source_matches() and not g.deck.marker_reusable,why+" current source and consumed permission")
+
+func marker_behavior(g,news):
+ var workers=g.units.values().filter(func(row):return row[1]=="worker")
+ var row=workers[0].duplicate(true);var id=int(row[0])
+ var stable=0
+ for key in g.units:stable=maxi(stable,int(key))
+ await marker_packet(g,marker_delta(news),"actual accepted empty marker delta",true)
+ # A direct panel refresh without a newly accepted transition remains the
+ # original invalidation, despite an unchanged dictionary identity.
+ var batch=g.deck.marker_batches.front();var before=g.chart_calls
+ g.refresh_deck_data();await changed(g,"direct marker refresh",before)
+ check(not is_same(batch,g.deck.marker_batches.front()),"direct refresh must rebuild markers")
+ batch=g.deck.marker_batches.front();before=g.chart_calls
+ g.deck.update_data();g.chart_dirty=true;await changed(g,"direct legacy deck marker refresh",before)
+ check(not is_same(batch,g.deck.marker_batches.front()),"direct deck refresh must rebuild markers")
+ var point=g.deck.map_point(Vector2(row[3],row[4])).round()
+ var within=row.duplicate(true)
+ for dx in [.001,-.001,.002,-.002]:
+  within[3]=float(row[3])+dx
+  if g.deck.map_point(Vector2(within[3],within[4])).round()==point:break
+ check(within[3]!=row[3] and g.deck.map_point(Vector2(within[3],within[4])).round()==point,"actual worker within original rounded point")
+ await marker_packet(g,marker_delta(news,[within]),"civilian within-pixel marker delta",true)
+ # Existing supply geometry and fog update independently of unit markers.
+ var p=marker_delta(news);p.fog=news.fog;p.shade=news.shade
+ await marker_packet(g,p,"independent fog replacement with unchanged dots",true)
+ var crossing=within.duplicate(true);crossing[3]=float(within[3])+20.
+ await marker_packet(g,marker_delta(news,[crossing]),"civilian marker pixel changes",false)
+ var owner=crossing.duplicate(true);owner[2]=(int(owner[2])+1)%g.session.players.size()
+ await marker_packet(g,marker_delta(news,[owner]),"marker owner changes",false)
+ var new_row=owner.duplicate(true);new_row[0]=stable+1
+ await marker_packet(g,marker_delta(news,[new_row]),"new marker row",false)
+ await marker_packet(g,marker_delta(news,[],[stable+1]),"gone marker row",false)
+ var home=g.units.values().filter(func(u):return u[1]=="home")[0].duplicate(true);home[7]=maxf(1.,home[7]-1.)
+ await marker_packet(g,marker_delta(news,[home]),"nonworker marker fallback",false)
+ var dense=[]
+ for u in workers.slice(1,18):
+  var changed_row=g.units[int(u[0])].duplicate(true);changed_row[10]=float(changed_row[10])+.01;dense.append(changed_row)
+ await marker_packet(g,marker_delta(news,dense),"dense changed marker fallback",false)
+ # Eligible coalesced transitions cannot lose source identity; a changed
+ # marker followed by an empty delta must never recover an obsolete cache.
+ var keep=owner.duplicate(true);keep[10]=float(keep[10])+.03
+ batch=g.deck.marker_batches.front();before=g.chart_calls
+ g.deck_due=true;g.deck_frame=Engine.get_process_frames();g.receive(marker_delta(news,[keep]));g.receive(marker_delta(news))
+ if g.deck_due:g.refresh_deck_data();g.deck_due=false
+ await changed(g,"coalesced eligible marker source",before)
+ check(is_same(batch,g.deck.marker_batches.front()),"coalesced eligible source lost cache")
+ var moved=keep.duplicate(true);moved[4]=float(moved[4])+20.
+ batch=g.deck.marker_batches.front();before=g.chart_calls
+ g.deck_due=true;g.deck_frame=Engine.get_process_frames();g.receive(marker_delta(news,[moved]));g.receive(marker_delta(news))
+ if g.deck_due:g.refresh_deck_data();g.deck_due=false
+ await changed(g,"coalesced changed marker then empty",before)
+ check(not is_same(batch,g.deck.marker_batches.front()),"empty packet recovered obsolete dots")
+ g.units=g.units.duplicate()
+ await marker_packet(g,marker_delta(news),"mismatched accepted source fallback",false)
+ # Match the existing local native registry writers: explicit invalidation
+ # before an in-place row mutation, then an actual empty accepted packet.
+ var direct=moved.duplicate(true);direct[3]=float(direct[3])+20.
+ g.deck.invalidate_marker_source();g.units[id]=direct
+ await marker_packet(g,marker_delta(news),"explicit in-place source invalidation",false)
+ var reset=news.duplicate(true);reset.full=true
+ await marker_packet(g,reset,"full marker reset",false)
+ print("Pass: actual ordered civilian marker reuse, direct refresh, fog and coalesced source fallback")
 
 func sample(file):
  var fixture=JSON.parse_string(FileAccess.get_file_as_string(file))
@@ -265,6 +345,7 @@ func sample(file):
  await changed(g,"actual new/rejoin initialization",before)
  before=g.chart_calls;g.deck.mode=2
  await changed(g,"economy chart before paired timings",before)
+ if info.n>200:await marker_behavior(g,news)
  g.capture=false
  # The old scheduler and new scheduler both drive real native callbacks.
  # Run alternating 30 redraw intervals, no other changes, repeat 3 times.

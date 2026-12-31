@@ -742,6 +742,7 @@ func receive(p):
    if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
+  if deck.has_method("advance_marker_source"):deck.advance_marker_source(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
   if hud_owned_index.valid or units.size()>=HudOwnedRows.MIN_VISIBLE:
    hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
   if viewport_index.valid or viewport_index.blocked:viewport_index.advance(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
@@ -774,8 +775,10 @@ func refresh_deck_data():
  if units.size()>=HudOwnedRows.MIN_VISIBLE:
   var owner=session.get("seat")
   var rows=hud_owned_index.rows(units,owner)
-  deck.update_data(rows)
+  if deck.has_method("update_snapshot_data"):deck.update_snapshot_data(rows)
+  else:deck.update_data(rows)
   if rows==null and hud_owned_index.can_seed:hud_owned_index.seed(units,owner,deck.own)
+ elif deck.has_method("update_snapshot_data"):deck.update_snapshot_data()
  else:deck.update_data()
  chart_dirty=true
 
@@ -815,6 +818,7 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ if deck and deck.has_method("invalidate_marker_source"):deck.invalidate_marker_source()
  hud_owned_index.invalidate()
  viewport_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
@@ -6450,6 +6454,7 @@ func qa():
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
   if test_stage==0:
    hud_owned_index.invalidate()
+   deck.invalidate_marker_source()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -6593,6 +6598,7 @@ func qa():
   var id=50000+test_stage
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
   hud_owned_index.invalidate()
+  deck.invalidate_marker_source()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)

@@ -144,6 +144,11 @@ var marker_batches=[]
 var marker_center=null
 var marker_mode=-1
 var marker_edge=0
+# Exact accepted source of the cached ordered dots, never simulation state.
+var marker_source:Dictionary={}
+var marker_seat=-1
+var marker_palette=[]
+var marker_reusable=false
 var supply_center=null
 var supply_edge=0
 var supply_revision=-1
@@ -207,6 +212,7 @@ func reset():
  map_shape.clear()
  marker_batches.clear()
  marker_center=null
+ invalidate_marker_source()
  supply_center=null
  supply_revision=-1
  supply_sight_id=0
@@ -491,11 +497,18 @@ func name_for(k,civ=-1):
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
-func update_data(owned_rows=null):
- # Unit markers can change on every snapshot. Resource geometry is
- # invalidated by the actual source changes, not a worker-only update.
- # Other callers without a source revision retain the legacy behavior.
- marker_center=null
+# Only the accepted snapshot path can opt into reuse. Direct/legacy callers
+# still invalidate the original cache, even if their dictionary is unchanged.
+func update_snapshot_data(owned_rows=null):
+ var reuse=marker_reusable and marker_source_matches()
+ marker_reusable=false
+ update_data(owned_rows,reuse)
+
+func update_data(owned_rows=null,reuse_markers=false):
+ # Resource geometry has its own source revision.
+ if not reuse_markers:
+  marker_center=null
+  invalidate_marker_source()
  if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
@@ -2207,10 +2220,42 @@ func draw_supplies():
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
+# Retain the ordered batches only across exact accepted source transitions.
+# A small set of existing civilian workers may change their non-marker
+# attributes or move within the same displayed pixel. Everything else uses
+# the original rebuild, including any unknown, new, or dense changed row.
+func marker_basis_matches()->bool:
+ return marker_center!=null and marker_center==map_center and marker_mode==mode and marker_edge==g.vis.mapn and marker_seat==int(g.session.get("seat",-1)) and marker_palette==g.vis.palette
+
+func marker_source_matches()->bool:
+ return is_same(marker_source,g.units) and marker_basis_matches()
+
+func invalidate_marker_source():
+ marker_source={}
+ marker_palette=[]
+ marker_reusable=false
+
+func advance_marker_source(previous:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool):
+ if reset or not is_same(marker_source,previous) or not marker_basis_matches() or not gone.is_empty() or changed.size()>16 or fresh.size()!=previous.size():
+  invalidate_marker_source()
+  return
+ for id in changed:
+  var old=previous.get(id)
+  var row=changed[id]
+  if old==null or not is_same(fresh.get(id),row) or int(row[0])!=int(id) or old[1]!="worker" or row[1]!="worker" or old[2]!=row[2] or map_point(Vector2(old[3],old[4])).round()!=map_point(Vector2(row[3],row[4])).round():
+   invalidate_marker_source()
+   return
+ marker_source=fresh
+ marker_reusable=true
+
 func rebuild_unit_markers():
  marker_center=map_center
  marker_mode=mode
  marker_edge=g.vis.mapn
+ marker_source=g.units
+ marker_reusable=false
+ marker_seat=int(g.session.get("seat",-1))
+ marker_palette=g.vis.palette.duplicate()
  var scale=marker_scale()
  marker_batches.clear()
  var batch=null
