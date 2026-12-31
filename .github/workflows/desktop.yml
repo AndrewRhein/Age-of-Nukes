@@ -1,99 +1,423 @@
-name: Windows game update
+name: Next batch own verified integration targeted QA only
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: ['dot/qa-dec31-next-batch-own-verified-stage']
 permissions:
   contents: read
-
 jobs:
-  package:
+  scenario:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 20
+    env:
+      CIVS: none
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 02b6b15f4b04db08c725af56d168cf2bb3a5a6df
           persist-credentials: false
-      - name: Install pinned build tools
-        shell: bash
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
-          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
-          tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          test "$(git rev-parse HEAD)" = '02b6b15f4b04db08c725af56d168cf2bb3a5a6df'
+          test "$(git rev-parse HEAD^{tree})" = '32aa057b215ced399ef50f1dde30a39688413d33'
+          test "$(git rev-parse HEAD^)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git rev-parse HEAD^1^{tree})" = 'b0055f24414d83f11c9797812db82f60e26ad5a5'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 44
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '15\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'engine/economy.mjs' | cut -f1)" = '100644 blob 9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+          test "$(git ls-tree HEAD -- 'tools/cargo_estimate_memo_test.mjs' | cut -f1)" = '100644 blob 92bd3e8c7a5591745f9b90f389e2d498007d3971'
+          test "$(git ls-tree HEAD -- 'scenario_triggers_editor.gd' | cut -f1)" = '100644 blob c082a832014eb3eb1f1ec1b9840a860462b931d0'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob a05d8d58fe443c418774b35c49cb02fee791ad4e'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_seat_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 2e06d3543e7196737668b837793d55f99e766dc1'
+          test "$(git ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 8f58d59d837720cc8cbaf43c93ff519e1531eebc'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_map_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 8f11882ee03ce77bb47f28fb58f5c19a02bc270e'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob dd892795baccccd8bf094d42d72e09243bf12c0c'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_bridge_test.mjs' | cut -f1)" = '100644 blob 9e27007a8472fa9426b493ace48bf1c741ae105e'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_gate.mjs' | cut -f1)" = '100644 blob b6b5676189bd5465d2627e2860614cb478a7cf73'
+          test "$(git ls-tree HEAD -- 'tools/finite_field_command_tooltip_test.gd' | cut -f1)" = '100644 blob 575e0e1056ca2dc811fa45163ce2e61aaf6c4ea3'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_gate.mjs' | cut -f1)" = '100644 blob 56b69f46d61dc88adc8deb2f017a78605d3a8774'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_native_test.gd' | cut -f1)" = '100644 blob 91af2927f6c70917171002f896aee95882920bdf'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_gate.mjs' | cut -f1)" = '100644 blob e029f4c1c14c0d480432b687f44ef8b287e4a1d9'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_native_test.gd' | cut -f1)" = '100644 blob a4af99e72565d5bd45304138f295c855342ad19f'
+          test "$(git ls-tree HEAD -- 'main.gd' | cut -f1)" = '100644 blob 4d255f88541bf2b5a0616a5c34493bf9014354a9'
+          test "$(git ls-tree HEAD -- 'tools/ordinary_placement_affordability_native_test.gd' | cut -f1)" = '100644 blob d6fd7e1818accbe26d17ac5c5b96dbbab31d4290'
+          test "$(git ls-tree HEAD -- 'guide.gd' | cut -f1)" = '100644 blob d97309a95a58a51fe919d82a9c9551468436a95f'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_gate.mjs' | cut -f1)" = '100644 blob e8ed296f518a7ad0100100e229c6ad593fc632bd'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_native_test.gd' | cut -f1)" = '100644 blob da4227088aaecc809829634287e759e6271a1640'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_gate.mjs' | cut -f1)" = '100644 blob 9c8de7812e6979584779088a915baae14d961751'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_native_test.gd' | cut -f1)" = '100644 blob 83b0719ed3de1cc255cfcd477e62886bb18ab067'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_gate.mjs' | cut -f1)" = '100644 blob 2d627a5a29f92d5e0200e3ae3ee53a887224145c'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_native_test.gd' | cut -f1)" = '100644 blob dc59bbc4425729b942b610e6828aab9f0fd4c942'
+          test "$(git ls-tree HEAD -- 'engine/trade.mjs' | cut -f1)" = '100644 blob 4f237205e9ceb893e6d881d97e4c375b6b824b25'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_tcp_test.mjs' | cut -f1)" = '100644 blob 34f327923060ccfb892249a7710efbf3a8e16003'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_test.mjs' | cut -f1)" = '100644 blob b62f2b783b2521933cd8ebcee8db71a8d2ddaccd'
+          test "$(git ls-tree HEAD -- 'engine/sim.mjs' | cut -f1)" = '100644 blob e6c40c18320f6df7a8a5cd003d2776cfa24d6500'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_tcp_test.mjs' | cut -f1)" = '100644 blob 1633003dbc3d3b0afef8f2630257859a2d0b73f9'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_test.mjs' | cut -f1)" = '100644 blob 0ae306b997fb3cb69b308e18b9266a3d5926f30f'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_tcp_test.mjs' | cut -f1)" = '100644 blob 36cdce8f69cc3968f377d7aeedd7bf34d9d0b1b2'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_test.mjs' | cut -f1)" = '100644 blob b25ef40bff566a5380b007a71f9105d15e962583'
+          test "$(git ls-tree HEAD -- 'tools/snapshot_reconcile_performance.gd' | cut -f1)" = '100644 blob 8b22916aa6f9f6463093554de18a9bb01570037f'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd' | cut -f1)" = '100644 blob 28590633431f05dff9a6d50b5faed5ea1a71e6ac'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd.uid' | cut -f1)" = '100644 blob b33e912b68d1b1e23f2a04d7191af752ed6fbc98'
+          test "$(git ls-tree HEAD -- 'tools/unchanged_chart_test.gd' | cut -f1)" = '100644 blob 7d5c3677e1e4fae4489724fee152c12c7e58bf50'
+          test "$(git ls-tree HEAD -- 'economy_needs.gd' | cut -f1)" = '100644 blob ffa540296918e48436fb5fe6350733725ddc3d40'
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob eb6b1080fa612e4de73627e44cf88fb7f507dec8'
+          test "$(git ls-tree HEAD -- 'tools/economy_needs_test.gd' | cut -f1)" = '100644 blob 30fdc19f3435303af4908c4c7ca026939ab7d9bd'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_fixture.mjs' | cut -f1)" = '100644 blob 071447df821b11018e64cb552bd6c84b36829b2f'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_gate.mjs' | cut -f1)" = '100644 blob cdaedac072ae495a3c313a4b3cd01986247bb439'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_native_test.gd' | cut -f1)" = '100644 blob 548049533ef60ec2e62b55e4dfd595064f6ed982'
+          test "$(git ls-tree HEAD -- 'tools/worker_dashboard_test.gd' | cut -f1)" = '100644 blob 7a90c056e89616dc6149382a3faefad9fce34c8e'
+          test "$(git ls-tree HEAD -- 'worker_board.gd' | cut -f1)" = '100644 blob 488d78d77d3917ac1c462cd1072fa16eaadf176c'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Actual scenario seat and region repair, existing cancel and adjacent native routes
+        run: |
+          set -euo pipefail
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_trigger_seat_repair_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_trigger_map_repair_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_room_cancel_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_export_durable_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_v5_trigger_editor_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
+  guide_and_command:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 02b6b15f4b04db08c725af56d168cf2bb3a5a6df
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '02b6b15f4b04db08c725af56d168cf2bb3a5a6df'
+          test "$(git rev-parse HEAD^{tree})" = '32aa057b215ced399ef50f1dde30a39688413d33'
+          test "$(git rev-parse HEAD^)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git rev-parse HEAD^1^{tree})" = 'b0055f24414d83f11c9797812db82f60e26ad5a5'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 44
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '15\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'engine/economy.mjs' | cut -f1)" = '100644 blob 9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+          test "$(git ls-tree HEAD -- 'tools/cargo_estimate_memo_test.mjs' | cut -f1)" = '100644 blob 92bd3e8c7a5591745f9b90f389e2d498007d3971'
+          test "$(git ls-tree HEAD -- 'scenario_triggers_editor.gd' | cut -f1)" = '100644 blob c082a832014eb3eb1f1ec1b9840a860462b931d0'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob a05d8d58fe443c418774b35c49cb02fee791ad4e'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_seat_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 2e06d3543e7196737668b837793d55f99e766dc1'
+          test "$(git ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 8f58d59d837720cc8cbaf43c93ff519e1531eebc'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_map_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 8f11882ee03ce77bb47f28fb58f5c19a02bc270e'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob dd892795baccccd8bf094d42d72e09243bf12c0c'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_bridge_test.mjs' | cut -f1)" = '100644 blob 9e27007a8472fa9426b493ace48bf1c741ae105e'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_gate.mjs' | cut -f1)" = '100644 blob b6b5676189bd5465d2627e2860614cb478a7cf73'
+          test "$(git ls-tree HEAD -- 'tools/finite_field_command_tooltip_test.gd' | cut -f1)" = '100644 blob 575e0e1056ca2dc811fa45163ce2e61aaf6c4ea3'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_gate.mjs' | cut -f1)" = '100644 blob 56b69f46d61dc88adc8deb2f017a78605d3a8774'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_native_test.gd' | cut -f1)" = '100644 blob 91af2927f6c70917171002f896aee95882920bdf'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_gate.mjs' | cut -f1)" = '100644 blob e029f4c1c14c0d480432b687f44ef8b287e4a1d9'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_native_test.gd' | cut -f1)" = '100644 blob a4af99e72565d5bd45304138f295c855342ad19f'
+          test "$(git ls-tree HEAD -- 'main.gd' | cut -f1)" = '100644 blob 4d255f88541bf2b5a0616a5c34493bf9014354a9'
+          test "$(git ls-tree HEAD -- 'tools/ordinary_placement_affordability_native_test.gd' | cut -f1)" = '100644 blob d6fd7e1818accbe26d17ac5c5b96dbbab31d4290'
+          test "$(git ls-tree HEAD -- 'guide.gd' | cut -f1)" = '100644 blob d97309a95a58a51fe919d82a9c9551468436a95f'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_gate.mjs' | cut -f1)" = '100644 blob e8ed296f518a7ad0100100e229c6ad593fc632bd'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_native_test.gd' | cut -f1)" = '100644 blob da4227088aaecc809829634287e759e6271a1640'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_gate.mjs' | cut -f1)" = '100644 blob 9c8de7812e6979584779088a915baae14d961751'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_native_test.gd' | cut -f1)" = '100644 blob 83b0719ed3de1cc255cfcd477e62886bb18ab067'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_gate.mjs' | cut -f1)" = '100644 blob 2d627a5a29f92d5e0200e3ae3ee53a887224145c'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_native_test.gd' | cut -f1)" = '100644 blob dc59bbc4425729b942b610e6828aab9f0fd4c942'
+          test "$(git ls-tree HEAD -- 'engine/trade.mjs' | cut -f1)" = '100644 blob 4f237205e9ceb893e6d881d97e4c375b6b824b25'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_tcp_test.mjs' | cut -f1)" = '100644 blob 34f327923060ccfb892249a7710efbf3a8e16003'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_test.mjs' | cut -f1)" = '100644 blob b62f2b783b2521933cd8ebcee8db71a8d2ddaccd'
+          test "$(git ls-tree HEAD -- 'engine/sim.mjs' | cut -f1)" = '100644 blob e6c40c18320f6df7a8a5cd003d2776cfa24d6500'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_tcp_test.mjs' | cut -f1)" = '100644 blob 1633003dbc3d3b0afef8f2630257859a2d0b73f9'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_test.mjs' | cut -f1)" = '100644 blob 0ae306b997fb3cb69b308e18b9266a3d5926f30f'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_tcp_test.mjs' | cut -f1)" = '100644 blob 36cdce8f69cc3968f377d7aeedd7bf34d9d0b1b2'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_test.mjs' | cut -f1)" = '100644 blob b25ef40bff566a5380b007a71f9105d15e962583'
+          test "$(git ls-tree HEAD -- 'tools/snapshot_reconcile_performance.gd' | cut -f1)" = '100644 blob 8b22916aa6f9f6463093554de18a9bb01570037f'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd' | cut -f1)" = '100644 blob 28590633431f05dff9a6d50b5faed5ea1a71e6ac'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd.uid' | cut -f1)" = '100644 blob b33e912b68d1b1e23f2a04d7191af752ed6fbc98'
+          test "$(git ls-tree HEAD -- 'tools/unchanged_chart_test.gd' | cut -f1)" = '100644 blob 7d5c3677e1e4fae4489724fee152c12c7e58bf50'
+          test "$(git ls-tree HEAD -- 'economy_needs.gd' | cut -f1)" = '100644 blob ffa540296918e48436fb5fe6350733725ddc3d40'
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob eb6b1080fa612e4de73627e44cf88fb7f507dec8'
+          test "$(git ls-tree HEAD -- 'tools/economy_needs_test.gd' | cut -f1)" = '100644 blob 30fdc19f3435303af4908c4c7ca026939ab7d9bd'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_fixture.mjs' | cut -f1)" = '100644 blob 071447df821b11018e64cb552bd6c84b36829b2f'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_gate.mjs' | cut -f1)" = '100644 blob cdaedac072ae495a3c313a4b3cd01986247bb439'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_native_test.gd' | cut -f1)" = '100644 blob 548049533ef60ec2e62b55e4dfd595064f6ed982'
+          test "$(git ls-tree HEAD -- 'tools/worker_dashboard_test.gd' | cut -f1)" = '100644 blob 7a90c056e89616dc6149382a3faefad9fce34c8e'
+          test "$(git ls-tree HEAD -- 'worker_board.gd' | cut -f1)" = '100644 blob 488d78d77d3917ac1c462cd1072fa16eaadf176c'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Actual paid finite, research, population, guide and adjacent carrier/market controls
+        run: |
+          set -euo pipefail
+          timeout 300s node tools/finite_farms_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/paid_research_tooltip_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/production_population_scope_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/housing_guide_national_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/port_queue_work_guide_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/research_guide_availability_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/ordinary_placement_affordability_native_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/research_guide_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/game_matchup_guide_ui_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/carrier_guide_ui_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/carrier_bulk_compat_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/market_policy_selection_native_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
+  civilian_world_and_peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 02b6b15f4b04db08c725af56d168cf2bb3a5a6df
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '02b6b15f4b04db08c725af56d168cf2bb3a5a6df'
+          test "$(git rev-parse HEAD^{tree})" = '32aa057b215ced399ef50f1dde30a39688413d33'
+          test "$(git rev-parse HEAD^)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git rev-parse HEAD^1^{tree})" = 'b0055f24414d83f11c9797812db82f60e26ad5a5'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 44
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '15\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'engine/economy.mjs' | cut -f1)" = '100644 blob 9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+          test "$(git ls-tree HEAD -- 'tools/cargo_estimate_memo_test.mjs' | cut -f1)" = '100644 blob 92bd3e8c7a5591745f9b90f389e2d498007d3971'
+          test "$(git ls-tree HEAD -- 'scenario_triggers_editor.gd' | cut -f1)" = '100644 blob c082a832014eb3eb1f1ec1b9840a860462b931d0'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob a05d8d58fe443c418774b35c49cb02fee791ad4e'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_seat_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 2e06d3543e7196737668b837793d55f99e766dc1'
+          test "$(git ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 8f58d59d837720cc8cbaf43c93ff519e1531eebc'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_map_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 8f11882ee03ce77bb47f28fb58f5c19a02bc270e'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob dd892795baccccd8bf094d42d72e09243bf12c0c'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_bridge_test.mjs' | cut -f1)" = '100644 blob 9e27007a8472fa9426b493ace48bf1c741ae105e'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_gate.mjs' | cut -f1)" = '100644 blob b6b5676189bd5465d2627e2860614cb478a7cf73'
+          test "$(git ls-tree HEAD -- 'tools/finite_field_command_tooltip_test.gd' | cut -f1)" = '100644 blob 575e0e1056ca2dc811fa45163ce2e61aaf6c4ea3'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_gate.mjs' | cut -f1)" = '100644 blob 56b69f46d61dc88adc8deb2f017a78605d3a8774'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_native_test.gd' | cut -f1)" = '100644 blob 91af2927f6c70917171002f896aee95882920bdf'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_gate.mjs' | cut -f1)" = '100644 blob e029f4c1c14c0d480432b687f44ef8b287e4a1d9'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_native_test.gd' | cut -f1)" = '100644 blob a4af99e72565d5bd45304138f295c855342ad19f'
+          test "$(git ls-tree HEAD -- 'main.gd' | cut -f1)" = '100644 blob 4d255f88541bf2b5a0616a5c34493bf9014354a9'
+          test "$(git ls-tree HEAD -- 'tools/ordinary_placement_affordability_native_test.gd' | cut -f1)" = '100644 blob d6fd7e1818accbe26d17ac5c5b96dbbab31d4290'
+          test "$(git ls-tree HEAD -- 'guide.gd' | cut -f1)" = '100644 blob d97309a95a58a51fe919d82a9c9551468436a95f'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_gate.mjs' | cut -f1)" = '100644 blob e8ed296f518a7ad0100100e229c6ad593fc632bd'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_native_test.gd' | cut -f1)" = '100644 blob da4227088aaecc809829634287e759e6271a1640'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_gate.mjs' | cut -f1)" = '100644 blob 9c8de7812e6979584779088a915baae14d961751'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_native_test.gd' | cut -f1)" = '100644 blob 83b0719ed3de1cc255cfcd477e62886bb18ab067'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_gate.mjs' | cut -f1)" = '100644 blob 2d627a5a29f92d5e0200e3ae3ee53a887224145c'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_native_test.gd' | cut -f1)" = '100644 blob dc59bbc4425729b942b610e6828aab9f0fd4c942'
+          test "$(git ls-tree HEAD -- 'engine/trade.mjs' | cut -f1)" = '100644 blob 4f237205e9ceb893e6d881d97e4c375b6b824b25'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_tcp_test.mjs' | cut -f1)" = '100644 blob 34f327923060ccfb892249a7710efbf3a8e16003'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_test.mjs' | cut -f1)" = '100644 blob b62f2b783b2521933cd8ebcee8db71a8d2ddaccd'
+          test "$(git ls-tree HEAD -- 'engine/sim.mjs' | cut -f1)" = '100644 blob e6c40c18320f6df7a8a5cd003d2776cfa24d6500'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_tcp_test.mjs' | cut -f1)" = '100644 blob 1633003dbc3d3b0afef8f2630257859a2d0b73f9'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_test.mjs' | cut -f1)" = '100644 blob 0ae306b997fb3cb69b308e18b9266a3d5926f30f'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_tcp_test.mjs' | cut -f1)" = '100644 blob 36cdce8f69cc3968f377d7aeedd7bf34d9d0b1b2'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_test.mjs' | cut -f1)" = '100644 blob b25ef40bff566a5380b007a71f9105d15e962583'
+          test "$(git ls-tree HEAD -- 'tools/snapshot_reconcile_performance.gd' | cut -f1)" = '100644 blob 8b22916aa6f9f6463093554de18a9bb01570037f'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd' | cut -f1)" = '100644 blob 28590633431f05dff9a6d50b5faed5ea1a71e6ac'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd.uid' | cut -f1)" = '100644 blob b33e912b68d1b1e23f2a04d7191af752ed6fbc98'
+          test "$(git ls-tree HEAD -- 'tools/unchanged_chart_test.gd' | cut -f1)" = '100644 blob 7d5c3677e1e4fae4489724fee152c12c7e58bf50'
+          test "$(git ls-tree HEAD -- 'economy_needs.gd' | cut -f1)" = '100644 blob ffa540296918e48436fb5fe6350733725ddc3d40'
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob eb6b1080fa612e4de73627e44cf88fb7f507dec8'
+          test "$(git ls-tree HEAD -- 'tools/economy_needs_test.gd' | cut -f1)" = '100644 blob 30fdc19f3435303af4908c4c7ca026939ab7d9bd'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_fixture.mjs' | cut -f1)" = '100644 blob 071447df821b11018e64cb552bd6c84b36829b2f'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_gate.mjs' | cut -f1)" = '100644 blob cdaedac072ae495a3c313a4b3cd01986247bb439'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_native_test.gd' | cut -f1)" = '100644 blob 548049533ef60ec2e62b55e4dfd595064f6ed982'
+          test "$(git ls-tree HEAD -- 'tools/worker_dashboard_test.gd' | cut -f1)" = '100644 blob 7a90c056e89616dc6149382a3faefad9fce34c8e'
+          test "$(git ls-tree HEAD -- 'worker_board.gd' | cut -f1)" = '100644 blob 488d78d77d3917ac1c462cd1072fa16eaadf176c'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Exact prior main engine fixture and paired current worker/freight/claim/save/peer
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/previous
+          git archive HEAD^ engine | tar -x -C /tmp/previous
+          node tools/cargo_estimate_memo_test.mjs /tmp/previous/engine
+          AON_FREIGHT_BASELINE=/tmp/previous/engine node tools/trade_occupied_road_test.mjs
+          AON_FREIGHT_BASELINE=/tmp/previous/engine node tools/freight_same_route_test.mjs
+          AON_WORKER_BASELINE=/tmp/previous/engine node tools/worker_queued_drop_rescue_test.mjs
+          node tools/trade_occupied_road_tcp_test.mjs
+          node tools/freight_same_route_tcp_test.mjs
+          node tools/worker_queued_drop_rescue_tcp_test.mjs
+          node tools/civilian_claim_buckets_test.mjs
+          node tools/finite_farms_test.mjs
+          node tools/finite_farms_legacy_test.mjs /tmp/previous/engine
+          node tools/civilian_field_haul_test.mjs
+          node tools/civilian_queued_field_harvest_test.mjs
+          node tools/civilian_haul_reallocation_test.mjs
+          node tools/match_options_peer_test.mjs
+  native_worker_performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 02b6b15f4b04db08c725af56d168cf2bb3a5a6df
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '02b6b15f4b04db08c725af56d168cf2bb3a5a6df'
+          test "$(git rev-parse HEAD^{tree})" = '32aa057b215ced399ef50f1dde30a39688413d33'
+          test "$(git rev-parse HEAD^)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git rev-parse HEAD^1^{tree})" = 'b0055f24414d83f11c9797812db82f60e26ad5a5'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 44
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '15\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'engine/economy.mjs' | cut -f1)" = '100644 blob 9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+          test "$(git ls-tree HEAD -- 'tools/cargo_estimate_memo_test.mjs' | cut -f1)" = '100644 blob 92bd3e8c7a5591745f9b90f389e2d498007d3971'
+          test "$(git ls-tree HEAD -- 'scenario_triggers_editor.gd' | cut -f1)" = '100644 blob c082a832014eb3eb1f1ec1b9840a860462b931d0'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob a05d8d58fe443c418774b35c49cb02fee791ad4e'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_seat_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 2e06d3543e7196737668b837793d55f99e766dc1'
+          test "$(git ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 8f58d59d837720cc8cbaf43c93ff519e1531eebc'
+          test "$(git ls-tree HEAD -- 'tools/scenario_trigger_map_repair_native_tcp_qa.gd' | cut -f1)" = '100644 blob 8f11882ee03ce77bb47f28fb58f5c19a02bc270e'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob dd892795baccccd8bf094d42d72e09243bf12c0c'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_bridge_test.mjs' | cut -f1)" = '100644 blob 9e27007a8472fa9426b493ace48bf1c741ae105e'
+          test "$(git ls-tree HEAD -- 'tools/finite_farms_gate.mjs' | cut -f1)" = '100644 blob b6b5676189bd5465d2627e2860614cb478a7cf73'
+          test "$(git ls-tree HEAD -- 'tools/finite_field_command_tooltip_test.gd' | cut -f1)" = '100644 blob 575e0e1056ca2dc811fa45163ce2e61aaf6c4ea3'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_gate.mjs' | cut -f1)" = '100644 blob 56b69f46d61dc88adc8deb2f017a78605d3a8774'
+          test "$(git ls-tree HEAD -- 'tools/paid_research_tooltip_native_test.gd' | cut -f1)" = '100644 blob 91af2927f6c70917171002f896aee95882920bdf'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_gate.mjs' | cut -f1)" = '100644 blob e029f4c1c14c0d480432b687f44ef8b287e4a1d9'
+          test "$(git ls-tree HEAD -- 'tools/production_population_scope_native_test.gd' | cut -f1)" = '100644 blob a4af99e72565d5bd45304138f295c855342ad19f'
+          test "$(git ls-tree HEAD -- 'main.gd' | cut -f1)" = '100644 blob 4d255f88541bf2b5a0616a5c34493bf9014354a9'
+          test "$(git ls-tree HEAD -- 'tools/ordinary_placement_affordability_native_test.gd' | cut -f1)" = '100644 blob d6fd7e1818accbe26d17ac5c5b96dbbab31d4290'
+          test "$(git ls-tree HEAD -- 'guide.gd' | cut -f1)" = '100644 blob d97309a95a58a51fe919d82a9c9551468436a95f'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_gate.mjs' | cut -f1)" = '100644 blob e8ed296f518a7ad0100100e229c6ad593fc632bd'
+          test "$(git ls-tree HEAD -- 'tools/housing_guide_national_native_test.gd' | cut -f1)" = '100644 blob da4227088aaecc809829634287e759e6271a1640'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_gate.mjs' | cut -f1)" = '100644 blob 9c8de7812e6979584779088a915baae14d961751'
+          test "$(git ls-tree HEAD -- 'tools/port_queue_work_guide_native_test.gd' | cut -f1)" = '100644 blob 83b0719ed3de1cc255cfcd477e62886bb18ab067'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_gate.mjs' | cut -f1)" = '100644 blob 2d627a5a29f92d5e0200e3ae3ee53a887224145c'
+          test "$(git ls-tree HEAD -- 'tools/research_guide_availability_native_test.gd' | cut -f1)" = '100644 blob dc59bbc4425729b942b610e6828aab9f0fd4c942'
+          test "$(git ls-tree HEAD -- 'engine/trade.mjs' | cut -f1)" = '100644 blob 4f237205e9ceb893e6d881d97e4c375b6b824b25'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_tcp_test.mjs' | cut -f1)" = '100644 blob 34f327923060ccfb892249a7710efbf3a8e16003'
+          test "$(git ls-tree HEAD -- 'tools/trade_occupied_road_test.mjs' | cut -f1)" = '100644 blob b62f2b783b2521933cd8ebcee8db71a8d2ddaccd'
+          test "$(git ls-tree HEAD -- 'engine/sim.mjs' | cut -f1)" = '100644 blob e6c40c18320f6df7a8a5cd003d2776cfa24d6500'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_tcp_test.mjs' | cut -f1)" = '100644 blob 1633003dbc3d3b0afef8f2630257859a2d0b73f9'
+          test "$(git ls-tree HEAD -- 'tools/freight_same_route_test.mjs' | cut -f1)" = '100644 blob 0ae306b997fb3cb69b308e18b9266a3d5926f30f'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_tcp_test.mjs' | cut -f1)" = '100644 blob 36cdce8f69cc3968f377d7aeedd7bf34d9d0b1b2'
+          test "$(git ls-tree HEAD -- 'tools/worker_queued_drop_rescue_test.mjs' | cut -f1)" = '100644 blob b25ef40bff566a5380b007a71f9105d15e962583'
+          test "$(git ls-tree HEAD -- 'tools/snapshot_reconcile_performance.gd' | cut -f1)" = '100644 blob 8b22916aa6f9f6463093554de18a9bb01570037f'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd' | cut -f1)" = '100644 blob 28590633431f05dff9a6d50b5faed5ea1a71e6ac'
+          test "$(git ls-tree HEAD -- 'viewport_rows.gd.uid' | cut -f1)" = '100644 blob b33e912b68d1b1e23f2a04d7191af752ed6fbc98'
+          test "$(git ls-tree HEAD -- 'tools/unchanged_chart_test.gd' | cut -f1)" = '100644 blob 7d5c3677e1e4fae4489724fee152c12c7e58bf50'
+          test "$(git ls-tree HEAD -- 'economy_needs.gd' | cut -f1)" = '100644 blob ffa540296918e48436fb5fe6350733725ddc3d40'
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob eb6b1080fa612e4de73627e44cf88fb7f507dec8'
+          test "$(git ls-tree HEAD -- 'tools/economy_needs_test.gd' | cut -f1)" = '100644 blob 30fdc19f3435303af4908c4c7ca026939ab7d9bd'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_fixture.mjs' | cut -f1)" = '100644 blob 071447df821b11018e64cb552bd6c84b36829b2f'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_gate.mjs' | cut -f1)" = '100644 blob cdaedac072ae495a3c313a4b3cd01986247bb439'
+          test "$(git ls-tree HEAD -- 'tools/field_supply_status_native_test.gd' | cut -f1)" = '100644 blob 548049533ef60ec2e62b55e4dfd595064f6ed982'
+          test "$(git ls-tree HEAD -- 'tools/worker_dashboard_test.gd' | cut -f1)" = '100644 blob 7a90c056e89616dc6149382a3faefad9fce34c8e'
+          test "$(git ls-tree HEAD -- 'worker_board.gd' | cut -f1)" = '100644 blob 488d78d77d3917ac1c462cd1072fa16eaadf176c'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Actual native field supply, HUD and viewport/minimap/selection compatibility
+        run: |
+          set -euo pipefail
+          timeout 300s node tools/field_supply_status_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/minimap_resource_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/road_fog_uncertainty_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/road_resume_warning_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/shared_opening_hero_prompt_native_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
