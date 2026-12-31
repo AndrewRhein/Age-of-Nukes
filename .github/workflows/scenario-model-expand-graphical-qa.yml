@@ -1,0 +1,106 @@
+name: Scenario enlarged model actual graphical QA
+on:
+  push:
+    branches: ['qa/scenario-model-expand-f587']
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f5873efa9812eaeb7d290e49c306304bd0140f66
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.uid
+            /main.tscn
+            /project.godot
+            /engine/**
+            /civs/**
+            /data/*.json
+            /data/ground.bin
+            /tools/*.gd
+            /tools/*.mjs
+            /tools/*.json
+            /ui/**
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.png
+            /art/*.png.import
+      - name: Pinned native tools and actual published art
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f5873efa9812eaeb7d290e49c306304bd0140f66
+          curl -fsSL --retry 2 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          curl -fsSL --retry 2 -o /tmp/node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  /tmp/node.tar.xz' | sha256sum -c
+          tar xJf /tmp/node.tar.xz -C /tmp
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 2 -o /tmp/pc212.zip https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-212-1/Age-of-Nukes-Update.zip
+          echo '6d519f889d4fc3903ec8d5f9a3120f78454f8a2e0447e0a184f2ef372ee599f3  /tmp/pc212.zip' | sha256sum -c
+          unzip -p /tmp/pc212.zip 'Age of Nukes.pck' > /tmp/game.pck
+          echo 'e44843b0fd9885fd9eaacc73876af06f202996fcbe839e29af03ac082c683e1f  /tmp/game.pck' | sha256sum -c
+      - name: Import exact source, restore only checksum-verified existing art
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --path . --import > /tmp/import.log 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' /tmp/import.log; then exit 1; fi
+          cat > /tmp/extract-existing.py <<'PYTHON'
+          import struct,hashlib,pathlib,sys
+          pack,target=sys.argv[1:]
+          target=pathlib.Path(target)
+          with open(pack,'rb') as f:
+           h=f.read(112)
+           assert h[:4]==b'GDPC' and struct.unpack_from('<I',h,4)[0]==4
+           base,d=struct.unpack_from('<QQ',h,24);f.seek(d)
+           count=struct.unpack('<I',f.read(4))[0];rows=[]
+           for _ in range(count):
+            n=struct.unpack('<I',f.read(4))[0];p=f.read(n).rstrip(b'\0').decode();off,size=struct.unpack('<QQ',f.read(16));md5=f.read(16);flags=struct.unpack('<I',f.read(4))[0];rows.append((p,off,size,md5,flags))
+           written=0
+           for p,o,s,m,flags in rows:
+            if p.startswith('data/atlas') and p.endswith('.json'):
+             f.seek(base+o);data=f.read(s)
+             assert hashlib.md5(data).digest()==m and (target/p).read_bytes()==data,p
+             continue
+            if not (p.startswith('.godot/imported/') or p.startswith('data/') and p.endswith('.bin') or p.startswith('art/') and p.endswith('.import')):continue
+            assert flags==0 and '..' not in pathlib.PurePosixPath(p).parts and not p.startswith('/')
+            f.seek(base+o); data=f.read(s);assert len(data)==s and hashlib.md5(data).digest()==m,p
+            dest=target/p
+            if p.endswith('.import') and dest.exists():continue
+            dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);written+=1
+           print('Verified exact shared/national atlas bytes and extracted only existing art files',written)
+          PYTHON
+          python3 /tmp/extract-existing.py /tmp/game.pck .
+      - name: Actual native rendered model and authoring checks
+        env:
+          AON_QA_NODE: /tmp/node-v22.17.0-linux-x64/bin/node
+          AON_QA_CAPTURE: /tmp/scenario-model-screens
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$AON_QA_CAPTURE"
+          echo "$(git rev-parse HEAD)" > "$AON_QA_CAPTURE/source-sha.txt"
+          timeout 150 xvfb-run -a -s '-screen 0 1920x1080x24' /tmp/Godot_v4.8-stable_linux.x86_64 --path . --audio-driver Dummy --resolution 1600x900 --script tools/scenario_model_expand_test.gd 2>&1 | tee "$AON_QA_CAPTURE/native.log"
+          grep -q '^Pass: actual native expanded scenario model' "$AON_QA_CAPTURE/native.log"
+          if grep -E 'SCRIPT ERROR|^ERROR:|NATIVE SCENARIO QA:' "$AON_QA_CAPTURE/native.log"; then exit 1; fi
+          test -s "$AON_QA_CAPTURE/compact-house.png"
+          test -s "$AON_QA_CAPTURE/expanded-house.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actual-scenario-model-expand-f587
+          path: /tmp/scenario-model-screens
+          retention-days: 3
+          if-no-files-found: error
