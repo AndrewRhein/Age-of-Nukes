@@ -161,11 +161,26 @@ export function infrastructureQuote(w,i,start,end,n,observe=null){
  return {infrastructure:true,route:segments.map(a=>a[0]),segments,path:path.map(center),roadCount,bridgeCount,cost,valid:!occupied&&supplies,reason:occupied?'occupied':supplies?'':'supplies'}
 }
 
+// Existing owned reservations/works on the returned corridor. This is
+// presentation-only metadata; never changes the quoted or scheduled sites.
+export function unfinishedRoadSections(w,i,path){
+ const ids=new Set()
+ for(const j of path||[]){
+  const o=w.ids[w.fields[j]]
+  if(o?.i===i&&o.hp>0&&o.build>0&&paved(o.k))ids.add(o.id)
+ }
+ return ids.size
+}
+
 const NOTICES={bounds:'Choose an in-map road.',reach:'Drag a shorter road (up to 240 tiles).',blocked:'Choose a clear road or bridge crossing.',bank:'Start on dry land or extend an existing bridge.',straight_bridge:'Bridge decks must run straight. Turn on land; curved or parallel bridge art is pending.',existing:'This stretch is already paved.',occupied:'Clear the road or bridge site.',supplies:'Need supplies for the full road and bridge quote.'}
 export function buildInfrastructure(w,p,workers,start,end,queue,n){
  if(!unifiedRoads(w.room)||!workers.length)return false
  const q=infrastructureQuote(w,p.id,start,end,n)
- if(!q.valid){w.note(p.id,NOTICES[q.reason]||NOTICES.blocked);return false}
+ if(!q.valid){
+  const unfinished=q.reason==='existing'?unfinishedRoadSections(w,p.id,q.path):0
+  w.note(p.id,unfinished?`${unfinished} unfinished section${unfinished===1?'':'s'}. Right-click with a worker to resume; no new purchase.`:NOTICES[q.reason]||NOTICES.blocked)
+  return false
+ }
  if(!w.canSchedule(workers,queue))return false
  const paid=planReceipt(p,q.cost)
  for(let r=0;r<paid.length;r++){p.stock[r]-=paid[r];if(p.record)p.record.spent+=paid[r]}
