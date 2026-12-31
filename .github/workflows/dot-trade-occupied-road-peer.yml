@@ -1,0 +1,37 @@
+name: Dot actual occupied-road peer repair
+on:
+  push:
+    branches: ['dot/qa-trade-occupied-road-peer2-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '28030cfeacdafabbe7614ca04125a0ae2488cd72'
+          test "$(git rev-parse "HEAD^1^{tree}")" = 'ae8f889c228156821e6e21e82b890c4b537e56dc'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual paid civilian freight occupied road loss
+        run: |
+          AON_SCENARIO_CASE=civilian-occupied-road-peer node tools/dot_trade_occupied_peer_qa.mjs
