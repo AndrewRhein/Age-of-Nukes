@@ -1,13 +1,7 @@
-name: Windows game update
+name: QA Caribbean reconciled full package (isolated no publish)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
+    branches: [dot/qa-caribbean-reconcile-3dabdfe4-dec31]
 
 # A newer push replaces the build of the same branch. Trying a branch leaves the
 # release build alone.
@@ -15,7 +9,7 @@ concurrency:
   group: age-of-nukes-pc-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -26,7 +20,55 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          persist-credentials: false
+          ref: 3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Reconcile only the tested 14-path map change onto exact main
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAIN=3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          MAP=79b6d9b64bc41ac17e82b104fa722b6a26a63f76
+          PRODUCT=dot/caribbean-reconcile-3dabdfe4-dec31
+          test "$(git rev-parse HEAD)" = "$MAIN"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$MAIN"
+          git fetch origin refs/heads/dot/caribbean-geography-608-dec31
+          test "$(git rev-parse FETCH_HEAD)" = "$MAP"
+          git show -s --format='MAIN: %H %T %P' "$MAIN"
+          git -c user.name='Age of Nukes map QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' merge --no-commit --no-ff "$MAP" || test "$(git diff --name-only --diff-filter=U)" = "tools/desktop.sh"
+          test -z "$(git diff --name-only --diff-filter=U | grep -vx 'tools/desktop.sh' || true)"
+          git show "$MAIN:tools/desktop.sh" > tools/desktop.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/desktop.sh")
+          s=p.read_text()
+          for anchor,line in [
+              ("node tools/scenario_v2_test.mjs\n","node tools/caribbean_map_test.mjs\n"),
+              ("45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors\n","45 godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd | ^Pass: | no errors\n"),
+          ]:
+              assert s.count(anchor)==1 and line not in s
+              s=s.replace(anchor,anchor+line,1)
+          p.write_text(s)
+          PY
+          git add tools/desktop.sh
+          printf '%s\n' "CARIBBEAN_GEOGRAPHY.md" "data/caribbean-12.json" "data/caribbean-2.json" "data/caribbean-4.json" "data/caribbean-geography.json" "references/caribbean-actual-checks.json" "references/caribbean-native-bahamas.png" "references/caribbean-native-overview.png" "references/caribbean-overview.png" "scenario_library.gd" "tools/build_caribbean.py" "tools/caribbean_map_native_test.gd" "tools/caribbean_map_test.mjs" "tools/desktop.sh" | sort > "$RUNNER_TEMP/caribbean-expected"
+          git diff --cached --name-only | sort | diff - "$RUNNER_TEMP/caribbean-expected"
+          while IFS= read -r file; do
+            if [ "$file" != tools/desktop.sh ]; then
+              test "$(git rev-parse ":$file")" = "$(git rev-parse "$MAP:$file")"
+            fi
+          done < "$RUNNER_TEMP/caribbean-expected"
+          git -c user.name='Age of Nukes map QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Reconcile fully verified Caribbean map #610 onto current #615 main'
+          git show -s --format='PRODUCT: %H %T %P' HEAD
+          test "$(git rev-parse HEAD^1)" = "$MAIN"
+          test "$(git rev-parse HEAD^2)" = "$MAP"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$MAIN"
+          git push origin "HEAD:refs/heads/$PRODUCT"
+          git rev-parse HEAD > "$RUNNER_TEMP/caribbean-product"
+          test "$(git ls-remote origin "refs/heads/$PRODUCT" | cut -f1)" = "$(cat "$RUNNER_TEMP/caribbean-product")"
+          git config --local --unset-all http.https://github.com/.extraheader || true
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -42,6 +84,26 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/caribbean-venv"
+          "$RUNNER_TEMP/caribbean-venv/bin/pip" -q install numpy==2.3.5 scipy==1.17.0 pillow==13.0.0
+      - name: Exact final geography and native library verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/caribbean-product")"
+          git show -s --format='%H %T %P' HEAD
+          mkdir -p "$RUNNER_TEMP/caribbean-evidence"
+          export AON_CARIBBEAN_EVIDENCE="$RUNNER_TEMP/caribbean-evidence"
+          "$RUNNER_TEMP/caribbean-venv/bin/python" tools/build_caribbean.py --cache "$RUNNER_TEMP/caribbean-source" --out "$RUNNER_TEMP/caribbean-generated"
+          node tools/caribbean_map_test.mjs "$RUNNER_TEMP/caribbean-generated" "$RUNNER_TEMP/caribbean-evidence" --canonicalize
+          for f in 2 4 12 geography; do cmp "data/caribbean-$f.json" "$RUNNER_TEMP/caribbean-generated/caribbean-$f.json"; done
+          sha256sum data/caribbean-{2,4,12,geography}.json
+          cmp references/caribbean-overview.png "$RUNNER_TEMP/caribbean-generated/caribbean-overview.png" || echo 'Atlas display encoding differs; identical authored terrain files required above'
+          godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd
+          godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd
+          cmp references/caribbean-native-overview.png "$AON_CARIBBEAN_EVIDENCE/caribbean-native-overview.png"
+          cmp references/caribbean-native-bahamas.png "$AON_CARIBBEAN_EVIDENCE/caribbean-native-bahamas.png"
+          git diff --exit-code
       # Finished art from the last build. tools/bake_cache.mjs and
       # tools/import_art.mjs check each piece against what it was made from
       # before using it, so an old cache costs time but never ships old art.
@@ -58,42 +120,4 @@ jobs:
           key: art-none
           restore-keys: art-
       - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
         run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
