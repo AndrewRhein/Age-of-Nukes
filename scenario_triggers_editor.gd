@@ -86,6 +86,11 @@ func setup(data:Dictionary={},seats:int=2,scenario_version:int=2,geometry:Dictio
   elif Form.validate(data,12,outer_version>=5,map_edge).is_empty():
    document=data.duplicate(true)
    backend_notice="Existing objectives and triggers retained. Repair missing player references before applying, or restore the removed player slots."
+  # A verified current map may be smaller than a previously canonical
+  # rectangle. 448 is the format ceiling, not an estimate of current n.
+  elif outer_version>=5 and map_edge>=184 and map_edge<=448 and map_edge%8==0 and Form.validate(data,12,true,448).is_empty():
+   document=data.duplicate(true)
+   backend_notice="Existing objectives and regions retained. Repair out-of-bounds rectangles on the verified current map, and any missing player references, before applying."
   else:
    # Unknown structural damage cannot safely populate the typed form.
    # Keep the actual source available to copy; never replace it with a
@@ -322,8 +327,9 @@ func edit_item(field:String,value):
 func edit_region_rect(rect:Rect2i):
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size() or rect.size.x<=0 or rect.size.y<=0 or not Rect2i(0,0,map_edge,map_edge).encloses(rect):return
  var before=_snapshot();var row=document.regions[selected]
+ var was_invalid=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
  row.x=rect.position.x;row.y=rect.position.y;row.width=rect.size.x;row.height=rect.size.y
- _commit(before)
+ _commit(before,was_invalid)
  refresh_region_fields()
 func edit_region_value(field,value):
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
@@ -519,16 +525,23 @@ func _refresh_details():
  if category==2:
   var row=document.regions[selected];detail_heading=_label(detail,"Region  /  "+str(row.name),GOLD,22)
   _label(detail,"A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
+  var outside=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
+  if outside:_label(detail,"Original rectangle: (%d, %d), %d × %d tiles. Outside verified %d × %d map. Draw a replacement rectangle on the map below; fields stay unchanged until then."%[int(row.x),int(row.y),int(row.width),int(row.height),map_edge,map_edge],RED,13)
   var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"RegionId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"RegionName")
   region_fields={}
   var labels={"x":"Left tile X","y":"Top tile Y","width":"Width (tiles)","height":"Height (tiles)"}
   for key in ["x","y","width","height"]:
    var lo=0 if key in ["x","y"] else 1
    var hi=maxi(lo,map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y))
+   # Invalid old coordinates are displayed exactly, never visually
+   # clamped. A deliberate map drag replaces all four fields atomically.
+   if outside:hi=maxi(hi,int(row[key]))
    region_fields[key]=_number(g,labels[key],int(row[key]),lo,hi,func(v):edit_region_value(key,v),"Region"+key.capitalize())
+   region_fields[key].editable=not outside
   var controls=_h(detail)
   _button(controls,"Fit map",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",100)
-  _button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
+  var focus_button=_button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
+  focus_button.disabled=outside
   region_picker=RegionPicker.new();detail.add_child(region_picker)
   var raw=map_context.get("raw",PackedByteArray())
   region_picker.setup(raw,map_edge,Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)),map_context.get("packet",{}),map_context.get("document",{}),map_context.get("palette",[]),map_context.get("hash",""))
