@@ -1129,7 +1129,7 @@ if(only.startsWith('v4-')){
 
 if(only==='configured-template-peers')await registerConfiguredTemplateCase({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,launchMatch,awaitConfirmations,confirmations,initFor,first,ok,no})
 
-if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
+if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]})
 if(only.startsWith('v6-'))await registerV6Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no})
 
 await runCase('ordinary-room',async()=>{

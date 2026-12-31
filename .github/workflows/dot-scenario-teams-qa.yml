@@ -1,0 +1,154 @@
+name: Dot scenario Teams native and fixed peer QA
+on:
+  push:
+    branches: ['dot/qa-scenario-teams-polished-jan01']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'da098a3fc718c48f6da2ec63c753474574df7004'
+          test "$(git rev-parse HEAD^1^{tree})" = '50955775506c46554c419f0bd78e15926d6c8c1d'
+      - run: |
+          set -eux
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          if grep -Eq "^ERROR:|SCRIPT ERROR|Parse Error" /tmp/import.log; then tail -100 /tmp/import.log; exit 1; fi
+          for t in scenario_players_test scenario_editor_test scenario_v2_editor_test scenario_shell_native_tcp_qa scenario_teams_native_tcp_qa; do
+            timeout 700s godot --headless --script tools/$t.gd > /tmp/$t.log 2>&1 || { cat /tmp/$t.log; exit 1; }
+            cat /tmp/$t.log
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$t.log; then exit 1; fi
+          done
+
+  peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'da098a3fc718c48f6da2ec63c753474574df7004'
+          test "$(git rev-parse HEAD^1^{tree})" = '50955775506c46554c419f0bd78e15926d6c8c1d'
+      - run: |
+          set -eux
+          export AON_SCENARIO_V6_QA=1
+          node tools/scenario_v6_peer_gate.mjs
+
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'da098a3fc718c48f6da2ec63c753474574df7004'
+          test "$(git rev-parse HEAD^1^{tree})" = '50955775506c46554c419f0bd78e15926d6c8c1d'
+      - run: |
+          set -eux
+          git worktree add --detach "$RUNNER_TEMP/old" 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          test "$(git -C "$RUNNER_TEMP/old" rev-parse HEAD)" = 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          for n in 1 2 3 4 5; do export "AON_SCENARIO_V${n}_BACKEND=$RUNNER_TEMP/old"; done
+          for n in 1 2 3 4 5; do AON_SCENARIO_CASE="v5-legacy-v${n}-peer" node tools/scenario_multiplayer_qa.mjs; done
+
+  graphics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'da098a3fc718c48f6da2ec63c753474574df7004'
+          test "$(git rev-parse HEAD^1^{tree})" = '50955775506c46554c419f0bd78e15926d6c8c1d'
+      - run: |
+          set -eux
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          if grep -Eq "^ERROR:|SCRIPT ERROR|Parse Error" /tmp/import.log; then tail -100 /tmp/import.log; exit 1; fi
+          export XDG_DATA_HOME="$RUNNER_TEMP/teams-data" XDG_CONFIG_HOME="$RUNNER_TEMP/teams-config" XDG_CACHE_HOME="$RUNNER_TEMP/teams-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/teams"
+          export AON_TEAMS_CAPTURE="$RUNNER_TEMP/teams" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 700s xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_teams_native_tcp_qa.gd > "$RUNNER_TEMP/teams.log" 2>&1 || { tail -120 "$RUNNER_TEMP/teams.log"; exit 1; }
+          cat "$RUNNER_TEMP/teams.log"
+          ! grep -Eq "SCRIPT ERROR|Parse Error|ERROR:|NATIVE SCENARIO QA:" "$RUNNER_TEMP/teams.log"
+          test "$(stat -c%s "$RUNNER_TEMP/teams/Teams-Editable.png")" -gt 100000
+          test "$(stat -c%s "$RUNNER_TEMP/teams/Teams-Fixed-Islands.png")" -gt 100000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actual-scenario-teams-native-screens
+          path: |
+            ${{ runner.temp }}/teams/*.png
+            ${{ runner.temp }}/teams.log
+          if-no-files-found: error
