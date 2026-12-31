@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,surfaceBytes,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -291,8 +291,10 @@ export function scenarioPreview(w,editorVisual=false){
    const x=Math.floor(pad.x),y=Math.floor(pad.y);oilFields.push([x,y,pad.stock])
    if(removable(x,y)&&!w.players.some(p=>p.pad===pad))removal[x+y*n]=4
   }
-  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version===VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
+  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version>=VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
  }
+ const surface=surfaceBytes(w.room.scenario,n)
+ if(surface)result.surfaceMask=Buffer.from(surface).toString('base64')
  // Local editor presentation only, from the actual validated opening.
  if(editorVisual){
   const round=v=>Math.round(v*1000)/1000

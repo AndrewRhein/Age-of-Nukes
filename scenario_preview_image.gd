@@ -1,6 +1,7 @@
 extends RefCounted
 # Local editor thumbnails only. Draw existing authoritative tile raster and
 # existing preview markers; never guess a footprint, unit position or rule.
+const Ground=preload("res://terrain.gd")
 const EDGE=288
 const LAND=Color("587c46")
 const WATER=Color("22628a")
@@ -68,11 +69,12 @@ static func rows(packet,key,limit):
  var a=packet.get(key,[])
  if not a is Array:return []
  return a if a.size()<=limit else a.slice(0,limit)
-static func terrain(raw,edge):
+static func terrain(raw,edge,surface=PackedByteArray()):
  if edge<1 or edge>512 or raw.size()!=edge*edge:return null
  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
  for i in raw.size():
   var c=terrain_color(raw[i])
+  if raw[i]>=128 and surface.size()==raw.size() and surface[i]>0:c=Ground.appearance_color(surface[i],raw[i]<=150)
   pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
  var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
  if edge!=EDGE:img.resize(EDGE,EDGE,Image.INTERPOLATE_NEAREST)
@@ -116,15 +118,20 @@ static func highlight_locations(markers,edge,resource,sites,units,berths,delta):
     var p=point(row,5 if k=="authoredBerths" else 4,edge)
     if inside(p):delta[p]=maxi(5,int(delta.get(p,0)))
 static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary,palette:Array=[],prior:Dictionary={}):
- var img=terrain(raw,edge)
+ var appearance=Ground.surface_mask(packet,edge)
+ var img=terrain(raw,edge,appearance)
  if img==null:return {}
  var compared=int(prior.get("edge",0))==edge and prior.get("raw") is PackedByteArray and prior.raw.size()==raw.size()
- var changed_tiles=0;var delta={}
+ var changed_tiles=0;var surface_changes=0;var delta={}
  if compared:
   var changed=PackedByteArray();changed.resize(EDGE*EDGE)
+  var old_appearance=Ground.surface_mask(prior.get("packet",{}),edge)
   for i in raw.size():
-   if raw[i]!=prior.raw[i]:
-    changed_tiles+=1
+   var terrain_changed=raw[i]!=prior.raw[i]
+   var surface_changed=(appearance[i] if appearance.size()==raw.size() else 0)!=(old_appearance[i] if old_appearance.size()==raw.size() else 0)
+   if terrain_changed:changed_tiles+=1
+   if surface_changed:surface_changes+=1
+   if terrain_changed or surface_changed:
     var p=project(i%edge+.5,i/edge+.5,edge);changed[p.x+p.y*EDGE]=1
   # Outline altered terrain, with a subtle sparse tint for large fills, so
   # the underlying real land/water classes remain legible.
@@ -150,7 +157,7 @@ static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary
  var counts={"nodes":0,"oil":0,"sites":0,"units":0,"berths":0,"starts":0}
  # V5 named rectangles are direct canonical preview data, not guessed
  # object positions or private live dwell progress.
- if doc.get("version",0)==5 and packet.get("authoredRegions") is Array:
+ if doc.get("version",0)>=5 and packet.get("authoredRegions") is Array:
   counts.regions=0
   for region in rows(packet,"authoredRegions",16):
    if not region is Dictionary or not numeric(region.get("x")) or not numeric(region.get("y")) or not numeric(region.get("width")) or not numeric(region.get("height")):continue
@@ -181,4 +188,6 @@ static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary
   var p=point(bases[i],0,edge)
   if inside(p):start_mark(img,p,i+1,owner_color(i,doc,palette));counts.starts+=1
  for p in delta:ring(img,p,int(delta[p]),GOLD)
- return {"image":img,"counts":counts,"compared":compared,"terrainChanges":changed_tiles,"markerChanges":delta.size()}
+ var result={"image":img,"counts":counts,"compared":compared,"terrainChanges":changed_tiles,"markerChanges":delta.size()}
+ if int(doc.get("version",1))>=6 or int(prior.get("document",{}).get("version",1))>=6:result.surfaceChanges=surface_changes
+ return result
