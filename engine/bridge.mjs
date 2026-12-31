@@ -97,26 +97,26 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2027010120'
+const protocol='AoN2027010130'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2027010122'
-const scenarioProtocolV2='AoN2027010123'
-const scenarioProtocolV3='AoN2027010124'
-const scenarioProtocolV4='AoN2027010125'
-const scenarioProtocolV5='AoN2027010126'
-const scenarioProtocolV6='AoN2027010127'
+const scenarioProtocol='AoN2027010132'
+const scenarioProtocolV2='AoN2027010133'
+const scenarioProtocolV3='AoN2027010134'
+const scenarioProtocolV4='AoN2027010135'
+const scenarioProtocolV5='AoN2027010136'
+const scenarioProtocolV6='AoN2027010137'
 // QA changes transport only, never the production room identity.
 // A requested but malformed loopback override must never fall back to the public relay.
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
 const scenarioV6Relay=process.env.AON_SCENARIO_V6_QA_RELAY||''
 const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV6Relay)&&Number(scenarioV6Relay.match(/:(\d+)\/$/)?.[1])<=65535
-// V7 remains a separate future-only room identity on an explicitly requested loopback relay.
+// V7 production uses the same identity on public or explicitly requested local QA transport.
 const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
 const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
 const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioProtocolV7QA='AoN0000000007'
+const scenarioProtocolV7='AoN2027010138'
 const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
-const scenarioBuild=version=>version===VERSION7?(scenarioV7QA?scenarioProtocolV7QA:null):version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
+const scenarioBuild=version=>version===VERSION7?scenarioProtocolV7:version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -713,7 +713,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
 const scenarioTitleOf=r=>{
- for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,...scenarioV7QA?[VERSION7]:[]]){
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7]){
   const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
   if(title)return {...title,version,protocol}
  }
@@ -802,7 +802,6 @@ async function handleScenarioRoom(m){
    if(room?.code)throw Error('Leave the current lobby before hosting another scenario.')
    const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
    if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
-   if(s.version===VERSION7&&!scenarioV7QA)throw Error('V7 shared scenario rooms are not yet enabled in this draft build. Local Playtest and export remain available.')
    const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
    const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
    for(const cap of caps){
@@ -856,7 +855,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||(/!scenario-v[123456]/.test(args.msg)||scenarioV7QA&&/!scenario-v7/.test(args.msg))))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[1234567]/.test(args.msg)))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')

@@ -74,7 +74,7 @@ func counter_case(g,e,base,dims):
  check(e.model.serialized()==parent,"Counter workbench mutated parent before Close")
  var exact=p.get_document();await button_click(named_button(p,"Close"));var final=await validate(g,e)
  if not final.get("ok",false):return false
- check(JSON.parse_string(final.canonical).triggers==exact and e.host_button.disabled,"Counter authoring accepted incorrect exact doc or opened public Host")
+ check(JSON.parse_string(final.canonical).triggers==exact and not e.host_button.disabled,"Counter authoring accepted incorrect exact doc or failed validated Host availability")
  var path=ProjectSettings.globalize_path("user://native-v7-counter-"+str(dims.x)+".json")
  check(e.write_file(path) and FileAccess.get_sha256(path)==final.hash,"Native counter exact export failed")
  e.import_text(FileAccess.get_file_as_string(path),final.hash);var imported=await packet(g,e.import_pending)
@@ -128,7 +128,7 @@ func run():
  check(g.scenario_editor==e and e.validated.hash==digest and e.model.serialized()==old,"Counter Playtest Return lost exact draft")
  g.vis=art;g.queue_free();await process_frame;await process_frame
  if not failures and not counter_export.is_empty():
-  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",counter_export);OS.set_environment("AON_SCENARIO_V7_QA","1");OS.set_environment("AON_SCENARIO_V6_QA","0")
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",counter_export);OS.set_environment("AON_SCENARIO_V7_QA","0");OS.set_environment("AON_SCENARIO_V6_QA","0")
   var output=[];var node=OS.get_environment("AON_QA_NODE");if node.is_empty():node="node"
   var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],output,true)
   for line in output:print(line)

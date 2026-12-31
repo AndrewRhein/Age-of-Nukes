@@ -1,4 +1,4 @@
-// Actual future V7 local editor bridge, external fetch disabled; public hosting must fail closed.
+// Actual V7 local editor bridge, external fetch disabled; public hosting must fail closed.
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
 import {spawn} from 'node:child_process'
@@ -42,9 +42,9 @@ try{
  for(const key of ['flow','fired','regionHolds','document'])assert(!Object.hasOwn(after.scenarioObjectives,key))
  send({op:'reset'})
  const blockedList=await req('scenario_room',{action:'list'});assert(!blockedList.ok&&/Invalid isolated scenario QA relay/.test(blockedList.error),'malformed V7 transport attempted public fallback')
- const denied=await req('scenario_room',{action:'create',scenario:s});assert(!denied.ok&&/V7.*not yet enabled/.test(denied.error),'malformed QA relay must not enable public hosting')
+ const denied=await req('scenario_room',{action:'create',scenario:s});assert(!denied.ok&&/Invalid isolated scenario QA relay/.test(denied.error),'malformed QA relay must not enable public hosting')
  socket.end()
- console.log('Pass actual local V7 bridge strict V4 validation, rename/inverse, stale refusal, exact Playtest/appearance/private report and malformed QA relay public Host denied')
+ console.log('Pass actual local V7 bridge strict V4 validation, rename/inverse, stale refusal, exact Playtest/appearance/private report and malformed QA relay public Host denied without external fetch')
 }finally{clearTimeout(timer);child.kill();server.close();rmSync(home,{recursive:true,force:true})}
 
  // The dual/invalid transport requests must fail before any fetch. Each

@@ -175,7 +175,7 @@ func run():
  check(g.scenario_editor==e and e.is_valid() and e.validated.hash==digest and e.model.serialized()==old,"Heading Playtest Return lost exact draft")
  g.vis=art;g.queue_free();await process_frame;await process_frame
  if not failures and not facing_export.is_empty():
-  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",facing_export);OS.set_environment("AON_SCENARIO_V7_QA","1");OS.set_environment("AON_SCENARIO_V6_QA","0")
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",facing_export);OS.set_environment("AON_SCENARIO_V7_QA","0");OS.set_environment("AON_SCENARIO_V6_QA","0")
   var output=[];var node=OS.get_environment("AON_QA_NODE");if node.is_empty():node="node"
   var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],output,true)
   for line in output:print(line)

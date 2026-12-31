@@ -72,7 +72,7 @@ func cue_case(g,e,base,dims):
  check(e.model.serialized()==parent,"Cue form mutated parent before close")
  var exact=p.get_document();await button_click(named_button(p,"Close"));var final=await validate(g,e)
  if not final.get("ok",false):return false
- check(JSON.parse_string(final.canonical).triggers==exact and e.host_button.disabled,"Actual V7 tutorial cue canonical/public Host gate")
+ check(JSON.parse_string(final.canonical).triggers==exact and not e.host_button.disabled,"Actual V7 tutorial cue canonical and validated Host availability")
  var cmp_id=e.send_packet("scenario_compare","qa_cue_compare",{"before":initial.canonical,"after":final.canonical,"expectedBeforeHash":initial.hash,"expectedAfterHash":final.hash},e.model.revision)
  var cmp=await packet(g,cmp_id);check(cmp.get("ok",false) and cmp.report.summary.triggerChanges>=1 and cmp.report.summary.regionChanges>=1,"Actual cue compare omitted changed refs")
  var path=ProjectSettings.globalize_path("user://native-v7-cue-"+str(dims.x)+".json")
@@ -201,7 +201,7 @@ func run():
   if not await cue_case(g,e,base,dims) or not await lifecycle(g,e,dims):check(false,"Actual cue case failed "+str(dims));g.queue_free();await process_frame;quit(1);return
  g.queue_free();await process_frame;await process_frame
  if not failures and not cue_export.is_empty():
-  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",cue_export);OS.set_environment("AON_SCENARIO_V7_QA","1");OS.set_environment("AON_SCENARIO_V6_QA","0")
+  OS.set_environment("AON_SCENARIO_CASE","native-authored");OS.set_environment("AON_SCENARIO_AUTHORED_FILE",cue_export);OS.set_environment("AON_SCENARIO_V7_QA","0");OS.set_environment("AON_SCENARIO_V6_QA","0")
   var output=[];var node=OS.get_environment("AON_QA_NODE");if node.is_empty():node="node"
   var result=OS.execute(node,["tools/scenario_multiplayer_qa.mjs"],output,true)
   for line in output:print(line)
