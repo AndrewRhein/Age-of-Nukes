@@ -1,0 +1,133 @@
+name: Rome exact grounding native and pack verification (no publish)
+on:
+  push:
+    branches: [dot/qa-romans-grounding-20261231]
+permissions:
+  contents: read
+concurrency:
+  group: qa-romans-grounding-20261231-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the same pinned Godot and Node used by custom civ publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Install pinned art tools
+        run: npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+
+      - name: Verify exact candidate and bake the actual Roman comparison stages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object civs/romans/civ.mjs)" = b9f063cccfd995db5db067805df94fe165286ff4
+          test "$(git hash-object tools/romans_grounding_test.mjs)" = 5c3812e35fcf93d5285c4df47da42157d54b79e5
+          node tools/romans_grounding_test.mjs "$RUNNER_TEMP/rome-proof"
+      - name: Set up exact PC204 native shader harness
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/rome-native"
+          mkdir -p "$project" "$RUNNER_TEMP/rome-rendered"
+          cp tools/romans_grounding_render.gd "$project/qa.gd"
+          for file in sprite.gdshader sun_shadow.gdshader sun_mask.gdshaderinc sun.gdshaderinc damage.gdshaderinc atmosphere.gdshaderinc project.godot art/grass.webp; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=761b0eaf41c66071359b29f051a484f77ddaf895" -H 'Accept: application/vnd.github.raw+json' > "$project/${file##*/}"
+          done
+          sed -i '/config\/icon=/d; /run\/main_scene=/d' "$project/project.godot"
+          cp "$RUNNER_TEMP/rome-proof/manifest.json" "$RUNNER_TEMP/rome-rendered/manifest.json"
+          printf 'candidate 146f6b83a6682728abe6ecb50e637ccd3f95a6df\nPC204 shader source 761b0eaf41c66071359b29f051a484f77ddaf895\nActual existing image stages / native Godot Linux GL, not Windows hardware.\n' > "$RUNNER_TEMP/rome-rendered/source.txt"
+      - name: Capture and test actual native Godot display
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a godot --path "$RUNNER_TEMP/rome-native" --rendering-method gl_compatibility --windowed --resolution 1280x720 --script qa.gd -- "$RUNNER_TEMP/rome-proof" "$RUNNER_TEMP/rome-rendered" 2>&1 | tee "$RUNNER_TEMP/rome-rendered/native.log"
+          ! grep -E '(SCRIPT ERROR:|SHADER ERROR:|ERROR:)' "$RUNNER_TEMP/rome-rendered/native.log"
+          test "$(find "$RUNNER_TEMP/rome-rendered" -name '*.png' | wc -l)" = 6
+      - name: Save native comparison proof, not a release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Rome-native-PC204-grounding-comparisons
+          path: ${{ runner.temp }}/rome-rendered
+          retention-days: 5
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the same pinned Godot and Node used by custom civ publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Install pinned art tools
+        run: npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+
+      - name: Validate and build only the Roman pack with the production packer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object civs/romans/civ.mjs)" = b9f063cccfd995db5db067805df94fe165286ff4
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/rome-only"
+          mkdir -p "$AGE_OF_NUKES_CIVS"
+          node --input-type=module -e 'import fs from "node:fs";import civ from "./civs/romans/civ.mjs";fs.writeFileSync(process.env.AGE_OF_NUKES_CIVS+"/romans.json",JSON.stringify(civ))'
+          node tools/civ.mjs check romans
+          node tools/bake_civ.mjs romans
+          node --input-type=module -e '(await import("./tools/civ_join.mjs")).joinCivs()'
+          godot --headless --import
+          node tools/civ_pack.mjs "$RUNNER_TEMP/rome-pack"
+          python3 - "$RUNNER_TEMP/rome-pack" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          p=pathlib.Path(sys.argv[1]); idx=json.loads((p/'index.json').read_text())
+          assert len(idx)==1 and idx[0]['name']=='Romans'
+          z=p/idx[0]['file']; sha=hashlib.sha256(z.read_bytes()).hexdigest()
+          assert idx[0]['sha256']==sha and z.name=='romans.'+sha[:12]+'.zip'
+          assert z.stat().st_size<60000000, z.stat().st_size
+          with zipfile.ZipFile(z) as f:
+              assert f.testzip() is None
+              metadata=json.loads(f.read('civs/romans/civ.json'))
+              catalog=json.loads(f.read('data/civ-romans.json'))['catalog']
+              assert len(metadata['buildings'])==30
+              for k in metadata['buildings']:
+                  assert k in catalog and catalog[k]['flat'] and catalog[k]['cast']['path'] in f.namelist(),k
+              assert len(catalog['home']['skins'])>=3
+          print('Pass actual Roman pack',z.name,z.stat().st_size,'bytes, SHA256',sha)
+          PY
+      - name: Save candidate pack for checksum validation, not a release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Rome-candidate-pack-no-publish
+          path: ${{ runner.temp }}/rome-pack
+          retention-days: 5
