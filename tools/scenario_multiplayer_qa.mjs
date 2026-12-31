@@ -1199,7 +1199,15 @@ if(only==='civilization-previous-build')await runCase('civilization-previous-bui
    const open=async c=>version?ok(await c.room('create',{scenario:expected.canonical}),'create same canonical file'):await c.ordinary('create',opts)
    const list=async c=>version?ok(await c.room('list'),'scenario list').lobby.rooms:(await c.ordinary('list')).lobby.rooms
    const join=async(c,code)=>version?no(await c.room('join',{code}),/version|scenario/i,'previous desktop mismatch'):assert.match((await c.ordinary('join',{code})).error,/version/i)
-   const leave=async c=>version?ok(await c.room('leave'),'scenario leave'):await c.ordinary('leave')
+   const leave=async c=>{
+    if(version)return ok(await c.room('leave'),'scenario leave')
+    const left=await c.ordinary('leave');assert(left.lobby&&!left.error)
+    // Ordinary desktop Leave is followed by the native reset. The
+    // accepted membership state is not cleared by a bare relay reply.
+    c.send({op:'reset'})
+    const cleared=await c.ordinary('list')
+    assert(cleared.lobby&&!cleared.error);assert.equal(cleared.lobby.rooms.length,0)
+   }
    const a=await open(p.host);assert(a.lobby&&!a.error)
    const currentTitle=p.relay.scene().title,joins=p.relay.count('join')
    assert(currentTitle.startsWith(roomToken(currentTokens[version],civMark)+' '))
