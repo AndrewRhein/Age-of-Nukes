@@ -1,0 +1,212 @@
+name: Exact isolated civilian depot distance compatibility QA
+on:
+  push:
+    branches: ['dot/qa-dec31-cross-chat-depot-distance-stage']
+permissions:
+  contents: read
+jobs:
+  paired_civilian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 59f008290110860bb68245c658d53549322ae874
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only two reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '59f008290110860bb68245c658d53549322ae874'
+          test "$(git rev-parse HEAD^{tree})" = 'e1051d38bb98a4608a2e5f194df48145f68fca80'
+          test "$(git rev-parse HEAD^)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^1^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '8d31c5a9a6ec026f3683212b6a7596ee9c419b46'
+          test "$(git rev-parse HEAD:tools/cargo_estimate_memo_test.mjs)" = '53e367bb5b12261b0be6e723bb49312427f71d03'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Exact frozen comparison engine
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          mkdir -p /tmp/frozen-baseline
+          git archive HEAD^ engine | tar -x -C /tmp/frozen-baseline
+          test "$(git hash-object /tmp/frozen-baseline/engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+      - name: Actual paired cargo boundary, depletion, claim indexing, haul and save graphs
+        run: |
+          set -euo pipefail
+          run(){ echo "START $*"; timeout 360s node "$@" 2>&1 | tee -a /tmp/world.log; echo "DONE $*"; }
+          run tools/depleted_patch_test.mjs /tmp/frozen-baseline
+          run tools/civilian_claim_buckets_test.mjs /tmp/frozen-baseline/engine
+          run tools/cargo_estimate_memo_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_field_haul_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_haul_reallocation_legacy_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_haul_reallocation_test.mjs
+          run tools/worker_queued_drop_rescue_test.mjs
+          run tools/worker_queued_drop_rescue_tcp_test.mjs
+          run tools/civilians_test.mjs
+          run tools/idle_assignment_test.mjs
+          run tools/gather_pace_test.mjs
+          run tools/save_test.mjs
+          run tools/clone_test.mjs
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/world.log
+  authored_and_ordinary_peers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 59f008290110860bb68245c658d53549322ae874
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only two reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '59f008290110860bb68245c658d53549322ae874'
+          test "$(git rev-parse HEAD^{tree})" = 'e1051d38bb98a4608a2e5f194df48145f68fca80'
+          test "$(git rev-parse HEAD^)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^1^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '8d31c5a9a6ec026f3683212b6a7596ee9c419b46'
+          test "$(git rev-parse HEAD:tools/cargo_estimate_memo_test.mjs)" = '53e367bb5b12261b0be6e723bb49312427f71d03'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Actual neutral ordinary and authored scenario model and loopback peer checks
+        run: |
+          set -euo pipefail
+          run(){ echo "START $*"; timeout 360s node "$@" 2>&1 | tee -a /tmp/peers.log; echo "DONE $*"; }
+          run tools/match_options_test.mjs
+          run tools/match_options_bridge_test.mjs
+          run tools/match_options_peer_test.mjs
+          run tools/shared_rules_peer_test.mjs
+          run tools/scenario_data_test.mjs
+          run tools/scenario_local_bridge_test.mjs
+          AON_SCENARIO_CASE=match-save-rejoin run tools/scenario_multiplayer_qa.mjs
+          run tools/scenario_v2_test.mjs
+          run tools/scenario_v2_local_bridge_test.mjs
+          run tools/scenario_v2_peer_gate.mjs
+          run tools/scenario_v3_test.mjs
+          run tools/scenario_v3_local_bridge_test.mjs
+          run tools/scenario_v3_peer_gate.mjs
+          run tools/scenario_v4_test.mjs
+          run tools/scenario_v4_local_bridge_test.mjs
+          run tools/scenario_v4_peer_gate.mjs
+          run tools/scenario_v5_regions_test.mjs
+          run tools/scenario_v5_local_bridge_test.mjs
+          run tools/scenario_v5_peer_gate.mjs
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/peers.log
+  paired_timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 59f008290110860bb68245c658d53549322ae874
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only two reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '59f008290110860bb68245c658d53549322ae874'
+          test "$(git rev-parse HEAD^{tree})" = 'e1051d38bb98a4608a2e5f194df48145f68fca80'
+          test "$(git rev-parse HEAD^)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^1^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '8d31c5a9a6ec026f3683212b6a7596ee9c419b46'
+          test "$(git rev-parse HEAD:tools/cargo_estimate_memo_test.mjs)" = '53e367bb5b12261b0be6e723bb49312427f71d03'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Exact frozen comparison engine
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          mkdir -p /tmp/frozen-baseline
+          git archive HEAD^ engine | tar -x -C /tmp/frozen-baseline
+          test "$(git hash-object /tmp/frozen-baseline/engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+      - name: Actual alternating staged cargo dispatch against exact prior integrated baseline
+        run: |
+          set -euo pipefail
+          timeout 900s node tools/civilian_burst_benchmark.mjs --only=cargo --baseline-engine=/tmp/frozen-baseline/engine --warmup=6 --samples=24 2>&1 | tee /tmp/timing.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing.log
+          timeout 900s node tools/civilian_burst_benchmark.mjs --only=cargo --baseline-engine=/tmp/frozen-baseline/engine --warmup=6 --samples=12 2>&1 | tee /tmp/timing-replicate.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing-replicate.log
+          AON_HAUL_SMALL=1 timeout 900s node tools/city_haul_benchmark.mjs /tmp/frozen-baseline/engine 2>&1 | tee /tmp/timing-small.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing-small.log
+          AON_HAUL_SMALL=1 timeout 900s node tools/city_haul_benchmark.mjs /tmp/frozen-baseline/engine 2>&1 | tee /tmp/timing-small-replicate.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing-small-replicate.log
