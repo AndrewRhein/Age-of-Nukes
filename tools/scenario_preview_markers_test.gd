@@ -55,7 +55,7 @@ func run():
  if not await until(func():return g.ready_net and g.page=="home","actual preview TCP handshake"):g.queue_free();quit(1);return
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.open_scenario_editor();await process_frame;await process_frame
- var e=g.scenario_editor;await validate(g,e);await button_click(e.tabs[2]);await process_frame;await process_frame
+ var e=g.scenario_editor;await validate(g,e);await button_click(e.tools_button);await process_frame;await process_frame
  await button_click(named_button(e.sidebar_items,"Quick-start templates…"))
  if not await until(func():return is_instance_valid(e.template_panel) and e.template_panel.catalog.size()==7,"actual template catalog"):g.queue_free();quit(1);return
  var panel=e.template_panel;var v1=await actual_template(g,e,"river-valley-classic")
@@ -77,7 +77,7 @@ func run():
  v4=await actual_template(g,e,"coastal-logistics");await button_click(panel.use_button)
  if e.confirmation.visible:e.confirmation.hide();e.confirmation.confirmed.emit();await process_frame;await process_frame
  check(e.validated.hash==v4.hash and not is_instance_valid(e.template_panel),"Actual selected V4 template not adopted")
- await button_click(e.tabs[2]);await process_frame;await process_frame;await button_click(named_button(e.sidebar_items,"Apply edit batch…"));await process_frame
+ await button_click(e.tools_button);await process_frame;await process_frame;await button_click(named_button(e.sidebar_items,"Apply edit batch…"));await process_frame
  var bp=e.batch_panel
  var ops=[{"op":"set_metadata","changes":{"name":"Marker-only preview"}},{"op":"remove_unit","seat":0,"x":42,"y":45},{"op":"add_units","rows":[[0,"worker",45,45,null]]},{"op":"add_sites","rows":[[0,"home",30,60,0]]},{"op":"put_resource","row":[5,1,"steel",321]},{"op":"add_berths","rows":[[0,"airlift",60,46]]}]
  bp.operations.text=JSON.stringify(ops);bp.changed();start=g.sent.size();await button_click(bp.preview_button);var batch=await packet(g,request_id(g,"scenario_apply",start))

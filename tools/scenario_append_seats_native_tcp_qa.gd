@@ -17,7 +17,7 @@ func convert_fixture(source,version):
  if version==5:s.triggers.regions=[{"id":"yard","name":"Town yard","x":40,"y":44,"width":5,"height":5}]
  return s
 func open_batch_real(e):
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  var b=named_button(e.sidebar_items,"Apply edit batch…")
  if is_instance_valid(b):e.sidebar.ensure_control_visible(b);await process_frame
  await button_click(b);await process_frame
