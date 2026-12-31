@@ -44,6 +44,20 @@ func move_target(g,e,p):
  return await packet(g,id)
 func expect_unchanged(e,canonical,history,why):
  check(e.model.serialized()==canonical and e.model.past==history,why)
+func stale_opening_case(g,e,p):
+ var c=e.map_canvas
+ check(c.relocation_visual_hash==p.hash and c.relocation_visual_rev==e.model.revision and not c.relocation_visual_rows.is_empty(),"Actual current accepted neutral opening cache identity")
+ e.name_box.text="Neutral cache edit A";e.name_box.text_changed.emit(e.name_box.text);await process_frame
+ check(not e.is_valid() and not e.relocation_active() and e.relocation_guide(Vector2i(40,40)).is_empty() and c.relocation_visual_rows.is_empty() and c.relocation_visual_hash=="" and c.relocation_visual_rev==-1,"Actual draft edit retained stale generated inspection/guide")
+ e.validate_now();var held=e.latest_preview;g.hold_ids[held]=true
+ if not await until(func():return g.held.has(held),"Actual held previous revision preview"):return false
+ e.name_box.text="Neutral cache edit B";e.name_box.text_changed.emit(e.name_box.text);g.release(held);await process_frame
+ check(not e.is_valid() and c.relocation_visual_rows.is_empty() and c.relocation_visual_hash=="" and not e.relocation_active(),"Stale real preview revived prior generated opening")
+ var fresh=await validate(g,e)
+ check(fresh.hash!=p.hash and c.relocation_visual_hash==fresh.hash and c.relocation_visual_rev==e.model.revision and not c.relocation_visual_rows.is_empty(),"Fresh actual accepted preview did not rebind")
+ await button_click(e.undo_button);await validate(g,e);await button_click(e.undo_button);var restored=await validate(g,e)
+ check(restored.hash==p.hash and c.relocation_visual_hash==p.hash and c.relocation_visual_rev==e.model.revision,"Exact Undo did not restore current accepted cache")
+ return restored.hash==p.hash
 func actual_move_case(g,e,v,rendered,full):
  var initial=await import_neutral(g,e,v)
  if initial.is_empty():return
@@ -172,6 +186,7 @@ func actual_move_case(g,e,v,rendered,full):
   if not generated.is_empty():
    await move_hit(e,Vector2i(floori(generated[3]),floori(generated[4])))
    check(e.move_inspected.get("generated",false) and e.move_selection.is_empty() and move_controls(e).move.disabled,"Generated HQ was not inspect-only")
+   if not await stale_opening_case(g,e,next):return
   if e.relocation_active():await button_click(move_controls(e).cancel)
  var path="user://neutral-move-"+Crypto.new().generate_random_bytes(8).hex_encode()+".json"
  check(e.write_file(path) and FileAccess.get_sha256(path)==next.hash,"Exact moved canonical save/export")

@@ -929,7 +929,7 @@ func receive_relocation(p,req,id):
  adopt_authoritative(p,result,"Moved authored civilian item",{},keep)
  map_canvas.queue_redraw()
 func relocation_guide(tile:Vector2i)->Dictionary:
- if not relocation_active():return {}
+ if not relocation_active() or not is_valid():return {}
  if not move_inspected.is_empty():
   return {"kind":move_inspected.kind,"layer":move_inspected.layer,"center":move_inspected.center,"generated":true}
  if not relocation_token_current():return {}
@@ -1639,7 +1639,7 @@ func close():
 func refresh_controls():
  if not is_instance_valid(save_button):return
  if is_instance_valid(map_canvas):map_canvas.clear_relocation_visual_if_stale()
- if relocation_active() and (not relocation_workspace() or not move_selection.is_empty() and not relocation_token_current()):clear_relocation(false)
+ if relocation_active() and (not relocation_workspace() or not is_valid() or not move_selection.is_empty() and not relocation_token_current()):clear_relocation(false)
  refresh_status_notice()
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
