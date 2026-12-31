@@ -18,6 +18,13 @@ import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {registerHooks,syncBuiltinESMExports} from 'node:module'
 
+// Leave space for each worker's meshes and image buffers. A container
+// limit may be below host RAM. Node reports zero when no limit is known.
+export function bakeWorkers(cores=os.availableParallelism(),ram=os.totalmem(),limit=process.constrainedMemory()){
+ const memory=Math.min(ram,limit||Infinity)
+ return Math.max(1,Math.min(cores+1,Math.floor(memory/3.5e9)))
+}
+
 const FORMAT=1,root=process.cwd(),STORE=path.join(root,'.bake')
 // The real file functions. Node's own call each other through the shared object
 // that is watched below, so those inner calls are let through.

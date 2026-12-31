@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import os from 'node:os'
+import {bakeWorkers} from './bake_cache.mjs'
 import {spawn} from 'node:child_process'
 import {types,maps,nations as all,builtIn,price,ages,res,colors,QUEUE_LIMIT} from '../engine/sim.mjs'
 import {writeModelIndex} from './model_index.mjs'
@@ -22,9 +22,7 @@ const bakeOne=args=>new Promise((ok,fail)=>spawn(process.execPath,args,{stdio:'i
 // Complete that dependency before any reader starts; the remaining jobs
 // still bake in parallel.
 await bakeOne(queue.shift())
-// One more than the cores keeps the release machine busy to the end; more
-// where there is memory for it (up to 3 GB each).
-await Promise.all(Array.from({length:Math.max(2,Math.min(os.availableParallelism()+1,Math.max(3,Math.floor(os.totalmem()/3.5e9))))},async()=>{while(queue.length)await bakeOne(queue.shift())}))
+await Promise.all(Array.from({length:bakeWorkers()},async()=>{while(queue.length)await bakeOne(queue.shift())}))
 joinCivs()
 const {catalog,rounds,meshes}=JSON.parse(fs.readFileSync('.bake-shared.json','utf8'))
 for(const d of Object.values(types)){

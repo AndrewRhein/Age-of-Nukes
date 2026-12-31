@@ -7,6 +7,13 @@ import os from 'node:os'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import {bakeWorkers} from './bake_cache.mjs'
+
+assert.equal(bakeWorkers(9,10e9,0),2,'Host RAM should cap national jobs')
+assert.equal(bakeWorkers(9,64e9,5e9),1,'Container limit should allow a serial bake')
+assert.equal(bakeWorkers(9,2e9,0),1,'A small machine still needs one worker')
+assert.equal(bakeWorkers(3,32e9,0),4,'Retain parallelism on larger machines')
+
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bake-')),put=(p,text)=>{fs.mkdirSync(path.dirname(path.join(dir,p)),{recursive:true});fs.writeFileSync(path.join(dir,p),text)}
 const get=p=>fs.readFileSync(path.join(dir,p),'utf8')
 put('package.json','{"type":"module"}')
