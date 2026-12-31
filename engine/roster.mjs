@@ -3,7 +3,7 @@ import {addMunicipal} from './municipal.mjs'
 import {addGathering} from './gathering.mjs'
 import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
-import {spec,techPrice} from './doctrine.mjs'
+import {spec,techPrice,doctrine} from './doctrine.mjs'
 import {civs} from './civs.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
 export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan',...civs.map(c=>c.name)].map(name=>[name,'Standard forces','Shared technology tree','star'])
@@ -102,7 +102,7 @@ category=categories[1]
 // Riflemen train as a squad: one order brings 15 soldiers for 10 population,
 // at a little over half the price of 15 trained one by one. Each soldier
 // fights on its own; the squad takes orders and keeps together as one.
-unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[450,0,0,0,36],18,'Squad of 15 riflemen that train, move and take orders together. General infantry. Can engage helicopters, drones and landed aircraft, but not flying planes.',{anti:true,squad:15,pop:10})
+unit('rifle','Rifleman','rifle','camp',86,2.7,10,4.3,10,8,[371,0,0,0,36],18,'Squad of 15 riflemen that train, move and take orders together. General infantry. Can engage helicopters, drones and landed aircraft, but not flying planes.',{anti:true,squad:15,pop:10})
 unit('mg','Machine gunner','rifle','camp',98,2.6,11,5.3,8,4,[75,0,0,0,6],5,'Rapid fire against groups of infantry.',{against:'foot'})
 unit('rocket','Anti-tank infantry','rocket','camp',73,2.6,11,6.3,38,22,[90,0,6,0,9],6,'Strong against armor and structures.',{age:1})
 unit('manpad','Anti-air infantry','rocket','camp',71,2.6,14,8,40,16,[100,0,7,0,10],7,'Shoulder-launched air defense.',{anti:true,only:'air',age:1})
@@ -277,7 +277,14 @@ export const share=k=>(types[k]?.pop||1)/members(k)
 export const queueMembers=q=>q.members??(q.k==='rifle'?members(q.k):1)
 export const queuePopulation=q=>Math.ceil(share(q.k)*queueMembers(q))
 export const queueDuration=(p,q)=>types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleTime:spec(p,q.k).time
-export const queuePrice=(p,q)=>q.paid||(types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
+// Old rifle orders without an explicit paid receipt used the previous
+// whole-squad price; retain that exact nation-adjusted refund.
+function legacyRiflePrice(p){
+ const old=[315,0,0,0,25]
+ const factor=doctrine(p?.civ).change?.({...types.rifle,cost:old})?.cost??1
+ return old.map(v=>Math.round(v*factor))
+}
+export const queuePrice=(p,q)=>q.paid||(q.k==='rifle'?legacyRiflePrice(p):types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.
