@@ -1,0 +1,475 @@
+name: Jan 01 production V7 plus revised Gaul full 490 Windows verification (no publish)
+on:
+  push:
+    branches: [dot/qa-jan01-v7-production-full490-nopublish]
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: Rebuild everything, reusing no finished art
+        type: boolean
+        default: false
+
+# A newer push replaces the build of the same branch. Trying a branch leaves the
+# release build alone.
+concurrency:
+  group: age-of-nukes-pc-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3596c7b02766d915f8b5b49d7152412eb2499bc6
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify exact production V7 source, calibrated catalog and all geographic data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '3596c7b02766d915f8b5b49d7152412eb2499bc6'
+          test "$(git rev-parse HEAD^{tree})" = '95696dcab74b65b2fbb88095e4948a294679380a'
+          test "$(git rev-parse HEAD^1)" = 'a87a06d4b75119622c1136618e4c334995a50e7c'
+          test "$(git rev-parse HEAD^1^1)" = 'be1974934ad4b782d782d0a05d824408e77ea94e'
+          test "$(git diff --name-only HEAD^1 HEAD | wc -l)" = 31
+          git diff --exit-code HEAD^1 HEAD -- tools/desktop.sh
+          test "$(git hash-object 'engine/bridge.mjs')" = 'f2bce8eb2fb5c2e23c1e647442c79e0d20ca8543'
+          test "$(git hash-object 'scenario_editor.gd')" = '389c1452c4de4db34cc53c0215848c6a3e2f8d93'
+          test "$(git hash-object 'tools/scenario_v6_local_bridge_test.mjs')" = 'aa7f92b218f708e2697630a3d12eb4d5c535dc29'
+          test "$(git hash-object 'tools/scenario_v6_surface_native_tcp_qa.gd')" = '9a64da74de4fed814005e70f22307fa6cb3a3b50'
+          test "$(git hash-object 'tools/scenario_trigger_workbench_native_tcp_qa.gd')" = '312ce72f22c24614e6808450adfdc0b4e4b307ee'
+          test "$(git hash-object 'tools/scenario_native_tcp_qa.gd')" = '6544139176437d2b8ecd2a1842d3ee6a61a40405'
+          test "$(git hash-object 'tools/scenario_native_room_tcp_qa.gd')" = 'bfc39dad2ece19abbbc9d8c839040d5341a55b9a'
+          test "$(git hash-object 'tools/scenario_multiplayer_qa.mjs')" = '75cb42995e700cc1327e548244d6e8121d587e73'
+          test "$(git hash-object 'tools/scenario_v6_peer_cases.mjs')" = 'eb7bd8c3b85f19a2e659ebd11afa414c0fedcbcd'
+          test "$(git hash-object 'tools/scenario_v6_peer_gate.mjs')" = '645a367088aa598b29e4cadacc9405d08ffbde2e'
+          test "$(git hash-object 'tools/scenario_data_test.mjs')" = '4db5c7a018a62234fb6f16e9699eb6322f24aa5b'
+          test "$(git hash-object 'SCENARIO_FORMAT_V2.md')" = '185683e018d07da711749bce58cf899312f74e74'
+          test "$(git hash-object 'SCENARIO_FORMAT_V3.md')" = '39e98548757d5637371d792c8ca583c73dc8549a'
+          test "$(git hash-object 'SCENARIO_FORMAT_V4.md')" = '0107c56e5eeb1ac0240e1e7177fbab648ec6fc47'
+          test "$(git hash-object 'SCENARIO_FORMAT_V5.md')" = '52bf3b87133550e4373c03d72fd44d11dabb42ac'
+          test "$(git hash-object 'SCENARIO_MULTIPLAYER_QA.md')" = 'a44b87361ce4d40b141c7aee289cbc3818aa5f03'
+          test "$(git hash-object 'docs/match-options.md')" = '0b87e09b1c7e9b6e9f5ca6bb240b85b44ee127ec'
+          test "$(git hash-object 'tools/match_options_peer_test.mjs')" = '460143352b8679203547f6e2e3e2d67b1f6fd4fb'
+          test "$(git hash-object 'tools/match_options_test.mjs')" = 'a7cf88b1691db5f899d4d68512fd6af8bef3bc36'
+          test "$(git hash-object 'tools/shared_rules_peer_test.mjs')" = 'bd2c938daa54dac7334bf4d15d625fa35ac6d8ea'
+          test "$(git hash-object 'tools/shared_rules_test.mjs')" = 'ab5ac3c63beb5a6edddbf36f449faf7ae1609186'
+          test "$(git hash-object 'SCENARIO_FORMAT_V6.md')" = '0f61588e1c93efacf84f3e1fb382c4889712f03b'
+          test "$(git hash-object 'README.md')" = '204c40a7bd280a2cb41258d293d2b6156d190622'
+          test "$(git hash-object 'tools/scenario_room_cancel_native_tcp_qa.gd')" = 'c644cfad8624b32ca951b7e2101a3c15edde165e'
+          test "$(git hash-object 'scenario_library.gd')" = 'd02e4df6ef959f9253088cf182545bdb0123c9c3'
+          test "$(git hash-object 'tools/desktop.sh')" = 'e441898b686b44a25d9b3cf8b62d0752f3346a72'
+          test "$(git hash-object 'tools/room_header_test.mjs')" = '1ba1966d6c35fe4c2cd224dcd90aae934c818f9b'
+          test "$(git hash-object 'tools/room_test.mjs')" = '40777fdac21f382f9c646b90089b21e9a8a36f7b'
+          test "$(git hash-object 'tools/crowd_slots_test.gd')" = '803c6bd35333cec58447c2cd0a21d226a368e4fe'
+          test "$(git hash-object 'WEST_ASIA_GEOGRAPHY.md')" = '9040bea1bda3d85861bb4772fd172a8a072793c3'
+          test "$(git ls-tree HEAD -- 'WEST_ASIA_GEOGRAPHY.md')" = "$(git ls-tree HEAD^1 -- 'WEST_ASIA_GEOGRAPHY.md')"
+          test "$(git hash-object 'data/west-asia-12.json')" = '65ff2328b19bc6de5187b0b5ddbd3c1b55ba3b25'
+          test "$(git ls-tree HEAD -- 'data/west-asia-12.json')" = "$(git ls-tree HEAD^1 -- 'data/west-asia-12.json')"
+          test "$(git hash-object 'data/west-asia-2.json')" = '435138d862ce8612bf7ce01cd6d04195bf6a00c8'
+          test "$(git ls-tree HEAD -- 'data/west-asia-2.json')" = "$(git ls-tree HEAD^1 -- 'data/west-asia-2.json')"
+          test "$(git hash-object 'data/west-asia-4.json')" = 'cab12de92e1456222d4e3cd2b3756d74f149f3ef'
+          test "$(git ls-tree HEAD -- 'data/west-asia-4.json')" = "$(git ls-tree HEAD^1 -- 'data/west-asia-4.json')"
+          test "$(git hash-object 'data/west-asia-geography.json')" = 'bd171fb29f9fa7e5c2b81f7e7d969af07a5817b7'
+          test "$(git ls-tree HEAD -- 'data/west-asia-geography.json')" = "$(git ls-tree HEAD^1 -- 'data/west-asia-geography.json')"
+          test "$(git hash-object 'references/west-asia-actual-checks.json')" = '32d38704ae1e0cd2341d0eab8b6bc2cfa643dc6d'
+          test "$(git ls-tree HEAD -- 'references/west-asia-actual-checks.json')" = "$(git ls-tree HEAD^1 -- 'references/west-asia-actual-checks.json')"
+          test "$(git hash-object 'references/west-asia-native-gulf.png')" = 'd7f8ea612f40c958286b89d82470080d899bf627'
+          test "$(git ls-tree HEAD -- 'references/west-asia-native-gulf.png')" = "$(git ls-tree HEAD^1 -- 'references/west-asia-native-gulf.png')"
+          test "$(git hash-object 'references/west-asia-native-overview.png')" = '082f03b73635e82165881721a7c7226679e81cf7'
+          test "$(git ls-tree HEAD -- 'references/west-asia-native-overview.png')" = "$(git ls-tree HEAD^1 -- 'references/west-asia-native-overview.png')"
+          test "$(git hash-object 'references/west-asia-overview.png')" = 'a58146b04b7b8056c7f02578bd0eaea1f32a5a3c'
+          test "$(git ls-tree HEAD -- 'references/west-asia-overview.png')" = "$(git ls-tree HEAD^1 -- 'references/west-asia-overview.png')"
+          test "$(git hash-object 'tools/build_west_asia.py')" = '92a76692935896801cab5bb646c4e93305afc7ab'
+          test "$(git ls-tree HEAD -- 'tools/build_west_asia.py')" = "$(git ls-tree HEAD^1 -- 'tools/build_west_asia.py')"
+          test "$(git hash-object 'tools/west_asia_map_native_test.gd')" = '77eeec38af3fd3d4b2ebab80d9c2838a6c7a45a3'
+          test "$(git ls-tree HEAD -- 'tools/west_asia_map_native_test.gd')" = "$(git ls-tree HEAD^1 -- 'tools/west_asia_map_native_test.gd')"
+          test "$(git hash-object 'tools/west_asia_map_test.mjs')" = 'd903cb69b0d4513300c59600e317e2e1d1142792'
+          test "$(git ls-tree HEAD -- 'tools/west_asia_map_test.mjs')" = "$(git ls-tree HEAD^1 -- 'tools/west_asia_map_test.mjs')"
+          test "$(git hash-object 'GAUL_GEOGRAPHY.md')" = '1fb07e98dd78686046cb8771750774bdc4535445'
+          test "$(git ls-tree HEAD -- 'GAUL_GEOGRAPHY.md')" = "$(git ls-tree HEAD^1 -- 'GAUL_GEOGRAPHY.md')"
+          test "$(git hash-object 'data/gaul-12.json')" = 'e66f4dd0f38b7efadcaa15d0e2f6b8e1c273603f'
+          test "$(git ls-tree HEAD -- 'data/gaul-12.json')" = "$(git ls-tree HEAD^1 -- 'data/gaul-12.json')"
+          test "$(git hash-object 'data/gaul-2.json')" = '6834f74d22dd62c0e9759203a4c73c0d7efefcd7'
+          test "$(git ls-tree HEAD -- 'data/gaul-2.json')" = "$(git ls-tree HEAD^1 -- 'data/gaul-2.json')"
+          test "$(git hash-object 'data/gaul-4.json')" = 'a3fc2d0925fdd25ae0d4a46786e1e9894479925b'
+          test "$(git ls-tree HEAD -- 'data/gaul-4.json')" = "$(git ls-tree HEAD^1 -- 'data/gaul-4.json')"
+          test "$(git hash-object 'data/gaul-geography.json')" = 'ac26ab37bed7dbf8b190f4ea1c4d19593b359ac6'
+          test "$(git ls-tree HEAD -- 'data/gaul-geography.json')" = "$(git ls-tree HEAD^1 -- 'data/gaul-geography.json')"
+          test "$(git hash-object 'references/gaul-actual-checks.json')" = '763fc306b19246e59f2554e196cba43a5a0b0d71'
+          test "$(git ls-tree HEAD -- 'references/gaul-actual-checks.json')" = "$(git ls-tree HEAD^1 -- 'references/gaul-actual-checks.json')"
+          test "$(git hash-object 'references/gaul-armorica-detail.png')" = '9f0dbb61d9b594938726dfc2a19cc0100bcef7c4'
+          test "$(git ls-tree HEAD -- 'references/gaul-armorica-detail.png')" = "$(git ls-tree HEAD^1 -- 'references/gaul-armorica-detail.png')"
+          test "$(git hash-object 'references/gaul-native-armorica.png')" = 'b7a62cfea366ab21e6cf5aa94ad27cfa78f94349'
+          test "$(git ls-tree HEAD -- 'references/gaul-native-armorica.png')" = "$(git ls-tree HEAD^1 -- 'references/gaul-native-armorica.png')"
+          test "$(git hash-object 'references/gaul-native-overview.png')" = 'a3f5fefea5ab94d0027da33bfcbf5dbf91c840c0'
+          test "$(git ls-tree HEAD -- 'references/gaul-native-overview.png')" = "$(git ls-tree HEAD^1 -- 'references/gaul-native-overview.png')"
+          test "$(git hash-object 'references/gaul-native-rivers.png')" = '9952008cde9bbd809bc0397e086de6146971d4d9'
+          test "$(git ls-tree HEAD -- 'references/gaul-native-rivers.png')" = "$(git ls-tree HEAD^1 -- 'references/gaul-native-rivers.png')"
+          test "$(git hash-object 'references/gaul-overview.png')" = 'db9f32ea19ab361f85675887e594a0f116d1024a'
+          test "$(git ls-tree HEAD -- 'references/gaul-overview.png')" = "$(git ls-tree HEAD^1 -- 'references/gaul-overview.png')"
+          test "$(git hash-object 'tools/build_gaul.py')" = 'c459060e9586b4b306807309ca22daa907d42e11'
+          test "$(git ls-tree HEAD -- 'tools/build_gaul.py')" = "$(git ls-tree HEAD^1 -- 'tools/build_gaul.py')"
+          test "$(git hash-object 'tools/gaul_map_native_test.gd')" = '4be3d1a8dd25aa6f8cc5eb89934413cdde3ca3b4'
+          test "$(git ls-tree HEAD -- 'tools/gaul_map_native_test.gd')" = "$(git ls-tree HEAD^1 -- 'tools/gaul_map_native_test.gd')"
+          test "$(git hash-object 'tools/gaul_map_test.mjs')" = '13dd15de1a1323b6dd8e587bb53ef811f810e262'
+          test "$(git ls-tree HEAD -- 'tools/gaul_map_test.mjs')" = "$(git ls-tree HEAD^1 -- 'tools/gaul_map_test.mjs')"
+          test "$(git hash-object 'CARIBBEAN_GEOGRAPHY.md')" = '974419966a8cacda565f28508625bf688bef132a'
+          test "$(git hash-object 'data/caribbean-12.json')" = '2e22fa83b6ee9934b279b00201152ba3a81aa775'
+          test "$(git hash-object 'data/caribbean-2.json')" = '3128d83874f6fd7ca011fca19b9e5b9462bef3ca'
+          test "$(git hash-object 'data/caribbean-4.json')" = '35989ab1dd4818fd6eb473f978c265b23ea063b7'
+          test "$(git hash-object 'data/caribbean-geography.json')" = '4dec67848054cd7c242e176b6954b9215adb9e69'
+          test "$(git hash-object 'references/caribbean-actual-checks.json')" = '8843601da35030e01e9586f9ee94e87bae4bef22'
+          test "$(git hash-object 'references/caribbean-native-bahamas.png')" = 'eec2d10a701b429c40bb2e8f7c3b293907f3cacd'
+          test "$(git hash-object 'references/caribbean-native-overview.png')" = 'c22df8f5753d87f4ef2be8544f116504238450c9'
+          test "$(git hash-object 'references/caribbean-overview.png')" = '29f675aa10edb6db1fdf6ff6118a219791533315'
+          test "$(git hash-object 'tools/build_caribbean.py')" = '251fbdc2e36458bb046b40057284c9570f41046a'
+          test "$(git hash-object 'tools/caribbean_map_native_test.gd')" = '1d1cb77f6503350d0d3f5e45542de5cc499911a7'
+          test "$(git hash-object 'tools/caribbean_map_test.mjs')" = '77d19fa1723ec927f025b5abefeb6466a5265611'
+          test "$(git hash-object 'data/models.json')" = '7e75e94cf9d67578112f20f22e75ebf50b225a19'
+          test "$(git hash-object 'data/atlas-china.json')" = '6204e62698728958baaa3ff3e8168bf0025a8ae4'
+          test "$(git hash-object 'data/atlas-france.json')" = '01169d675c624cbf60c78144b7aaa7d615d85743'
+          test "$(git hash-object 'data/atlas-iran.json')" = 'ad78aa748e7033d50050eff3e1181c2a7a97cfbb'
+          test "$(git hash-object 'data/atlas-israel.json')" = '35b9365a96fe9b0b92bfea25448399b8e9e98fed'
+          test "$(git hash-object 'data/atlas-japan.json')" = 'c0f0aa9f49c066807f1c7acb0a88ea9fa728517e'
+          test "$(git hash-object 'data/atlas-russia.json')" = '69b56c3714164e9289cf3e9328c1da39cc9bc6ad'
+          test "$(git hash-object 'data/atlas.json')" = '4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git hash-object 'ROSTER.md')" = 'ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          test "$(git hash-object 'engine/mounts.mjs')" = '0cf08b663bf2da03f2502bb5da5f24293daa2a82'
+          test "$(git hash-object 'CIV_ECONOMY_BALANCE.md')" = 'ca115c5a1c32fec6cbf30ee4b219064afe3316c0'
+          test "$(git hash-object 'engine/civs.mjs')" = '482c0d2215d5df5f65c9bb66d7d49a951f39ab9a'
+          test "$(git hash-object 'engine/doctrine.mjs')" = '338381106e3d2f4bcce31b183ffd9d62d3b03ae3'
+          test "$(git hash-object 'tools/check.mjs')" = '1093c238aeb2653e246e360ff15949eda3c5ed8e'
+          test "$(git hash-object 'tools/frontier_test.mjs')" = '55bab0d8bc1c6a26741735b388d55605ec0d2ddc'
+          test "$(git hash-object 'tools/orders_test.mjs')" = '21ea274f4bcda406d13f445670160c9c65790b60'
+          test "$(git hash-object 'tools/results_test.mjs')" = 'd7eeccdc13903252c70fa326d205b7342b83747a'
+          test "$(git hash-object 'tools/results_fractional_fixture.mjs')" = '977dc4496af20481f4379057c0b35367ad51e604'
+          test "$(git hash-object 'tools/crew_test.gd')" = '884aee12ce76ea95abcdee40891075ab78dac104'
+          test "$(git hash-object 'tools/districts_panel_test.gd')" = '7ea25c33ede54ac46a889bac5c026fe65ced746f'
+          test "$(git hash-object 'tools/scenario_v7_peer_cases.mjs')" = '4e0ab7a257fe200a2ba0285ff840819a9317966d'
+          test "$(git hash-object 'tools/scenario_v7_peer_gate.mjs')" = 'fa0e5cb896bb1d0e33626d7a35856882ffdc3a03'
+          test "$(git hash-object 'tools/scenario_v7_local_bridge_test.mjs')" = 'f5ca06ee98f50523158139da359b2c5d725d145c'
+          test "$(git hash-object 'tools/scenario_v7_trigger_flow_native_tcp_qa.gd')" = 'cf921f29df74f698ddc7208a2df6ad0cb35a9f00'
+          test "$(git hash-object 'tools/scenario_v7_counters_native_tcp_qa.gd')" = '90557f62734ed727b393b2690d0adabf051a1a52'
+          test "$(git hash-object 'tools/scenario_v7_worker_facing_native_test.gd')" = 'a72fb6c82890e9db38b4defa431384b74cd62ef3'
+          test "$(git hash-object 'tools/scenario_v7_cues_native_tcp_qa.gd')" = '930111098bbb275ac3c9861250040719e2c4941d'
+          test "$(git hash-object 'tools/scenario_teams_native_tcp_qa.gd')" = '10b215c006e1bbbbd10751d4e1958b188e1477e9'
+          test "$(git hash-object 'SCENARIO_FORMAT_V7.md')" = '62dc3794598182c77ffc9f88e344eb1b2d989512'
+          test "$(git hash-object 'engine/economy.mjs')" = '8e9395083e3cb59b65317a74c533dd300d4eecbb'
+          test "$(git hash-object 'engine/scenario_compare.mjs')" = 'ec93bb89dacd910f5eb8b10f69c314156da4fa13'
+          test "$(git hash-object 'engine/scenario_data.mjs')" = '911348db8b16be302c08f7cb15dc34d34426f1ba'
+          test "$(git hash-object 'engine/scenario_lint.mjs')" = '5d840ca95075dfe1dcfe57c459821ae1c16e9817'
+          test "$(git hash-object 'engine/scenario_palette.mjs')" = '9f021b389dfbcb7cdc631020e49e4bb6630c2c10'
+          test "$(git hash-object 'engine/scenario_transactions.mjs')" = 'e33e2255641bfbc3f5a5bf84796f3b8abfacf0d3'
+          test "$(git hash-object 'engine/scenario_triggers.mjs')" = 'd944e261e17437f3118ecfeccd9da9cdbf38a9f1'
+          test "$(git hash-object 'engine/scenario_world.mjs')" = 'fd06d7d962db7b93da598a86e1dc8c4ed6333ae4'
+          test "$(git hash-object 'field_desk.gd')" = '6e0e442b4a6d6f01274b9f167a6ce8e7feb0913e'
+          test "$(git hash-object 'main.gd')" = 'eccf44d7b727f9bf351b41cfb5b96a6e5d782912'
+          test "$(git hash-object 'scenario_canvas.gd')" = '1b49d44a4abf12929b6503fc6256a8099c985348'
+          test "$(git hash-object 'scenario_compare_panel.gd')" = '5667665e802c81ee6cb6e221f3f55b61083c3e98'
+          test "$(git hash-object 'scenario_cues_ui.gd')" = '80d6a80115e44ad43f550bdacedcd54edbb14151'
+          test "$(git hash-object 'scenario_draft.gd')" = 'b2559d66759af71d5fe52c576750a28b9c5059ac'
+          test "$(git hash-object 'scenario_map_setup.gd')" = '74f2059b4c4624f8be4e8bdf2919d4da1218a68e'
+          test "$(git hash-object 'scenario_object_move.gd')" = '6ecb0beb6bb17e17184c78d1ee8d5c44bd389910'
+          test "$(git hash-object 'scenario_objectives_ui.gd')" = '6e2e597a5e928f037166e8bac1b339941eaa874d'
+          test "$(git hash-object 'scenario_objects.gd')" = '0b97833a8d87322110fb8274387b7626a5d061e6'
+          test "$(git hash-object 'scenario_players.gd')" = '778f15c461315ddbe80050a429aa18a878a8c725'
+          test "$(git hash-object 'scenario_teams.gd')" = 'ea5e8dd76b9cda069600768b1574cb1a43352ba9'
+          test "$(git hash-object 'scenario_trigger_form.gd')" = 'a41477ab34bc29fa823a9d996be312d2e9ca51b6'
+          test "$(git hash-object 'scenario_triggers_editor.gd')" = '8cba6352e42653c74075bf36784eb1747d91f19d'
+          test "$(git hash-object 'tools/civilian_claim_buckets_test.mjs')" = 'b16c473e63beda7a6e35abdcfd8f78f157809f83'
+          test "$(git hash-object 'tools/scenario_players_test.gd')" = '18fd54758ddccf8d5fa8816b0bd5a048becf0b3f'
+          test "$(git hash-object 'tools/scenario_shell_native_tcp_qa.gd')" = '8a23941d02cc5dd26bf20f486b74468d09ed634c'
+          test "$(git hash-object 'tools/scenario_v2_test.mjs')" = '7c7f1dcf26cc78edcd5866c7af5656c51a3c8bb3'
+          test "$(git hash-object 'tools/scenario_v4_test.mjs')" = '9646fb5fcef1137009d1061d750c647ed141b07b'
+          test "$(git hash-object 'tools/scenario_v7_counters_rendered_test.gd')" = '75d0ad72567573deae8e5ece9a2b5fd7b9c38c01'
+          test "$(git hash-object 'tools/scenario_v7_counters_test.mjs')" = 'fd51e7854e6d52b6487345d105c85733b9dac2e7'
+          test "$(git hash-object 'tools/scenario_v7_cues_rendered_test.gd')" = '31518502d46a4a4b094a95ee606e5b590295fac6'
+          test "$(git hash-object 'tools/scenario_v7_cues_test.mjs')" = '558e2d7e303769e74758ab01100f08317444cce8'
+          test "$(git hash-object 'tools/scenario_v7_trigger_flow_rendered_test.gd')" = 'ec92608d274913d832bc9a675b66cdc6ca2fe21b'
+          test "$(git hash-object 'tools/scenario_v7_trigger_flow_test.mjs')" = 'bf71c87633fa7668213cace67f759240d35de2ac'
+          test "$(git hash-object 'tools/scenario_v7_worker_facing_test.mjs')" = '00fe1d3e5a5f41c584d8b97382d6e13ed7e74588'
+          grep -Fqx "const protocol='AoN2027010130'" engine/bridge.mjs
+          grep -Fqx "const scenarioProtocol='AoN2027010132'" engine/bridge.mjs
+          for v in 2 3 4 5 6 7; do grep -Fqx "const scenarioProtocolV${v}='AoN202701013$((v+1))'" engine/bridge.mjs; done
+          if git grep -n -I -E 'AoN000000000[67]' HEAD -- engine/bridge.mjs; then echo 'Provisional identity survived'; exit 1; fi
+          git grep -n -I -E 'AoN202701013[02345678]' HEAD
+          git grep -n -I -E 'AoN202701012[0234567]' HEAD
+          git grep -n -I 'AoN202701011' HEAD
+          git diff --exit-code
+      - name: Install pinned build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      # Finished art from the last build. tools/bake_cache.mjs and
+      # tools/import_art.mjs check each piece against what it was made from
+      # before using it, so an old cache costs time but never ships old art.
+      # The repository's 10 GB of cache is free and apart from the artifact
+      # storage below; GitHub drops the oldest entries when it is full.
+      - name: Fetch the finished art of the last build
+        id: kept
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-none
+          restore-keys: art-
+      - name: Bake, test and export the Windows game content
+        env:
+          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
+        run: |
+          set -euo pipefail
+          bash tools/desktop.sh 2>&1 | tee "$RUNNER_TEMP/full-checks.log"
+          grep -F 'All 490 checks passed' "$RUNNER_TEMP/full-checks.log"
+      - name: Record tested package SHA, CRC and regenerated catalog inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, os, subprocess, zipfile, zlib, struct, shutil
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          package=root/'Age-of-Nukes-Update.zip'
+          def fingerprint(path):
+              h=hashlib.sha256(); crc=0; size=0
+              with open(path,'rb') as f:
+                  for chunk in iter(lambda:f.read(1024*1024),b''):
+                      h.update(chunk); crc=zlib.crc32(chunk,crc); size+=len(chunk)
+              return {'bytes':size,'sha256':h.hexdigest(),'crc32':f'{crc & 0xffffffff:08x}'}
+          with zipfile.ZipFile(package) as z:
+              assert z.testzip() is None, 'package CRC verification failed'
+              files=[{'path':i.filename,'bytes':i.file_size,'compressed':i.compress_size,'crc32':f'{i.CRC:08x}'} for i in z.infolist()]
+              pck=root/'three-map-inventory-check.pck'
+              with z.open('Age of Nukes.pck') as src,pck.open('wb') as dst:shutil.copyfileobj(src,dst,1024*1024)
+          map_names=['data/caribbean-12.json','data/caribbean-2.json','data/caribbean-4.json','data/caribbean-geography.json','data/west-asia-12.json','data/west-asia-2.json','data/west-asia-4.json','data/west-asia-geography.json','data/gaul-12.json','data/gaul-2.json','data/gaul-4.json','data/gaul-geography.json']
+          packed_map={}
+          with pck.open('rb') as f:
+              assert f.read(4)==b'GDPC'; f.seek(24);base,table=struct.unpack('<QQ',f.read(16));f.seek(table);count=struct.unpack('<I',f.read(4))[0];entries={}
+              for _ in range(count):
+                  size=struct.unpack('<I',f.read(4))[0];name=f.read(size).rstrip(b'\0').decode();off,n=struct.unpack('<QQ',f.read(16));md=f.read(16);flags=struct.unpack('<I',f.read(4))[0];entries[name]=(base+off,n,md,flags)
+              for name in map_names:
+                  off,n,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(n);assert hashlib.md5(data).digest()==md
+                  assert data==pathlib.Path(name).read_bytes(),name+' packed source mismatch'
+                  packed_map[name]={'bytes':n,'sha256':hashlib.sha256(data).hexdigest(),'md5':md.hex()}
+          pck.unlink()
+          catalog=[pathlib.Path('data/models.json'),*sorted(pathlib.Path('data').glob('atlas*.json')),pathlib.Path('ROSTER.md'),pathlib.Path('engine/mounts.mjs')]
+          inventory={str(p):{**fingerprint(p),'gitBlob':subprocess.check_output(['git','hash-object',str(p)],text=True).strip()} for p in catalog}
+          caribbean_paths=["CARIBBEAN_GEOGRAPHY.md","data/caribbean-12.json","data/caribbean-2.json","data/caribbean-4.json","data/caribbean-geography.json","references/caribbean-actual-checks.json","references/caribbean-native-bahamas.png","references/caribbean-native-overview.png","references/caribbean-overview.png","tools/build_caribbean.py","tools/caribbean_map_native_test.gd","tools/caribbean_map_test.mjs"]
+          caribbean={name:{**fingerprint(pathlib.Path(name)),'gitBlob':subprocess.check_output(['git','hash-object',name],text=True).strip()} for name in caribbean_paths}
+          west_paths=["WEST_ASIA_GEOGRAPHY.md","data/west-asia-12.json","data/west-asia-2.json","data/west-asia-4.json","data/west-asia-geography.json","references/west-asia-actual-checks.json","references/west-asia-native-gulf.png","references/west-asia-native-overview.png","references/west-asia-overview.png","tools/build_west_asia.py","tools/west_asia_map_native_test.gd","tools/west_asia_map_test.mjs"]
+          west={name:{**fingerprint(pathlib.Path(name)),'gitBlob':subprocess.check_output(['git','hash-object',name],text=True).strip()} for name in west_paths}
+          gaul_paths=["GAUL_GEOGRAPHY.md","data/gaul-12.json","data/gaul-2.json","data/gaul-4.json","data/gaul-geography.json","references/gaul-actual-checks.json","references/gaul-armorica-detail.png","references/gaul-native-armorica.png","references/gaul-native-overview.png","references/gaul-native-rivers.png","references/gaul-overview.png","tools/build_gaul.py","tools/gaul_map_native_test.gd","tools/gaul_map_test.mjs"]
+          gaul={name:{**fingerprint(pathlib.Path(name)),'gitBlob':subprocess.check_output(['git','hash-object',name],text=True).strip()} for name in gaul_paths}
+          assert len(inventory)==10 and len(caribbean)==12 and len(west)==12 and len(gaul)==14 and len(packed_map)==12
+          filehash=hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          report={'source':'3596c7b02766d915f8b5b49d7152412eb2499bc6','tree':'95696dcab74b65b2fbb88095e4948a294679380a','package':fingerprint(package),'zipEntries':files,'zipInventorySha256':filehash,'generatedCatalog':inventory,'caribbeanSources':caribbean,'westAsiaSources':west,'gaulSources':gaul,'packedMaps':packed_map}
+          (root/'companion-package-inventory.json').write_text(json.dumps(report,indent=2)+'\n')
+          print('PACKAGE_VERIFIED',json.dumps(report['package'],sort_keys=True))
+          print('ZIP_INVENTORY',len(files),filehash,'all CRCs verified')
+          for entry in files:
+              if entry['path'] in ('Age of Nukes.pck','ROSTER.md','engine/bridge.mjs'):
+                  print('PACKAGE_ENTRY',json.dumps(entry,sort_keys=True))
+          for path,meta in inventory.items():
+              print('GENERATED_CATALOG',path,json.dumps(meta,sort_keys=True))
+          for path,meta in caribbean.items():print('CARIBBEAN_SOURCE',path,json.dumps(meta,sort_keys=True))
+          for path,meta in west.items():print('WEST_ASIA_SOURCE',path,json.dumps(meta,sort_keys=True))
+          for path,meta in gaul.items():print('GAUL_SOURCE',path,json.dumps(meta,sort_keys=True))
+          for path,meta in packed_map.items():print('GEOGRAPHY_PACKED',path,json.dumps(meta,sort_keys=True))
+          PY
+          git diff --name-only -- data/models.json 'data/atlas*.json' ROSTER.md engine/mounts.mjs
+          git diff --exit-code -- data/models.json 'data/atlas*.json' ROSTER.md engine/mounts.mjs
+          git diff --exit-code -- CARIBBEAN_GEOGRAPHY.md 'data/caribbean*.json' 'references/caribbean*' tools/build_caribbean.py tools/caribbean_map_native_test.gd tools/caribbean_map_test.mjs
+          git diff --exit-code -- WEST_ASIA_GEOGRAPHY.md 'data/west-asia*.json' 'references/west-asia*' tools/build_west_asia.py tools/west_asia_map_native_test.gd tools/west_asia_map_test.mjs
+          git diff --exit-code -- GAUL_GEOGRAPHY.md 'data/gaul*.json' 'references/gaul*' tools/build_gaul.py tools/gaul_map_native_test.gd tools/gaul_map_test.mjs
+      # Also after a failed test or a build that a newer push replaced: the art is
+      # finished either way.
+      - name: Is there new finished art to keep
+        id: art
+        if: always()
+        shell: bash
+        run: |
+          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+          du -sh .bake .godot/imported || true
+        env:
+          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
+      - name: Keep the finished art for the next build
+        if: always() && steps.art.outputs.new == 'yes'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: ${{ steps.art.outputs.key }}
+      - name: Keep regenerated inventory for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generated-catalog
+          path: |
+            data/models.json
+            data/atlas*.json
+            ROSTER.md
+            engine/mounts.mjs
+            ${{ runner.temp }}/companion-package-inventory.json
+          if-no-files-found: error
+          retention-days: 1
+  version-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3596c7b02766d915f8b5b49d7152412eb2499bc6
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c
+          path: Caribbean
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          path: PC231
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6ef540a88d2d1b908057daf25d4deb8527355222
+          path: calibration
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 076d1c496f8982141b6301084449fa6b3fb798bd
+          path: PC212
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: PC207
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8b57c7949fbb1437370fc11f9b49a1867c637d7e
+          path: PC247
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18
+          path: PC254
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 09fdb904056712f0df5113cff64c56a0cf82e78e
+          path: GaulRevised
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: be1974934ad4b782d782d0a05d824408e77ea94e
+          path: V6Previous
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual nine prior ordinary/authored blocks and production V6/V7 fake-relay guards
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '3596c7b02766d915f8b5b49d7152412eb2499bc6'
+          test "$(git -C current rev-parse HEAD^{tree})" = '95696dcab74b65b2fbb88095e4948a294679380a'
+          test "$(git -C Caribbean rev-parse HEAD)" = '1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c'
+          test "$(git -C PC231 rev-parse HEAD)" = '3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84'
+          test "$(git -C calibration rev-parse HEAD)" = '6ef540a88d2d1b908057daf25d4deb8527355222'
+          test "$(git -C PC212 rev-parse HEAD)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git -C PC207 rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          test "$(git -C PC247 rev-parse HEAD)" = '8b57c7949fbb1437370fc11f9b49a1867c637d7e'
+          test "$(git -C PC254 rev-parse HEAD)" = '3adbeb0c4ac40fdbe01d45631d170ab5d67e9d18'
+          test "$(git -C GaulRevised rev-parse HEAD)" = '09fdb904056712f0df5113cff64c56a0cf82e78e'
+          test "$(git -C V6Previous rev-parse HEAD)" = 'be1974934ad4b782d782d0a05d824408e77ea94e'
+          test "$(node --version)" = 'v22.17.0'
+          cd current
+          node tools/scenario_data_test.mjs
+          node tools/match_options_test.mjs
+          node tools/shared_rules_test.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/Caribbean" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/calibration" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC212" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC207" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC247" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC254" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/GaulRevised" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/V6Previous" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          node tools/scenario_v6_local_bridge_test.mjs
+          node tools/scenario_v6_peer_gate.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/Caribbean" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC247" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/PC254" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/GaulRevised" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=1 AON_SCENARIO_V7_QA=0 AON_SCENARIO_CASE=v6-surface-4-seats timeout 180s node tools/scenario_multiplayer_qa.mjs
+          node tools/scenario_v7_local_bridge_test.mjs
+          AON_SCENARIO_V6_BACKEND="$GITHUB_WORKSPACE/V6Previous" node tools/scenario_v7_peer_gate.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_V7_QA=1 AON_SCENARIO_CASE=v7-flow-rejoin timeout 180s node tools/scenario_multiplayer_qa.mjs
+          git diff --exit-code
