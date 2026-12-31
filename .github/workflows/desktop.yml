@@ -1,7 +1,7 @@
-name: Windows game update
+name: Dec 31 civilization economy calibration preflight (no publish)
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-civ503-f15580f4-dec31]
   workflow_dispatch:
     inputs:
       fresh:
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -83,17 +83,15 @@ jobs:
             .godot/imported
             .godot/kept-imports.json
           key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+      - name: Keep regenerated inventory for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generated-catalog
+          path: |
+            data/models.json
+            data/atlas*.json
+            ROSTER.md
+            engine/mounts.mjs
+          if-no-files-found: error
+          retention-days: 1
