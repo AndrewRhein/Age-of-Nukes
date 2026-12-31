@@ -1,0 +1,155 @@
+name: Refined curved vector destination signage native verification
+on:
+  push:
+    branches: ['dot/qa-destination-vector-signage-refined-dec31']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d2238de96a7afdde00e43a2233057888fa7ae6fb
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'd2238de96a7afdde00e43a2233057888fa7ae6fb'
+          test "$(git -C current rev-parse HEAD^{tree})" = '60e001a465ab43e7fe2e71d894dc92408acfdb3d'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native monochrome renderer and integrated gesture guards
+        working-directory: current
+        run: |
+          set -euo pipefail
+          for f in destination_emblems_test formation_gesture_native_test squad_selection_test command_card_test game_matchup_guide_ui_test carrier_guide_ui_test; do
+            timeout 150s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+          grep -q '^Pass actual local TCP: selected-member turn' "$RUNNER_TEMP/formation_gesture_native_test.log"
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d2238de96a7afdde00e43a2233057888fa7ae6fb
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_vector_signs_plan.mjs
+            /tools/qa_vector_signs_capture.gd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'd2238de96a7afdde00e43a2233057888fa7ae6fb'
+          test "$(git -C current rev-parse HEAD^{tree})" = '60e001a465ab43e7fe2e71d894dc92408acfdb3d'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Render actual native white silhouettes from integrated planned slots
+        working-directory: current
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/white-symbols"
+          cp ../qa/tools/qa_vector_signs_plan.mjs tools/
+          cp ../qa/tools/qa_vector_signs_capture.gd tools/
+          node tools/qa_vector_signs_plan.mjs "$RUNNER_TEMP/white-symbols/world-plan.json"
+          export AON_MARKER_PLAN="$RUNNER_TEMP/white-symbols/world-plan.json"
+          export AON_MARKER_CAPTURE="$RUNNER_TEMP/white-symbols"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/qa_vector_signs_capture.gd 2>&1 | tee "$RUNNER_TEMP/white-symbols/native-render.log"
+          grep -q '^Pass: native rendered viewport' "$RUNNER_TEMP/white-symbols/native-render.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/white-symbols/native-render.log"; then exit 1; fi
+          test -s "$RUNNER_TEMP/white-symbols/destination-vector-signs-native-fixture.png"
+          test -s "$RUNNER_TEMP/white-symbols/destination-vector-signs-native-fixture-crop.png"
+          test -s "$RUNNER_TEMP/white-symbols/destination-vector-signs-native-contact-sheet.png"
+      - name: Preserve unmodified native vector glyph fixture screenshot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: destination-vector-signs-native-ui-fixture
+          path: ${{ runner.temp }}/white-symbols/
+          if-no-files-found: error
+          retention-days: 3
