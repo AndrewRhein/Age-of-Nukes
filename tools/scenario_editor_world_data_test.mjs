@@ -35,4 +35,4 @@ const large=structuredClone(scenarioTemplate('balanced-two-townships').scenario)
 large.template.size='colossal';large.template.fairStarts=false
 const c=canonicalScenario(large),w=new World(scenarioRoom(c.scenario,{watch:true})),p=scenarioPreview(w,true)
 assert.equal(p.n,448);assert(p.editorVisual.objects.some(r=>r[1]==='home'));assert(p.editorVisual.objects.some(r=>r[1]==='worker'));assert(p.editorVisual.nodes.length)
-console.log('Pass actual 448 local visual metadata: neutral resources, houses and workers, canonical schema unchanged')
+console.log('Pass: actual 448 local visual metadata: neutral resources, houses and workers, canonical schema unchanged')

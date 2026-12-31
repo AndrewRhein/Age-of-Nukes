@@ -38,8 +38,9 @@ func run():
  if not is_instance_valid(t):await cleanup();quit(1);return
  check(t.get_document()==original and not t.is_locally_valid() and "retained" in t.backend_notice,"Exact original rows retained with missing seat diagnostic")
  check(e.save_button.disabled and e.export_button.disabled and e.play_button.disabled and e.host_button.disabled,"Invalid parent cannot save/export/play/host")
- t.tabs.current_tab=1;t.tabs.tab_changed.emit(1)
- await button_click(t.add_button)
+ var tabrect=t.tabs.get_tab_rect(1)
+ await click(t.tabs.global_position+tabrect.get_center());await process_frame;await process_frame
+ await button_click(t.add_button);await process_frame
  check(t.get_document().triggers.size()==3 and not t.is_locally_valid(),"Adding another row does not clear missing seat errors")
  await button_click(t.find_child("CloseEditor",true,false))
  check(e.confirmation.visible and "still have errors" in e.confirmation.dialog_text,"Invalid Close must ask before discarding scratch")

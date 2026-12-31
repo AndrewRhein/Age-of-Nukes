@@ -197,5 +197,5 @@ func run():
  g.restore_scenario_playtest();await process_frame;await process_frame
  check(g.scenario_editor==old_editor and old_editor.is_valid() and old_editor.validated.hash==delta_hash and old_editor.map_canvas.is_rendered(),"Actual return lost world or digest")
  DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
- print("Pass actual editor world native 448 terrain/resource/House/road/worker, protected mask, stale preview, navigation/region, UndoRedo/export and Playtest return ",delta_hash)
+ print("Pass: actual editor world native 448 terrain/resource/House/road/worker, protected mask, stale preview, navigation/region, UndoRedo/export and Playtest return ",delta_hash)
  g.queue_free();await process_frame;quit(0 if failures==0 else 1)
