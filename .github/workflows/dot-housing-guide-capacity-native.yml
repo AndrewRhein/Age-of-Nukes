@@ -1,0 +1,115 @@
+name: National housing guide capacity candidate QA
+on:
+  push:
+    branches: ['dot/qa-housing-guide-national-capacity-native-dec31']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 548634ce0ebda68339696a716910fe525c584f83
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '548634ce0ebda68339696a716910fe525c584f83'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'd8d73a658516213fc1984e4f75296d87d7d5bfd6'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Verify actual installed pack JSON subset from launcher release
+        working-directory: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/civ-packs" "$RUNNER_TEMP/installed-civs"
+          gh release download civs --repo "$GITHUB_REPOSITORY" --pattern index.json --dir "$RUNNER_TEMP/civ-packs"
+          python3 - "$RUNNER_TEMP/civ-packs" "$RUNNER_TEMP/installed-civs" <<'PY'
+          import json,sys,pathlib,subprocess,hashlib,zipfile,os
+          packs=pathlib.Path(sys.argv[1]); data=pathlib.Path(sys.argv[2])
+          index=json.loads((packs/'index.json').read_text())
+          selected={'Romans','Italy','Mexico','Spain','Sweden','Poland'}
+          entries=[c for c in index if c['name'] in selected]
+          assert {c['name'] for c in entries}==selected,(selected,[c['name'] for c in index])
+          print('Actual launcher index packs',len(index),'selected data entries',len(entries))
+          for entry in entries:
+           f=entry['file']; key=f.split('.')[0]
+           subprocess.run(['gh','release','download','civs','--repo',os.environ['GITHUB_REPOSITORY'],'--pattern',f,'--dir',str(packs)],check=True)
+           path=packs/f
+           digest=hashlib.sha256(path.read_bytes()).hexdigest()
+           assert digest==entry['sha256'],f
+           with zipfile.ZipFile(path) as z: raw=z.read('civs/'+key+'/civ.json')
+           assert json.loads(raw)['name']==entry['name']
+           (data/(key+'.json')).write_bytes(raw)
+           print('Verified installed plain civ JSON',entry['name'],f,digest)
+           path.unlink()
+          PY
+          echo "AGE_OF_NUKES_CIVS=$RUNNER_TEMP/installed-civs" >> "$GITHUB_ENV"
+      - name: Actual paid housing and native guide with verified installed subset
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_GUIDE_INSTALLED_SUBSET=1
+          node tools/housing_guide_national_gate.mjs 2>&1 | tee "$RUNNER_TEMP/installed.log"
+          grep -q 'Pass: actual paid housing quote/time/capacity' "$RUNNER_TEMP/installed.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/installed.log"; then exit 1; fi
+      - name: Built-in, legacy and adjacent native guide
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS AON_GUIDE_INSTALLED_SUBSET
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          node tools/housing_guide_national_gate.mjs 2>&1 | tee "$RUNNER_TEMP/builtin.log"
+          grep -q 'Pass: actual paid housing quote/time/capacity' "$RUNNER_TEMP/builtin.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/builtin.log"; then exit 1; fi
+          for test in guide_inspector_test research_guide_test research_navigation_test command_card_test; do
+            godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$test.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
