@@ -132,6 +132,10 @@ var file_dialog:FileDialog
 var confirmation:ConfirmationDialog
 var notice="Choose a template, then paint the terrain and add resource nodes."
 var notice_color=MUTED
+# Keep the current rejected draft's authority reason separate from transient
+# navigation/brush notices. Never associate discarded imports or stale replies.
+var preview_error=""
+var preview_error_revision=-1
 var validated={}
 var saved_hash=""
 var saved_canonical=""
@@ -303,9 +307,24 @@ func _process(dt):
   clear_playtest_request()
   set_notice("Playtest did not start. Retry after checking validation.",WARN)
  refresh_controls()
+func clear_preview_error():
+ preview_error="";preview_error_revision=-1
+func current_preview_error():
+ if preview_error_revision!=model.revision or is_valid():return ""
+ if model.painting or import_pending or pending.has(latest_preview):return ""
+ return preview_error
+func refresh_status_notice():
+ if preview_error_revision!=model.revision or is_valid():clear_preview_error()
+ if not is_instance_valid(status_box):return
+ var error=current_preview_error()
+ var text=error+"\n"+notice if not error.is_empty() and error!=notice else notice
+ var color=WARN if not error.is_empty() else notice_color
+ if status_box.text!=text:status_box.text=text
+ if status_box.tooltip_text!=text:status_box.tooltip_text=text
+ if status_box.get_theme_color("font_color")!=color:status_box.add_theme_color_override("font_color",color)
 func set_notice(text,color=MUTED):
  notice=str(text);notice_color=color
- if is_instance_valid(status_box):status_box.text=notice;status_box.tooltip_text=notice;status_box.add_theme_color_override("font_color",color)
+ refresh_status_notice()
 func select_tab(i,refresh_rooms=true):
  map_canvas.finish_gesture()
  var next=3 if in_room() else clampi(int(i),0,TAB_NAMES.size()-1)
@@ -471,6 +490,7 @@ func version_action(id):
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
+ clear_preview_error()
  reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";saved_canonical="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false;shape_tool="freehand"
  map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.authored_regions.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
@@ -1149,8 +1169,11 @@ func receive(p):
    elif id!=latest_preview or int(req.rev)!=model.revision or model.painting or import_pending:return
    var result=validated_packet(p)
    if result.is_empty():
-    if not importing:validated={}
-    set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
+    var error=str(p.get("error","Invalid scenario preview from match service. Try Validate."))
+    if not importing:
+     validated={};preview_error=error;preview_error_revision=int(req.rev)
+    set_notice(error,WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
+   clear_preview_error()
    if importing:
     reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;saved_canonical=p.canonical;brush_notice="";start_placing.clear();start_notice="";paint_mode=0;shape_tool="freehand";fill_mode=false
     if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
@@ -1304,6 +1327,7 @@ func close():
  stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
+ refresh_status_notice()
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
@@ -1311,7 +1335,7 @@ func refresh_controls():
  back.tooltip_text="Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
- validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
+ validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else current_preview_error() if not current_preview_error().is_empty() else notice
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
  if is_instance_valid(compare_open_button):compare_open_button.disabled=not good
  import_button.disabled=draft_locked()
