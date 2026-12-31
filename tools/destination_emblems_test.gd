@@ -32,7 +32,8 @@ func run():
  if p.size()!=6:quit(1);return
  check(p[0].token==-1 and p[0].count==15,"Squad kept one typed emblem and original metadata")
  for i in 3:
-  check(not p[i].glyph.is_empty() and not p[i].has("texture") and not p[i].has("region"),"Known class must use pure vector geometry, never image "+p[i].kind)
+  check(p[i].glyph.size()==Emblems.GLYPH_SIZES.size() and not p[i].has("texture") and not p[i].has("region"),"Known role must use cached original vector raster sizes, never command/model art "+p[i].kind)
+  if not p[i].glyph.is_empty():check(p[i].glyph[0]==Emblems.glyph_textures(p[i].kind)[0] and p[i].glyph.back().get_width()==36,"Original glyph cache/size unavailable "+p[i].kind)
  check(p[0].glyph!=p[1].glyph and p[1].glyph!=p[2].glyph,"Known distinct role glyphs collided")
  check(p[3].glyph.is_empty() and p[4].glyph.is_empty() and p[3].tag!=p[4].tag and p[4].tag==p[5].tag,"Unknown catalogue glyph labels not distinct/stable")
  var classes=[]
@@ -40,16 +41,30 @@ func run():
   var d=g.db.types[k]
   if d.get("b",false) or d.get("tech",false):continue
   classes.append(k)
-  var shapes=Emblems.glyph(k)
-  check(not shapes.is_empty(),"Stock mobile game class has no monochrome glyph "+k)
-  for shape in shapes:
-   check(shape.size()>=3,"Malformed filled polygon "+k)
-   for pt in shape:check(pt.x>=0. and pt.x<=24. and pt.y>=0. and pt.y<=24.,"Glyph exceeds design grid "+k)
+  var body=Emblems.glyph(k)
+  check(not body.is_empty() and not body.contains("<image"),"Stock mobile game role has no original vector definition "+k)
+  var hi=Emblems.glyph_image(k)
+  check(hi!=null,"Stock role SVG could not rasterize "+k)
+  if hi==null:continue
+  check(hi.get_size()==Vector2i(144,144) and hi.get_pixel(0,0).a==0.,"Vector symbol lacks 4x transparent raster "+k)
+  var occupied=hi.get_used_rect()
+  check(occupied.has_area() and maxi(occupied.size.x,occupied.size.y)>=78,"Optical footprint too small "+k)
+  var white_pixels=0
+  for y in range(0,144,8):
+   for x in range(0,144,8):
+    var px=hi.get_pixel(x,y)
+    if px.a>.95:
+     white_pixels+=1
+     check(px.r>.98 and px.g>.98 and px.b>.98,"Nonwhite opaque glyph pixels "+k)
+  check(white_pixels>5,"Vector symbol unexpectedly empty "+k)
+ var tank=Emblems.glyph_image("tank")
+ if tank:
+  check(tank.get_pixel(27,110).a<.05 and tank.get_pixel(72,78).a>.95,"Tank negative-space wheels/solid silhouette missing")
  check(classes.size()>=55,"Stock catalogue coverage unexpectedly small")
  var catalogue=[]
  for i in classes.size():catalogue.append(item(8000+i,classes[i],25+i%10*35,25+floori(i/10.)*35))
  var catalogue_prepared=Emblems.prepare(catalogue,{})
- check(catalogue_prepared.size()==classes.size() and catalogue_prepared[0].glyph==Emblems.glyph(classes[0]),"Vector glyphs depend on old image atlas")
+ check(catalogue_prepared.size()==classes.size() and catalogue_prepared[0].glyph==Emblems.glyph_textures(classes[0]),"Original vector raster cache depends on old image atlas")
  var known=["worker","rifle","mg","mortar","arty","tank","trade","medic"]
  for i in known.size():
   for j in range(i+1,known.size()):check(Emblems.glyph(known[i])!=Emblems.glyph(known[j]),"Distinct stock role silhouettes collided")
@@ -61,13 +76,13 @@ func run():
  check(tags.get(p[3].kind)==p[3].tag and tags.get(p[4].kind)==p[4].tag,"Fallback aliases changed when slot order changed")
  check(p[3].tag.begins_with("AL") and p[4].tag.begins_with("AL"),"Fallback label lost recognizable catalogue leaf")
  var style=Emblems.square(Color("a4ffaf"),.8)
- check(style.corner_radius_top_left==3 and style.corner_radius_bottom_right==3 and style.border_width_left==1 and style.bg_color.a==0. and style.border_color.a<.5,"Native slot is not a subtle transparent rounded outline")
+ check(style.corner_radius_top_left==4 and style.corner_radius_bottom_right==4 and style.border_width_left==1 and style.bg_color.a==0. and style.border_color.a<.3,"Native slot is not a subtle transparent rounded outline")
  var rect=Rect2(0,0,400,240)
  var close=Emblems.prepare([item(7,"rifle",70,140),item(8,"tank",80,140),item(9,"worker",200,180),item(10,"worker",-10,30)],g.deck.illustrations)
  var placed=Emblems.layout(close,func(v):return v,rect,1.6)
  check(placed.size()==3,"Viewport cull or dense centers lost typed entry")
  if placed.size()==3:
-  check(placed[0].side<=9. and placed[1].side<=9. and placed[2].side>=27.,"Dense local overlap or readable sparse symbol sizing incorrect")
+  check(placed[0].side<=9. and placed[1].side<=9. and placed[2].side>=34.,"Dense local overlap or readable sparse symbol sizing incorrect")
   check(placed[0].center==Vector2(70,140) and placed[1].center==Vector2(80,140),"Marker centers moved away from actual slots")
  var many=[]
  for j in 500:many.append(item(100+j,"rifle" if j%2==0 else "tank",40+j%25*26,40+floori(j/25.)*25))
@@ -94,8 +109,8 @@ func run():
  g.hud.queue_redraw();await settle()
  check(painted==6,"Actual native rounded-square draw did not paint each visible emblem")
  check(painted_many==500,"Actual native vector draw did not retain 500 visible destination emblems")
- check(painted_catalogue==classes.size(),"Actual native filled geometry draw omitted stock catalogue glyphs")
+ check(painted_catalogue==classes.size(),"Actual native vector raster draw omitted stock catalogue glyphs")
  g.hud.draw.disconnect(callback)
  g.queue_free();await settle()
- if not failures:print("Pass: native pure white vector role glyphs drawn across stock catalogue, distinct fallback labels, transparent subtle outline, adaptive layout, one squad symbol, 500 actual draws, 3000 slots and typed/legacy actual mark draw")
+ if not failures:print("Pass: native antialiased original white vector signs drawn across stock catalogue with transparent cutouts, distinct fallback labels, transparent subtle outline, adaptive layout, one squad symbol, 500 actual draws, 3000 slots and typed/legacy actual mark draw")
  quit(int(failures>0))

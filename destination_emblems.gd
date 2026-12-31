@@ -3,8 +3,10 @@ extends RefCounted
 # Never infer actor identity from selection order, art aliases or position.
 const FONT=preload("res://ui/OpenSans-Semibold.ttf")
 const MIN_SIDE=7.
-const MAX_SIDE=30.
+const MAX_SIDE=36.
 const CELL_SAMPLES=8
+const GLYPH_SIZES=[12,18,24,30,36]
+static var texture_cache={}
 
 static func number(v)->bool:return v is int or v is float
 
@@ -15,7 +17,7 @@ static func fallback_base(kind:String)->String:
  for c in ["_",":","-",".","/"," "]:s=s.replace(c,"")
  return s if not s.is_empty() else "UNIT"
 
-# Cache procedural role geometry and distinct fallback labels at receipt.
+# Cache anti-aliased original vector symbols and fallback labels at receipt.
 # The old second argument stays API-compatible but is never used as art.
 static func prepare(entities:Array,_illustrations:Dictionary={})->Array:
  var prepared=[]
@@ -38,7 +40,7 @@ static func prepare(entities:Array,_illustrations:Dictionary={})->Array:
   seen[token]=true
   var count=item.get("count",1)
   if not number(count) or not is_finite(float(count)):count=1
-  if not cache.has(kind):cache[kind]=glyph(kind)
+  if not cache.has(kind):cache[kind]=glyph_textures(kind)
   var shapes=cache[kind]
   var e={"token":token,"kind":kind,"point":at,"count":maxi(1,int(count)),"glyph":shapes,"tag":""}
   if shapes.is_empty():bare[kind]=true
@@ -61,129 +63,192 @@ static func prepare(entities:Array,_illustrations:Dictionary={})->Array:
   if e.glyph.is_empty():e.tag=tags[e.kind]
  return prepared
 
-# Original abstract UI pictograms on a 24-unit design grid. These are flat
-# game-role silhouettes, not depictions of real designs or technical diagrams.
-# Each returned polygon is filled pure white; gaps are actual transparency.
-static func poly(values:Array)->PackedVector2Array:
- var p=PackedVector2Array()
- for i in range(0,values.size(),2):p.append(Vector2(values[i],values[i+1]))
- return p
-static func box(x:float,y:float,w:float,h:float)->PackedVector2Array:
- return poly([x,y,x+w,y,x+w,y+h,x,y+h])
-static func disk(x:float,y:float,r:float)->PackedVector2Array:
- var p=PackedVector2Array()
- for j in 12:p.append(Vector2(x,y)+Vector2.from_angle(j*TAU/12.)*r)
- return p
-static func bar(x1:float,y1:float,x2:float,y2:float,width:float)->PackedVector2Array:
- var a=Vector2(x1,y1)
- var b=Vector2(x2,y2)
- var n=(b-a).normalized().orthogonal()*width*.5
- return PackedVector2Array([a+n,b+n,b-n,a-n])
-static func plus(x:float,y:float,s:float)->Array:
- var k=s/6.
- return [box(x-3*k,y-k,6*k,2*k),box(x-k,y-3*k,2*k,6*k)]
-static func person(x=12.,scale=1.)->Array:
- # Round head, broad shoulders, split lower silhouette.
- var a=[disk(x,4.6*scale+2.,3.*scale),poly([x-3.8*scale,8*scale+2,x+3.8*scale,8*scale+2,x+5.2*scale,13*scale+2,x-5.2*scale,13*scale+2]),box(x-4.1*scale,13*scale+2,3.2*scale,6.5*scale),box(x+.9*scale,13*scale+2,3.2*scale,6.5*scale)]
- return a
-static func spark(x:float,y:float,s:float)->PackedVector2Array:
- return poly([x,y-s,x+s*.27,y-s*.27,x+s,y,x+s*.27,y+s*.27,x,y+s,x-s*.27,y+s*.27,x-s,y,x-s*.27,y-s*.27])
-static func wrench()->Array:
- return [bar(6,20,17,8,4),poly([14,3,17,2,17,6,20,8,22,5,22,9,19,12,15,11,13,7])]
-static func worker()->Array:
- return person(8.,.9)+[bar(17,11,17,21,2.4),box(13,7,8,4)]
-static func tracked(left=2.,right=22.,top=14.)->Array:
- return [poly([left+2,top,right-2,top,right,top+2,right-1.5,top+5,left+1.5,top+5,left,top+2]),poly([left+2,top+6,right-2,top+6,right-4,top+8,left+4,top+8])]
-static func wheels(x0:float=5.,x1:float=19.,three=false)->Array:
- var a=[disk(x0,19.5,2.6),disk(x1,19.5,2.6)]
- if three:a.append(disk((x0+x1)*.5,19.5,2.6))
- return a
-static func vehicle(kind:String)->Array:
+# Original white game signage. The 64-unit optical grid uses deliberately
+# broad silhouettes, rounded terminals, and transparent cutouts. These are
+# abstract game-role pictograms, not technical drawings or model images.
+static func path(d:String)->String:return "<path d='"+d+"'/>"
+static func cut(d:String)->String:return "<path fill-rule='evenodd' d='"+d+"'/>"
+static func round_box(x:float,y:float,w:float,h:float,r:float)->String:
+ return "<rect x='%.2f' y='%.2f' width='%.2f' height='%.2f' rx='%.2f'/>"%[x,y,w,h,r]
+static func dot(x:float,y:float,r:float)->String:
+ return "<circle cx='%.2f' cy='%.2f' r='%.2f'/>"%[x,y,r]
+static func line(d:String,width:float)->String:
+ return "<path d='"+d+"' fill='none' stroke='#fff' stroke-width='%.2f' stroke-linecap='round' stroke-linejoin='round'/>"%width
+static func hole(x:float,y:float,r:float)->String:
+ return " M %.2f %.2f a %.2f %.2f 0 1 0 %.2f 0 a %.2f %.2f 0 1 0 %.2f 0Z"%[x-r,y,r,r,2*r,r,r,-2*r]
+static func group(body:String,transform:String)->String:
+ return "<g transform='"+transform+"'>"+body+"</g>"
+
+static func track(left:float=4.,right:float=60.,top:float=41.,height:float=15.,wheels:int=4)->String:
+ var r=height*.5
+ var d="M %.2f %.2f H %.2f A %.2f %.2f 0 0 1 %.2f %.2f H %.2f A %.2f %.2f 0 0 1 %.2f %.2fZ"%[left+r,top,right-r,r,r,right-r,top+height,left+r,r,r,left+r,top]
+ for j in wheels:
+  var center=lerpf(left+r+1.,right-r-1.,float(j)/maxf(1.,wheels-1))
+  d+=hole(center,top+r,height*.265)
+ return cut(d)
+
+static func tank_sign(kind:String)->String:
  match kind:
-  "trade":return [box(2,6,13,11),poly([16,10,20,10,23,14,23,17,16,17])]+wheels()
-  "humvee":return [poly([2,12,7,12,9,8,15,8,18,12,22,12,22,17,2,17])]+wheels()
-  "lav":return [poly([1,11,6,8,18,8,23,12,22,17,2,17]),box(9,5,6,3)]+wheels(4.,20.,true)
-  "apc":return tracked(2,22,14)+[poly([4,8,17,8,21,12,21,14,3,14])]
-  "recovery":return [box(2,9,12,8),poly([15,11,20,11,23,14,23,17,15,17]),bar(6,9,13,3,2.8),box(12,3,3,5)]+wheels()
-  "radar":return [box(2,12,20,5),bar(12,5,12,12,2.6),poly([5,3,19,3,16,8,8,8])]+wheels()
-  "aa":return [box(2,12,20,5),poly([7,8,12,3,17,8,15,10,12,7,9,10])]+wheels()
-  "sam":return [box(2,12,20,5),poly([8,9,12,2,16,9]),box(11,9,2,3)]+wheels()
-  "mlrs":return [box(2,12,20,5),poly([5,7,16,3,19,8,8,12])]+wheels()
- return []
-static func tank(kind:String)->Array:
- # Simplified track/hull and recognizable flat side profile.
+  "lightTank":
+   return track(7,57,42,13,4)+path("M8 39 Q9 31 17 30 H42 Q49 30 54 35 L56 39Z")+path("M20 27 V21 Q20 16 26 16 H37 Q43 16 44 22 V27Z")+round_box(41,19,20,5,2.5)
+  "heavyTank":
+   return track(3,61,40,16,4)+path("M5 37 Q7 27 17 26 H48 L56 31 Q59 33 59 37Z")+path("M15 24 V18 Q15 10 24 10 H38 Q48 10 49 18 V24Z")+round_box(46,14,16,6,3)
+  "destroyer":
+   return track(4,60,42,14,4)+path("M6 39 L12 28 Q15 25 20 25 H44 Q51 25 55 32 L58 39Z")+round_box(42,27,20,5.5,2.75)
+  "flameTank":
+   return track(4,60,42,14,4)+path("M6 39 Q7 30 16 29 H46 L54 33 Q58 35 58 39Z")+path("M18 26 V21 Q18 15 25 15 H35 Q42 15 43 22 V26Z")+round_box(40,19,15,5,2.5)+path("M52 7 Q61 13 59 19 Q57 23 53 21 Q49 18 52 14 Q54 11 52 7Z")
+  "superTank":
+   return track(2,62,39,17,5)+path("M4 36 Q6 25 17 24 H47 Q58 25 60 36Z")+path("M12 22 V17 Q12 8 22 8 H40 Q50 8 51 17 V22Z")+round_box(48,13,15,6,3)
+  "arty":
+   return track(7,57,43,13,4)+path("M9 40 Q12 34 20 34 H43 Q50 34 55 40Z")+round_box(22,27,15,10,4.5)+line("M30 31 L52 11",7.5)
+  "superArty":
+   return track(3,61,42,14,4)+path("M6 39 Q9 30 19 30 H44 Q54 30 58 39Z")+round_box(19,24,19,12,5)+line("M29 29 L57 9",8.5)
+  _:
+   return track(4,60,42,14,4)+path("M6 39 Q7 30 16 29 H44 L54 33 Q58 35 58 39Z")+path("M17 26 V21 Q17 13 25 13 H38 Q45 13 46 21 V26Z")+round_box(43,17,19,5.5,2.75)
+
+static func human(helmet=true)->String:
+ var head=path("M23 17 Q23 7 32 7 Q41 7 41 17 V20 H23Z")+round_box(21,18,22,3.6,1.8) if helmet else dot(32,15,8)
+ return head+path("M23 25 Q15 27 14 36 V43 Q14 47 18 47 Q22 47 22 43 V36 H24 V55 Q24 59 28 59 Q32 59 32 55 V44 H34 V55 Q34 59 38 59 Q42 59 42 55 V36 H44 V43 Q44 47 48 47 Q52 47 52 43 V36 Q51 27 43 25 Q32 30 23 25Z")
+static func worker_sign()->String:
+ var person=group(human(false),"translate(-1 8) scale(0.76)")
+ var tool=path("M46 8 Q54 5 59 10 L52 17 L48 15 L45 9 Q43 11 43 16 Q43 21 47 24 L33 40 Q30 44 33 47 Q36 50 40 46 L54 29 Q62 28 62 20 Q62 17 60 15 L54 21 L50 19 L49 15Z")
+ return person+tool
+static func cross_sign()->String:
+ return path("M26 7 H38 Q41 7 41 10 V23 H54 Q57 23 57 26 V38 Q57 41 54 41 H41 V54 Q41 57 38 57 H26 Q23 57 23 54 V41 H10 Q7 41 7 38 V26 Q7 23 10 23 H23 V10 Q23 7 26 7Z")
+static func wrench_sign()->String:
+ return path("M45 6 Q54 3 60 10 L49 21 L42 18 L40 10 Q35 14 36 21 Q36 27 41 30 L11 51 Q7 54 10 58 Q13 62 18 59 L49 34 Q59 33 61 24 Q62 19 59 15 L49 25 L42 22 L40 16Z")
+static func flame_sign()->String:
+ return cut("M32 3 Q36 17 46 25 Q56 35 51 47 Q46 61 32 61 Q17 61 12 49 Q7 37 18 24 Q19 37 27 39 Q23 23 32 3Z M32 35 Q23 47 28 53 Q32 58 38 52 Q43 45 32 35Z")
+static func star_sign()->String:
+ return path("M32 4 Q36 22 41 23 L58 32 Q40 36 39 42 L32 60 Q27 42 21 40 L6 32 Q24 26 25 21Z")
+
+static func wheel_pair(a:float=15.,b:float=49.)->String:return dot(a,49,6.6)+dot(b,49,6.6)
+static func truck_sign(kind:String)->String:
  match kind:
-  "lightTank":return tracked(3,21,13)+[poly([7,9,10,6,15,6,17,9,17,13,7,13]),box(15,8,7,2.4)]
-  "heavyTank":return tracked(1,23,13)+[poly([5,8,8,4,17,4,21,8,20,13,5,13]),box(18,7,5,3)]
-  "destroyer":return tracked(2,22,14)+[poly([3,10,8,7,19,7,21,10,21,14,3,14]),box(17,8.5,6,2.3)]
-  "flameTank":return tracked(2,22,14)+[poly([5,10,8,7,16,7,18,10,18,14,5,14]),box(16,9,5,3),spark(20,5,2.4)]
-  "superTank":return tracked(1,23,13)+[poly([4,7,7,4,19,4,22,7,21,13,4,13]),box(10,2,7,2),box(19,7,4,3)]
-  "arty":return tracked(3,21,14)+[box(8,11,8,4),bar(12,12,20,3,3.6)]
-  "superArty":return tracked(1,23,14)+[box(6,10,10,5),bar(11,11,22,2,4.2)]
-  _:return tracked(2,22,13)+[poly([7,8,10,5,16,5,19,8,18,13,7,13]),box(17,7,6,2.8)]
-static func air_icon(kind:String)->Array:
- # Top-view flight symbols: stylized broad/narrow silhouettes, not models.
+  "trade":
+   return path("M4 17 Q4 13 8 13 H37 Q41 13 41 17 V42 H4Z")+cut("M43 23 H51 Q54 23 56 26 L60 34 V42 H43Z M46 27 H51 L55 34 H46Z")+wheel_pair()
+  "humvee":
+   return cut("M4 34 H13 L19 22 Q21 18 26 18 H39 Q44 18 48 27 L57 31 Q60 32 60 41 H4Z M23 23 H33 V30 H19Z M36 23 H39 L44 30 H36Z")+wheel_pair(15,48)
+  "lav":
+   return path("M4 31 L13 21 Q16 18 22 18 H43 L58 29 Q61 32 60 40 H5Z")+round_box(25,13,16,5,2.5)+dot(13,48,6)+dot(32,48,6)+dot(51,48,6)
+  "apc":
+   return track(4,60,42,14,4)+path("M6 39 L10 24 Q11 20 17 20 H43 Q52 20 58 31 V39Z")+round_box(22,15,19,4,2)
+  "recovery":
+   return path("M5 28 Q5 24 10 24 H39 V41 H5Z")+cut("M41 25 H49 Q53 25 56 30 L60 35 V41 H41Z M45 29 H50 L54 35 H45Z")+line("M12 24 L31 9 Q34 7 37 9 L40 12",5.5)+line("M39 12 V20",4)+wheel_pair()
+  "radar":
+   return round_box(5,32,54,10,4)+wheel_pair(15,49)+line("M32 21 V32",5)+path("M14 8 Q32 19 50 8 Q48 28 32 28 Q16 28 14 8Z")
+  "aa":
+   return round_box(5,32,54,10,4)+wheel_pair(15,49)+line("M17 24 L32 10 L47 24",7)+round_box(28,24,8,9,3)
+  "sam":
+   return round_box(5,32,54,10,4)+wheel_pair(15,49)+path("M20 23 L32 6 L44 23 Q45 26 41 26 H23 Q19 26 20 23Z")+round_box(28,24,8,9,3)
+  "mlrs":
+   return round_box(5,32,54,10,4)+wheel_pair(15,49)+group(round_box(12,13,38,13,4),"rotate(-19 32 20)")+round_box(24,26,14,7,3)
+ return ""
+
+static func air_sign(kind:String)->String:
  match kind:
-  "apache":return [poly([4,10,14,8,19,11,18,15,8,16,4,14]),box(18,11,5,2),box(11,5,2,5),box(3,4,18,2),box(7,17,12,2)]
-  "lift":return [poly([3,10,17,8,21,11,20,16,4,16]),box(11,5,2,5),box(2,4,20,2),box(4,17,15,2)]
-  "drone":return [disk(12,12,3),bar(5,5,19,19,2.5),bar(19,5,5,19,2.5),disk(4,4,3),disk(20,4,3),disk(4,20,3),disk(20,20,3)]
-  "fpv":return [poly([12,4,20,14,12,21,4,14]),box(2,12,20,2)]
-  "strikeDrone":return [poly([12,3,22,14,14,13,12,21,10,13,2,14]),box(10,8,4,8)]
-  "shahed":return [poly([12,3,23,19,12,15,1,19]),box(11,15,2,7)]
-  "kamikaze":return [poly([12,2,16,9,23,14,14,15,12,22,10,15,1,14,8,9])]
-  "fighter":return [poly([12,1,15,8,22,15,15,14,15,20,12,23,9,20,9,14,2,15,9,8])]
-  "jet":return [poly([12,1,15,8,23,16,15,14,17,21,12,19,7,21,9,14,1,16,9,8])]
-  "cas":return [poly([12,2,15,9,22,10,22,14,15,14,15,21,12,23,9,21,9,14,2,14,2,10,9,9])]
-  "bomber":return [poly([12,2,16,8,23,16,16,14,14,21,12,23,10,21,8,14,1,16,8,8])]
-  "heavyBomber":return [poly([12,1,16,7,23,17,17,15,14,21,12,23,10,21,7,15,1,17,8,7])]
-  "airlift":return [box(9,3,6,18),poly([12,6,22,11,22,14,12,13,2,14,2,11]),box(7,19,10,3)]
-  "awacs":return [box(10,2,4,20),poly([12,6,23,12,23,15,12,14,1,15,1,12]),box(7,19,10,2),disk(12,10,5)]
- return []
-static func ship_icon(kind:String)->Array:
- # Generic civilian/game vessel outlines. Keep the silhouette uncluttered.
- var hull=[poly([1,14,23,14,20,19,5,19]),box(6,20,12,1.4)]
+  "apache":
+   return path("M8 36 Q8 29 18 27 L39 27 Q45 27 49 33 L60 34 V40 L46 39 Q39 46 19 44 Q8 43 8 36Z")+line("M31 27 V18 M7 17 H55",5)+line("M18 50 H45",4)
+  "lift":
+   return path("M5 30 Q5 25 13 24 H42 Q50 24 54 32 L61 33 V40 H50 Q45 45 38 45 H13 Q5 44 5 38Z")+line("M30 24 V16 M5 15 H55",5)+line("M12 51 H47",4)
+  "drone":
+   return line("M16 16 L48 48 M48 16 L16 48",5)+dot(16,16,8)+dot(48,16,8)+dot(16,48,8)+dot(48,48,8)+round_box(24,24,16,16,6)
+  "fpv":
+   return path("M32 7 Q36 8 40 15 L55 34 Q57 37 53 40 L38 47 L32 58 L26 47 L11 40 Q7 37 9 34 L24 15 Q28 8 32 7Z")
+  "strikeDrone":
+   return path("M32 6 Q35 7 36 16 L58 37 Q62 42 56 42 L36 37 L35 50 L32 58 L29 50 L28 37 L8 42 Q2 42 6 37 L28 16 Q29 7 32 6Z")
+  "shahed":
+   return path("M32 5 Q35 5 37 10 L60 49 Q62 53 57 53 L32 44 L7 53 Q2 53 4 49 L27 10 Q29 5 32 5Z")
+  "kamikaze":
+   return path("M32 4 Q36 5 37 18 L59 36 Q63 40 57 42 L38 40 L36 52 Q35 60 32 60 Q29 60 28 52 L26 40 L7 42 Q1 40 5 36 L27 18 Q28 5 32 4Z")
+  "fighter":
+   return path("M32 3 Q37 4 38 18 L59 37 Q62 41 56 41 L38 37 L37 49 L45 55 L37 55 L32 60 L27 55 L19 55 L27 49 L26 37 L8 41 Q2 41 5 37 L26 18 Q27 4 32 3Z")
+  "jet":
+   return path("M32 3 Q37 4 38 16 L61 42 Q63 47 57 46 L39 39 L38 52 L44 58 L32 55 L20 58 L26 52 L25 39 L7 46 Q1 47 3 42 L26 16 Q27 4 32 3Z")
+  "cas":
+   return path("M32 4 Q38 5 38 20 L57 25 Q61 26 61 31 V37 Q61 40 56 39 L38 36 V52 L43 57 H21 L26 52 V36 L8 39 Q3 40 3 37 V31 Q3 26 7 25 L26 20 Q26 5 32 4Z")
+  "bomber":
+   return path("M32 5 Q37 7 39 16 L61 39 Q64 44 58 44 L41 38 L36 55 Q32 60 28 55 L23 38 L6 44 Q0 44 3 39 L25 16 Q27 7 32 5Z")
+  "heavyBomber":
+   return path("M32 4 Q39 5 40 16 L62 45 Q64 50 58 49 L43 40 L38 53 Q35 59 32 59 Q29 59 26 53 L21 40 L6 49 Q0 50 2 45 L24 16 Q25 5 32 4Z")
+  "airlift":
+   return round_box(25,5,14,53,7)+path("M26 20 L6 29 Q3 30 3 34 V38 Q3 41 8 40 L26 35 H38 L56 40 Q61 41 61 38 V34 Q61 30 58 29 L38 20Z")+round_box(17,49,30,6,3)
+  "awacs":
+   return round_box(26,4,12,55,6)+path("M27 19 L6 30 Q2 32 3 35 L4 38 L27 34 H37 L60 38 L61 35 Q62 32 58 30 L37 19Z")+round_box(17,50,30,5,2.5)+dot(32,26,12)
+ return ""
+
+static func hull()->String:return path("M4 38 H60 L55 46 Q52 51 45 51 H19 Q12 51 8 46Z")
+static func vessel_sign(kind:String)->String:
  match kind:
-  "fishing":return hull+[box(9,9,6,5),bar(12,3,12,9,2),poly([12,3,19,9,12,9])]
-  "cargo":return hull+[box(4,9,5,5),box(10,9,5,5),box(16,6,5,8)]
-  "boat":return [poly([2,13,22,13,18,18,6,18]),box(9,9,6,4)]
-  "landing":return hull+[box(3,8,18,6)]
-  "corvette":return hull+[poly([7,10,17,10,20,14,5,14]),box(11,6,2,4)]
-  "frigate":return hull+[box(5,11,15,3),box(9,7,7,4),box(12,4,2,3)]
-  "ship":return hull+[box(4,11,16,3),box(7,7,5,4),box(15,8,4,3),box(9,4,2,3)]
-  "cruiser":return hull+[box(3,10,18,4),box(7,6,5,4),box(14,7,5,3),box(9,3,2,3)]
-  "battleship":return hull+[box(3,10,18,4),box(5,7,6,3),box(13,6,7,4),box(15,3,3,3)]
-  "sub":return [poly([1,14,4,9,20,9,23,14,20,18,4,18]),box(10,6,5,3)]
-  "missileSub":return [poly([1,14,4,9,20,9,23,14,20,18,4,18]),box(9,5,7,4)]
-  "carrier":return [poly([1,13,23,13,21,19,4,19]),box(2,9,20,4),box(17,5,4,4)]
-  "tender":return hull+[box(5,9,5,5),box(15,9,5,5)]+plus(12,7,6)
- return []
-static func glyph(kind:String)->Array:
- # Explicit current game catalogue keys; unknown custom classes retain
- # unique neutral white text, not an inferred icon or model portrait.
+  "fishing":return hull()+round_box(22,27,20,9,3)+line("M30 27 V10",4)+path("M32 11 Q45 18 48 26 H32Z")
+  "cargo":return hull()+round_box(6,25,14,11,2)+round_box(22,25,14,11,2)+round_box(38,17,17,19,3)
+  "boat":return path("M5 35 Q5 32 9 32 H59 L53 43 Q49 49 43 49 H20 Q12 49 8 42Z")+round_box(23,22,17,9,4)
+  "landing":return hull()+path("M7 20 H57 V36 H7Z")+round_box(42,14,12,6,2)
+  "corvette":return hull()+path("M16 28 Q19 22 26 22 H38 Q46 22 50 36 H14Z")+line("M32 22 V14",4)
+  "frigate":return hull()+round_box(12,27,42,9,3)+round_box(23,18,18,11,3)+line("M32 18 V8",4)
+  "ship":return hull()+round_box(11,26,44,10,3)+round_box(17,17,15,11,3)+round_box(37,20,13,7,2)+line("M25 17 V8",4)
+  "cruiser":return hull()+round_box(8,25,48,11,4)+round_box(16,15,17,12,3)+round_box(39,17,13,9,3)+line("M25 15 V7",4)
+  "battleship":return hull()+round_box(8,25,48,11,4)+round_box(12,16,17,11,3)+round_box(34,13,20,14,3)+round_box(41,6,7,8,3)
+  "sub":return path("M4 34 Q4 25 16 24 H46 Q60 25 60 34 Q60 43 46 44 H16 Q4 43 4 34Z")+round_box(26,17,15,8,3)
+  "missileSub":return path("M3 33 Q3 24 16 23 H48 Q61 24 61 33 Q61 43 48 44 H16 Q3 43 3 33Z")+round_box(21,14,23,10,4)
+  "carrier":return path("M3 35 H61 L56 44 Q52 51 45 51 H16 Q9 50 5 43Z")+round_box(3,27,58,7,3)+round_box(45,17,11,11,2)
+  "tender":return hull()+round_box(9,27,46,9,3)+round_box(17,16,30,12,4)+group(cross_sign(),"translate(22 6) scale(.31)")
+ return ""
+
+# Every stock mobile role is explicit. No inferred images, logos or weapon
+# details from arbitrary catalogue tags. Unknown keys get neutral text.
+static func glyph(kind:String)->String:
  match kind:
-  "worker":return worker()
-  "rifle":return person()
-  "mg":return [box(3,7,14,4),box(17,8,5,2.5),bar(12,11,6,21,2.8),bar(12,11,18,21,2.8),box(10,11,4,4)]
-  "mortar":return [bar(7,17,17,4,4),box(4,19,16,2.8),bar(10,14,17,19,2.8)]
-  "rocket":return person(8.,.85)+[poly([14,11,21,7,21,15]),box(14,10,5,2)]
-  "manpad":return person(8.,.85)+[poly([15,8,19,2,23,8]),box(17.5,8,3,6)]
-  "sniper":return person(8.,.9)+[poly([18,4,23,9,18,14,13,9])]
-  "medic":return plus(12,12,20)
-  "engineer":return wrench()
-  "scout":return [disk(6.8,12,5),disk(17.2,12,5),box(7,9,10,4),box(4.5,5,4,3),box(15.5,5,4,3)]
-  "dog":return [poly([3,10,10,8,15,10,19,8,22,10,19,13,15,13,14,19,11,19,11,14,7,14,7,19,4,19]),bar(4,11,1.5,7,2)]
-  "operator":return [poly([4,6,20,6,23,16,19,20,15,16,9,16,5,20,1,16]),box(8,3,8,3)]
-  "special":return person(8.,.9)+[spark(18,7,5)]
-  "flamer":return [poly([12,1,17,7,20,13,18,19,12,23,6,20,3,15,5,8,8,12,9,5])]
-  "invoker":return [spark(12,12,10),spark(20,4,2.5)]
-  "prophet":return [poly([2,5,11,7,11,20,2,17]),poly([13,7,22,5,22,17,13,20])]
-  "president":return [poly([2,6,7,11,12,4,17,11,22,6,20,18,4,18]),box(4,19,16,2)]
-  "trade","humvee","lav","apc","recovery","radar","aa","sam","mlrs":return vehicle(kind)
-  "lightTank","tank","heavyTank","destroyer","flameTank","superTank","arty","superArty":return tank(kind)
-  "apache","lift","drone","fpv","strikeDrone","shahed","kamikaze","fighter","jet","cas","bomber","heavyBomber","airlift","awacs":return air_icon(kind)
-  "fishing","cargo","boat","landing","corvette","frigate","ship","cruiser","battleship","sub","missileSub","carrier","tender":return ship_icon(kind)
-  "seaMine":return [spark(12,12,8),disk(12,12,4)]
- return []
+  "worker":return worker_sign()
+  "rifle":return human()
+  "mg":return round_box(7,19,38,10,5)+round_box(41,22,19,4.5,2.25)+round_box(24,27,12,8,4)+line("M30 33 L15 55 M30 33 L45 55",6)
+  "mortar":return line("M22 40 L43 10",10)+line("M29 34 L39 46",5.5)+path("M9 50 Q10 44 18 44 H46 Q54 44 55 50 V54 H9Z")
+  "rocket":return group(human(),"translate(-4 7) scale(.72)")+path("M38 18 L59 30 Q62 32 59 34 L38 46 V37 H30 V27 H38Z")
+  "manpad":return group(human(),"translate(-4 7) scale(.72)")+path("M42 5 L58 25 H49 V44 H36 V25 H27Z")
+  "sniper":return group(human(),"translate(-3 8) scale(.72)")+path("M48 7 L61 22 L48 37 L35 22Z")
+  "medic":return cross_sign()
+  "engineer":return wrench_sign()
+  "scout":return cut("M8 25 Q8 15 18 15 H22 Q28 15 30 23 H34 Q36 15 42 15 H46 Q56 15 56 25 L60 41 Q60 53 48 53 Q38 53 32 44 Q26 53 16 53 Q4 53 4 41Z"+hole(17,40,7)+hole(47,40,7))
+  "dog":return path("M8 28 Q12 18 24 20 L38 24 Q44 25 47 18 L53 14 L59 18 L58 27 L50 32 L46 42 V53 H39 V43 L23 42 V53 H16 V41 Q8 39 8 31 L4 24 Q2 20 6 18Z")
+  "operator":return cut("M13 18 Q7 18 5 26 L2 44 Q1 53 9 53 Q14 53 22 44 H42 Q50 53 55 53 Q63 53 62 44 L59 26 Q57 18 51 18Z M13 29 H19 V35 H25 V41 H19 V47 H13 V41 H7 V35 H13Z"+hole(47,33,4)+hole(53,41,4))
+  "special":return cut("M32 5 Q43 11 55 12 V31 Q55 47 32 59 Q9 47 9 31 V12 Q21 11 32 5Z M32 18 L36 28 L47 29 L38 36 L41 47 L32 40 L23 47 L26 36 L17 29 L28 28Z")
+  "flamer":return flame_sign()
+  "invoker":return star_sign()+group(star_sign(),"translate(40 1) scale(.34)")
+  "prophet":return path("M4 12 Q20 8 29 16 V54 Q18 46 4 49Z M35 16 Q44 8 60 12 V49 Q46 46 35 54Z")
+  "president":return path("M5 16 Q3 12 8 12 Q10 12 15 23 L28 10 Q32 5 36 10 L49 23 Q54 12 56 12 Q61 12 59 16 L55 44 Q54 49 49 49 H15 Q10 49 9 44Z")+round_box(11,52,42,5,2.5)
+  "lightTank","tank","heavyTank","destroyer","flameTank","superTank","arty","superArty":return tank_sign(kind)
+  "trade","humvee","lav","apc","recovery","radar","aa","sam","mlrs":return truck_sign(kind)
+  "apache","lift","drone","fpv","strikeDrone","shahed","kamikaze","fighter","jet","cas","bomber","heavyBomber","airlift","awacs":return air_sign(kind)
+  "fishing","cargo","boat","landing","corvette","frigate","ship","cruiser","battleship","sub","missileSub","carrier","tender":return vessel_sign(kind)
+  "seaMine":return star_sign()
+ return ""
+
+static func glyph_image(kind:String)->Image:
+ var body=glyph(kind)
+ if body.is_empty():return null
+ var svg="<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g fill='#fff'>"+body+"</g></svg>"
+ var image=Image.new()
+ # Original vector sign rasterized at 144px, four times the largest gameplay
+ # marker. Lanczos reduction produces antialiased alpha edges at game size.
+ if image.load_svg_from_string(svg,2.25)!=OK:return null
+ image.convert(Image.FORMAT_RGBA8)
+ return image
+
+static func glyph_textures(kind:String)->Array:
+ if texture_cache.has(kind):return texture_cache[kind]
+ var image=glyph_image(kind)
+ if image==null:return []
+ var variants=[]
+ for size in GLYPH_SIZES:
+  var reduced=image.duplicate()
+  reduced.resize(size,size,Image.INTERPOLATE_LANCZOS)
+  variants.append(ImageTexture.create_from_image(reduced))
+ texture_cache[kind]=variants
+ return variants
+static func texture_for(variants:Array,side:float)->Texture2D:
+ for i in GLYPH_SIZES.size():
+  if side<=float(GLYPH_SIZES[i]):return variants[i]
+ return variants.back()
 
 # Keep centers at the actual world destinations. Dense neighboring cells
 # shrink their badges instead of shifting planned positions or inventing
@@ -191,7 +256,7 @@ static func glyph(kind:String)->Array:
 # linear in count; everything visible retains an emblem at its center.
 static func layout(prepared:Array,project:Callable,bounds:Rect2,zoom:float)->Array:
  if not bounds.has_area():return []
- var max_side=clampf(roundf(18.*zoom),10.,MAX_SIDE)
+ var max_side=clampf(roundf(22.*zoom),10.,MAX_SIDE)
  var grid={}
  var placed=[]
  for e in prepared:
@@ -217,18 +282,18 @@ static func layout(prepared:Array,project:Callable,bounds:Rect2,zoom:float)->Arr
 
 static func square(tint:Color,alpha:float)->StyleBoxFlat:
  var style=StyleBoxFlat.new()
- # The slot outline is only context; no colored badge or dark image frame.
+ # Bare white sign takes priority. Leave only the faint game slot outline.
  style.bg_color=Color(0,0,0,0)
- style.border_color=Color(tint.r,tint.g,tint.b,alpha*.40)
+ style.border_color=Color(tint.r,tint.g,tint.b,alpha*.26)
  style.set_border_width_all(1)
- style.set_corner_radius_all(3)
+ style.set_corner_radius_all(4)
  style.anti_aliasing=true
  style.anti_aliasing_size=.7
  return style
 
-# White, screen-aligned filled polygons; never an image or model sprite.
-# Count stays in the actual metadata, but the squad symbol is not covered by
-# a number chip. The occupied slot and existing squad footprint remain.
+# Draw only antialiased monochrome vector signs derived from the above
+# original paths, never miniature game models or command illustrations.
+# Original count metadata remains intact without a distracting count chip.
 static func draw(canvas:CanvasItem,prepared:Array,project:Callable,bounds:Rect2,zoom:float,tint:Color,alpha:float=1.)->int:
  if prepared.is_empty() or alpha<=0.:return 0
  alpha=clampf(alpha,0.,1.)
@@ -242,16 +307,15 @@ static func draw(canvas:CanvasItem,prepared:Array,project:Callable,bounds:Rect2,
  for p in placed:
   var e=p.entry
   if e.glyph.is_empty():continue
-  var side=maxf(3.,p.side-3.)
-  canvas.draw_set_transform(p.center-Vector2.ONE*side*.5,0.,Vector2.ONE*(side/24.))
-  for shape in e.glyph:canvas.draw_colored_polygon(shape,white)
- canvas.draw_set_transform(Vector2.ZERO)
+  var side=maxf(3.,p.side-1.)
+  var rect=Rect2(p.center-Vector2.ONE*side*.5,Vector2.ONE*side)
+  canvas.draw_texture_rect(texture_for(e.glyph,side),rect,false,white)
  # Unknown catalogue entries use distinct neutral white labels only.
  for p in placed:
   var e=p.entry
   if not e.glyph.is_empty():continue
   var side=p.side
   var label=str(e.tag)
-  var font_size=clampi(floori((side-2.)/maxf(1.,label.length()*.66)),5,11)
+  var font_size=clampi(floori((side-2.)/maxf(1.,label.length()*.64)),5,12)
   canvas.draw_string(FONT,Vector2(p.center.x-side*.5,p.center.y+font_size*.34),label,HORIZONTAL_ALIGNMENT_CENTER,side,font_size,white)
  return placed.size()
