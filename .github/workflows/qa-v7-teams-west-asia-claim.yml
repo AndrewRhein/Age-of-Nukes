@@ -1,0 +1,136 @@
+name: Future combined exact neutral civilian claim QA
+on:
+  push:
+    branches: ['dot/qa-jan01-v7-teams-west-asia-claim']
+permissions:
+  contents: read
+jobs:
+  neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [burst,strict,peer]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fd0e6d1f484018bd87907ac49392b34c488baa99
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/desktop.sh
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f7f6b048af4b2871e3b66a328735c375d000995e
+          path: candidate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/desktop.sh
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 090fcdf08840cb90abf90d0e026e2d6f96451c2c
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_claim_spread_experiment.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Strict exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v22.17.0
+          test "$(git -C baseline rev-parse HEAD)" = fd0e6d1f484018bd87907ac49392b34c488baa99
+          test "$(git -C baseline rev-parse HEAD^{tree})" = c11a09f446cb5eec9f1a20cda99efa14f23bf6b5
+          test "$(git -C candidate rev-parse HEAD)" = f7f6b048af4b2871e3b66a328735c375d000995e
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 34327061ac8c2bee74b2b341473bd76abfb72db0
+          diff -qr baseline/engine candidate/engine > "$RUNNER_TEMP/engine-diff" || test "$?" = 1
+          grep -F 'economy.mjs differ' "$RUNNER_TEMP/engine-diff"
+          test "$(git -C baseline hash-object data/atlas.json)" = "$(git -C candidate hash-object data/atlas.json)"
+          test "$(git -C candidate hash-object engine/economy.mjs)" = 8e9395083e3cb59b65317a74c533dd300d4eecbb
+          test "$(git -C candidate hash-object tools/civilian_claim_buckets_test.mjs)" = b16c473e63beda7a6e35abdcfd8f78f157809f83
+      - name: Actual isolated neutral QA
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          a="$GITHUB_WORKSPACE/baseline"; b="$GITHUB_WORKSPACE/candidate"
+          paired () {
+            local script="$1"; shift
+            echo "COMPARISON A/A baseline same engine control"
+            (cd "$a"; timeout 1300s node "$script" "$@" "--baseline-engine=$a/engine")
+            echo "COMPARISON AB exact candidate vs baseline"
+            (cd "$b"; timeout 1300s node "$script" "$@" "--baseline-engine=$a/engine")
+            echo "COMPARISON BA exact baseline vs candidate"
+            (cd "$a"; timeout 1300s node "$script" "$@" "--baseline-engine=$b/engine")
+          }
+          case "$SHARD" in
+            burst) paired tools/civilian_burst_benchmark.mjs --only=reassign --warmup=6 --samples=20;;
+            cargo) paired tools/civilian_burst_benchmark.mjs --only=cargo --warmup=6 --samples=12;;
+            spread)
+              cp qa/tools/qa_claim_spread_experiment.mjs "$a/tools/"
+              cp qa/tools/qa_claim_spread_experiment.mjs "$b/tools/"
+              echo "COMPARISON A/A baseline same engine control"
+              (cd "$a"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$a/engine")
+              echo "COMPARISON AB exact candidate vs baseline"
+              (cd "$b"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$a/engine")
+              echo "COMPARISON BA exact baseline vs candidate"
+              (cd "$a"; timeout 1300s node tools/qa_claim_spread_experiment.mjs "$b/engine")
+              ;;
+            strict)
+              cd "$b"
+              node tools/civilian_claim_buckets_test.mjs --audit-only
+              timeout 1000s node tools/civilian_claim_buckets_test.mjs "$a/engine"
+              # Additional QA-only V6 authored exact graph on genuine scenario surface.
+              python - <<'PY'
+          from pathlib import Path
+          s=Path('tools/civilian_claim_buckets_test.mjs').read_text()
+          a=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n return s"
+          b=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n if(version>=6)s.surfaces=[[25,25,4,'grass']]\n return s"
+          assert s.count(a)==1 and s.count("for(let v=1;v<=5;v++){")==1
+          s=s.replace(a,b).replace("for(let v=1;v<=5;v++){","for(let v=6;v<=6;v++){")
+          Path('tools/qa_claim_v6_graph.mjs').write_text(s)
+          PY
+              timeout 1000s node tools/qa_claim_v6_graph.mjs "$a/engine"
+              timeout 1000s node tools/depleted_patch_test.mjs "$a"
+              timeout 1000s node tools/cargo_estimate_memo_test.mjs "$a/engine"
+              for n in civilian_recovery_test civilian_haul_reallocation_test civilian_depots_test worker_queued_drop_rescue_test civilian_cargo_pair_test civilian_cargo_pair_legacy_test gather_pace_test workers_test ai_civilian_idle_assignment_test scenario_v6_surface_test; do
+                timeout 480s node "tools/$n.mjs"
+              done
+              ;;
+            peer)
+              cd "$b"
+              timeout 600s node tools/worker_queued_drop_rescue_tcp_test.mjs
+              timeout 600s node tools/freight_same_route_tcp_test.mjs
+              AON_SCENARIO_CASE=v2-freight-rejoin AON_FREIGHT_PEER_BASELINE="$a" timeout 600s node tools/scenario_multiplayer_qa.mjs
+              # Real same-schema mixed peer: the historical frozen flag specifically
+              # demands a pre-recorder backend. Preserve its assertions; new QA-only
+              # environment chooses the same-schema base through the existing guestBackend.
+              python - <<'PY'
+          from pathlib import Path
+          s=Path('tools/scenario_multiplayer_qa.mjs').read_text()
+          a="const frozen=process.env.AON_MARKET_PEER_BASELINE,p=await pair({digestAt:500,...frozen?{guestBackend:resolve(frozen)}:{}})"
+          b="const frozen=process.env.AON_MARKET_PEER_BASELINE,mixed=process.env.AON_QA_MARKET_SAME_SCHEMA_BACKEND,p=await pair({digestAt:500,...(frozen||mixed)?{guestBackend:resolve(frozen||mixed)}:{}})"
+          assert s.count(a)==1
+          Path('tools/qa_claim_mixed_market_peer.mjs').write_text(s.replace(a,b))
+          PY
+              AON_SCENARIO_CASE=v2-market-rejoin AON_QA_MARKET_SAME_SCHEMA_BACKEND="$a" timeout 600s node tools/qa_claim_mixed_market_peer.mjs
+              timeout 1000s node tools/scenario_v6_peer_gate.mjs
+              ;;
+          esac
