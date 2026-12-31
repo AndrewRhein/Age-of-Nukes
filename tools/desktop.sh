@@ -53,6 +53,7 @@ node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
 node tools/operations_test.mjs
 node tools/leader_profiles_test.mjs
+node tools/hero_strike_test.mjs
 node tools/power_progression_test.mjs
 node tools/power_progression_bridge_test.mjs | real time
 node tools/god_power_test.mjs
