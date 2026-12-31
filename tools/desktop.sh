@@ -291,6 +291,7 @@ node tools/check.mjs
 godot --headless --script tools/motion_test.gd
 35 godot --headless --script tools/replay_test.gd
 120 godot --headless --audio-driver Dummy --script tools/placement_native_tcp_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/ordinary_placement_affordability_native_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors

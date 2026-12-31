@@ -5262,6 +5262,20 @@ func pipeline_caption(preview):
  elif result.linked:status="Refinery linked   ·   No extra oil"
  return status if preview.valid else "Need supplies   ·   "+status
 
+# Ordinary civilian quotes report geometry, not affordability. Keep the
+# server result intact and use the current visible stock only for this hint.
+func ordinary_placement_shortage(site:Vector2):
+ if pipe_start or not db.types.has(place) or db.types[place].get("category","")!="Economy" or state.get("god",false):return ""
+ if check.get("check","")!=place or not check.get("valid",false) or Vector2(check.x,check.y)!=site:return ""
+ var stock=state.get("stock",[])
+ var price=deck.prices(db.types[place])
+ if stock.size()<price.size():return ""
+ var missing=[]
+ for i in price.size():
+  var need=ceili(float(price[i])-float(stock[i]))
+  if need>0:missing.append("%d %s"%[need,db.res[i]])
+ return ", ".join(missing)
+
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -5768,13 +5782,16 @@ func paint():
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
+ var placement_shortage=""
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   if place=="road" and unified_roads() and not RoadCorridorView.matches(check,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
-  var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
+  placement_shortage=ordinary_placement_shortage(s)
+  var caution=estimate or not placement_shortage.is_empty()
+  var tint=Color("c4d2dc") if ok==null else (GOLD if caution else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
    var spots=housing_centers(s)
    var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
@@ -5793,7 +5810,7 @@ func paint():
     var wide=int(d.size)
     var lift=.5 if wide==1 else 0.
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
-  else:deck.ghost(s,ok,estimate)
+  else:deck.ghost(s,ok,caution)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
   var prophet=ProphetPaint.selected(self)
@@ -5821,6 +5838,8 @@ func paint():
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
+  elif placement_shortage:
+   note=("Estimate in fog · " if check.get("uncertain",false) else "")+"Need "+placement_shortage+" · "+deck.name_for(place)
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
@@ -5839,6 +5858,7 @@ func paint():
   # A mixed quote has three resource prices instead of the old two. Keep
   # the full actual line readable at the ordinary native viewports.
   var note_width=minf(size.x-24.,maxf(470.,ThemeDB.fallback_font.get_string_size(forecast,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+30.)) if mixed_note else 470.
+  if placement_shortage and not mixed_note:note_width=minf(size.x-24.,maxf(note_width,ThemeDB.fallback_font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30.))
   box(12,42,note_width,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,note_width-20.)
   if forecast:caption(forecast,Vector2(23,86),14,LIGHT,note_width-20.)
