@@ -10,7 +10,13 @@ export const islandStarts=[[48,48],[160,160],[160,48],[48,160]]
 // home island (homes are offsets from the centre), sized to the spacing.
 // size scales the coasts with the map. The home islands never shrink below
 // what an opening city needs.
-export function islandHeight(id,u,v,homes=null,size=1){
+// Exact ring home radius, independent of the tile being sampled.
+export function islandHomeRadius(homes,size){
+ let gap=112*size
+ for(let i=0;i<homes.length;i++)for(let j=0;j<i;j++)gap=Math.min(gap,Math.hypot(homes[i][0]-homes[j][0],homes[i][1]-homes[j][1]))
+ return Math.min(29*Math.max(.8,size),gap*.36)
+}
+export function islandHeight(id,u,v,homes=null,size=1,homeRadius=null){
  const x=Math.abs(u),y=Math.abs(v)
  const shore=1.7*Math.cos(x*.29)*Math.cos(y*.29)+.7*Math.cos(x*.61)*Math.cos(y*.61)
  if(id===TEAM_ISLANDS){
@@ -22,9 +28,7 @@ export function islandHeight(id,u,v,homes=null,size=1){
  }
  let home=29*Math.max(.8,size)-Math.hypot(x-56*size,y-56*size)+2.8*Math.cos((x+y)*.21)
  if(homes){
-  let gap=112*size
-  for(let i=0;i<homes.length;i++)for(let j=0;j<i;j++)gap=Math.min(gap,Math.hypot(homes[i][0]-homes[j][0],homes[i][1]-homes[j][1]))
-  const r=Math.min(29*Math.max(.8,size),gap*.36)
+  const r=homeRadius??islandHomeRadius(homes,size)
   home=-Infinity
   for(const [a,b] of homes)home=Math.max(home,r-Math.hypot(u-a,v-b)+2.8*Math.cos((x+y)*.21))
  }

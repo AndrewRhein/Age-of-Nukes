@@ -35,6 +35,18 @@ func run():
  picker.set_locked(true);await drag(picker.global_position+picker.point_at(Vector2i(20,20)),picker.global_position+picker.point_at(Vector2i(22,23)))
  check(picker.selection==old,"Locked picker emitted mutation")
  picker.set_locked(false)
+ # Read-only overview still navigates, but never edits implicitly.
+ var count=selected.size();picker.set_pick_enabled(false)
+ await drag(picker.global_position+picker.point_at(Vector2i(20,20)),picker.global_position+picker.point_at(Vector2i(22,23)))
+ check(selected.size()==count and picker.selection==old,"Read-only overview accepted a rectangle")
+ var center=picker.global_position+picker.size*.5
+ var wheel=InputEventMouseButton.new();wheel.button_index=MOUSE_BUTTON_WHEEL_UP;wheel.position=center;wheel.global_position=center;wheel.pressed=true;root.push_input(wheel,true);await process_frame
+ var zoomed=picker.zoom;var pan_before=picker.pan
+ var right=InputEventMouseButton.new();right.button_index=MOUSE_BUTTON_RIGHT;right.position=center;right.global_position=center;right.pressed=true;root.push_input(right,true);await process_frame
+ var motion=InputEventMouseMotion.new();motion.position=center+Vector2(20,10);motion.global_position=motion.position;motion.relative=Vector2(20,10);motion.button_mask=MOUSE_BUTTON_MASK_RIGHT;root.push_input(motion,true);await process_frame
+ right=InputEventMouseButton.new();right.button_index=MOUSE_BUTTON_RIGHT;right.position=motion.position;right.global_position=right.position;right.pressed=false;root.push_input(right,true);await process_frame
+ check(zoomed>1. and picker.pan!=pan_before and selected.size()==count,"Read-only overview lost native zoom/pan or emitted mutation")
+ picker.set_pick_enabled(true);picker.fit();await process_frame
  root.size=Vector2i(1600,900);picker.size=Vector2(850,480);await process_frame
  check(picker.tile_at(picker.point_at(Vector2i(183,183)))==Vector2i(183,183),"Wide map edge exact selection")
  root.size=Vector2i(1920,1080);picker.size=Vector2(1000,600);await process_frame

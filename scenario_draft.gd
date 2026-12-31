@@ -8,6 +8,7 @@ const VERSION2=2
 const VERSION3=3
 const VERSION4=4
 const VERSION5=5
+const VERSION6=6
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
@@ -19,6 +20,8 @@ const MAX_BERTHS=1024
 const HISTORY_LIMIT=32
 const HISTORY_POINTS=131072
 const TERRAIN=["land","water","deep-water"]
+const SURFACES=["grass","dead_grass","desert","snow"]
+const SURFACE_BRUSHES=["surface-grass","surface-dead_grass","surface-desert","surface-snow","erase-surface"]
 const RESOURCES=["food","timber","steel"]
 const V2_RESOURCES=["food","timber","steel","oil"]
 const CIVILIAN_SITES=["home","flats","office","farm","field","lumber","mine","market","townCenter","university","oil","refinery","hospital","road","bridge","port"]
@@ -31,6 +34,7 @@ const MINUTES=[15,30,45,60,90]
 const VICTORIES=["conquest","hq","time","prosperity"]
 var config={}
 var terrain={}
+var surfaces={}
 var resources={}
 var removals={}
 var sites={}
@@ -59,14 +63,17 @@ static func blank(version=VERSION):
   result.description="";result.tags=[];result.removals=[];result.sites=[];result.units=[];result.triggers=null
   result.template.kind="generated";result.template.opening="standard";result.template.fairStarts=false
  if version>=VERSION4:result.berths=[]
+ if version>=VERSION6:result.surfaces=[]
  return result
 func v2():return int(config.get("version",VERSION))>=VERSION2
 func v3():return int(config.get("version",VERSION))>=VERSION3
 func v4():return int(config.get("version",VERSION))>=VERSION4
-func v5():return int(config.get("version",VERSION))==VERSION5
+func v5():return int(config.get("version",VERSION))>=VERSION5
+func v6():return int(config.get("version",VERSION))>=VERSION6
+func surface_brush(brush):return v6() and brush in SURFACE_BRUSHES
 func terrain_limit():return n*n if v2() else MAX_CELLS
 func upgrade(version=VERSION2):
- if not int(version) in [VERSION2,VERSION3,VERSION4,VERSION5] or version<=int(config.version):return false
+ if not int(version) in [VERSION2,VERSION3,VERSION4,VERSION5,VERSION6] or version<=int(config.version):return false
  var c=config.duplicate(true)
  c.version=version
  if not v2():
@@ -93,12 +100,15 @@ func load_canonical(data,edge,reset_history=true):
   if seat.stock!=null:seat.stock=seat.stock.map(func(v):return int(v))
   if seat.get("start")!=null:seat.start=seat.start.map(func(v):return int(v))
  var runs=config.get("terrain",[])
+ var surface_runs=config.get("surfaces",[])
  var adds=config.get("resources",[])
  var removed=config.get("removals",[]);var buildings=config.get("sites",[]);var people=config.get("units",[]);var ready=config.get("berths",[])
- for key in ["terrain","resources","removals","sites","units","berths"]:config.erase(key)
- terrain.clear();resources.clear();removals.clear();sites.clear();units.clear();berths.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
+ for key in ["terrain","resources","removals","sites","units","berths","surfaces"]:config.erase(key)
+ terrain.clear();surfaces.clear();resources.clear();removals.clear();sites.clear();units.clear();berths.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
  for row in runs:
   for x in range(int(row[0]),int(row[0])+int(row[2])):terrain[Vector2i(x,int(row[1]))]=str(row[3])
+ for row in surface_runs:
+  for x in range(int(row[0]),int(row[0])+int(row[2])):surfaces[Vector2i(x,int(row[1]))]=str(row[3])
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
  for row in removed:removals[Vector2i(int(row[0]),int(row[1]))]=str(row[2])
  for row in buildings:
@@ -121,6 +131,7 @@ func set_masks(terrain_mask,neutral_mask,removed=PackedByteArray()):
  edit_mask=terrain_mask.duplicate();resource_mask=neutral_mask.duplicate();removal_mask=removed.duplicate()
 func paint_allowed(p,brush):
  if not in_bounds(p):return false
+ if brush in SURFACE_BRUSHES:return v6()
  if brush=="erase" or v2() and str(brush).begins_with("erase-"):return true
  var j=p.x+p.y*n
  if brush=="remove":return v2() and config.template.kind=="generated" and (removals.has(p) or removal_mask.size()==n*n and int(removal_mask[j]) in [1,2,3,4])
@@ -143,6 +154,14 @@ func serialized():
  keys=resources.keys();keys.sort_custom(ordered)
  for p in keys:nodes.append([p.x,p.y,resources[p][0],resources[p][1]])
  result.terrain=runs
+ if v6():
+  var surface_runs=[]
+  keys=surfaces.keys();keys.sort_custom(ordered)
+  for at in keys:
+   var appearance=surfaces[at]
+   if not surface_runs.is_empty() and int(surface_runs.back()[1])==at.y and int(surface_runs.back()[0])+int(surface_runs.back()[2])==at.x and surface_runs.back()[3]==appearance:surface_runs.back()[2]+=1
+   else:surface_runs.append([at.x,at.y,1,appearance])
+  result.surfaces=surface_runs
  result.resources=nodes
  if v2():
   var removed=[];keys=removals.keys();keys.sort_custom(ordered)
@@ -182,7 +201,7 @@ func replace_document(data,edge):
  load_canonical(data,edge,false)
  var after=serialized()
  var weight=1
- for key in ["terrain","resources","removals","sites","units","berths"]:
+ for key in ["terrain","resources","removals","sites","units","berths","surfaces"]:
   weight+=before.get(key,[]).size()+after.get(key,[]).size()
  add_history({"kind":"document","before":before,"after":after,"old_edge":old_edge,"new_edge":n,"weight":weight})
  return true
@@ -191,7 +210,10 @@ func add_history(record):
  var points=0
  for r in past:points+=int(r.weight)
  while past.size()>HISTORY_LIMIT or points>HISTORY_POINTS and past.size()>1:points-=int(past.pop_front().weight)
-func point_values(p):return [terrain.get(p),resources.get(p),removals.get(p),sites.get(p),units.get(p),berths.get(p)]
+func point_values(p):
+ var values=[terrain.get(p),resources.get(p),removals.get(p),sites.get(p),units.get(p),berths.get(p)]
+ if v6():values.append(surfaces.get(p))
+ return values
 func mark_point(p):
  if not stroke.has(p):stroke[p]=point_values(p)
  dirty_points[p]=true
@@ -206,9 +228,14 @@ func stamp(p,brush,diameter=1,stock=1000):
    var at=Vector2i(x,y)
    if not in_bounds(at):continue
    if not paint_allowed(at,brush):blocked_points[at]=true;continue
-   if brush=="erase" or str(brush).begins_with("erase-"):
-    var layers=[terrain,resources,removals,sites,units,berths]
-    var which=["erase-terrain","erase-resource","erase-removal","erase-site","erase-unit","erase-berth"].find(brush)
+   if surface_brush(brush):
+    var appearance=brush.trim_prefix("surface-")
+    if brush=="erase-surface":
+     if surfaces.has(at):mark_point(at);surfaces.erase(at)
+    elif surfaces.get(at)!=appearance:mark_point(at);surfaces[at]=appearance
+   elif brush=="erase" or str(brush).begins_with("erase-"):
+    var layers=[terrain,resources,removals,sites,units,berths,surfaces]
+    var which=["erase-terrain","erase-resource","erase-removal","erase-site","erase-unit","erase-berth","erase-surface"].find(brush)
     if which==3 and berths.has(at):blocked_points[at]=true;continue
     for i in layers.size():
      if (which<0 or i==which) and layers[i].has(at):mark_point(at);layers[i].erase(at)
@@ -321,7 +348,7 @@ func line(a,b,brush,diameter=1,stock=1000):
   if f<=dx:e+=dx;p.y+=sy
 func put_pair(p,pair):
  dirty_points[p]=true
- var layers=[terrain,resources,removals,sites,units,berths]
+ var layers=[terrain,resources,removals,sites,units,berths,surfaces]
  for i in layers.size():
   if i>=pair.size() or pair[i]==null:layers[i].erase(p)
   else:layers[i][p]=pair[i]
@@ -330,7 +357,11 @@ func abort_stroke():
  painting=false;stroke.clear()
 func finish_stroke():
  if not painting:return false
- if error.is_empty() and serialized().terrain.size()>MAX_RUNS:error="Terrain run limit: 16,384. Stroke canceled."
+ if error.is_empty():
+  var doc=serialized()
+  if doc.terrain.size()>MAX_RUNS:error="Terrain run limit: 16,384. Stroke canceled."
+  elif v6() and doc.surfaces.size()>MAX_RUNS:error="Surface run limit: 16,384. Stroke canceled."
+  elif v6() and JSON.stringify(doc).to_utf8_buffer().size()>MAX_BYTES:error="Scenario file limit: 512 KiB. Stroke canceled."
  if not error.is_empty():abort_stroke();return false
  var changes={}
  for p in stroke:
@@ -357,7 +388,7 @@ func redo():
  var record=future.pop_back();apply_record(record,true);past.append(record);return true
 func clear_edits():
  begin_stroke()
- for layer in [terrain,resources,removals,sites,units,berths]:
+ for layer in [terrain,resources,removals,sites,units,berths,surfaces]:
   for p in layer.keys():mark_point(p);layer.erase(p)
  return finish_stroke()
 func effective(p,raw):
@@ -374,9 +405,9 @@ func apply_shape(mode,a,b,brush,width):
  if painting:return false
  error="";blocked_points.clear()
  var shape=Shapes.geometry(mode,a,b,width,n)
- if shape.is_empty() or (brush not in TERRAIN and brush!="erase-terrain"):
+ if shape.is_empty() or (brush not in TERRAIN and brush!="erase-terrain" and not surface_brush(brush)):
   error="Choose a bounded terrain shape. Nothing changed.";return false
- if edit_mask.size()!=n*n:
+ if not surface_brush(brush) and edit_mask.size()!=n*n:
   error="Validate the current map before drawing a shape.";return false
  begin_stroke()
  for span in shape.spans:
@@ -391,7 +422,8 @@ func apply_shape(mode,a,b,brush,width):
  return finish_stroke()
 func fill(start,brush,raw):
  error="";blocked_points.clear()
- if not in_bounds(start) or not brush in TERRAIN or raw.size()!=n*n:return false
+ if not in_bounds(start) or (not brush in TERRAIN and not surface_brush(brush)) or raw.size()!=n*n:return false
+ if surface_brush(brush):return fill_surface(start,brush)
  if not paint_allowed(start,brush):error="This terrain tile is protected by the generated map. Nothing changed.";return false
  var old=effective(start,raw)
  if old==brush:return false
@@ -414,6 +446,29 @@ func fill(start,brush,raw):
  begin_stroke()
  for j in q:stamp(Vector2i(j%n,j/n),brush)
  return finish_stroke()
+# Filled connected authored appearance is independent of land/water.
+# Default cells are one class, even across a shoreline; water hides latent
+# appearance. The operation remains bounded and one undoable stroke.
+func fill_surface(start,brush):
+ var old=surfaces.get(start,"")
+ var replacement="" if brush=="erase-surface" else brush.trim_prefix("surface-")
+ if old==replacement:return false
+ var seen=PackedByteArray();seen.resize(n*n)
+ var q=PackedInt32Array([start.x+start.y*n]);seen[q[0]]=1
+ var head=0
+ while head<q.size():
+  var j=int(q[head]);head+=1
+  var point=Vector2i(j%n,j/n)
+  for delta in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+   var at=point+delta
+   if not in_bounds(at):continue
+   var i=at.x+at.y*n
+   if seen[i]:continue
+   seen[i]=1
+   if surfaces.get(at,"")==old:q.append(i)
+ begin_stroke()
+ for j in q:stamp(Vector2i(j%n,j/n),brush)
+ return finish_stroke()
 # File preflight is only syntactic and size-bounded. Never adopt unvalidated
 # data: pass the parsed dictionary to the match service for canonicalization.
 static func parse_text(raw):
@@ -421,5 +476,5 @@ static func parse_text(raw):
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
  var version=json.data.get("version")
- if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4,VERSION5]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3, v4 or v5."}
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3, v4, v5 or v6."}
  return {"ok":true,"scenario":json.data}
