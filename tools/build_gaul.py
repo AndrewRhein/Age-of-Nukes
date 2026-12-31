@@ -219,7 +219,7 @@ def doc(n,starts,brush,rs,places,zones):
  "team":0,"color":i,"bot":False,"stock":None,"era":None,"start":starts[i]} for i in range(n)],
  "terrain":terrain_runs(brush),"resources":rs,"removals":[],"sites":[],"units":[],"berths":[],
  "triggers":{"format":"age-of-nukes-scenario-triggers","version":3,"regions":regions,"objectives":[],
- "triggers":[{"id":"welcome","name":"Geography note","when":[{"kind":"start"}],"effects":[{"kind":"message","audience":"all","title":"Gaul & Armorica","text":"Seat 1 begins in the Armorican village. Four distinct fictional camp areas surround it. Historical names mark the geography; game resources and regional camp locations are fictional."}]}]}}
+ "triggers":[{"id":"welcome","name":"Geography note","when":[{"kind":"start"}],"effects":[{"kind":"message","audience":"all","title":"Gaul & Armorica","text":"Seat 1 opens in the Armorican village, surrounded by four fictional camp areas. Historical names mark the map; game resources are fictional."}]}]}}
 
 def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
  from PIL import Image
