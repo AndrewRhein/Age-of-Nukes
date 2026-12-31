@@ -1537,8 +1537,13 @@ func market_panel(u,x,y,w,compact=false):
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
    var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
-   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
-   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
+   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one full %d-unit lot every 5s, only if the reserve remains intact. Replaces auto buy."%int(m.lot) if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
+   var caption="Automatic surplus sale"
+   if buying and reserve>0:
+    if g.state.get("god",false):caption+=" · Paused in God mode"
+    elif g.state.get("stock",[0,0,0,0,0])[r]<reserve+int(m.lot):caption+=" · Waiting for full lot"
+    else:caption+=" · Full lot available"
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info",caption,hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
   if buying:
