@@ -42,7 +42,10 @@ export function workTicks(p,r){
 export const oilRate=p=>4+level(p,3)
 // A spent field still seeps a quarter of the normal draw, rounded up.
 export const seepRate=p=>Math.ceil(oilRate(p)/4)
-export const capacity=p=>p.tech.tools?25:17.5
+// Workers now carry half the former load. Keep the tools research bonus at
+// the same 25% uplift, so upgraded workers still reward investment without
+// making a single gatherer replace a transport chain.
+export const capacity=p=>p.tech.tools?12.5:8.75
 
 // Depletion stage a resource node shows: a tree is felled once cut, a bush or ore heap shrinks in thirds.
 // A vehicle can knock down a full tree. Older saves only record the cut.
