@@ -14,7 +14,7 @@ const DIM=Color("a9c1c9")
 const GREEN=Color("91dac0")
 const RED=Color("ffab8f")
 const HISTORY_MAX=32
-const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory","setTriggerEnabled":"Named trigger activation","counterCompare":"Counter comparison","setCounter":"Set counter","addCounter":"Add to counter"}
+const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory","setTriggerEnabled":"Named trigger activation","counterCompare":"Counter comparison","setCounter":"Set counter","addCounter":"Add to counter","showCue":"Tutorial cue"}
 
 signal changed(data:Dictionary)
 signal validation_changed(errors:Array)
@@ -484,6 +484,8 @@ func region_referenced(key:String)->bool:
  for tr in document.triggers:
   for entry in tr.when:
    if entry.get("kind")=="civilianRegion" and entry.get("region")==key:return true
+  for entry in tr.effects:
+   if entry.get("kind")=="showCue" and entry.get("region")==key:return true
  return false
 func trigger_referenced(key:String)->bool:
  if not flow():return false
@@ -504,7 +506,7 @@ func delete_item():
  if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
  if category==2 and region_referenced(str(rows[selected].id)):
-  backend_notice="Remove or change every condition referencing this region before deleting it.";_refresh_status();return
+  backend_notice="Remove or change every condition or tutorial cue referencing this region before deleting it." if flow() else "Remove or change every condition referencing this region before deleting it.";_refresh_status();return
  if category==1 and trigger_referenced(str(rows[selected].id)):
   backend_notice="Remove or change every activation effect referencing this trigger before deleting it.";_refresh_status();return
  if category==3 and counter_referenced(str(rows[selected].id)):
@@ -563,6 +565,8 @@ func edit_item(field:String,value):
   for tr in document.triggers:
    for entry in tr.when:
     if entry.get("kind")=="civilianRegion" and entry.get("region")==old:entry.region=value
+   for entry in tr.effects:
+    if entry.get("kind")=="showCue" and entry.get("region")==old:entry.region=value
  if category==1 and flow() and field=="id":
   for tr in document.triggers:
    for entry in tr.effects:
@@ -731,7 +735,7 @@ func edit_entry(section:String,index:int,field:String,value):
   if entry.kind==value:return
   if flow() and section=="when" and value=="start" and (tr.maxFires>1 or not tr.initiallyEnabled):return
   if section=="when" and (value in Form.CONDITIONS or regional() and value=="civilianRegion" or value=="counterCompare" and _counter_allowed(tr)):tr[section][index]=Form.condition(value,_first_objective(),_first_region(),_first_counter())
-  elif section=="effects" and (value in Form.EFFECTS or flow() and value=="setTriggerEnabled" or value in Form.COUNTER_WRITES and _counter_allowed(tr,index)):
+  elif section=="effects" and (value in Form.EFFECTS or flow() and value in ["setTriggerEnabled","showCue"] or value in Form.COUNTER_WRITES and _counter_allowed(tr,index)):
    if flow() and (tr.maxFires>1 or _counter_related(tr)) and value in ["grant","victory"]:return
    tr[section][index]=Form.effect(value,_first_objective(),_first_trigger(),_first_counter())
   else:return
@@ -968,7 +972,7 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    var at=kinds.find("start");if at>=0:kinds.remove_at(at);labels.remove_at(at)
   if section=="when" and _counter_allowed(tr):kinds.append("counterCompare");labels.append("Named counter comparison")
   if section=="effects":
-   kinds.append("setTriggerEnabled");labels.append("Enable / disable named trigger")
+   kinds.append_array(["setTriggerEnabled","showCue"]);labels.append_array(["Enable / disable named trigger","Show tutorial cue"])
    if _counter_allowed(tr,index):kinds.append_array(Form.COUNTER_WRITES);labels.append_array(["Set named counter","Add to named counter"])
    if tr.maxFires>1 or _counter_related(tr):
     for forbidden in ["grant","victory"]:
@@ -1000,6 +1004,14 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    _number(grid,"Continuous ticks (10/sec)",entry.holdTicks,1,Form.MAX_TICKS,func(v):edit_entry(section,index,"holdTicks",v),"RegionDwellTicks")
    _label(content,"Count includes only eligible own live civilian objects. Dwell resets when disabled, cooling, or any condition fails." if flow() else "Count includes only eligible own live civilian objects. Dwell resets whenever the count or other trigger conditions fail.",DIM,12)
   "objectiveComplete","complete":_objectives_choice(grid,entry.objective,func(v):edit_entry(section,index,"objective",v),"ObjectiveReference")
+  "showCue":
+   _audience(grid,"Audience",entry.audience,func(v):edit_entry(section,index,"audience",v),"CueAudience",true)
+   _line(grid,"Title",entry.title,48,func(v):edit_entry(section,index,"title",v),"CueTitle");_line(grid,"Message",entry.text,160,func(v):edit_entry(section,index,"text",v),"CueText")
+   _number(grid,"Duration ticks (10/sec)",entry.durationTicks,Form.MIN_CUE_TICKS,Form.MAX_CUE_TICKS,func(v):edit_entry(section,index,"durationTicks",v),"CueDuration")
+   var keys=[null];var names=["No camera link"]
+   for r in document.get("regions",[]):keys.append(r.id);names.append(Form.region_label(document,r.id))
+   _choice(grid,"Optional region",keys,names,entry.region,func(v):edit_entry(section,index,"region",v),"CueRegion")
+   _label(content,"Nonmodal presentation only. View area is optional and appears only when the region center is currently visible; never forces camera movement.",DIM,12)
   "message":
    _audience(grid,"Audience",entry.audience,func(v):edit_entry(section,index,"audience",v),"MessageAudience",true)
    _line(grid,"Title",entry.title,48,func(v):edit_entry(section,index,"title",v),"MessageTitle");_line(grid,"Message",entry.text,160,func(v):edit_entry(section,index,"text",v),"MessageText")
