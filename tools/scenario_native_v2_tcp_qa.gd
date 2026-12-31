@@ -108,7 +108,7 @@ func run():
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
  p=await validate(g,e);check(e.model.v2() and e.model.removals.is_empty(),"New V2 retained old generated removal")
  e.name_box.text="Native V2 civic workshop";e.name_box.text_changed.emit(e.name_box.text)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.map_button);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1)
  p=await validate(g,e);check(e.model.config.template.kind=="blank" and e.model.config.template.opening=="minimal" and p.nodes.is_empty(),"Actual blank minimal selection failed")
  var before=p.duplicate(true)
@@ -136,7 +136,7 @@ func run():
  for r in resources:
   await paint(e,r[2],Vector2i(r[0],r[1]),r[3]);p=await validate(g,e)
  check(p.oilFields.any(func(o):return int(o[0])==65 and int(o[1])==65 and int(o[2])==2000),"Actual authored oil reserve missing")
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  p=await place(e,g,"site","home",0,Vector2i(34,36));p=await place(e,g,"site","farm",0,Vector2i(48,37));p=await place(e,g,"site","road",0,Vector2i(56,56));p=await place(e,g,"site","home",1,Vector2i(134,136))
  p=await place(e,g,"unit","worker",0,Vector2i(42,45));p=await place(e,g,"unit","worker",1,Vector2i(142,145));p=await place(e,g,"unit","fishing",0,Vector2i(75,73))
  check(p.authoredSites.size()==4 and p.authoredUnits.size()==3,"Actual native civilian assets preview missing")
@@ -145,11 +145,7 @@ func run():
  await tile(e,Vector2i(76,74));await expect_invalid(g,e,"cannot occupy");e.undo();p=await validate(g,e)
  # Real trigger JSON validation (strict duplicate handling and confirmed source
  # canonicalization) followed by attachment to the portable scenario document.
- await button_click(e.tabs[2]);await process_frame
- var trigger_btn=named_button(e.sidebar_items,"Objectives & triggers…")
- if not trigger_btn:trigger_btn=named_button(e.sidebar_items,"Objectives and triggers")
- if is_instance_valid(trigger_btn):await button_click(trigger_btn)
- else:e.open_triggers()
+ await button_click(e.trigger_button)
  await process_frame
  var panel=e.trigger_panel
  if not is_instance_valid(panel):check(false,"Trigger editor failed to mount");g.queue_free();quit(1);return

@@ -16,7 +16,7 @@ func object_choice(e,kind,layer,count):
  if index<0:return false
  panel.list.select(index);panel.list.item_selected.emit(index);await process_frame
  if panel.rows[index].get("requiresGroup",false):panel.count_spin.value=count;await process_frame
- e.sidebar.ensure_control_visible(panel.place_button);await process_frame;await process_frame
+ await process_frame;await process_frame
  check(not panel.place_button.disabled,"Actual palette placement disabled: "+kind)
  if panel.place_button.disabled:return false
  await button_click(panel.place_button)
@@ -62,9 +62,7 @@ func run():
  e.redo();p=await validate(g,e);check(e.model.v3(),"Redo V3 upgrade failed")
  e.set_rule(1,"era");e.name_box.text="Native V3 grouped workshop";e.name_box.text_changed.emit(e.name_box.text);p=await validate(g,e)
  e.select_tab(0,false);await process_frame
- var mode_button=named_button(e.sidebar_items,"Object palette")
- if is_instance_valid(mode_button):await button_click(mode_button)
- else:check(false,"Actual Object palette toggle missing");e.set_paint_mode(1)
+ await button_click(e.objects_button)
  if not await palette_ready(e,0):g.queue_free();quit(1);return
  var first_scope=e.catalog_scope.duplicate(true)
  # A real response for another owner is delayed at native delivery. Switching
@@ -91,7 +89,7 @@ func run():
  # Owner-only erase must not remove another owner's authored member.
  if not await palette_ready(e,0):g.queue_free();quit(1);return
  if not await select_owner(e,1):g.queue_free();quit(1);return
- var panel=e.object_panel;e.sidebar.ensure_control_visible(panel.erase_unit);await process_frame;await process_frame;await button_click(panel.erase_unit)
+ var panel=e.object_panel;await process_frame;await process_frame;await button_click(panel.erase_unit)
  var member=group_members(e,0,1).front();await tile(e,member)
  check(e.model.serialized()==partial_data,"Other-owner erase changed authored group")
  if not await object_choice(e,"rifle","unit",15):g.queue_free();quit(1);return
@@ -99,7 +97,7 @@ func run():
  check(group_members(e,1,1).size()==15 and group_members(e,0,1).size()==15,"Owner-scoped group ID reuse lost separate group identity")
  var third_hash=p.hash;var third_data=e.model.serialized().duplicate(true)
  if not await select_owner(e,0):g.queue_free();quit(1);return
- panel=e.object_panel;e.sidebar.ensure_control_visible(panel.erase_unit);await process_frame;await process_frame;await button_click(panel.erase_unit);await tile(e,member);p=await validate(g,e)
+ panel=e.object_panel;await process_frame;await process_frame;await button_click(panel.erase_unit);await tile(e,member);p=await validate(g,e)
  check(group_members(e,0,1).size()==14 and group_members(e,1,1).size()==15 and group_members(e,0,2).size()==3,"Erase one member changed another group/owner")
  e.undo();p=await validate(g,e);check(p.hash==third_hash and e.model.serialized()==third_data,"Undo member erase failed exact group recovery")
  var groups={}

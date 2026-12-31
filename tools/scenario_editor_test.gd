@@ -63,11 +63,15 @@ func model_test():
  check(not Draft.parse_text("[1,2]").ok and not Draft.parse_text("x".repeat(Draft.MAX_BYTES+1)).ok,"Untrusted input preflight failed")
 func check_bounds(g,e):
  var visible=Rect2(Vector2.ZERO,g.size)
- var controls=[e.header,e.name_box,e.validation_badge,e.back,e.side,e.canvas_bar,e.map_canvas,e.status_box]+e.tabs+e.footer
+ var controls=[e.header,e.name_box,e.validation_badge,e.back,e.side,e.canvas_bar,e.map_canvas,e.status_box,e.inspector]+e.workspace_buttons+e.footer
  for i in controls.size():
   var a=controls[i]
   check(visible.encloses(a.get_global_rect()),"Outside viewport: "+str(a)+" "+str(a.get_global_rect()))
-  for j in range(i+1,controls.size()):check(not a.get_global_rect().intersects(controls[j].get_global_rect()),"Controls overlap: "+str(a)+" / "+str(controls[j]))
+  for j in range(i+1,controls.size()):
+   var b=controls[j]
+   if a==e.status_box and b==e.inspector or b==e.status_box and a==e.inspector:
+    if e.inspector.visible:check(e.inspector.get_global_rect().encloses(e.status_box.get_global_rect()),"Status must stay inside its inspector background")
+   else:check(not a.get_global_rect().intersects(b.get_global_rect()),"Controls overlap: "+str(a)+" / "+str(b))
   if a is Button:
    var text_w=a.get_theme_font("font").get_string_size(a.text,HORIZONTAL_ALIGNMENT_LEFT,-1,a.get_theme_font_size("font_size")).x
    check(text_w+12<=a.size.x,"Button clipped: "+a.text+" "+str(a.size.x)+" vs "+str(text_w))
@@ -92,9 +96,11 @@ func run():
  var canonical=e.model.serialized()
  var revision=e.model.revision
  var request_count=g.sent.size()
+ check(e.navigation.visible,"Docked overview should be visible by default")
+ await button_click(e.navigation_button);check(not e.navigation.visible,"Overview collapse did not hide dock")
  await button_click(e.navigation_button)
  check(e.navigation.visible and e.navigation.current and e.navigation.raster==e.map_canvas.base_texture,"Overview did not use current validated raster")
- check(e.map_canvas.get_global_rect().encloses(e.navigation.get_global_rect()),"Overview outside editor canvas")
+ check(not e.map_canvas.get_global_rect().intersects(e.navigation.get_global_rect()) and Rect2(Vector2.ZERO,g.size).encloses(e.navigation.get_global_rect()),"Docked overview overlaps canvas or lies outside editor")
  e.map_canvas.zoom_by(2.,e.map_canvas.size*.5)
  e.refresh_navigation()
  var point=Vector2i(80,85)
@@ -174,7 +180,7 @@ func run():
  var host=g.sent.back();check(host.op=="scenario_room" and host.action=="create" and host.scenario==e.validated.canonical,"Host did not use exact validated scenario")
  var fixed=e.model.config.duplicate(true)
  g.receive({"scenario_result":true,"action":"room_create","requestId":host.requestId,"ok":true,"lobby":{"seat":0,"room":{"name":"Locked fixture","hash":e.validated.hash,"code":"ABC123","players":[{"name":"Host","ready":true}],"chat":[]}}})
- check(e.in_room() and e.tabs[0].disabled and e.tabs[1].disabled and e.tabs[2].disabled and e.play_button.disabled,"Scenario room settings not locked")
+ check(e.in_room() and e.workspace_buttons.filter(func(b):return b!=e.tabs[3]).all(func(b):return b.disabled) and e.play_button.disabled,"Scenario room settings not locked")
  var edit=e.model.config.duplicate(true);edit.name="changed";e.change_config(edit,false);check(e.model.config==fixed,"Room locked config mutated")
  e.room_request("leave");var leave=g.sent.back();g.receive({"scenario_result":true,"action":"room_leave","requestId":leave.requestId,"ok":true,"lobby":{"rooms":[{"name":"Other","code":"XYZ123","hash":"f".repeat(64)}]}})
  var before=g.sent.size();e.join_code("XYZ123");check(g.sent.size()==before and "different exact scenario" in e.notice,"Known mismatched scenario attempted join")

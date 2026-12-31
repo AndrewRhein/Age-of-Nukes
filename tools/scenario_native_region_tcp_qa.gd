@@ -29,7 +29,7 @@ func run():
  var profile=g.profile.duplicate(true);g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor
  await validate(g,e)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.tools_button);await process_frame
  await visible_click(e,named_button(e.sidebar_items,"Quick-start templates…"))
  if not await until(func():return is_instance_valid(e.template_panel) and e.template_panel.catalog.size()==7,"actual template catalog"):g.queue_free();quit(1);return
  var tp=e.template_panel;await template_select(tp,"balanced-two-townships")
@@ -41,7 +41,7 @@ func run():
  check(e.model.config.version==2 and e.human_count()==2 and e.is_valid(),"Native actual two-human V2 template not installed")
  # Two-human modal stale direct actions must not start an online room, write
  # any file, open export or discard the draft while the overlay is active.
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  await visible_click(e,named_button(e.sidebar_items,"Apply edit batch…"))
  var bp=e.batch_panel;var sent=g.sent.size();var protected=e.model.serialized()
  var blocked_path=ProjectSettings.globalize_path("user://region-blocked-export.json")
