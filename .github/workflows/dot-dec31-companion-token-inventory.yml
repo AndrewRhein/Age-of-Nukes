@@ -1,0 +1,28 @@
+name: Exact companion token inventory only
+on:
+  push:
+    branches: ['dot/qa-dec31-companion-token-inventory-20261231']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 06181621baccae4ec5c994fd1cacec32ff429240
+          persist-credentials: false
+      - name: Exact source and all tracked protocol literals
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '06181621baccae4ec5c994fd1cacec32ff429240'
+          test "$(git rev-parse HEAD^{tree})" = 'ed7507887f7101aa737eb73e94293c839ca75f08'
+          echo 'BEGIN FULL PREFIXED LIVE OR HISTORICAL LITERALS'
+          git grep -n -I -E 'AoN202612319[023456]' HEAD || test "$?" = 1
+          echo 'BEGIN SHORT NUMBER SCENARIO DOCUMENT LITERALS'
+          git grep -n -I -E '319[023456]' HEAD -- 'SCENARIO_FORMAT*.md' SCENARIO_MULTIPLAYER_QA.md || test "$?" = 1
+          echo 'BEGIN POTENTIAL NEWER TOKEN RESERVATIONS'
+          git grep -n -I -E 'AoN20261232[0-9][0-9]' HEAD || test "$?" = 1
+          echo 'END TOKEN INVENTORY'
