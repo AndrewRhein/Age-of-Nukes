@@ -345,6 +345,7 @@ export function dressRanks(w,m,x,y,n){
  }
  for(const u of m){
   const h=u.halt
+  if(h.yieldUntil>w.tick)continue
   if(h.done&&!h.reached)continue
   const dx=h.x-u.x,dy=h.y-u.y
   if(h.done&&dx*dx+dy*dy<=.20**2)continue // common settled case

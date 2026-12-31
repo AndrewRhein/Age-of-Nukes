@@ -90,6 +90,7 @@ node tools/scenario_triggers_test.mjs
 node tools/secondary_deadline_bridge_test.mjs | real time
 node tools/navigation_test.mjs
 node tools/formation_test.mjs
+node tools/friendly_formation_yield_test.mjs
 node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
 node tools/oil_test.mjs

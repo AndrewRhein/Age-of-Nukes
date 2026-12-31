@@ -511,9 +511,38 @@ export function pace(w,u,speed){
 // A friendly unit standing idle in the way steps aside, like a crowd
 // letting someone through. Units told to Stop, Stand ground or work keep
 // their place. Each unit is asked at most once a second.
+// A large game vehicle can ease a stationary friendly squad file aside
+// without replacing its explicit order or settled formation slot. The
+// existing rank recovery brings it back once the lane is clear.
+function easeSquad(w,u,b,dx,dy,n){
+ if(!['lightTank','tank','heavyTank','superTank'].includes(u.k)||!b.sq||!b.halt||b.foe||
+  b.job!=='idle'||b.move||b.route.length||b.escort||b.patrol||b.inside||b.hp<=0||
+  b.i!==u.i||types[b.k].category!=='Infantry'||b.shovedAt===w.tick)return false
+ const len=Math.hypot(dx,dy)
+ if(len<1e-6)return false
+ const sx=-dy/len,sy=dx/len
+ const lateral=(b.x-u.x)*sx+(b.y-u.y)*sy,side=lateral>=0?1:-1
+ const h=b.halt,limit=b.braced?1.05:2.4,round=v=>Math.round(v*10000)/10000
+ const near=neighbors(w,b,1.6)
+ for(const sign of [side,-side]){
+  const x=round(b.x+sign*sx*.21),y=round(b.y+sign*sy*.21)
+  if(Math.hypot(x-h.x,y-h.y)>limit||!clearStep(w,b,x,y,n))continue
+  // Keep other actors and fixed terrain solid; never displace a chain.
+  if(near.some(v=>v!==u&&((v.x-x)**2+(v.y-y)**2)<(v.radius+b.radius+(v.ext||0))**2*.72**2))continue
+  b.x=x;b.y=y;b.shovedAt=w.tick;b.walk+=.21
+  // Resume the existing slot rather than creating a move order. Keep the
+  // rank facing and its identity, including across saved games.
+  h.done=false;h.reached=false;h.until=w.tick+38;h.yieldUntil=w.tick+10
+  delete h.wait
+  return true
+ }
+ return false
+}
+
 export function makeWay(w,u,dx,dy,n){
  const b=w.blocker
- if(!b||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
+ if(b&&easeSquad(w,u,b,dx,dy,n))return true
+ if(!b||b.sq&&b.halt&&['lightTank','tank','heavyTank','superTank'].includes(u.k)||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
  if(types[b.k].air||types[b.k].buoy||!!types[b.k].sea!==!!types[u.k].sea||b.shovedAt>w.tick-10)return false
  const len=Math.hypot(dx,dy)
  if(len<1e-6)return false
