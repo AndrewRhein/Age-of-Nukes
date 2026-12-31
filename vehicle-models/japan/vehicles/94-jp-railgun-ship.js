@@ -154,7 +154,7 @@ const sh60=(x,y,z,ry)=>{const h=N(group(x,y,z),'aircraft_1');h.rotation.y=ry;con
 const screen=(x0,x1,y,z,h,s,tilt=.2)=>{const c=(x0+x1)/2,o=bx(x1-x0,h,.12,sup,c,y-.05,z);o.rotation.x=-s*tilt;range(x0+.4,x1-.4,1.6,x=>bar([x,y,z-s*.65],[x,y+h*.8,z-s*(.06+h*.3*tilt)],.05,trim))};
 // ==================== JMSDF SHIP KIT: END ====================
 // Railgun test ship: 151 x 18.3 m hull. One big flat-faced railgun forward, three rows of power and cooling containers behind it, faceted tower with a raked closed mast, single wedge funnel, hangar aft.
-// Shots leave from the muzzle (67.6, 17.8, 0) in model metres, bow +X, keel y=0.
+// Shots leave from the muzzle (69.5, 18.1, 0) in model metres, bow +X, keel y=0.
 railK=1.7;const WL=5.3,DY=11,H={draft:WL,xs:y=>-75.3+Math.max(0,WL-y)*.8,xb:y=>y>WL?68.6+(y-WL)*.58:68.6-(WL-y)*.45,yd:s=>DY+(s>.5?3.3*Math.pow((s-.5)/.5,1.7):0),
  bw:s=>8.35*(s<.45?lerp(.88,1,Math.sin(s/.45*PI/2)):1-Math.pow((s-.45)/.55,2)),bd:s=>9.15*(s<.4?lerp(.94,1,s/.4):1-Math.pow((s-.4)/.6,2.8)),yk:s=>s<.32?3.6*Math.pow((.32-s)/.32,1.4):0};
 hull({num:'152',nx:50.5,ny:7.3,nh:2.8,bul:.9,bs:.9,bulb:[64.2,2.2],tb:.48,ports:[-34,-16,6.2],moor:[[60.4,62.2],[64.2,65.9],[-74,-72.2],[-70.4,-68.6]],anc:66,prop:[-66,2.2,3.8,2,-38],seam:6.8,st:8,

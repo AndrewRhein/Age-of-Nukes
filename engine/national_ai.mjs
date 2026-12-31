@@ -10,14 +10,18 @@ import {AIR_DEFENSE} from './specialties.mjs'
 const enemyGuns=m=>foes(m,e=>!e.b&&(types[e.k].indirect||['arty','mlrs','superArty','mortar'].includes(e.k))).length
 const enemyDrones=m=>foes(m,e=>['drone','strikeDrone','shahed','harop','operator','swarmTruck','awacs','radar','lab'].includes(e.k)).length
 const enemyShips=m=>foes(m,e=>types[e.k].sea&&armed(e)).length
+// A few of a specialist gun once the army is large enough to screen it.
+const once=(size,n)=>(m,s)=>s.army.length>=size?n:0
 // How many of each a commander wants, given what its scouts have seen.
 const WANT={
- commandPost:(m,s)=>Math.min(2,Math.floor(s.army.length/18)),
+ himars:once(16,2),tyulpan:once(20,2),swarmTruck:once(14,3),fiberMissile:once(12,4),gunship:once(24,2),
+ rpgBike:once(5,5),jackal:once(6,4),skyranger:(m,s)=>enemyDrones(m)||enemyGuns(m)?3:s.army.length>20?1:0,
+ commandPost:(m,s)=>Math.min(2,Math.floor(s.army.length/14)),
  krasukha:(m,s)=>enemyDrones(m)>1?1+Number(m.keen):s.army.length>40?1:0,
  ironBeam:(m,s)=>Math.min(3,Math.ceil(enemyGuns(m)/2)||Number(s.army.length>45)),
  growler:m=>foes(m,e=>AIR_DEFENSE.has(e.k)).length>2?2:0,
  seaplane:(m,s)=>s.army.length>30?1:0,
- iskander:(m,s)=>s.army.length>28?m.keen?2:1:0,
+ iskander:(m,s)=>s.army.length>20?m.keen?2:1:0,
  harop:m=>foes(m,e=>AIR_DEFENSE.has(e.k)).length>1?3:0,
  bulldozer:(m,s)=>s.army.length>24?Math.min(3,Math.floor(s.army.length/24)):0,
  carrierKiller:m=>enemyShips(m)>1?2:0,

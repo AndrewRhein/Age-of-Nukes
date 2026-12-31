@@ -48,7 +48,7 @@ build(H){
   // ---------- paint shop: red-brick box with arched windows, green filter houses, two square stacks ----------
   { block(PX0,PX1,PZ0,PZ1,0,PE,m.slab); const F=face('z',PZ1); const yp=flat(PX0,PX1,PZ0,PZ1,PE,{p:.6,o:.1}); C.millfront(F,PX0,PX1,0,PE,{nx:3,ny:4,w:2.1,warm:.12}); C.millfront(flip(face('x',PX0)),PZ0,PZ1,0,PE,{nx:5,ny:4,w:2.1}); C.wall(flip(face('z',PZ0)),PX0,PX1,0,PE,'red',{bands:C.courses(0,PE,4)}); C.wall(face('x',PX1),PZ0,PZ1,AE,PE,'red',{bands:[PE-1.2]});
     C.faces({x0:PX0,x1:PX1,z0:PZ0,z1:PZ1}).forEach(([G,a,b],i)=>{ C.battlement(G,a,b,PE,{kind:'red',w:2.4,g:1.4,h:.8,cap:C.PORT[2],e0:.2,e1:.2}); if(i<2) C.teamline(G,a,b,PE-1.75,{h:.45,d:.55}); });
-    const U=[]; [[-17.6,1.2],[-13,1.2],[-17.6,-4.4],[-13,-4.4]].forEach(([x,z])=>{ bb(U,x-1.8,x+1.8,yp,yp+2.4,z-2.1,z+2.1,shade(GR,.1)); for(let i=0;i<5;i++) bb(U,x+1.8,x+1.92,yp+.3,yp+2.1,z-1.8+i*.8,z-1.35+i*.8,[24,30,28]); bb(U,x-1.95,x+1.95,yp+2.4,yp+2.65,z-2.25,z+2.25,W); }); mesh(U); STK.forEach(([x,z,h],i)=>C.millstack(x,z,h+2,1.9,{y0:yp,taper:.82,bands:[.55]})); }
+    const U=[]; [[-17.6,1.2],[-13,1.2],[-17.6,-4.4],[-13,-4.4]].forEach(([x,z])=>{ bb(U,x-1.8,x+1.8,yp,yp+2.4,z-2.1,z+2.1,shade(GR,.1)); for(let i=0;i<5;i++) bb(U,x+1.8,x+1.92,yp+.3,yp+2.1,z-1.8+i*.8,z-1.35+i*.8,[24,30,28]); bb(U,x-1.95,x+1.95,yp+2.4,yp+2.65,z-2.25,z+2.25,shade([58,124,96],.1)); }); mesh(U); STK.forEach(([x,z,h],i)=>C.millstack(x,z,h+2,1.9,{y0:yp,taper:.82,bands:[.55]})); }
 
   // ---------- spiral test ramp: white-edged concrete helix climbing to the roof track, glass cab ----------
   { const N=Math.round(TURNS*24), rm=(HRI+HRO)/2, L=[],P=[],Kp=[], sl=Math.atan2(HTOP/TURNS,2*PI*rm);

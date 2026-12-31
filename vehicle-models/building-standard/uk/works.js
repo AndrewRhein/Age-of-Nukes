@@ -28,8 +28,9 @@ build(H){
     // sunlit end: the barrel door under a round arch
     const hr=5.9,hw=DZ1-VC,arch=o=>hr+(DH-hr+.5)*Math.sqrt(Math.max(0,1-(o/hw)**2)); shutter(EX,DZ0,DZ1,.1,hr,C.DGREEN); { const K=[],n=14; EX.bb(K,DZ0,DZ1,hr,DH+.5,0,.06,[14,16,18]); for(let i=0;i<n;i++){ const a=-hw+2*hw*i/n,b=a+2*hw/n,t=arch((a+b)/2); EX.bb(K,VC+a,VC+b,t,DH+1.1,0,.3,shade(pick(C.STOCK),.2)); if(i%2===0) EX.bb(K,VC+a+.05,VC+a+2*hw/n*2-.05,hr+.2,t,.06,.14,shade(pick(H.GLASS),.3)); EX.bar(K,[VC+a,arch(a)+.2],[VC+b,arch(b)+.2],.62,.6,shade(i%2?C.PORT[1]:C.PORT[2],.08)); } for(let i=1;i<7;i++){ const a=i/7*PI; EX.bar(K,[VC,hr],[VC-Math.cos(a)*hw,hr+Math.sin(a)*(DH-hr+.4)],.16,.3,C.IRONW); } EX.bb(K,DZ0-.3,DZ1+.3,hr-.1,hr+.25,0,.4,C.IRONW); mesh(K); }
     hazard(EX,DZ0-.6,DZ0,0,hr,0,.6,1); hazard(EX,DZ1,DZ1+.6,0,hr,0,.6,1);
-    C.wall(EX,VZ0,VZ1,0,VE,'stock',{holes:[[DZ0-.6,DZ1+.6,0,DH+1]]}); pier(EX,[VZ0+.6,VZ1-.6],0,VE-.7,1.2); C.hsign(EX,VC,11.55,'GUN FOUNDRY',{size:1.26,pad:.4}); C.teamline(EX,VZ0+1.3,VZ1-1.3,VE-.25,{h:.4,d:.36});
-    const RF={x0:VX0,x1:VX1,z0:VZ0,z1:VZ1,y:VE,h:VR-.6,over:.4,kind:'gable',ax:'x',mat:'welsh',gable:'brick',gcols:C.STOCK}; C.seamroof(RF); [EX,WX].forEach(F=>C.gablend(F,VC,VZ1-VZ0,VE,VR-.6,{over:.4,n:1,round:2.3}));
+    C.wall(EX,VZ0,VZ1,0,VE,'stock',{holes:[[DZ0-.6,DZ1+.6,0,DH+1]]}); pier(EX,[VZ0+.6,VZ1-.6],0,VE-.7,1.2); C.teamline(EX,VZ0+1.3,VZ1-1.3,VE-1.5,{h:.4,d:.36});
+    { const X=VX1+.75,h=VZ1-VC+.1,y0=VE-.6,y1=VE+2.5; block(VX1-.9,X,VC-h,VC+h,y0,y1,m.slab); [[face('x',X),VC-h,VC+h],[face('z',VC+h),VX1-.9,X],[flip(face('z',VC-h)),VX1-.9,X],[flip(face('x',VX1-.9)),VC-h,VC+h]].forEach(([F,a,b])=>C.wall(F,a,b,y0,y1,'stock')); const K=[]; for(let i=0;i<8;i++) bb(K,VX1-1.1,X+.25,y1,y1+.35,VC-h-.2+i*(2*h+.4)/8+.02,VC-h-.2+(i+1)*(2*h+.4)/8-.02,shade(W,.06)); mesh(K); C.hsign(face('x',X),VC,VE+1.0,'GUN FOUNDRY',{size:1.26,pad:.4}); C.ovale(EX,[[VC,VE+4.3]],1.7,1.7,{q:W}); }
+    const RF={x0:VX0,x1:VX1,z0:VZ0,z1:VZ1,y:VE,h:VR-.6,over:.3,kind:'gable',ax:'x',mat:'welsh',gable:'brick',gcols:C.STOCK}; C.seamroof(RF); [EX,WX].forEach((F,i)=>C.gablend(F,VC,VZ1-VZ0,VE,VR-.6,{over:.4,n:1,round:i*2.3}));
     // ridge lantern: white frame, small panes, slate cap
     const x0=VX0+3,x1=VX1-3.4,y=VE+VR-2.2; block(x0,x1,VC-1.5,VC+1.5,y,y+2.2,m.black); const G=[],K=[]; [[face('z',VC+1.5),x0,x1],[flip(face('z',VC-1.5)),x0,x1],[face('x',x1),VC-1.5,VC+1.5],[flip(face('x',x0)),VC-1.5,VC+1.5]].forEach(([F,a,b])=>{ const n=Math.round((b-a)/1.2); for(let i=0;i<n;i++) F.bb(G,a+(b-a)*i/n+.08,a+(b-a)*(i+1)/n-.08,y+.5,y+2,.02,.1,shade(pick(C.GLASSC),.3)); for(let i=0;i<=n;i++) F.bb(K,a+(b-a)*i/n-.09,a+(b-a)*i/n+.09,y,y+2.1,0,.2,C.IRONW); F.bb(K,a-.1,b+.1,y+1.95,y+2.25,0,.3,C.IRONW); }); mesh(G,m.pane); mesh(K); C.seamroof({x0,x1,z0:VC-1.5,z1:VC+1.5,y:y+2.2,h:1.2,over:.4,kind:'gable',ax:'x',mat:'welsh',gable:'brick',gcols:C.STUC,band:0,fine:.8}); }
 
@@ -42,7 +43,7 @@ build(H){
     add(cy(.5,.5,y1-y0-5.5,14),m.dark,p+.55,(y0+y1)/2+1,z); add(cy(.56,.6,2.6,14),m.flame,p+.55,y0+2.6,z); add(cy(.62,.62,.5,14),m.steel,p+.55,y1-2,z); [-.25,.25].forEach(o=>bar([p+.55,y1-1.8,z+o],[p+.55,y1,z+o],.05,m.dark));
     // hoist beam at the head, warning light, whip
     const xb=x+5.05*ap; bb(K,xb-1,xb+2.6,H1+.35,H1+.95,z-2.0,z-1.4,[222,160,38]); [-.15,.15].forEach(o=>K.push([bg([xb+2.1,H1+.4,z-1.7+o],[xb+2.1,H1-4,z-1.7+o],.05,.05,4),[40,40,40]])); bb(K,xb+1.8,xb+2.4,H1-4.6,H1-4,z-2,z-1.4,[222,160,38]); K.push([bg([x,H1+4.6,z],[x,H1+9.5,z],.1,.05,6),[196,204,208]]); mesh(K); add(new THREE.SphereGeometry(.28,8,6),m.lamp,x,H1+9.6,z);
-    C.millstack(TX0-1.2,TZ0+2.2,TH+5.5,1.9,{kind:'stock',taper:.8});
+    C.millstack(TX0-2.6,TZ0+2.2,TH+5.5,1.9,{kind:'stock',taper:.8});
     // furnace annex at its foot
     const o={x0:TX1+.2,x1:VX1-.4,z0:TZ0+.6,z1:VZ0},A=face('x',o.x1),PA=[[-11.6,1],[-8.4,1]]; block(o.x0,o.x1,o.z0,o.z1,0,6.2,m.slab); C.archwins(A,PA,2.1,3.9,{...ST,warm:.7}); C.wall(A,o.z0,o.z1,0,6.2,'stock',{holes:C.archholes(PA,2.1,3.9)}); C.wall(flip(face('z',o.z0)),o.x0,o.x1,0,6.2,'stock'); C.leadroof(o,6.2,{par:{kind:'stock',w:.95,g:.65,h:.7,cap:W}}); }
 

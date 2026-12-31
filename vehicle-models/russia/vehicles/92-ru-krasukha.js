@@ -133,7 +133,7 @@ registerVehicle({ id:'ru-krasukha', nation:'Russia', name:'Krasukha-4', role:'Ra
 
   // army green, cab and body from the same paint shop
   const G = paint(0x5d663f), P1 = paint(0x535c38), P2 = paint(0x454d31), W = paint(0x4a5235), AMB = M(0x7a4d1c,{roughness:.4});
-  const DISH = paint(0x7d8268,{flatShading:false,side:THREE.DoubleSide}), RIB = paint(0x5b6344), HORN = M(0x8a8c7c,{roughness:.5,metalness:.2}), CHR = M(0x7c8079,{roughness:.4,metalness:.35});
+  const DISH = paint(0x868a72,{flatShading:false,side:THREE.DoubleSide}), RIB = paint(0x5b6344), HORN = M(0x8a8c7c,{roughness:.5,metalness:.2}), CHR = M(0x7c8079,{roughness:.4,metalness:.35});
 
   // =====================================================================
   // CHASSIS: ladder frame, two steered axles in front, bogie at the rear, 425/85 R21 tyres
@@ -234,13 +234,13 @@ registerVehicle({ id:'ru-krasukha', nation:'Russia', name:'Krasukha-4', role:'Ra
   put(lathe([[.52,0],[.52,.08],[.42,.14],[.4,.62],[.46,.68],[.46,.76],[0,.76]],32),G,0,.17,0,T); bolts(Array.from({length:16},(_,i)=>[Math.cos(i*PI/8)*.47,.265,Math.sin(i*PI/8)*.47]),'y',STEEL,T,.012);
   SIDES.forEach(s=>{ add(bx(.62,.5,.4,.02),G,-.3,.42,s*.55,T); door(-.3,.42,s*.75,.5,.36,s,G,T,1); });
   // equipment block behind the dishes, amplifier boxes, cooling louvres
-  add(bx(.62,2.2,.92,.03),G,-.46,2.0,0,T); SIDES.forEach(s=>{ louvre(-.46,2.55,s*.46,.42,.5,7,s,P1,T); door(-.46,1.8,s*.46,.46,.7,s,G,T,2); }); add(bx(.012,1.7,.7),P1,-.774,2.0,0,T); fuse(row(-.7,.7,9,k=>at(bx(.016,.05,.6),-.785,2.0+k,0,0,0,.0)),GAP,T); grille(-.46,3.1,0,.4,.66,6,P1,T); add(bx(.36,.01,.5),TEAM,-.46,3.145,0,T).visible=true;
+  add(bx(.62,2.2,.92,.03),G,-.46,2.0,0,T); SIDES.forEach(s=>{ louvre(-.46,2.55,s*.46,.42,.5,7,s,P1,T); door(-.46,1.8,s*.46,.46,.7,s,G,T,2); }); add(bx(.012,1.7,.7),P1,-.774,2.0,0,T); fuse(row(-.7,.7,9,k=>at(bx(.016,.05,.6),-.785,2.0+k,0,0,0,.0)),GAP,T); grille(-.46,3.1,0,.4,.66,6,P1,T);
   extrude([[-.75,.9],[.12,.9],[.02,3.2],[-.2,3.2]],.22,P1,0,T,.02); add(bx(.2,.2,2.1,.02),P1,.0,1.35,0,T); put(cy(.09,.09,2.3,18),STEEL,.05,1.35,0,T,HP); put(cy(.08,.08,.9,18),STEEL,.0,2.95,0,T,HP);
   // dish: trimmed paraboloid facing +x, rolled rim, ribbed back, feed horn on a bent waveguide
   function dish(w,h,f,par,n=14){
     const P=[],U=[],I=[], q=n+1, pt=(u,v)=>{ const z=w/2*u*Math.sqrt(1-.3*v*v), y=h/2*v*Math.sqrt(1-.3*u*u); return [(y*y+z*z)/(4*f),y,z]; };
     for(let i=0;i<=n;i++) for(let j=0;j<=n;j++){ const p=pt(i/n*2-1,j/n*2-1); P.push(...p); U.push(p[2],p[1]); }
-    for(let i=0;i<n;i++) for(let j=0;j<n;j++){ const a=i*q+j,b=a+q; I.push(a,a+1,b, b,a+1,b+1); }
+    for(let i=0;i<n;i++) for(let j=0;j<n;j++){ const a=i*q+j,b=a+q; I.push(a,b,a+1, b,b+1,a+1); }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); g.setIndex(I); g.computeVertexNormals(); add(g,DISH,0,0,0,par);
     const rim=[]; for(let k=0;k<n*4;k++){ const e=Math.floor(k/n), t=(k%n)/n*2-1; rim.push(V(...pt(...[[t,-1],[1,t],[-t,1],[-1,-t]][e]))); } add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim,true),72,.022,6,true),RIB,0,0,0,par);
     // back ribs follow the bowl, tied by two rings of struts to the hub
@@ -252,4 +252,8 @@ registerVehicle({ id:'ru-krasukha', nation:'Russia', name:'Krasukha-4', role:'Ra
   SIDES.forEach(s=>{ const d=group(.42,1.42,s*.86,T); d.rotation.z=.12; d.rotation.y=-s*.05; dish(1.56,1.72,.62,d); SIDES.forEach(k=>add(bx(.34,.22,.05,.01),P1,-.3,0,k*.17,d)); rod([-.55,-.35,s*.2+0],[-.12,-.2,0],.03,CHR,d,10); rod([-.45,1.0-.1,s*.86],[.28,1.75,s*.86],.032,CHR,T,10); put(cy(.12,.12,.1,18),STEEL,.05,1.35,s*1.1,T,HP); });
   { const d=group(.4,3.02,0,T); d.rotation.z=.16; dish(2.3,1.36,.66,d,16); SIDES.forEach(k=>add(bx(.4,.22,.05,.01),P1,-.28,-.02,k*.17,d)); rod([-.4,-.5,0],[-.1,-.2,0],.035,CHR,d,10); }
   SIDES.forEach(s=>{ cable([[-.3,.66,s*.5],[-.1,1.0,s*.62],[.1,1.2,s*.8],[.28,1.4,s*.84]],.022,RUB,T,20); cable([[-.5,3.0,s*.3],[-.3,3.25,s*.3],[.0,3.2,s*.2],[.26,3.04,s*.06]],.02,RUB,T,20); rod([-.75,.95,s*.42],[-.3,.35,s*.5],.025,P1,T,8); });
+  // cable drums, power sockets and a tool rack on the deck, lashing eyes along its edge
+  SIDES.forEach(s=>{ const g=group(-1.62,DK+.3,s*.62); SIDES.forEach(k=>put(cy(.24,.24,.02,24),P1,0,0,k*.16,g,HP)); put(cy(.17,.17,.3,20),RUB,0,0,0,g,HP); fuse(row(-.12,.12,6,z=>at(tor(.172,.022,6,20),0,0,z)),RUB,g); add(bx(.44,.05,.4),P1,0,-.27,0,g); SIDES.forEach(k=>extrude([[-.2,-.26],[.2,-.26],[.04,.03],[-.04,.03]],.02,P1,k*.19,g,0));
+    row(-5.1,-1.3,7,x=>eye(x,DK-.008,s*1.17)); [-2.35,-4.1].forEach(x=>{ add(bx(.3,.2,.14,.012),P1,x,DK+.09,s*1.1); put(cy(.035,.035,.04,12),STEEL,x-.07,DK+.11,s*1.18,undefined,HP); put(cy(.035,.035,.04,12),STEEL,x+.07,DK+.11,s*1.18,undefined,HP); cable([[x,DK+.12,s*1.03],[x-(x+3.2)*.3,DK+.03,s*.98],[x-(x+3.2)*.5,DK+.05,s*.86]],.02,RUB,undefined,14); }); });
+  rod([-5.1,DK+.05,-.35],[-4.4,DK+.05,-.35],.017,WOOD); add(bx(.22,.012,.17),STEEL,-4.3,DK+.045,-.35); rod([-5.1,DK+.05,.3],[-4.2,DK+.05,.3],.014,STEEL); [-4.95,-4.5].forEach(x=>SIDES.forEach(s=>add(bx(.035,.05,.12),STEEL,x,DK+.025,s*.33)));
 }});
