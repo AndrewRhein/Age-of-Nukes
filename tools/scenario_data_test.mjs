@@ -71,8 +71,29 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  assert.throws(()=>announcedHash(['Host: '+scenarioAnnouncement(digest),'Guest: '+scenarioAnnouncement(conflict)],hashPrefix(digest)),/Conflicting/)
  console.log('Pass: strict keys/types/duplicate JSON/seat/map/size/stock/brush/limits, separate immutable digest titles and conflicting full announcements')
 }
+// Independent original point-wise mask oracle. The preview may optimize
+// its geometry raster, but both strict radii, interior bounds and all live
+// tile predicates must agree for every cell of a real generated World.
+function assertPreviewMasks(w,p){
+ const n=w.n,units=new Uint8Array(n*n),edit=new Uint8Array(n*n),resource=new Uint8Array(n*n)
+ for(const a of [...w.owned.filter(o=>!o.b),...(w.wild||[])]){
+  const cx=Math.floor(a.x),cy=Math.floor(a.y)
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const x=cx+dx,y=cy+dy;if(x>=0&&y>=0&&x<n&&y<n)units[x+y*n]=1
+  }
+ }
+ const near=(x,y,r)=>w.bases.some(([a,b])=>(x-a)**2+(y-b)**2<r*r)
+ for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){
+  const j=x+y*n
+  edit[j]=+(!units[j]&&!w.block[j]&&!w.fields[j]&&!w.oilLand[j]&&!near(x,y,18))
+  resource[j]=+(!units[j]&&!near(x,y,6)&&w.free(x,y))
+ }
+ assert.deepEqual(Buffer.from(p.editMask,'base64'),Buffer.from(edit),'exact terrain protection')
+ assert.deepEqual(Buffer.from(p.resourceMask,'base64'),Buffer.from(resource),'exact resource protection')
+}
 function editablePair(w){
  const p=scenarioPreview(w),mask=Buffer.from(p.editMask,'base64')
+ assertPreviewMasks(w,p)
  for(let y=1;y<w.n-1;y++)for(let x=1;x<w.n-2;x++)if(mask[x+y*w.n]&&mask[x+1+y*w.n])return {p,x,y}
  throw Error('Template has no editable adjacent tiles')
 }
@@ -95,7 +116,7 @@ function editablePair(w){
  assert.deepEqual(wa.players[1].stock,[5,6,7,8,9]);assert.equal(wa.players[1].era,2)
  assert(wa.objs.some(o=>Math.floor(o.x)===x&&Math.floor(o.y)===y&&o.r===0&&o.stock===175))
  assert(wa.objs.some(o=>Math.floor(o.x)===x+1&&Math.floor(o.y)===y&&o.r===2&&o.stock===300))
- const q=scenarioPreview(wa)
+ const q=scenarioPreview(wa);assertPreviewMasks(wa,q)
  assert.equal(Buffer.from(q.preview,'base64')[x+y*w.n],173)
  assert.equal(Buffer.from(q.editMask,'base64')[x+y*w.n],0)
  assert.equal(Buffer.from(q.resourceMask,'base64')[x+y*w.n],0)
@@ -140,6 +161,17 @@ for(const [map,size,count] of [...MAP_KEYS.map(k=>[k,'small',2]),...SIZE_KEYS.ma
  maxMs=Math.max(maxMs,performance.now()-started);generated++
 }
 console.log('Pass:',generated,'actual templates/size cases including all 14 maps and all six sizes with twelve seats, slowest paired preview+play World '+maxMs.toFixed(0)+'ms (not frame rate)')
+{
+ const s=base('heartland','small',4)
+ s.version=2;Object.assign(s.template,{kind:'blank',opening:'minimal',fairStarts:false})
+ Object.assign(s,{description:'',tags:[],removals:[],sites:[],units:[],triggers:null})
+ const starts=[[18,18],[50,18],[18,50],[165,165]]
+ s.seats.forEach((seat,i)=>{seat.start=starts[i]})
+ const w=new World(scenarioRoom(s,{watch:true})),p=scenarioPreview(w)
+ assert.deepEqual(w.bases,starts);assertPreviewMasks(w,p)
+ console.log('Pass: exact legacy and custom edge/overlapping opening apron masks, all cells')
+}
+
 {
  const folder=mkdtempSync(join(tmpdir(),'aon-scenario-cache-'))
  try{
