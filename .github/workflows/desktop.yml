@@ -1,32 +1,21 @@
-name: Windows game update
+name: Focused corrected Market policy receipt QA (04ffd58)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
+    branches: [dot/qa-market-policy-receipt-04ffd58-dec31]
 concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
+  group: market-policy-receipt-04ffd58
   cancel-in-progress: true
 permissions:
   contents: read
-
 jobs:
-  package:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 4
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -55,45 +44,51 @@ jobs:
             .bake
             .godot/imported
             .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
+          key: art-5af058ba9c0b91ac8d16649012aa0e4a
+      - name: Verify isolated product and materialize exact PC212 cached art
         env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          CIVS: none
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "04ffd580edaa4d83dabe8f75b67c9d91b5d2e9f7"
+          test "$(git rev-parse HEAD^^)" = "8d9a0fc0c05ca56bb3e624515c077cfa9b3f5573"
+          git show -s --format='%H %T %P' HEAD HEAD^ HEAD^^
+          git diff --name-status HEAD^^ HEAD^
+          git diff --name-status HEAD^ HEAD
+          old=076d1c496f8982141b6301084449fa6b3fb798bd
+          git diff --exit-code "$old" HEAD^ -- art vehicle-models tools/bake_shared.mjs tools/bake_nation.mjs tools/bake_stress_geometry.mjs tools/bake_cache.mjs tools/bake.mjs project.godot
+          # Only the three non-art engine files differ from published PC212.
+          # Restore them solely to materialize the exact verified PC212 art
+          # cache with the unmodified production baker. Full candidate source
+          # plus its generated national atlas are restored before native tests.
+          for f in engine/bridge.mjs engine/doctrine.mjs engine/civs.mjs; do git show "$old:$f" > "$f"; done
+          git diff --exit-code "$old" -- engine
+          npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+          node tools/bake.mjs
+          node tools/lighter.mjs art/buildings
+          node tools/import_art.mjs
+          for f in engine/bridge.mjs engine/doctrine.mjs engine/civs.mjs data/atlas.json ROSTER.md; do git show "HEAD:$f" > "$f"; done
+          git diff --exit-code HEAD -- engine data ROSTER.md tools
+      - name: Run complete native test with corrected real Results observer and adjacent Market tests
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          CIVS: none
+        shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          export XDG_DATA_HOME="$RUNNER_TEMP/market-fixed"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/market-fixed"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/market-fixed"
+          timeout 240 godot --headless --audio-driver Dummy --script tools/market_policy_selection_native_test.gd 2>&1 | tee "$RUNNER_TEMP/fixed-market.log"
+          grep -F 'at (1024.0, 600.0)' "$RUNNER_TEMP/fixed-market.log"
+          grep -F 'at (1366.0, 768.0)' "$RUNNER_TEMP/fixed-market.log"
+          grep -F 'at (1920.0, 1080.0)' "$RUNNER_TEMP/fixed-market.log"
+          grep -F 'Pass: 51 actual native policy sequences' "$RUNNER_TEMP/fixed-market.log"
+          if grep -q 'ERROR:' "$RUNNER_TEMP/fixed-market.log"; then exit 1; fi
+          timeout 240 node tools/market_test.mjs
+          timeout 240 node tools/market_restock_test.mjs
+          timeout 240 node tools/market_results_test.mjs
+          timeout 240 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd 2>&1 | tee "$RUNNER_TEMP/market-reserve.log"
+          if grep -q 'ERROR:' "$RUNNER_TEMP/market-reserve.log"; then exit 1; fi
+          grep -F 'Pass: market reserve controls' "$RUNNER_TEMP/market-reserve.log"
+          echo 'Pass: exact corrected Market fixture and adjacent original suites'
