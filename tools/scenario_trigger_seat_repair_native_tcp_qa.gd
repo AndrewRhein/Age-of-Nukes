@@ -13,7 +13,13 @@ func open_control(e):
  return e.trigger_panel
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1280,800)
- var g=Game.new();root.add_child(g);games.append(g);g.initialize()
+ var node=OS.get_environment("AON_QA_NODE")
+ if node.is_empty():node="node"
+ port_path=ProjectSettings.globalize_path("user://scenario-trigger-repair-"+Crypto.new().generate_random_bytes(8).hex_encode()+".txt")
+ relay_pid=OS.create_process(node,[ProjectSettings.globalize_path("res://tools/scenario_native_room_relay.mjs"),port_path],false)
+ if not await until(func():return FileAccess.file_exists(port_path),"actual local room relay"):await cleanup();quit(1);return
+ relay_port=int(FileAccess.get_file_as_string(port_path))
+ var g=Game.new();root.add_child(g);games.append(g);g.initialize(relay_port,"Repaired host")
  if not await until(func():return g.ready_net and g.page=="home","real TCP handshake"):await cleanup();quit(1);return
  g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor;await validate(g,e)
@@ -62,6 +68,34 @@ func run():
  e.redo();await validate(g,e);check(e.validated.hash==repaired.hash and e.model.config.triggers==expected,"Outer Redo restores exact repaired digest")
  var output=ProjectSettings.globalize_path("user://trigger-repair-"+e.validated.hash.left(16)+".json")
  check(e.write_file(output) and FileAccess.get_sha256(output)==repaired.hash,"Actual export retains exact repaired canonical")
+ var repaired_model=e.model.serialized().duplicate(true);var repaired_history=e.model.past.duplicate(true);var repaired_revision=e.model.revision
+ await button_click(e.play_button)
+ if not await until(func():return g.page=="game" and g.can_return_to_scenario_editor(),"actual repaired local playtest"):await cleanup();quit(1);return
+ check(g.session.get("scenarioHash","")==repaired.hash and await until(func():return not g.state.is_empty(),"actual repaired match state"),"Repaired file initialized actual matching game")
+ g.menu();await process_frame
+ await button_click(named(g.ui,"Return to editor"))
+ if not await until(func():return g.page=="scenario" and g.scenario_editor==e,"actual repaired return"):await cleanup();quit(1);return
+ check(e.model.serialized()==repaired_model and e.model.past==repaired_history and e.model.revision==repaired_revision and e.validated.hash==repaired.hash,"Actual playtest return preserves repaired objective IDs, history and digest")
+ await button_click(e.host_button)
+ if not await until(func():return e.in_room() and not e.room_pending,"actual repaired scenario host"):await cleanup();quit(1);return
+ e.room_poll=10000.;check(e.lobby.room.hash==repaired.hash,"Actual room advertises exact repaired digest")
+ var code=str(e.lobby.room.code)
+ var guest=await setup_client("Repair guest")
+ if not is_instance_valid(guest):await cleanup();quit(1);return
+ var ge=guest.scenario_editor
+ ge.import_text(FileAccess.get_file_as_string(output),repaired.hash)
+ if not await until(func():return not ge.import_pending and ge.is_valid() and ge.validated.hash==repaired.hash,"actual guest imports exact repaired file"):await cleanup();quit(1);return
+ await button_click(ge.tabs[3])
+ if not await until(func():return not ge.room_pending and code in ge.room_codes,"actual repaired room listed"):await cleanup();quit(1);return
+ ge.room_poll=10000.;await select_code(ge,code)
+ check(not ge.room_join_button.disabled,"Actual matching repaired file can join")
+ await button_click(ge.room_join_button)
+ if not await until(func():return ge.in_room() and not ge.room_pending,"actual repaired guest joins"):await cleanup();quit(1);return
+ ge.room_poll=10000.;await button_click(named(ge.room_content,"Ready"))
+ if not await until(func():return not ge.room_pending and ge.lobby.room.players[1].ready,"actual repaired guest Ready"):await cleanup();quit(1);return
+ await activate(g);e.room_request("poll")
+ if not await until(func():return not e.room_pending and e.lobby.room.players.size()==2 and e.lobby.room.players[1].ready,"host sees repaired guest Ready"):await cleanup();quit(1);return
+ check(not named(e.room_content,"Start scenario").disabled and e.model.serialized()==repaired_model and ge.model.config.triggers==expected,"Actual repaired setup/Ready retains exact authored objective identities")
  DirAccess.remove_absolute(output)
  # Defensive fallback for unrenderable source: preserve raw exact existing
  # data, block Apply and form changes; no unsupported document is installed.
