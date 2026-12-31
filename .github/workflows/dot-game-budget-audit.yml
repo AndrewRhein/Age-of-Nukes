@@ -1,0 +1,47 @@
+name: Fictional game combined basic and specialist cost hypothesis only
+on:
+  push:
+    branches: [dot/qa-game-mg-rifle-combined-cost-20261231]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: a51301f2d0d191e8f24a0f05bb9d0b118164f343
+          path: current
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: qa
+          sparse-checkout: |
+            tools/game_budget_audit.mjs
+          sparse-checkout-cone-mode: false
+      - name: Verify exact product source tree
+        run: test "$(git -C current rev-parse HEAD^{tree})" = "23800f22b9d769f51e5ec8fe2a6f847bb9305979"
+      - name: Install pinned Node
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual game budget and outcome audit
+        run: |
+          cp qa/tools/game_budget_audit.mjs current/tools/game_budget_audit.mjs
+          cd current
+          for profile in current-current current-moderate current-hypothesis 260-current 260-moderate 260-hypothesis; do
+            for budget in 1000 1500 2400; do
+              node tools/game_budget_audit.mjs market "$budget" "$profile"
+            done
+          done
