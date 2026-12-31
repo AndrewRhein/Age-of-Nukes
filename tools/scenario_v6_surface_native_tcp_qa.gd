@@ -173,7 +173,9 @@ func run():
  check(g.can_return_to_scenario_editor(),"Actual V6 editor parked")
  g.restore_scenario_playtest();await process_frame;await process_frame
  check(g.scenario_editor==old and old.is_valid() and old.validated.hash==all_hash and old.model.surfaces.size()==484,"Actual V6 return preserves canonical exact")
- e.save_local();var library_path="user://scenarios/"+e.safe_name()+"-"+all_hash.left(16)+".json"
+ var library_path="user://scenarios/"+e.safe_name()+"-"+all_hash.left(16)+".json"
+ var existed_before=FileAccess.file_exists(library_path)
+ e.save_local()
  check(FileAccess.file_exists(library_path) and FileAccess.get_sha256(library_path)==all_hash,"Actual local Library V6 saved file")
  e.open_library();await process_frame;await process_frame
  check(is_instance_valid(e.library) and e.library.rows.any(func(row):return row.name==library_path.get_file()),"Actual Library lists V6 file")
@@ -187,8 +189,10 @@ func run():
  var import_id=last_request(g,"scenario_preview",import_start)
  check(import_id>0,"Actual Library Open emitted validation request")
  var imported=await packet(g,import_id)
- check(imported.get("ok",false) and e.is_valid() and e.validated.hash==all_hash and e.model.surfaces.size()==484,"Actual V6 Library exact reopen")
- DirAccess.remove_absolute(ProjectSettings.globalize_path(library_path))
+ print("V6 Library actual response id=",import_id," ok=",imported.get("ok",false)," error=",imported.get("error","")," reply SHA=",imported.get("hash","")," accepted SHA=",e.validated.get("hash","")," pending=",e.import_pending," rev=",e.model.revision," accepted rev=",e.validated.get("rev",-1)," appearance cells=",e.model.surfaces.size()," notice=",e.notice)
+ check(imported.get("ok",false) and imported.get("hash","")==all_hash,"Actual Library service exact canonical reply")
+ check(await until(func():return e.is_valid() and e.validated.hash==all_hash and e.model.surfaces.size()==484,"Actual V6 reopened document accepted",10.),"Actual V6 Library exact reopen")
+ if not existed_before:DirAccess.remove_absolute(ProjectSettings.globalize_path(library_path))
  DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
  print("Pass: V6 real native brush controls, four authored materials, exact TCP preview/playtest/export/return, three resolutions and bounded renderer.")
  g.queue_free();await process_frame;quit(0 if failures==0 else 1)
