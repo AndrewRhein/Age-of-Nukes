@@ -1,0 +1,112 @@
+name: Exact bulk UI and final squad prices native QA
+on:
+  push:
+    branches: ['dot/qa-dec31-final-bulk-20261231']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ad341afbf6d2ea1dd32e0920c8952925fddba7b6
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 207e03ccd9713059c1cdb15954ff1f0827c48517
+          path: price-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_guide.gd
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2116eca55ffbd4ee68cae86b446c7e7123262209
+          path: carrier-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/dot_carrier_bridge_qa.mjs
+            /tools/dot_carrier_native_qa.gd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source, test-only fixtures, pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'ad341afbf6d2ea1dd32e0920c8952925fddba7b6'
+          test "$(git -C current rev-parse HEAD^{tree})" = '1bf16704065de4a21d82359e1f9559aa3c4ec54b'
+          test "$(git -C price-qa rev-parse HEAD)" = '207e03ccd9713059c1cdb15954ff1f0827c48517'
+          test "$(git -C carrier-qa rev-parse HEAD)" = '2116eca55ffbd4ee68cae86b446c7e7123262209'
+          test "$(node --version)" = 'v22.17.0'
+          cp price-qa/tools/qa_mg_budget_guide.gd current/tools/
+          cp carrier-qa/tools/dot_carrier_bridge_qa.mjs carrier-qa/tools/dot_carrier_native_qa.gd current/tools/
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("current/tools/qa_mg_budget_guide.gd")
+          source = path.read_text()
+          old = '   check(guide.detail_fields.stats.text.contains("Population  ·  6") and guide.detail_fields.stats.text.contains("Squad  ·  6"),"member/population changed")'
+          new = '   check(guide.detail_fields.stats.text.contains("Population (order)  ·  6") and guide.detail_fields.stats.text.contains("Squad members  ·  6"),"member/population changed")\n   check(shown=="Squad order · 6 members\\n%d Food  ·  %d Money\\nAverage per member (reference) · %.2f Food  ·  %.2f Money"%[int(quote[0]),int(quote[4]),float(quote[0])/6.0,float(quote[4])/6.0],"wrong explicit order/member quote "+shown)'
+          assert source.count(old) == 1
+          path.write_text(source.replace(old,new))
+          PY
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import complete existing tracked native fixture resources
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual integrated price and carrier guide, paid TCP and Market
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in qa_mg_budget_guide bulk_recruitment_native_test carrier_bulk_compat_test dot_carrier_native_qa carrier_guide_ui_test game_matchup_guide_ui_test guide_inspector_test guide_ui_test research_guide_test market_policy_selection_native_test market_queue_native_test market_restock_panel_test civilian_production_native_test airfield_traffic_test command_card_test initiatives_panel_test hero_choice_ui_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Final paid game economy and adjacent Market receipts
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/rifle_budget_test.mjs
+          node tools/mg_budget_test.mjs
+          node tools/infantry_squads_test.mjs
+          node tools/infantry_squads_bridge_test.mjs
+          node tools/market_test.mjs
+          node tools/market_restock_test.mjs
