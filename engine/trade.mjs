@@ -298,7 +298,14 @@ export function tradeStep(w,u){
  const road=u.k==='trade'?directions(w,dest):null
  if(road&&(t.join||!paved(w,j))){
   if(paved(w,j)&&road.has(j)){t.join=0;u.path=null}
-  else{rejoin(w,u,road);return}
+  else if(t.phase==='home'){rejoin(w,u,road);return}
+  else{
+   // Only an explicit new assignment's initial homeward leg can
+   // rejoin pavement over open ground. An established freight trip
+   // waits on a lost plate, including old saved active rejoin state.
+   if(t.join)t.join=0
+   wait(w,u);return
+  }
  }
  if(road ? !paved(w,j)||!road.has(j) : !w.walkable(u,j)){wait(w,u);return}
  if(road ? road.get(j)===0&&!t.entry : w.gap(u,dest)<=.95){
