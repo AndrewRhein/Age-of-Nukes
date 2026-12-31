@@ -78,7 +78,7 @@ func open_rules(g):
  return g.local_playtest_panel
 func rules_bounds(panel,viewport):
  check(Rect2(Vector2.ZERO,viewport).encloses(panel.panel.get_global_rect()),"Local rules panel clipped at "+str(viewport)+" rect "+str(panel.panel.get_global_rect())+" min "+str(panel.panel.get_combined_minimum_size())+" actual "+str(panel.get_viewport().get_visible_rect()))
- for n in panel.checks.values()+[panel.enable_button,panel.reset_button,panel.cancel_button,panel.apply_button]:
+ for n in panel.checks.values()+panel.match_checks.values()+[panel.enable_button,panel.reset_button,panel.cancel_button,panel.apply_button]:
   check(panel.panel.get_global_rect().encloses(n.get_global_rect()),"Local rules control clipped at "+str(viewport))
 func setup(g):
  g.page="setup";g.watching=false;g.lobby={};g.profile.mode=0;g.profile.map_seed="724";g.setup_ui()
@@ -117,9 +117,12 @@ func run():
   if not is_instance_valid(default_panel):continue
   rules_bounds(default_panel,viewport)
   for k in default_panel.checks:check(default_panel.checks[k].button_pressed==defaults.has(k),"Incorrect default checkbox "+k)
+  check(default_panel.match_checks.size()==2 and default_panel.match_checks.values().all(func(n):return not n.button_pressed),"Magic and wildlife should be enabled by default")
+  click(default_panel.match_checks.disableMagic.get_global_rect().get_center());await settle()
+  click(default_panel.match_checks.disableWildlife.get_global_rect().get_center());await settle()
   click(default_panel.reset_button.get_global_rect().get_center());await settle()
   click(default_panel.cancel_button.get_global_rect().get_center());await settle()
-  check(g.local_playtest_rules==defaults and g.sent.is_empty(),"Cancel committed a temporary Legacy draft")
+  check(g.local_playtest_rules==defaults and g.local_match_options.is_empty() and g.sent.is_empty(),"Cancel committed a temporary Legacy draft")
   default_panel=await open_rules(g)
   if not default_panel:continue
   click(default_panel.reset_button.get_global_rect().get_center());await settle()
@@ -157,6 +160,22 @@ func run():
   if not is_instance_valid(start_modal):continue
   click(start_modal.apply_button.get_global_rect().get_center());await settle()
   check(g.sent.size()==1 and g.sent[0].get("localPlaytestRules",{})=={"version":1,"heroChoice":true,"finiteFarms":true,"unifiedRoads":true},"Random did not launch the exact default packet")
+  g.sent.clear()
+  # Actual native setup launch with both opt-outs; the existing hero chooser
+  # stays present, and the opt-outs are temporary, not profile options.
+  setup(g);await settle()
+  var match_panel=await open_rules(g)
+  if not is_instance_valid(match_panel):continue
+  click(match_panel.match_checks.disableMagic.get_global_rect().get_center());await settle()
+  click(match_panel.match_checks.disableWildlife.get_global_rect().get_center());await settle()
+  click(match_panel.apply_button.get_global_rect().get_center());await settle()
+  check(g.local_match_options=={"disableMagic":true,"disableWildlife":true} and g.sent.is_empty(),"Match options did not apply locally")
+  click(button(g,"Start Game").get_global_rect().get_center());await settle()
+  check(is_instance_valid(g.hero_choice_modal),"Magic off removed hero selection")
+  if not is_instance_valid(g.hero_choice_modal):continue
+  click(g.hero_choice_modal.apply_button.get_global_rect().get_center());await settle()
+  check(g.sent.size()==1 and g.sent[0].get("matchOptions",{})=={"version":1,"disableMagic":true,"disableWildlife":true} and g.sent[0].localPlaytestRules.heroChoice,"Exact native opt-out launch packet missing hero or rules")
+  check(g.local_match_options.is_empty(),"New options leaked into the next setup")
   g.sent.clear()
   # Retain the existing all-five, isolated single-rule, and cancellation tests.
   g.reset_local_playtest_rules(true);setup(g);await settle()

@@ -1,4 +1,5 @@
 import {healWithFeedback} from './unit_effect_feedback.mjs'
+import {magicEnabled} from './match_options.mjs'
 // Original fantasy RTS abilities. All effects concern abstract game-only
 // civilian entities; no weapons, real-world physical or biological model.
 import {housingPlanner as standardSolo} from './housing_planner.mjs'
@@ -16,7 +17,7 @@ export const SPELLS=Object.freeze({
 })
 const CIVILIAN_SITES=new Set(['home','flats','office','farm','lumber','mine','market','university'])
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
-export const localInvoker=(w,p)=>standardSolo(w.room)&&p?.id===0&&!p.bot
+export const localInvoker=(w,p)=>magicEnabled(w.room)&&standardSolo(w.room)&&p?.id===0&&!p.bot
 export const isOrder=k=>k===CHARTER||k===CANCEL_CHARTER||k===ARCHIVE||k===CANCEL_ARCHIVE||k===CANCEL_CAST||Object.hasOwn(SPELLS,k)
 const university=u=>u?.k==='university'&&u.hp>0&&!u.build&&!u.plan
 export const sanctuary=u=>university(u)&&u.sanctuaryCharter?.left===0

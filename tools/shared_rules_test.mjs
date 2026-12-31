@@ -9,7 +9,7 @@ import {unifiedRoads,infrastructureQuote} from '../engine/infrastructure.mjs'
 import {price} from '../engine/roster.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode as save,decode as load} from '../engine/save.mjs'
-const code='AoN2026123160',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
+const code='AoN2026123190',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
 const options=(mask,map,n=4)=>({map,size:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n),...mask?{sharedRules:mask}:{}})
 assert.equal(roomCodeInfo.ruleDigit,10);assert.equal(roomCodeInfo.optionCount,16721510400);assert(roomCodeInfo.optionCount<62**6)
 for(let mask=0;mask<=15;mask++)for(let map=0;map<biomes.length;map++)for(let n=2;n<=12;n++){
@@ -25,7 +25,7 @@ for(let mask=0;mask<=15;mask++)for(let map=0;map<biomes.length;map++)for(let n=2
  assert.deepEqual(sharedRuleReport(room),mask?{version:2,mask}:null)
  if(!mask){assert(!Object.hasOwn(room,'sharedRules'));assert(!Object.hasOwn(room,'mode'))}
 }
-for(const invalid of [-1,16,'7',true,{},1.5])assert.throws(()=>encode({...options(0,0),sharedRules:invalid}),/valid Standard/)
+for(const invalid of [-1,64,'7',true,{},1.5])assert.throws(()=>encode({...options(0,0),sharedRules:invalid}),/valid Standard/)
 for(const mode of [1,5,6,7,8,9])assert.throws(()=>encode({...options(7,0),mode}),/valid Standard/)
 // Prior v1 civilian saves remain readable; only new v2 permits the hero bit.
 const prior={code:'ROOM',mode:0,sharedRulesVersion:1,sharedRules:7}
