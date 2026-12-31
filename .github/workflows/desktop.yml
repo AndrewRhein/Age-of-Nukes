@@ -1,99 +1,187 @@
-name: Windows game update
+name: Exact production V6 Caribbean reconciliation graphical proof
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: ['dot/qa-jan01-v6-production-caribbean-graphics-retry']
 permissions:
   contents: read
-
 jobs:
-  package:
+  graphics:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [workbench,surface]
+    env:
+      CIVS: none
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 13313bd1c884d494c620c9c777128521ecb9b3bf
+          path: current
           persist-credentials: false
-      - name: Install pinned build tools
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
-          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
-          tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
+          test "$(git -C current rev-parse HEAD)" = '13313bd1c884d494c620c9c777128521ecb9b3bf'
+          test "$(git -C current rev-parse HEAD^{tree})" = '2e9773a59f873dca59beba15ef72419b13edcbdb'
+          test "$(git -C current rev-parse HEAD^)" = '1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c'
+          test "$(git -C current diff --name-only HEAD^ HEAD | wc -l)" = 123
+          test "$(git -C current diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '27\t0')"
+          test "$(git -C current ls-tree HEAD -- 'data/models.json' | cut -f1)" = '100644 blob 7e75e94cf9d67578112f20f22e75ebf50b225a19'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-china.json' | cut -f1)" = '100644 blob 6204e62698728958baaa3ff3e8168bf0025a8ae4'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-france.json' | cut -f1)" = '100644 blob 01169d675c624cbf60c78144b7aaa7d615d85743'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-iran.json' | cut -f1)" = '100644 blob ad78aa748e7033d50050eff3e1181c2a7a97cfbb'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-israel.json' | cut -f1)" = '100644 blob 35b9365a96fe9b0b92bfea25448399b8e9e98fed'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-japan.json' | cut -f1)" = '100644 blob c0f0aa9f49c066807f1c7acb0a88ea9fa728517e'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-russia.json' | cut -f1)" = '100644 blob 69b56c3714164e9289cf3e9328c1da39cc9bc6ad'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas.json' | cut -f1)" = '100644 blob 4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git -C current ls-tree HEAD -- 'ROSTER.md' | cut -f1)" = '100644 blob ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          test "$(git -C current ls-tree HEAD -- 'engine/mounts.mjs' | cut -f1)" = '100644 blob 0cf08b663bf2da03f2502bb5da5f24293daa2a82'
+          test "$(git -C current ls-tree HEAD -- 'README.md' | cut -f1)" = '100644 blob 9422ad994aa2a6f225cfd9467ce7d4d5b4938cc3'
+          test "$(git -C current ls-tree HEAD -- 'SCENARIO_FORMAT_V6.md' | cut -f1)" = '100644 blob 7718cf277652ad9d020f972089a61e56d7e6701f'
+          test "$(git -C current ls-tree HEAD -- 'SCENARIO_TRANSACTIONS.md' | cut -f1)" = '100644 blob ead213aa1eab1cc45ef266ab12c63d84815ba806'
+          test "$(git -C current ls-tree HEAD -- 'engine/bridge.mjs' | cut -f1)" = '100644 blob 82ed3a5ae8968150e51a1f5ee77fb8631c4d1e1b'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_compare.mjs' | cut -f1)" = '100644 blob 468e4c18f01a2c734133b056664d9e8803c45fe2'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_data.mjs' | cut -f1)" = '100644 blob c3a8fbedfd337c10a2c783e5a6e0c67c2a061367'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_palette.mjs' | cut -f1)" = '100644 blob 7d69184cd49fa026ba6b5093c0457fcf8cd39eb1'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_transactions.mjs' | cut -f1)" = '100644 blob 24ee93486d401e5ce28e707d635f6a88d5af88af'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_triggers.mjs' | cut -f1)" = '100644 blob 1a69219e708d00f24881aab7c0d709124801f667'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_world.mjs' | cut -f1)" = '100644 blob 00ad4d3dceeef33a12cecb2497741e1eddd850f5'
+          test "$(git -C current ls-tree HEAD -- 'main.gd' | cut -f1)" = '100644 blob 5a538a0805a0c91b6ff07a7695f31ae546d8f2b4'
+          test "$(git -C current ls-tree HEAD -- 'map.gdshader' | cut -f1)" = '100644 blob 4c23d2549cc9788daaca54af0b4aab0cac00e76f'
+          test "$(git -C current ls-tree HEAD -- 'scenario_batch.gd' | cut -f1)" = '100644 blob 82725038290152567ff0e92886d47f61549477e0'
+          test "$(git -C current ls-tree HEAD -- 'scenario_compare_map.gd' | cut -f1)" = '100644 blob bed1b809e80690814dd9e95bf32926374689a6c4'
+          test "$(git -C current ls-tree HEAD -- 'scenario_compare_panel.gd' | cut -f1)" = '100644 blob 0d98e9ff11b0804ca1ad75a51f22dc073eb2aee1'
+          test "$(git -C current ls-tree HEAD -- 'scenario_draft.gd' | cut -f1)" = '100644 blob ccedb583a1d94fd80ec0d1b7facdfdb9701fab1e'
+          test "$(git -C current ls-tree HEAD -- 'scenario_library.gd' | cut -f1)" = '100644 blob 8a559b01128f8e5603b0bf9dd66104020c3da977'
+          test "$(git -C current ls-tree HEAD -- 'scenario_map_setup.gd' | cut -f1)" = '100644 blob 51ba329a73c79e4ec084e04031ba5be768340ad1'
+          test "$(git -C current ls-tree HEAD -- 'scenario_players.gd' | cut -f1)" = '100644 blob 89d04ce211ded1489689a72f75bcea6fce2b25c7'
+          test "$(git -C current ls-tree HEAD -- 'scenario_preview_image.gd' | cut -f1)" = '100644 blob 8413f083b7e4283e15644cc997f47c413e38dd4a'
+          test "$(git -C current ls-tree HEAD -- 'scenario_region.gd' | cut -f1)" = '100644 blob 96f74a49a4a6951e5cfc4b757efcee6a2584f863'
+          test "$(git -C current ls-tree HEAD -- 'scenario_world_view.gd' | cut -f1)" = '100644 blob c3a60759e2430c9e989476481f5f73ede0e32c22'
+          test "$(git -C current ls-tree HEAD -- 'terrain.gd' | cut -f1)" = '100644 blob 7ebbed84d6b9476cbeb222394abb8aad5a262c27'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_surface_edges_render_test.gd' | cut -f1)" = '100644 blob dfb86c68783c4df68bfee96f01d2db2e6a315883'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_surface_edges_settings_test.gd' | cut -f1)" = '100644 blob 6a66cb0b7f76b2e52a2bdb308a0df535ccc59943'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v2_test.mjs' | cut -f1)" = '100644 blob ac452c5b4fb40a20bd9c9555b3a30faddbde5b3d'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v4_test.mjs' | cut -f1)" = '100644 blob 971526fbbda55bcb32378e7a7309f32cc9317762'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_compare_native_tcp_qa.gd' | cut -f1)" = '100644 blob 40ce4db2423e006ffb1fb5ed42a58421f50d48ba'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_legacy_compare.mjs' | cut -f1)" = '100644 blob c4fff2c0ffb03d5ddd0ddb8f4dfbb26402b3c814'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_local_bridge_test.mjs' | cut -f1)" = '100644 blob 10550973ab954a0519bfd015f4d88724a3923e67'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_peer_cases.mjs' | cut -f1)" = '100644 blob 6b697c025132c91fd68e42f6dd6995e015811149'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_peer_gate.mjs' | cut -f1)" = '100644 blob 23015185a38596ac25c3b04a1f8b66cd54075b25'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_surface_editor_test.gd' | cut -f1)" = '100644 blob fe2166a1b4b62847c794fa431015660847819466'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_surface_native_tcp_qa.gd' | cut -f1)" = '100644 blob 9a64da74de4fed814005e70f22307fa6cb3a3b50'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v6_surface_test.mjs' | cut -f1)" = '100644 blob e69ea3c39ff2e0ccfdbf05296d938d5ffc9c6cab'
+          test "$(git -C current ls-tree HEAD -- 'tools/terrain_crisp_reference.gdshader' | cut -f1)" = '100644 blob ebeda1c382307963f6e6803f8d24963b51969c9d'
+          test "$(git -C current ls-tree HEAD -- 'visuals.gd' | cut -f1)" = '100644 blob ea44b32913fec63b7a1b91e051a0d0ab99435d91'
+          test "$(git -C current ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 5117f8ca0f98935e53aa8c3148a44d94b1b5aee6'
+          test "$(git -C current ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob e46c210267906bf40664364939cfc79877c04f24'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_data_test.mjs' | cut -f1)" = '100644 blob 14a60f7c13cea072b8bdc7ce3e7624b90c8f0c19'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_multiplayer_qa.mjs' | cut -f1)" = '100644 blob 6089da3471f36d0d767f804cd44fc956ec7772da'
+          test "$(git -C current ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob 4c3cca7ce0754f8944ceadf2e0d897fcebb71f5d'
+          test "$(git -C current ls-tree HEAD -- 'scenario_objects.gd' | cut -f1)" = '100644 blob 0b5d2a5529169b5449f34ba6a2ede1901c9ab51e'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_select_move_native_test.gd' | cut -f1)" = '100644 blob f1a94c5dff077e7f77dc1d7f9a0c22e59a847ab9'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_trigger_workbench_native_tcp_qa.gd' | cut -f1)" = '100644 blob 4fb312f0fe62b0c3ca3f30ec5335eb25587f340b'
+          git -C current diff --exit-code HEAD^ HEAD -- data/ ROSTER.md engine/mounts.mjs CIV_ECONOMY_BALANCE.md CARIBBEAN_GEOGRAPHY.md references/
+          echo 'Exact calibrated all-10 catalog blobs retained, exact 123 reconciled paths'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc231.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-231-1/Age-of-Nukes-Update.zip'
+          echo 'dcf1e008480264c50715b7e4975212c5fd846c5b1dcd380e29d405b430034362  '"$RUNNER_TEMP/pc231.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc231.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           for name in ["data/models.json",*[f"data/atlas-{key}.json" for key in ["china","france","iran","israel","japan","russia"]],"data/atlas.json"]:
+            assert read(name)==(root/name).read_bytes(),name+" published compiled catalog mismatch"
+           import zipfile
+           with zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"])/"pc231.zip") as z:
+            for name in ["ROSTER.md","engine/mounts.mjs"]:assert z.read(name)==(root/name).read_bytes(),name+" published catalog mismatch"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC231 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Actual production V6 rendered availability and no-send controls
+        working-directory: current
+        shell: bash
         env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+          export AON_QA_NODE=node LIBGL_ALWAYS_SOFTWARE=1
+          case "$TARGET" in
+            workbench) script=scenario_trigger_workbench_rendered_test.gd; seconds=1500;;
+            surface) script=scenario_v6_surface_native_tcp_qa.gd; seconds=1000;;
+          esac
+          timeout "${seconds}s" xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script "tools/$script" > "$RUNNER_TEMP/actual.log" 2>&1 || { tail -200 "$RUNNER_TEMP/actual.log"; exit 1; }
+          grep '^Pass:' "$RUNNER_TEMP/actual.log"
+          if [ "$TARGET" = workbench ]; then grep -F 'all 15 rendered+overhead cases' "$RUNNER_TEMP/actual.log"; fi
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/actual.log"; then tail -150 "$RUNNER_TEMP/actual.log"; exit 1; fi
+      - uses: actions/upload-artifact@v4
         if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          name: production-v6-graphics-${{ matrix.target }}
+          path: ${{ runner.temp }}/actual.log
+          if-no-files-found: warn
