@@ -982,6 +982,57 @@ if(only==='v4-infantry-air-classes')await runCase('v4-infantry-air-classes',asyn
  }finally{await dispose(p)}
 })
 
+
+// Actual authored game fixture, two independent desktop peers. The same
+// ordinary game commands must yield identical reaction state and digest.
+if(only==='v4-vehicle-squad-reactions')await runCase('v4-vehicle-squad-reactions',async()=>{
+ const p=await pair({digestAt:250})
+ try{
+  const s=scenarioV4();s.name='Vehicle squad reaction QA';s.description='Fictional game squad reaction fixture';s.tags=['qa'];s.terrain=[]
+  s.sites=[[0,'home',32,35,0],[1,'home',132,135,0]];s.berths=[]
+  s.units=[[0,'tank',100,95,null],
+   ...Array.from({length:15},(_,i)=>[1,'rifle',95+i%5,100+(i/5|0),1]),
+   ...Array.from({length:15},(_,i)=>[1,'rifle',101+i%5,100+(i/5|0),2])]
+  await prepareMatch(p,s);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,10)
+  await Promise.all([initFor(p.host),initFor(p.guest)])
+  const initial=await first(p.host,v=>v.tick===0&&v.units?.length,'initial vehicle and infantry'),rows=expandedUnits(initial)
+  const tank=rows.find(u=>u[1]==='tank'&&u[2]===0&&u[3]>90&&u[3]<110)
+  const rifles=rows.filter(u=>u[1]==='rifle'&&u[2]===1&&u[36]&&u[3]>90&&u[3]<110)
+  assert(tank&&rifles.length===30)
+  const ids=new Set(rifles.map(u=>u[0])),squads=[...new Set(rifles.map(u=>-u[36]))];assert.equal(squads.length,2)
+  const send=async(client,seat,data)=>{
+   const from=r.orders.length;client.send({op:'command',data})
+   await waitFor(()=>r.orders.slice(from).some(o=>o.seat===seat&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual desktop order on relay',15000)
+  }
+  await send(p.host,0,{kind:'up',what:'stand',ids:[tank[0]],x:0,y:0,target:0,queue:false})
+  await send(p.guest,1,{kind:'go',what:'unit',ids:squads,x:Math.round(tank[3]*100),y:Math.round(tank[4]*100),target:tank[0],attack:true,queue:false})
+  p.relay.advance(r,260)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===250,'host game reaction digest'),first(p.guest,v=>v.digest&&v.at===250,'guest game reaction digest')])
+  assert.equal(da.digest,db.digest,'independent peers disagree after game reactions')
+  for(const c of [p.host,p.guest]){
+   const hits=c.messages.filter(v=>v.surgeReactions?.some(row=>ids.has(row[0])))
+   assert(hits.length>0,'ordinary visible game reaction packet absent')
+   assert(hits.some(f=>f.surgeReactions.filter(row=>ids.has(row[0])).length>1),'no simultaneous unit reactions')
+   assert(hits.every(f=>f.surgeReactions.every(row=>row.length===3&&row[2]>row[1])))
+  }
+  const end=await first(p.host,v=>v.tick>=246&&Array.isArray(v.units),'final ordinary game rows')
+  // Respect the ordinary bridge delta contract: an empty delta is valid
+  // after all visible objects have settled, not an absent full frame.
+  const known=new Map()
+  for(const f of p.host.messages){
+   if(!Array.isArray(f.units)||f.tick>end.tick)continue
+   if(f.full||f.correction)known.clear()
+   for(const id of f.gone??[])known.delete(id)
+   for(const u of expandedUnits(f))known.set(u[0],u)
+  }
+  const alive=[...known.values()].filter(u=>ids.has(u[0])&&u[7]>0)
+  assert(alive.length<15,'vehicle did not defeat multiple exposed ranks: '+alive.length)
+  assert(known.get(tank[0])?.[7]>0,'representative game vehicle did not survive')
+  console.log('  Actual two authored peers, two ordinary squads, per-unit visible reaction packets, identical tick250 digest',da.digest)
+ }finally{await dispose(p)}
+})
+
+
 if(only.startsWith('v4-')){
  await runCase('v4-facility-rejoin',async()=>{
   const frozen=process.env.AON_SCENARIO_V4_BACKEND

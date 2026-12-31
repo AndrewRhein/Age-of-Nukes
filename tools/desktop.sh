@@ -106,6 +106,8 @@ node tools/civs_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
+120 node tools/vehicle_squad_balance_test.mjs | ^Pass: | no errors
+180 node tools/vehicle_balance_peer_gate.mjs | ^Pass: | no errors
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
 node tools/transport_test.mjs
