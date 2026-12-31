@@ -10,6 +10,7 @@ import {encode,decode} from '../engine/save.mjs'
 import {roomTitle,readRoomTitle} from '../engine/lobby.mjs'
 import {canonicalScenario,scenarioRoom,checkScenarioRoom,scenarioOptions,scenarioTitle,readScenarioTitle,scenarioAnnouncement,announcedHash,hashPrefix,FORMAT,MAP_KEYS,SIZE_KEYS,BUILTIN_KEYS,MAX_BYTES,MAX_CELLS,MAX_RESOURCES} from '../engine/scenario_data.mjs'
 import {scenarioPreview} from '../engine/scenario_world.mjs'
+import {prepareIslandTerrain,terrainAt} from '../engine/maps.mjs'
 import {scenarioStore} from '../engine/scenario_store.mjs'
 
 const base=(map='sapphire-coast',size='small',count=2)=>({format:FORMAT,version:1,name:'Shared valley',template:{map,size,seed:42},rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},
@@ -171,6 +172,40 @@ console.log('Pass:',generated,'actual templates/size cases including all 14 maps
  assert.deepEqual(w.bases,starts);assertPreviewMasks(w,p)
  console.log('Pass: exact legacy and custom edge/overlapping opening apron masks, all cells')
 }
+// Ring Islands computes one exact immutable radius context for the whole
+// terrain pass. Check standalone per-tile formula and generated World bytes,
+// including an explicit shifted start and unchanged non-ring/template paths.
+{
+ for(const [size,count,custom] of [['small',3,false],['colossal',12,false],['colossal',6,true]]){
+  const s=base('islands',size,count)
+  if(custom){
+   s.version=2;Object.assign(s.template,{kind:'generated',opening:'standard',fairStarts:false})
+   Object.assign(s,{description:'',tags:[],removals:[],sites:[],units:[],triggers:null})
+   s.seats.forEach(seat=>seat.start=null)
+   const generated=new World(scenarioRoom(s,{watch:true}))
+   s.seats.forEach((seat,i)=>seat.start=generated.bases[i].slice());s.seats[0].start[0]+=2
+  }
+  const w=new World(scenarioRoom(s,{watch:true})),n=w.n,mid=n/2
+  const context=prepareIslandTerrain(w.room,mid,w.bases)
+  assert(context&&Object.isFrozen(context)&&Object.isFrozen(context.homes)&&context.homes.every(Object.isFrozen))
+  assert(!Object.hasOwn(w,'islandTerrain'),'Terrain context must not be retained in World state')
+  const terrain=new Float32Array(n*n),land=new Uint8Array(n*n)
+  for(let j=0;j<n*n;j++){
+   const x=j%n+.5,y=(j/n|0)+.5
+   const expected=terrainAt(w.room,x,y,mid,w.bases,null)
+   assert(Object.is(expected,terrainAt(w.room,x,y,mid,w.bases,null,context)),'Prepared ring island formula changed')
+   terrain[j]=expected;land[j]=+(expected>=0)
+  }
+  assert.deepEqual(w.terrain,terrain);assert.deepEqual(w.land,land)
+  assertPreviewMasks(w,scenarioPreview(w))
+ }
+ for(const [map,count] of [['islands',2],['islands',4],['team-islands',6],['heartland',6]]){
+  const w=new World(scenarioRoom(base(map,'small',count),{watch:true}))
+  assert.equal(prepareIslandTerrain(w.room,w.n/2,w.bases),null,'Non-ring map must use original terrain path')
+ }
+ console.log('Pass: exact immutable ring island terrain pass, custom start, original standalone and non-ring paths')
+}
+
 
 {
  const folder=mkdtempSync(join(tmpdir(),'aon-scenario-cache-'))
