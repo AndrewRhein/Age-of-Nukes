@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto'
 export const FORMAT='age-of-nukes-scenario-triggers',VERSION=2,REGIONAL_VERSION=3,FLOW_VERSION=4
 export const LIMITS=Object.freeze({bytes:65536,objectives:16,triggers:32,conditionsPerTrigger:4,effectsPerTrigger:4,effects:64,grant:1000,seatGrants:5000,ticks:216000,stock:1000000,sites:2000,regions:16,regionUnits:2000})
 // Future flow documents have separate bounds; legacy limits are unchanged.
-export const FLOW_LIMITS=Object.freeze({maxFires:8,minCooldown:100,executedEffects:256,counters:16,counterMagnitude:1000000})
-const COUNTER_OPS=['eq','gte','lte'],COUNTER_WRITES=['setCounter','addCounter'],NEUTRAL_EFFECTS=['message','complete','setTriggerEnabled',...COUNTER_WRITES]
+export const FLOW_LIMITS=Object.freeze({maxFires:8,minCooldown:100,executedEffects:256,minCueTicks:10,maxCueTicks:300,counters:16,counterMagnitude:1000000})
+const COUNTER_OPS=['eq','gte','lte'],COUNTER_WRITES=['setCounter','addCounter'],NEUTRAL_EFFECTS=['message','complete','setTriggerEnabled','showCue',...COUNTER_WRITES]
 const RESOURCES=['food','timber','steel','oil','money']
 const REGION_UNITS=['worker','trade','fishing','cargo']
 const regionalUnit=(v,where)=>v==='any'||REGION_UNITS.includes(v)?v:fail(where,'expected an approved civilian unit kind or any')
@@ -112,6 +112,12 @@ export function canonicalTriggers(input,seats,{allowRegions=false,allowFlow=fals
    if(!e||typeof e!=='object'||Array.isArray(e))fail(where,'expected an effect object')
    if(flow&&(maxFires>1||counterRelated)&&!NEUTRAL_EFFECTS.includes(e.kind))fail(where,counterRelated?'counter-related effects are limited to messages, objective completion, named activation and counter writes':'repeat effects are limited to messages, objective completion and named activation')
    switch(e.kind){
+    case 'showCue':{
+     if(!flow)fail(where,'tutorial cues require V4 named flow')
+     object(e,where,['kind','audience','title','text','durationTicks','region'])
+     const region=e.region===null?null:id(e.region,where+'.region');if(region!==null&&!regionIds.has(region))fail(where+'.region','unknown region '+region)
+     return {kind:'showCue',audience:audience(e.audience,where+'.audience',seats),title:text(e.title,where+'.title',48),text:text(e.text,where+'.text',160),durationTicks:integer(e.durationTicks,where+'.durationTicks',FLOW_LIMITS.minCueTicks,FLOW_LIMITS.maxCueTicks),region}
+    }
     case 'message':object(e,where,['kind','audience','title','text']);return {kind:'message',audience:audience(e.audience,where+'.audience',seats),title:text(e.title,where+'.title',48),text:text(e.text,where+'.text',160)}
     case 'complete':object(e,where,['kind','objective']);return {kind:'complete',objective:objective(e.objective,where+'.objective')}
     case 'grant':{
@@ -325,6 +331,7 @@ export function advance(w){
     p.stock[r]+=e.amount;s.granted[e.seat][r]+=e.amount;break
    }
    case 'victory':if(eligible(w.players[e.seat]))winners.push({seat:e.seat,trigger:t.id});break
+   case 'showCue':break // presentation derives from the already recorded occurrence, never simulation state
    case 'setCounter':case 'addCounter':if(flow)writeCounter(s.document,s.counters,e);break
    case 'setTriggerEnabled':if(flow)activation.set(e.trigger,e.enabled);break
   }
@@ -343,10 +350,28 @@ const visible=(audience,seat)=>audience==='all'||audience===seat
 // Never return hidden condition details, private objectives/messages or an
 // opponent's authored grants. Caller is responsible for verified seat; the
 // V1 bridge does not publish this report yet.
-export function report(w,id){
+function cueReport(w,s,id,vis){
+ if(s.document.version!==FLOW_VERSION||!s.document.triggers.some(t=>t.effects.some(e=>e.kind==='showCue')))return null
+ const rows=new Map(s.document.triggers.map(t=>[t.id,t])),regions=new Map(s.document.regions.map(r=>[r.id,r])),cues=[]
+ for(const f of s.fired){
+  const t=rows.get(f.id)
+  for(const [index,e] of t.effects.entries())if(e.kind==='showCue'&&visible(e.audience,id)){
+   const eventId=createHash('sha256').update(JSON.stringify([s.hash,f.id,f.tick,index])).digest('hex')
+   let target=null
+   if(e.region!==null&&vis?.length===w.n*w.n){
+    const r=regions.get(e.region),x=r.x+Math.floor((r.width-1)/2),y=r.y+Math.floor((r.height-1)/2)
+    if(vis[y*w.n+x]===255)target=[x+.5,y+.5]
+   }
+   cues.push({id:eventId,title:e.title,text:e.text,tick:f.tick,durationTicks:e.durationTicks,target})
+  }
+ }
+ return cues
+}
+export function report(w,id,vis=null){
  const s=w.scenarioTriggers
  if(!s||!Number.isInteger(id)||id<0||id>=w.players.length)return null
+ const cues=cueReport(w,s,id,vis)
  return {format:FORMAT,version:s.document.version,objectives:s.document.objectives.filter(o=>visible(o.audience,id)).map(o=>({id:o.id,title:o.title,description:o.description,completedAt:s.completed.find(c=>c.id===o.id)?.tick??null})),
   messages:s.messages.filter(m=>visible(m.audience,id)).map(m=>({title:m.title,text:m.text,tick:m.tick})),authoredGrants:s.granted[id].slice(),
-  outcome:s.outcome?{winner:s.outcome.winner,tick:s.outcome.tick}:null}
+  outcome:s.outcome?{winner:s.outcome.winner,tick:s.outcome.tick}:null,...cues!==null?{cues}:{}}
 }
