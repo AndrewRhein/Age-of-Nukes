@@ -28,6 +28,7 @@ const WORKSPACE_NAMES=["Map","Terrain","Players","Objects","Match rules","Tools"
 const BRUSHES=["land","water","deep-water","food","timber","steel","erase","oil","remove"]
 const BRUSH_NAMES=["Land","Shallow water","Deep water","Food node","Timber node","Steel node","Erase edits","Oil reserve","Remove generated"]
 var g
+const Relocate=preload("res://scenario_object_move.gd")
 var model=Draft.new()
 var brush="land"
 var brush_size=3
@@ -54,6 +55,22 @@ var catalog_request=0
 var catalog_limits=[]
 var catalog_notice=""
 var object_active={}
+# Explicit map object selection is distinct from the placement palette.
+var move_mode=""
+var move_selection={}
+var move_inspected={}
+var move_request=0
+var move_destination=Vector2i(-1,-1)
+var move_notice=""
+var v2_move_bar:HBoxContainer
+var v2_select_button:Button
+var v2_move_button:Button
+var v2_rotate_button:Button
+var v2_cancel_button:Button
+var v2_move_details:Label
+var v2_place_button:Button
+var v2_place_armed=true
+
 var object_recent=[]
 var asset_count=1
 var asset_turn=0
@@ -241,6 +258,17 @@ func _ready():
  inspector=Panel.new();add_child(inspector);inspector.add_theme_stylebox_override("panel",g.skin(Color("142732"),Color("526370")))
  object_inspector=Control.new();inspector.add_child(object_inspector);object_inspector.hide()
  context_label=make_label(inspector,"",15,LIGHT);context_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ v2_move_bar=HBoxContainer.new();inspector.add_child(v2_move_bar);v2_move_bar.add_theme_constant_override("separation",8)
+ var move_actions=VBoxContainer.new();v2_move_bar.add_child(move_actions)
+ var select_row=HBoxContainer.new();move_actions.add_child(select_row)
+ v2_select_button=make_button(select_row,"Select",begin_relocation_select);v2_select_button.toggle_mode=true
+ v2_move_button=make_button(select_row,"Move",begin_relocation_move)
+ var cancel_row=HBoxContainer.new();move_actions.add_child(cancel_row)
+ v2_rotate_button=make_button(cancel_row,"Rotate",func():pass);v2_rotate_button.disabled=true
+ v2_rotate_button.tooltip_text="Civilian sites and workers have no supported saved scenario rotation."
+ v2_cancel_button=make_button(cancel_row,"Cancel",cancel_relocation_user)
+ v2_move_details=make_label(v2_move_bar,"",13,LIGHT);v2_move_details.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v2_move_details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ v2_move_bar.hide()
  status_box=make_label(self,notice,13,MUTED);status_box.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status_box.clip_text=true
  save_button=make_button(self,"Save locally",save_local);save_button.tooltip_text="Save the exact validated JSON into your scenario library."
  library_button=make_button(self,"Library",open_library);library_button.tooltip_text="Browse verified local saved scenario files; opening still requires match-service validation."
@@ -320,6 +348,7 @@ func arrange():
  put(inspector,14,dock_y,content_w,dock_h-8.)
  put(object_inspector,8,6,content_w-16.,dock_h-62.)
  put(context_label,14,8,content_w-28.,dock_h-62.)
+ put(v2_move_bar,8,6,content_w-16.,dock_h-62.)
  put(status_box,26,h-54,w-52. if tab==3 else content_w-24.,46)
  if is_instance_valid(navigation):navigation.place_docked(Rect2(w-nav_w-14.,dock_y,nav_w,dock_h-8.))
  arrange_playability()
@@ -352,6 +381,8 @@ func _process(dt):
   var req=pending[id]
   if now-int(req.at)>20000:
    pending.erase(id)
+   if id==move_request and req.kind=="object_move":
+    move_request=0;move_mode="target";move_notice="Move timed out. Source unchanged; choose a destination again.";set_notice(move_notice,WARN)
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
    if id==room_pending:
@@ -400,7 +431,7 @@ func current_workspace()->String:
 func select_workspace(mode,refresh_rooms=true):
  if in_room() and mode!="rooms" or not in_room() and draft_locked():return
  if mode=="objects" and not model.v2():return
- if tab==0 and paint_mode==1 and mode!="objects" and model.v3():cancel_object()
+ if tab==0 and paint_mode==1 and mode!="objects":cancel_object()
  match mode:
   "map","rules","tools":
    config_section=mode;select_tab(2,refresh_rooms)
@@ -411,7 +442,7 @@ func select_workspace(mode,refresh_rooms=true):
 func select_tab(i,refresh_rooms=true):
  map_canvas.finish_gesture()
  var next=3 if in_room() else clampi(int(i),0,TAB_NAMES.size()-1)
- if tab==0 and paint_mode==1 and next!=0 and model.v3():cancel_object()
+ if tab==0 and paint_mode==1 and next!=0:cancel_object()
  if next!=1 and not start_placing.is_empty():start_placing.clear();start_notice=""
  tab=next
  room_panel.visible=tab==3
@@ -432,13 +463,13 @@ func refresh_workspace():
   if b.toggle_mode:b.set_pressed_no_signal(modes[i]==active)
   b.disabled=in_room() and modes[i]!="rooms" or not in_room() and draft_locked() or modes[i] in ["objects","triggers"] and not model.v2()
  if is_instance_valid(context_label):
-  context_label.visible=not object_inspector.visible
+  context_label.visible=not object_inspector.visible and not v2_move_bar.visible
   context_label.text=WORKSPACE_NAMES[modes.find(active)]+" workspace\nUse the current verified map overview to navigate."
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
  player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
- sidebar.show();object_dock.hide();object_inspector.hide()
+ sidebar.show();object_dock.hide();object_inspector.hide();v2_move_bar.hide();v2_place_button=null
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -596,7 +627,7 @@ func new_draft(version):
 func set_paint_mode(i):
  if draft_locked():return
  map_canvas.finish_gesture()
- if paint_mode==1 and int(i)!=1 and model.v3():cancel_object()
+ if paint_mode==1 and int(i)!=1:cancel_object()
  paint_mode=clampi(int(i),0,2);fill_mode=false;start_placing.clear()
  if paint_mode==1 and not model.v2():paint_mode=0
  build_sidebar();refresh_workspace();map_canvas.queue_redraw()
@@ -670,19 +701,21 @@ func region_apply(local_revision,repeat=false):
  adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy",repeat_state)
 func build_asset_tools():
  if model.v3():build_object_tools();return
+ v2_move_bar.show()
  subsection("Authored civilian placements")
- side_choice("Placement layer",["Completed civilian site","Civilian unit"],["site","unit"],asset_layer,func(v):asset_layer=v;asset_kind=(Draft.CIVILIAN_SITES if v=="site" else Draft.CIVILIAN_UNITS)[0];asset_erase=false;build_sidebar();map_canvas.queue_redraw())
+ side_choice("Placement layer",["Completed civilian site","Civilian unit"],["site","unit"],asset_layer,func(v):clear_relocation(false);v2_place_armed=true;asset_layer=v;asset_kind=(Draft.CIVILIAN_SITES if v=="site" else Draft.CIVILIAN_UNITS)[0];asset_erase=false;build_sidebar();map_canvas.queue_redraw())
  var choices=Draft.CIVILIAN_SITES if asset_layer=="site" else Draft.CIVILIAN_UNITS
  if not asset_kind in choices:asset_kind=choices[0]
- side_choice("Civilian type",choices.map(func(k):return str(g.db.types.get(k,{}).get("name",k))),choices,asset_kind,func(k):asset_kind=k;asset_erase=false;map_canvas.queue_redraw())
+ side_choice("Civilian type",choices.map(func(k):return str(g.db.types.get(k,{}).get("name",k))),choices,asset_kind,func(k):clear_relocation(false);v2_place_armed=true;asset_kind=k;asset_erase=false;map_canvas.queue_redraw())
  asset_seat=clampi(asset_seat,0,model.config.seats.size()-1)
  var indices=range(model.config.seats.size())
- side_choice("Owner",indices.map(func(i):return "Seat %d · %s"%[i+1,g.COLOR_NAMES[int(model.config.seats[i].color)]]),indices,asset_seat,func(i):asset_seat=i;map_canvas.queue_redraw())
- side_button("Place selected" if asset_erase else "Placement tool active",func():asset_erase=false;build_sidebar();map_canvas.queue_redraw())
- side_button("Erase authored "+("site" if asset_layer=="site" else "unit")+" (active)" if asset_erase else "Erase authored "+("site" if asset_layer=="site" else "unit"),func():asset_erase=true;build_sidebar();map_canvas.queue_redraw())
+ side_choice("Owner",indices.map(func(i):return "Seat %d · %s"%[i+1,g.COLOR_NAMES[int(model.config.seats[i].color)]]),indices,asset_seat,func(i):clear_relocation(false);v2_place_armed=true;asset_seat=i;map_canvas.queue_redraw())
+ v2_place_button=side_button("Place selected" if asset_erase or relocation_active() or not v2_place_armed else "Placement tool active",func():clear_relocation(false);v2_place_armed=true;asset_erase=false;build_sidebar();refresh_controls();map_canvas.queue_redraw())
+ side_button("Erase authored "+("site" if asset_layer=="site" else "unit")+" (active)" if asset_erase else "Erase authored "+("site" if asset_layer=="site" else "unit"),func():clear_relocation(false);asset_erase=true;build_sidebar();refresh_controls();map_canvas.queue_redraw())
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
  asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
 func reset_object_mode():
+ clear_relocation(false);v2_place_armed=true
  object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_turn=0;asset_seat=0;asset_erase=false;object_icon_scope=[];object_icon_rows={}
 func current_catalog_scope():
  if not model.v3() or model.config.seats.is_empty():return []
@@ -710,6 +743,9 @@ func build_object_tools():
   object_panel.berth_requested.connect(object_berth_mode)
   object_panel.erase_requested.connect(object_erase_mode)
   object_panel.cancel_requested.connect(cancel_object)
+  object_panel.relocation_select_requested.connect(begin_relocation_select)
+  object_panel.relocation_move_requested.connect(begin_relocation_move)
+  object_panel.catalog_item_chosen.connect(func():if relocation_active():clear_relocation())
   object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
   object_panel.refresh_requested.connect(func():catalog_scope=[];request_catalog())
   object_panel.dock_inspector(object_inspector)
@@ -740,14 +776,14 @@ func refresh_object_panel():
  var scope=current_catalog_scope()
  var valid=catalog_current()
  if not valid and not object_active.is_empty():object_active={}
- var context={"version":int(model.config.version),"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent}
+ var context={"version":int(model.config.version),"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent,"relocate":relocation_context()}
  if valid:
   context.catalog_version=scope[0];context.catalog_seat=scope[1];context.catalog_color=scope[2];context.catalog_civ=scope[3];context.catalog_era=scope[4]
   context.icons=catalog_icons()
  if model.v4():
   context.facilities_current=is_valid()
   context.facilities=facility_rows() if is_valid() else []
- object_panel.configure_preview(g.vis,nation_keys())
+ object_panel.configure_preview(g.vis,nation_keys(),self)
  object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
 func facility_rows():
  var rows=[]
@@ -759,7 +795,7 @@ func facility_rows():
  return rows
 func catalog_owner(seat,color):
  if draft_locked() or not model.v3() or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
- asset_seat=seat;object_active={};request_catalog();refresh_object_panel();map_canvas.queue_redraw()
+ clear_relocation(false);asset_seat=seat;object_active={};request_catalog();refresh_object_panel();map_canvas.queue_redraw()
 func catalog_entry(kind,layer):
  if not catalog_current():return {}
  for row in catalog_entries:
@@ -769,7 +805,7 @@ func object_place_mode(kind,layer,seat,color,count):
  if draft_locked() or not catalog_current() or seat!=asset_seat or color!=catalog_scope[2]:return
  var row=catalog_entry(kind,layer)
  if row.is_empty() or not row.available or count<1 or count>(int(row.get("squadSize",1)) if row.get("requiresGroup",false) else 1):return
- asset_kind=kind;asset_layer=layer;asset_count=count;asset_turn=0;asset_erase=false
+ clear_relocation(false);asset_kind=kind;asset_layer=layer;asset_count=count;asset_turn=0;asset_erase=false
  object_active={"mode":"place","kind":kind,"layer":layer,"name":row.name,"count":count,"scope":catalog_scope.duplicate()}
  catalog_notice="Click a tile to place. Esc cancels."
  refresh_object_panel();map_canvas.queue_redraw()
@@ -784,17 +820,18 @@ func object_berth_mode(kind,facility,seat,color):
  if not model.v4() or draft_locked() or not catalog_current() or seat!=asset_seat or color!=catalog_scope[2]:return
  var row=catalog_entry(kind,"berth")
  if row.is_empty() or not row.available or row.facility!=facility:return
- asset_kind=kind;asset_layer="berth";asset_count=1;asset_turn=0;asset_erase=false
+ clear_relocation(false);asset_kind=kind;asset_layer="berth";asset_count=1;asset_turn=0;asset_erase=false
  object_active={"mode":"place","kind":kind,"layer":"berth","name":row.name,"count":1,"scope":catalog_scope.duplicate()}
  catalog_notice="Choose a validated owned "+facility+" with a free berth."
  refresh_object_panel();map_canvas.queue_redraw()
 func object_erase_mode(layer,seat,color):
  if draft_locked() or not model.v3() or seat!=asset_seat or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
- asset_layer=layer;asset_erase=true;asset_count=1;asset_turn=0
+ clear_relocation(false);asset_layer=layer;asset_erase=true;asset_count=1;asset_turn=0
  object_active={"mode":"erase","layer":layer,"kind":"","count":1,"scope":current_catalog_scope()}
  catalog_notice="Choose an owned facility to erase one berth. Esc cancels." if layer=="berth" else "Choose an authored item belonging to this owner. Esc cancels."
  refresh_object_panel();map_canvas.queue_redraw()
 func cancel_object():
+ if relocation_active():cancel_relocation_user()
  object_active={};catalog_notice="";asset_count=1;asset_turn=0;asset_erase=false
  refresh_object_panel();map_canvas.queue_redraw()
 func object_mode_ready():
@@ -817,9 +854,130 @@ func begin_start(seat,color):
  set_notice(start_notice,GOLD);refresh_v2_panels();map_canvas.queue_redraw()
 func cancel_start():
  start_placing.clear();start_notice="";refresh_v2_panels();map_canvas.queue_redraw()
+func model_preview_open()->bool:return is_instance_valid(object_panel) and object_panel.preview_open()
+func relocation_eligible(layer:String,kind:String)->bool:return Relocate.eligible(layer,kind)
+func relocation_active()->bool:return not move_mode.is_empty()
+func relocation_workspace()->bool:
+ return tab==0 and paint_mode==1 and model.v2() and not stopped and not setup_locked() and not authoring_open() and not (is_instance_valid(trigger_panel) and trigger_panel.visible) and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(file_dialog) and file_dialog.visible) and not (is_instance_valid(confirmation) and confirmation.visible)
+func relocation_token_current()->bool:
+ return not move_selection.is_empty() and is_valid() and move_selection.get("rev",-1)==model.revision and move_selection.get("hash","")==validated.get("hash","")
+func relocation_source_current()->bool:
+ return relocation_token_current() and Relocate.current(validated.scenario,move_selection,model.revision,validated.hash)
+func relocation_can_select()->bool:
+ return relocation_workspace() and not draft_locked() and is_valid() and preview_geometry==geometry() and not pending.has(latest_preview)
+func relocation_context()->Dictionary:
+ var editable=relocation_token_current()
+ var has_object=editable or not move_inspected.is_empty()
+ var details="Select a currently validated authored civilian site or worker."
+ if editable:
+  var row=move_selection.row;var seat=int(row[0])
+  details="%s · Seat %d\nAuthored anchor %d,%d · Owner unchanged\nRotation: unavailable in this saved scenario format."%[str(g.db.types.get(str(row[1]),{}).get("name",row[1])),seat+1,int(row[2]),int(row[3])]
+ elif not move_inspected.is_empty():
+  details="%s · Seat %d\nGenerated opening · read-only\nMove the player start in Players."%[str(g.db.types.get(move_inspected.kind,{}).get("name",move_inspected.kind)),int(move_inspected.owner)+1]
+ # Display-only identity: use the exact selected canonical authored row,
+ # never the unrelated placement palette owner or an inferred generated ID.
+ var preview={}
+ if model.v3() and move_mode=="select" and relocation_source_current() and relocation_can_select() and move_inspected.is_empty():
+  var row=move_selection.row;var seat=int(row[0]);var owners=validated.scenario.get("seats",[])
+  if seat>=0 and seat<owners.size():
+   var owner=owners[seat];var role=str(row[1]);var civ=nation_keys().find(str(owner.civ));var color=int(owner.color)
+   if civ>=0 and color>=0 and color<12:
+    preview={"identity":move_selection.duplicate(true),"seat":seat,"role":role,"civ":civ,"color":color,"title":str(g.db.types.get(role,{}).get("name",role)),"icon_key":str(move_selection.layer)+":"+role}
+ return {"mode":move_mode,"can_select":relocation_can_select(),"can_move":move_mode=="select" and editable and relocation_can_select(),"has_object":has_object,"details":details,"notice":move_notice,"rotate_reason":"Generated opening is read-only." if not move_inspected.is_empty() else "Civilian sites and workers have no supported saved scenario rotation.","model_preview":preview}
+func refresh_v2_relocation():
+ if not is_instance_valid(v2_move_bar) or not v2_move_bar.visible:return
+ var state=relocation_context()
+ v2_select_button.disabled=not state.can_select;v2_select_button.set_pressed_no_signal(relocation_active())
+ v2_move_button.disabled=not state.can_move;v2_cancel_button.disabled=not relocation_active()
+ v2_move_button.text="Checking…" if move_mode=="pending" else "Destination" if move_mode=="target" else "Move"
+ v2_rotate_button.disabled=true;v2_rotate_button.tooltip_text=state.rotate_reason
+ v2_move_details.text=state.details+("\n"+move_notice if move_notice!="" else "")
+ v2_move_details.tooltip_text=v2_move_details.text+"\nV2 has text-only authored inspection; rotating selected models use the V3–V5 Objects catalog."
+ if is_instance_valid(v2_place_button):v2_place_button.text="Place selected" if asset_erase or relocation_active() or not v2_place_armed else "Placement tool active"
+func clear_relocation(refresh=true):
+ if is_instance_valid(object_panel):object_panel.clear_authored_preview()
+ if relocation_active() and model.v2() and not model.v3():v2_place_armed=false
+ if move_request:pending.erase(move_request)
+ move_request=0;move_mode="";move_selection={};move_inspected={};move_destination=Vector2i(-1,-1);move_notice=""
+ if refresh and is_instance_valid(map_canvas):
+  refresh_controls();map_canvas.queue_redraw()
+func cancel_relocation_user():
+ if not relocation_active():return
+ clear_relocation(false);set_notice("Selection/move canceled. Draft unchanged.",MUTED);refresh_controls();map_canvas.queue_redraw()
+func begin_relocation_select():
+ if model_preview_open():return
+ if not relocation_can_select():return
+ clear_relocation(false);object_active={};catalog_notice="";asset_erase=false
+ if not model.v3():v2_place_armed=false
+ move_mode="select";move_notice="Click an authored civilian site or worker to select it."
+ set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
+func begin_relocation_move():
+ if model_preview_open():return
+ if move_mode!="select" or not relocation_can_select() or not relocation_source_current():return
+ move_mode="target";move_notice="Choose a destination tile. The match service checks the exact move."
+ set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
+func relocation_click(tile:Vector2i):
+ if model_preview_open():return
+ if not relocation_can_select() or not model.in_bounds(tile):return
+ if move_mode=="select":
+  move_selection={};move_inspected={}
+  var hit=map_canvas.relocation_pick(tile)
+  if hit.get("generated",false):
+   move_inspected=hit.duplicate(true);move_notice="Generated opening: inspect only. Change its start in Players."
+  elif not hit.is_empty():
+   move_selection=Relocate.make_token(validated.scenario,hit.layer,hit.anchor,model.revision,validated.hash)
+   move_notice="Selected authored item. Choose Move to relocate it." if not move_selection.is_empty() else "No eligible authored civilian item."
+  else:move_notice="No authored civilian site or worker here. Generated openings are read-only."
+  set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw();return
+ if move_mode!="target" or not relocation_source_current():return
+ if tile==move_selection.anchor:
+  move_mode="select";move_destination=Vector2i(-1,-1);move_notice="Already at that authored anchor. Nothing changed."
+  set_notice(move_notice,GOOD);refresh_controls();map_canvas.queue_redraw();return
+ move_mode="pending";move_destination=tile;preview_due=-1.
+ var token=move_selection.duplicate(true)
+ move_request=send_packet("scenario_apply","object_move",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":Relocate.operations(token,tile),"preview":true},model.revision)
+ pending[move_request].token=token;pending[move_request].destination=tile;pending[move_request].base_hash=validated.hash
+ move_notice="Checking exact destination… Esc cancels."
+ set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
+func receive_relocation(p,req,id):
+ if id!=move_request:return
+ move_request=0
+ if move_mode!="pending" or req.get("token",{})!=move_selection or req.get("destination")!=move_destination or req.rev!=model.revision or not relocation_workspace() or not relocation_source_current() or req.base_hash!=validated.hash:
+  clear_relocation(false);set_notice("Scenario or selection changed. Move discarded.",WARN);refresh_controls();map_canvas.queue_redraw();return
+ var result=validated_packet(p)
+ if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or p.get("operationCount")!=2 or int(p.n)!=model.n or not Relocate.matches(validated.scenario,result.scenario,move_selection,move_destination):
+  move_mode="target";move_notice=str(p.get("error","Move preview did not match the exact selected item. Draft unchanged."))
+  set_notice(move_notice,WARN);refresh_controls();map_canvas.queue_redraw();return
+ if p.hash==validated.hash:
+  move_mode="select";move_notice="Same authored placement; nothing changed."
+  set_notice(move_notice,GOOD);refresh_controls();map_canvas.queue_redraw();return
+ var keep={"layer":move_selection.layer,"anchor":move_destination,"palette_owner":asset_seat}
+ adopt_authoritative(p,result,"Moved authored civilian item",{},keep)
+ map_canvas.queue_redraw()
+func relocation_guide(tile:Vector2i)->Dictionary:
+ if not relocation_active() or not is_valid():return {}
+ if not move_inspected.is_empty():
+  return {"kind":move_inspected.kind,"layer":move_inspected.layer,"center":move_inspected.center,"generated":true}
+ if not relocation_token_current():return {}
+ var row=move_selection.row;var key=move_selection.anchor;var layer=move_selection.layer
+ var values=model.sites if layer=="site" else model.units
+ if not values.has(key):return {}
+ var center=map_canvas.actual_point(key,values[key],layer,true)
+ var out={"kind":row[1],"layer":layer,"center":center}
+ if move_mode in ["target","pending"]:
+  var target=move_destination if move_mode=="pending" else tile
+  if model.in_bounds(target):
+   out.destination=Vector2(target)+center-Vector2(key)
+   out.occupied=target!=key and (model.sites.has(target) or model.units.has(target) or model.resources.has(target) or target.x<1 or target.y<1 or target.x>=model.n-1 or target.y>=model.n-1)
+   out.pending=move_mode=="pending"
+ return out
 func can_click_map():
- return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
+ if model_preview_open():return false
+ if relocation_active():return move_mode in ["select","target"] and relocation_can_select()
+ return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() and (v2_place_armed or asset_erase) or model.v3() and object_mode_ready()))
 func map_click(p):
+ if model_preview_open():return
+ if relocation_active():relocation_click(p);return
  if not can_click_map() or not model.in_bounds(p):return
  if not start_placing.is_empty():
   if model.place_start(p,start_placing[0],start_placing[1]):cancel_start();schedule_preview();refresh_v2_panels()
@@ -1048,13 +1206,13 @@ func commit_template(candidate):
  if not is_instance_valid(template_panel) or setup_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
  close_templates()
  adopt_authoritative(candidate.packet,candidate.result,"Opened validated quick-start template")
-func adopt_authoritative(packet,result,message,repeat_region={}):
+func adopt_authoritative(packet,result,message,repeat_region={},keep_object={}):
  if is_valid() and packet.hash==validated.hash:set_notice(message+" · same draft",GOOD);return
  var previous=geometry()
  var previous_revision=model.revision
  model.replace_document(result.scenario,int(packet.n))
  preview_due=-1.;latest_preview=0
- reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=2 if not repeat_region.is_empty() else 0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=1 if not keep_object.is_empty() else 2 if not repeat_region.is_empty() else 0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
  preview_geometry=geometry();preview_raster_key=raster_key()
  fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
  model.set_masks(result.edit,result.resource,result.removal)
@@ -1062,6 +1220,12 @@ func adopt_authoritative(packet,result,message,repeat_region={}):
  if previous!=preview_geometry:map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  map_canvas.load_preview(packet,result.raw)
+ if not keep_object.is_empty():
+  asset_seat=clampi(int(keep_object.palette_owner),0,model.config.seats.size()-1)
+  move_selection=Relocate.make_token(validated.scenario,str(keep_object.layer),keep_object.anchor,model.revision,validated.hash)
+  if not move_selection.is_empty():
+   move_mode="select";move_notice="Moved. Select another item or Move again."
+   if not model.v3():v2_place_armed=false
  build_sidebar()
  var repeating=not repeat_region.is_empty() and is_instance_valid(region_panel) and region_panel.restore_repeat(repeat_region)
  if not repeat_region.is_empty() and not repeating:set_paint_mode(0)
@@ -1171,7 +1335,7 @@ func geometry():
  var t=model.config.template.duplicate(true);t.erase("fairStarts")
  return [t,model.config.seats.map(func(s):return [int(s.team),s.get("start")])]
 func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or room_canceling or playtest_hash!=""
-func draft_locked():return setup_locked() or authoring_open()
+func draft_locked():return setup_locked() or authoring_open() or move_request!=0
 func change_config(c,_geometry=false):
  if draft_locked() or authoring_open():
   # A native signal can arrive during an async transition. Reject it and
@@ -1291,7 +1455,7 @@ func send_packet(op,kind,args,rev=-1):
  pending[id]={"kind":kind,"rev":rev,"at":Time.get_ticks_msec()}
  g.send(packet);return id
 func request_preview(candidate=null,importing=false,expected_hash=""):
- if in_room() or stopped:return
+ if in_room() or stopped or move_request:return
  if model.painting and not importing:preview_due=.2;return
  var raw=model.serialized() if candidate==null else candidate
  if (raw if raw is String else JSON.stringify(raw)).to_utf8_buffer().size()>Draft.MAX_BYTES:set_notice("Scenario exceeds 512 KiB. Undo or remove some edits.",WARN);return
@@ -1301,6 +1465,7 @@ func request_preview(candidate=null,importing=false,expected_hash=""):
  set_notice("Validating imported file…" if importing else "Checking generated terrain, resources and playable rules…",MUTED)
  refresh_controls()
 func validate_now():
+ if move_request:return
  map_canvas.finish_gesture();preview_due=-1.;request_preview()
 func good_hash(value):
  return value is String and value.length()==64 and value.to_lower()==value and value.is_valid_hex_number()
@@ -1337,6 +1502,7 @@ func receive(p):
  if not pending.has(id):return
  var req=pending[id];pending.erase(id)
  match req.kind:
+  "object_move":receive_relocation(p,req,id)
   "lint":
    receive_playability(p,req,id)
   "preview","import_preview":
@@ -1492,6 +1658,8 @@ func cancel_room_membership(id,req={},timed_out=false):
   set_notice("Room request timed out; canceling… Draft unchanged." if timed_out else "Canceling room request… Draft unchanged.",WARN)
  refresh_controls()
 func request_back():
+ if move_request:cancel_relocation_user();return
+ if relocation_active():clear_relocation(false)
  if authoring_open():return
  if room_canceling:set_notice("Waiting for room cancellation. Your draft stays here.",WARN);return
  if room_pending and not in_room() and membership_request(pending.get(room_pending,{})):
@@ -1507,15 +1675,17 @@ func close():
  # An ordinary unsaved-draft confirmation must not close a room that
  # became known or a cancellation that began while the dialog was open.
  if in_room() or room_canceling or room_pending and membership_request(pending.get(room_pending,{})):request_back();return
- stopped=true;g.close_scenario_editor()
+ clear_relocation(false);stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
+ if is_instance_valid(map_canvas):map_canvas.clear_relocation_visual_if_stale()
+ if relocation_active() and (not relocation_workspace() or not is_valid() or not move_selection.is_empty() and not relocation_token_current()):clear_relocation(false)
  refresh_status_notice()
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
  back.disabled=authoring_open()
- back.tooltip_text="Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
+ back.tooltip_text="Cancel pending object move. Draft remains unchanged." if move_request else "Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else current_preview_error() if not current_preview_error().is_empty() else notice
@@ -1535,7 +1705,7 @@ func refresh_controls():
  if is_instance_valid(undo_button):undo_button.disabled=model.past.is_empty() or draft_locked()
  if is_instance_valid(redo_button):redo_button.disabled=model.future.is_empty() or draft_locked()
  if is_instance_valid(asset_count_label):asset_count_label.text="Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS]
- refresh_brushes();refresh_object_panel();refresh_room_browser();refresh_region_panel();refresh_playability();refresh_navigation()
+ refresh_brushes();refresh_object_panel();refresh_v2_relocation();refresh_room_browser();refresh_region_panel();refresh_playability();refresh_navigation()
 func safe_name():
  var result=""
  for ch in str(model.config.name).to_lower():
@@ -1544,7 +1714,7 @@ func safe_name():
  return result.strip_edges().trim_suffix("-").left(48) if result.strip_edges().trim_suffix("-")!="" else "scenario"
 func write_file(path,replace_existing=true):
  save_warning=""
- if authoring_open() or region_busy():return false
+ if authoring_open() or region_busy() or move_request:return false
  if playtest_hash!="":return false
  if not is_valid():set_notice("Validate the current draft before saving.",WARN);return false
  var result=FileWriter.write_exact(path,validated.canonical,validated.hash,Draft.MAX_BYTES,replace_existing)
@@ -1578,7 +1748,7 @@ func choose_import_file(expected_hash="",code=""):
  dialog_import_hash=expected_hash;dialog_export_hash="";dialog_room_code=code
  file_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE;file_dialog.title="Import exact matching scenario JSON" if good_hash(expected_hash) else "Import scenario JSON";file_dialog.popup_centered_ratio(.75)
 func open_export(expected_hash=""):
- if authoring_open() or region_busy() or setup_locked() and not in_room() or in_room() and expected_hash=="":return
+ if authoring_open() or region_busy() or move_request or setup_locked() and not in_room() or in_room() and expected_hash=="":return
  if playtest_hash!="" or not is_valid():return
  if expected_hash!="" and not matches_locked_room(expected_hash):set_notice("The locked scenario digest changed. Export canceled.",WARN);return
  dialog_export_hash=expected_hash;dialog_import_hash="";dialog_room_code=""
@@ -1625,6 +1795,7 @@ func matches_playtest(packet):
 func park_for_playtest():
  # Keep the actual editor node and its bounded draft/history/preview in
  # memory. Main owns it outside the cleared game UI; no file/profile writes.
+ clear_relocation(false)
  clear_playtest_request()
  pending.clear()
  preview_due=-1.
@@ -1648,7 +1819,7 @@ func host_room():
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
 func room_request(action,args={}):
- if room_pending or stopped or room_canceling:return
+ if room_pending or stopped or room_canceling or move_request:return
  var raw={"action":action,"name":g.profile.name,"args":args.duplicate(true)}
  for k in args:raw[k]=args[k]
  room_pending=send_packet("scenario_room","room",raw,model.revision)
@@ -1770,6 +1941,9 @@ func build_rooms():
   room_code.text_changed.connect(func(value):typed_room_code=value;refresh_room_browser())
   refresh_room_browser()
 func key(e):
+ if model_preview_open():
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:object_panel.close_preview()
+  return
  if authoring_open():
   if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE and not confirmation.visible:
    if is_instance_valid(batch_panel) and not batch_panel.file_dialog.visible:batch_panel.closed.emit()
@@ -1781,6 +1955,7 @@ func key(e):
  if confirmation.visible or file_dialog.visible:return
  if not e is InputEventKey or not e.pressed or e.echo:return
  if e.keycode==KEY_ESCAPE:
+  if relocation_active():cancel_relocation_user();return
   if map_canvas.cancel_shape(true):return
   if region_active():
    if not region_pick_mode.is_empty():region_pick_mode="";map_canvas.finish_gesture();set_notice("Region selection canceled.",MUTED);map_canvas.queue_redraw()

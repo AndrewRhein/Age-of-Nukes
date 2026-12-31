@@ -13,6 +13,9 @@ signal erase_requested(layer:String,seat:int,color:int)
 signal cancel_requested
 signal recent_changed(keys:Array)
 signal refresh_requested
+signal relocation_select_requested
+signal relocation_move_requested
+signal catalog_item_chosen
 
 const ModelPreview=preload("res://scenario_model_preview.gd")
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
@@ -56,6 +59,7 @@ var count_spin:SpinBox
 var rotation_row:HBoxContainer
 var rotation_picker:OptionButton
 var place_button:Button
+var select_button:Button
 var erase_site:Button
 var erase_unit:Button
 var erase_berth:Button
@@ -154,6 +158,9 @@ func _ensure_ui():
    _refresh_details())
  rotation_row.hide()
  action_row=HBoxContainer.new();action_row.add_theme_constant_override("separation",4);frame.add_child(action_row)
+ select_button=_button(action_row,"Select",func():relocation_select_requested.emit())
+ select_button.toggle_mode=true;select_button.hide()
+ select_button.tooltip_text="Inspect an existing authored civilian site or worker on the map."
  place_button=_button(action_row,"Place on map",_place)
  place_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  cancel_button=_button(action_row,"Cancel",_cancel)
@@ -194,18 +201,37 @@ func dock_inspector(parent:Control):
 func set_preview_paused(value:bool):
  if is_instance_valid(catalog_preview):catalog_preview.set_modal_paused(value)
 
-func configure_preview(source,nation_keys:Array):
+func configure_preview(source,nation_keys:Array,host:Control=null):
+ if is_instance_valid(catalog_preview):catalog_preview.configure_host(host)
  if preview_source==source and preview_nations==nation_keys:return
  preview_source=source;preview_nations=nation_keys.duplicate()
  if is_instance_valid(catalog_preview):catalog_preview.clear_selection()
- if built and _v3():sync_catalog_preview(_selected())
+ if built and _v3():
+  var edit=context.get("relocate",{})
+  if not str(edit.get("mode","")).is_empty():sync_authored_preview(edit.get("model_preview",{}))
+  else:sync_catalog_preview(_selected())
+
+func preview_open()->bool:return is_instance_valid(catalog_preview) and catalog_preview.preview_open()
+func close_preview():
+ if is_instance_valid(catalog_preview):catalog_preview.close_expanded()
 
 func _fit_preview():
  if not is_instance_valid(catalog_preview) or not is_instance_valid(inspector_frame):return
  catalog_preview.custom_minimum_size.x=88. if inspector_frame.size.x<900. else 146.
 
+func clear_authored_preview():
+ if is_instance_valid(catalog_preview) and not catalog_preview.authored_identity.is_empty():catalog_preview.clear_selection()
+
+func sync_authored_preview(payload:Dictionary):
+ if not is_instance_valid(catalog_preview):return
+ if payload.is_empty() or _locked() or not is_instance_valid(preview_source) or not preview_source.has_method("native_model") or not preview_source.has_method("model_for"):
+  catalog_preview.clear_selection();return
+ var icon=context.get("icons",{}).get(payload.icon_key)
+ catalog_preview.show_authored_selection(preview_source,str(payload.role),int(payload.civ),int(payload.color),icon if icon is Texture2D else null,str(payload.title),payload.identity)
+
 func sync_catalog_preview(row:Dictionary):
  if not is_instance_valid(catalog_preview):return
+ if not catalog_preview.authored_identity.is_empty():catalog_preview.clear_selection()
  if row.is_empty() or not _scope_ready() or _locked() or show_limits or not is_instance_valid(preview_source) or not preview_source.has_method("native_model") or not preview_source.has_method("model_for"):
   catalog_preview.clear_selection();return
  var civ=preview_nations.find(seats[selected_owner].civ)
@@ -339,6 +365,7 @@ func _select_item(index:int):
   selected_count=int(row.squadSize) if row.layer=="unit" and row.requiresGroup else 1
   selected_turn=0
  show_limits=false
+ if not _locked() and not str(context.get("relocate",{}).get("mode","")).is_empty():catalog_item_chosen.emit()
  _refresh_details()
 
 func _activate_item(index:int):
@@ -349,6 +376,30 @@ func _activate_item(index:int):
 
 func _refresh_details():
  if not built or not _v3():return
+ var edit=context.get("relocate",{})
+ var edit_mode=str(edit.get("mode",""))
+ select_button.visible=context.has("relocate")
+ select_button.disabled=not bool(edit.get("can_select",false))
+ select_button.set_pressed_no_signal(not edit_mode.is_empty())
+ if not edit_mode.is_empty():
+  var valid=_valid_owner() and not _locked()
+  refresh_button.disabled=not valid
+  erase_site.disabled=not valid;erase_unit.disabled=not valid;erase_berth.disabled=not valid or not _v4()
+  cancel_button.disabled=false
+  place_button.text="Checking…" if edit_mode=="pending" else "Pick destination" if edit_mode=="target" else "Move selected"
+  place_button.disabled=not bool(edit.get("can_move",false))
+  place_button.tooltip_text="Move this exact authored item without changing its owner."
+  count_row.hide()
+  rotation_row.visible=bool(edit.get("has_object",false))
+  rotation_picker.disabled=true;rotation_picker.tooltip_text=str(edit.get("rotate_reason","This authored item has no supported saved scenario rotation."))
+  updating=true;rotation_picker.select(0);updating=false
+  details.text=str(edit.get("details","Click an authored civilian site or worker on the map."))
+  mode_label.text=str(edit.get("notice","Select an authored map object."));mode_label.tooltip_text=mode_label.text
+  detail_scroll.scroll_vertical=0
+  sync_authored_preview(edit.get("model_preview",{}))
+  return
+ place_button.tooltip_text=""
+ rotation_picker.tooltip_text="Quarter turns of this authored object's existing map footprint; the editor validates the chosen location."
  var row=_selected()
  var active=context.get("active",{})
  var has_active=active is Dictionary and not active.is_empty()
@@ -416,6 +467,10 @@ func _refresh_details():
  sync_catalog_preview(row)
 
 func _place():
+ var edit=context.get("relocate",{})
+ if not str(edit.get("mode","")).is_empty():
+  if bool(edit.get("can_move",false)):relocation_move_requested.emit()
+  return
  if not _v3() or _locked() or not _scope_ready():return
  var row=_selected()
  if row.is_empty() or not row.available:return
@@ -438,7 +493,7 @@ func _erase(layer:String):
   erase_requested.emit(layer,selected_owner,int(seats[selected_owner].color))
 
 func _cancel():
- if _v3() and context.get("active") is Dictionary and not context.active.is_empty():cancel_requested.emit()
+ if _v3() and (not str(context.get("relocate",{}).get("mode","")).is_empty() or context.get("active") is Dictionary and not context.active.is_empty()):cancel_requested.emit()
 
 
 func _facility_summary(row:Dictionary)->Dictionary:
