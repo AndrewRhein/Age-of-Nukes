@@ -121,6 +121,7 @@ node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/scenario_data_test.mjs
+90 node tools/scenario_editor_world_data_test.mjs | ^Pass:
 90 node tools/authored_setup_codec_test.mjs | ^Pass: | no errors
 node tools/scenario_local_bridge_test.mjs
 node tools/scenario_multiplayer_qa.mjs | real time
@@ -363,6 +364,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_append_seats_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_repeat_region_test.gd | ^Pass: | no errors
+480 godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
