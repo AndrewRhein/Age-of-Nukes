@@ -214,7 +214,7 @@ func _ready():
  import_button=make_button(self,"Import JSON",open_import);import_button.tooltip_text="Choose a portable scenario JSON file; validate before replacing the current draft."
  export_button=make_button(self,"Export JSON",open_export);export_button.tooltip_text="Choose where to save the exact validated portable JSON."
  validate_button=make_button(self,"Validate",validate_now,true);validate_button.tooltip_text="Ask the match service for authoritative terrain and scenario validation."
- play_button=make_button(self,"Playtest",playtest.bind(false),true);play_button.tooltip_text="Play the exact validated scenario locally as the selected human seat."
+ play_button=make_button(self,"Playtest",playtest.bind(false),true);play_button.tooltip_text="Play the exact validated scenario locally as any selected seat, including one designated AI. Multiplayer seat roles stay unchanged."
  watch_button=make_button(self,"Watch test",playtest.bind(true));watch_button.tooltip_text="Watch all seats as computer players using the exact validated scenario."
  host_button=make_button(self,"Host scenario",host_room,true);host_button.tooltip_text="Create an online scenario room using the exact validated file. At least two human seats are required."
  footer=[save_button,library_button,import_button,export_button,validate_button,play_button,watch_button,host_button]
@@ -397,6 +397,7 @@ func build_sidebar():
    player_panel.selection_changed.connect(func(i,color):if not start_placing.is_empty() and start_placing!=[i,color]:cancel_start())
    subsection("Local playtest seat")
    play_seat_picker=OptionButton.new();play_seat_picker.fit_to_longest_item=false;play_seat_picker.custom_minimum_size.y=31;sidebar_items.add_child(play_seat_picker)
+   play_seat_picker.tooltip_text="Local testing can use any seat; AI/Human settings designate online roles. Watch runs every seat as AI."
    play_seat_picker.item_selected.connect(func(i):play_seat=play_seat_picker.get_item_id(i))
    refresh_play_seats()
    body("At least two human seats are required for an online scenario room. "+("Select Place on map to author a start; existing terrain/spacing and opening constraints are verified." if model.v2() else "Starts are generated, not placed manually in v1."))
