@@ -1,10 +1,12 @@
-// Isolated fake-relay V6 appearance QA. No public room token is allocated.
+// Isolated fake-relay V6 appearance QA using the exact production room identity.
 import assert from 'node:assert/strict'
 import {isDeepStrictEqual} from 'node:util'
 import {resolve,join} from 'node:path'
 import {existsSync,writeFileSync} from 'node:fs'
 import {deserialize,serialize} from 'node:v8'
 import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
+import {roomToken} from '../engine/lobby.mjs'
+import {mark as civMark} from '../engine/civs.mjs'
 const fixture=()=>({...scenarioV5RegionFixture(),version:6,surfaces:[[25,25,4,'grass'],[25,26,4,'dead_grass'],[25,27,4,'desert'],[25,28,4,'snow']]})
 export async function registerV6Cases(h){
  const {runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no}=h
@@ -28,6 +30,7 @@ export async function registerV6Cases(h){
    assert.deepEqual(preview.authoredRegions,s.triggers.regions)
    const changed=structuredClone(s);changed.surfaces[0][3]='snow'
    const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010127',civMark)+' '),'actual production V6 room token')
    await importFile(p.guest,changed)
    const joins=p.relay.count('join')
    no(await p.guest.room('join',{code}),/import|identical/i,'changed surface hash must fail closed')
@@ -89,6 +92,7 @@ export async function registerV6Cases(h){
    s.seats.forEach((seat,i)=>seat.color=i)
    const expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual V6 multi-seat preview')
    await prepareMatch(p,expected.canonical)
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010127',civMark)+' '),'actual production V6 room token')
    const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,100)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
    for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,6);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.surfaceMask,preview.surfaceMask);assert.equal(init.terrain,preview.preview)}
@@ -101,10 +105,14 @@ export async function registerV6Cases(h){
   const p=await pair({guestBackend:resolve(old)})
   try{
    const s=fixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010127',civMark)+' '),'actual production V6 room token')
+   const joins=p.relay.count('join')
    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V6')
    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
    no(await p.guest.room('join',{code}),/version|scenario/i,'old bridge refuses V6 room')
-   assert.equal(p.relay.scene().members.length,1)
+   assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)
+   assert(!p.guest.messages.some(v=>v.init||v.units),'old bridge must not receive a World')
+   console.log('Pass: exact previous bridge rejects production V6 import/list/join before relay membership or World')
   }finally{await dispose(p)}
  })
 }

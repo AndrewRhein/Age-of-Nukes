@@ -13,8 +13,10 @@ var v5_export_path=""
 const SurfaceGround=preload("res://terrain.gd")
 func import_workbench(g,e,d):
  if int(d.version)<6:return await native_import(g,e,d)
+ var before=g.sent.size()
  e.import_text(JSON.stringify(d));var reply=await packet(g,e.import_pending)
- check(reply.get("ok",false) and e.is_valid() and e.host_button.disabled,"Actual V6 local import/public host guard")
+ check(reply.get("ok",false) and e.is_valid() and e.host_button.disabled==(e.human_count()<2 or e.draft_locked() or e.region_busy()),"Actual V6 local import and validated Host availability")
+ check(not g.sent.slice(before).any(func(q):return q.op=="scenario_room" and q.get("action","") in ["create","join"]),"V6 import never sends room membership")
  return reply
 
 func open_workbench(e):

@@ -7,7 +7,9 @@ import {createInterface} from 'node:readline'
 import {scenarioTemplate} from '../engine/scenario_templates.mjs'
 import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 const server=createServer().listen(0,'127.0.0.1');await once(server,'listening')
-const child=spawn(process.execPath,['engine/bridge.mjs',String(server.address().port),'v5-region-local'],{stdio:'inherit'})
+// This local-only fixture cannot reach a public relay even after V6 opens.
+const deny="globalThis.fetch=async()=>{throw Error('Remote fetch forbidden by local V6 QA')}"
+const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(deny),'engine/bridge.mjs',String(server.address().port),'v5-region-local'],{stdio:'inherit',env:{...process.env,AON_SCENARIO_V6_QA:'1',AON_SCENARIO_V6_QA_RELAY:'https://example.invalid/'}})
 const timer=setTimeout(()=>child.kill(),60000)
 try{
  const [socket]=await once(server,'connection'),it=createInterface({input:socket})[Symbol.asyncIterator]()
@@ -45,7 +47,9 @@ try{
  assert(!JSON.stringify(followed.scenarioObjectives).includes('Private arrival'))
  const blocked=await request('scenario_preview',{scenario:s});assert(!blocked.ok&&/Leave/.test(blocked.error))
  send({op:'reset'})
- const denied=await request('scenario_room',{action:'create',scenario:s});assert(!denied.ok&&/not yet enabled/.test(denied.error))
+ const solo=structuredClone(s);solo.seats[1].bot=true
+ const denied=await request('scenario_room',{action:'create',scenario:solo});assert(!denied.ok&&/at least two designated human seats/i.test(denied.error))
+ const invalidRelay=await request('scenario_room',{action:'create',scenario:s});assert(!invalidRelay.ok&&/Invalid isolated scenario QA relay/.test(invalidRelay.error))
  const legacy=await request('scenario_preview',{scenario:scenarioTemplate('community-prosperity').canonical});assert(legacy.ok&&!Object.hasOwn(legacy,'authoredRegions')&&!Object.hasOwn(legacy,'surfaceMask'))
  console.log('Pass actual TCP V6 appearance context validation, exact canonical preview/transactions/regions, local selected seat hold3/dependent phase5, no live hidden region stats, Watch follow privacy and unchanged V2 preview')
  socket.end()

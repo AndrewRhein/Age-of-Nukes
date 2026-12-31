@@ -77,7 +77,13 @@ func run():
  reply_packet=await validate(g,e)
  check(reply_packet.n==448 and c.is_rendered(),"Actual Colossal V6 preview")
  await button_click(e.tabs[1]);await process_frame;await choose(e.player_panel.human_picker,1);reply_packet=await validate(g,e)
- var before_host=g.sent.size();e.host_room();e.join_code("TEST");check(e.host_button.disabled and "not enabled" in e.host_button.tooltip_text and g.sent.size()==before_host,"Draft V6 native public host/join unavailable, no packets")
+ check(not e.host_button.disabled and "exact validated file" in e.host_button.tooltip_text,"Validated two-human V6 Host available")
+ # Local-render fixture has no relay: exercise invalid/stale no-send only.
+ e.model.painting=true;e.refresh_controls()
+ var before_host=g.sent.size();e.host_room();e.join_code("TEST")
+ check(e.host_button.disabled and g.sent.size()==before_host,"Unvalidated V6 Host/Join send no packets")
+ e.model.painting=false;e.refresh_controls()
+ check(e.is_valid() and not e.host_button.disabled,"Validated V6 Host restored without sending")
  await button_click(e.tabs[0]);await process_frame
  e.grid_button.button_pressed=false;e.mask_button.button_pressed=false
  c.world_view.scale=1.25;await locate(e,Vector2i(55,55))

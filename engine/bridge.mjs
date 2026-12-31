@@ -97,20 +97,20 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2027010110'
+const protocol='AoN2027010120'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2027010112'
-const scenarioProtocolV2='AoN2027010113'
-const scenarioProtocolV3='AoN2027010114'
-const scenarioProtocolV4='AoN2027010115'
-const scenarioProtocolV5='AoN2027010116'
-// V6 has no allocated public release identity yet. This draft-only token
-// is reserved exclusively for isolated local fake-relay QA, never enabled
-// in an ordinary game launch. Release integration must allocate a real one.
+const scenarioProtocol='AoN2027010122'
+const scenarioProtocolV2='AoN2027010123'
+const scenarioProtocolV3='AoN2027010124'
+const scenarioProtocolV4='AoN2027010125'
+const scenarioProtocolV5='AoN2027010126'
+const scenarioProtocolV6='AoN2027010127'
+// QA changes transport only, never the production room identity.
+// A requested but malformed loopback override must never fall back to the public relay.
+const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
 const scenarioV6Relay=process.env.AON_SCENARIO_V6_QA_RELAY||''
-const scenarioV6QA=process.env.AON_SCENARIO_V6_QA==='1'&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV6Relay)&&Number(scenarioV6Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioProtocolV6QA='AoN0000000006'
-const scenarioBuild=version=>version===VERSION6?(scenarioV6QA?scenarioProtocolV6QA:null):version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
+const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV6Relay)&&Number(scenarioV6Relay.match(/:(\d+)\/$/)?.[1])<=65535
+const scenarioBuild=version=>version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -577,6 +577,7 @@ function snapshot(){
  report(news,units)
 }
 async function api(op,extra={},timeout=8000){
+ if(scenarioV6QARequested&&!scenarioV6QA)throw Error('Invalid isolated scenario QA relay.')
  const r=await fetch(scenarioV6QA?scenarioV6Relay:'https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{...scenarioV6QA?{redirect:'error'}:{},method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error){const e=Error(v.error);e.relayRejected=true;throw e}return v
@@ -705,7 +706,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
 const scenarioTitleOf=r=>{
- for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,...scenarioV6QA?[VERSION6]:[]]){
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6]){
   const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
   if(title)return {...title,version,protocol}
  }
@@ -794,7 +795,6 @@ async function handleScenarioRoom(m){
    if(room?.code)throw Error('Leave the current lobby before hosting another scenario.')
    const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
    if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
-   if(s.version===VERSION6&&!scenarioV6QA)throw Error('V6 shared scenario rooms are not yet enabled in this draft build. Local Playtest and export remain available.')
    const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
    const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
    for(const cap of caps){
@@ -848,7 +848,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||(/!scenario-v[12345]/.test(args.msg)||scenarioV6QA&&/!scenario-v6/.test(args.msg))))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[123456]/.test(args.msg)))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')
