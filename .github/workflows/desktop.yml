@@ -1,99 +1,242 @@
-name: Windows game update
+name: Exact production V6 local fake peer and native activation proof
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: ['dot/qa-jan01-editor-v6-production-candidate']
 permissions:
   contents: read
-
 jobs:
-  package:
+  production_peer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 25
+    env:
+      CIVS: none
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 84aedd3583fc56b357f71b34649a8d99744885a8
           persist-credentials: false
-      - name: Install pinned build tools
-        shell: bash
+          fetch-depth: 2
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source ancestry, token and immutable source guards
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
-          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
-          tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+          test "$(git rev-parse HEAD)" = '84aedd3583fc56b357f71b34649a8d99744885a8'
+          test "$(git rev-parse HEAD^{tree})" = '609d3f52c4dc832ce4280be19bf0aab571ae9c7e'
+          test "$(git rev-parse HEAD^)" = '72b8cfc608c83d5965ebc7ef3c7bb28b04109822'
+          test "$(git rev-parse HEAD^1^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 23
+          git diff --exit-code HEAD^ HEAD -- tools/desktop.sh engine/civs.mjs engine/doctrine.mjs data/ ROSTER.md CIV_ECONOMY_BALANCE.md
+          test "$(node --version)" = 'v22.17.0'
+          test "$(git hash-object 'engine/bridge.mjs')" = '82ed3a5ae8968150e51a1f5ee77fb8631c4d1e1b'
+          test "$(git hash-object 'scenario_editor.gd')" = 'e46c210267906bf40664364939cfc79877c04f24'
+          test "$(git hash-object 'tools/scenario_v6_local_bridge_test.mjs')" = '10550973ab954a0519bfd015f4d88724a3923e67'
+          test "$(git hash-object 'tools/scenario_v6_surface_native_tcp_qa.gd')" = '9a64da74de4fed814005e70f22307fa6cb3a3b50'
+          test "$(git hash-object 'tools/scenario_trigger_workbench_native_tcp_qa.gd')" = '4fb312f0fe62b0c3ca3f30ec5335eb25587f340b'
+          test "$(git hash-object 'tools/scenario_native_tcp_qa.gd')" = '6544139176437d2b8ecd2a1842d3ee6a61a40405'
+          test "$(git hash-object 'tools/scenario_native_room_tcp_qa.gd')" = 'e1f8ca495d2a04ff1d2abe98b0a8db15e584ef99'
+          test "$(git hash-object 'tools/scenario_multiplayer_qa.mjs')" = 'ef3c8e87a5f7264cee25b61877e77fa0f705b1f6'
+          test "$(git hash-object 'tools/scenario_v6_peer_cases.mjs')" = '6b697c025132c91fd68e42f6dd6995e015811149'
+          test "$(git hash-object 'tools/scenario_v6_peer_gate.mjs')" = '23015185a38596ac25c3b04a1f8b66cd54075b25'
+          test "$(git hash-object 'tools/scenario_data_test.mjs')" = '14a60f7c13cea072b8bdc7ce3e7624b90c8f0c19'
+          test "$(git hash-object 'SCENARIO_FORMAT_V2.md')" = 'acb7599a9b184cb3abd380a69ab61d517f24caea'
+          test "$(git hash-object 'SCENARIO_FORMAT_V3.md')" = '40edab05978e9219efcad3209f0fe6852c581e5a'
+          test "$(git hash-object 'SCENARIO_FORMAT_V4.md')" = '36ae115f860723cbee4da5d118e55b495c3851da'
+          test "$(git hash-object 'SCENARIO_FORMAT_V5.md')" = 'b56bc4e45cada76af91ba5e2874132b95718a9dc'
+          test "$(git hash-object 'SCENARIO_MULTIPLAYER_QA.md')" = 'fe960b0787df2f44055e67e60e00d03c2b880419'
+          test "$(git hash-object 'docs/match-options.md')" = '6d3f8faa24946422df90ac628382c445f997328d'
+          test "$(git hash-object 'tools/match_options_peer_test.mjs')" = '19d6d732f9cf1da346fa1d238afa9d2ccf6ebdcb'
+          test "$(git hash-object 'tools/match_options_test.mjs')" = '2cc23a4e59791081f14abe67b152cff626b21095'
+          test "$(git hash-object 'tools/shared_rules_peer_test.mjs')" = '87029d27134c13f13706cad3ebd0c290d2b702fd'
+          test "$(git hash-object 'tools/shared_rules_test.mjs')" = '586fbc70e85759f0ed63203bb55b1c0ae208e361'
+          test "$(git hash-object 'SCENARIO_FORMAT_V6.md')" = '7718cf277652ad9d020f972089a61e56d7e6701f'
+          test "$(git hash-object 'README.md')" = '9422ad994aa2a6f225cfd9467ce7d4d5b4938cc3'
+          if git grep -n -I 'AoN0000000006' HEAD; then echo 'Provisional identity survived'; exit 1; fi
+          git grep -n -I -E 'AoN202701012[0234567]' HEAD
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          ref: 3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          path: previous/PC231
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - name: Actual production V6 2/4/12 authored peer/rejoin and old-client rejection
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          test "$(git -C previous/PC231 rev-parse HEAD)" = '3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84'
+          node tools/scenario_v6_surface_test.mjs
+          node tools/scenario_v6_local_bridge_test.mjs
+          node tools/scenario_v6_peer_gate.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_CASE=v6-surface-old-client AON_SCENARIO_V5_BACKEND="$GITHUB_WORKSPACE/previous/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=1 AON_SCENARIO_CASE=v6-surface-4-seats timeout 180s node tools/scenario_multiplayer_qa.mjs
+  previous_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 84aedd3583fc56b357f71b34649a8d99744885a8
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source ancestry, token and immutable source guards
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '84aedd3583fc56b357f71b34649a8d99744885a8'
+          test "$(git rev-parse HEAD^{tree})" = '609d3f52c4dc832ce4280be19bf0aab571ae9c7e'
+          test "$(git rev-parse HEAD^)" = '72b8cfc608c83d5965ebc7ef3c7bb28b04109822'
+          test "$(git rev-parse HEAD^1^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 23
+          git diff --exit-code HEAD^ HEAD -- tools/desktop.sh engine/civs.mjs engine/doctrine.mjs data/ ROSTER.md CIV_ECONOMY_BALANCE.md
+          test "$(node --version)" = 'v22.17.0'
+          test "$(git hash-object 'engine/bridge.mjs')" = '82ed3a5ae8968150e51a1f5ee77fb8631c4d1e1b'
+          test "$(git hash-object 'scenario_editor.gd')" = 'e46c210267906bf40664364939cfc79877c04f24'
+          test "$(git hash-object 'tools/scenario_v6_local_bridge_test.mjs')" = '10550973ab954a0519bfd015f4d88724a3923e67'
+          test "$(git hash-object 'tools/scenario_v6_surface_native_tcp_qa.gd')" = '9a64da74de4fed814005e70f22307fa6cb3a3b50'
+          test "$(git hash-object 'tools/scenario_trigger_workbench_native_tcp_qa.gd')" = '4fb312f0fe62b0c3ca3f30ec5335eb25587f340b'
+          test "$(git hash-object 'tools/scenario_native_tcp_qa.gd')" = '6544139176437d2b8ecd2a1842d3ee6a61a40405'
+          test "$(git hash-object 'tools/scenario_native_room_tcp_qa.gd')" = 'e1f8ca495d2a04ff1d2abe98b0a8db15e584ef99'
+          test "$(git hash-object 'tools/scenario_multiplayer_qa.mjs')" = 'ef3c8e87a5f7264cee25b61877e77fa0f705b1f6'
+          test "$(git hash-object 'tools/scenario_v6_peer_cases.mjs')" = '6b697c025132c91fd68e42f6dd6995e015811149'
+          test "$(git hash-object 'tools/scenario_v6_peer_gate.mjs')" = '23015185a38596ac25c3b04a1f8b66cd54075b25'
+          test "$(git hash-object 'tools/scenario_data_test.mjs')" = '14a60f7c13cea072b8bdc7ce3e7624b90c8f0c19'
+          test "$(git hash-object 'SCENARIO_FORMAT_V2.md')" = 'acb7599a9b184cb3abd380a69ab61d517f24caea'
+          test "$(git hash-object 'SCENARIO_FORMAT_V3.md')" = '40edab05978e9219efcad3209f0fe6852c581e5a'
+          test "$(git hash-object 'SCENARIO_FORMAT_V4.md')" = '36ae115f860723cbee4da5d118e55b495c3851da'
+          test "$(git hash-object 'SCENARIO_FORMAT_V5.md')" = 'b56bc4e45cada76af91ba5e2874132b95718a9dc'
+          test "$(git hash-object 'SCENARIO_MULTIPLAYER_QA.md')" = 'fe960b0787df2f44055e67e60e00d03c2b880419'
+          test "$(git hash-object 'docs/match-options.md')" = '6d3f8faa24946422df90ac628382c445f997328d'
+          test "$(git hash-object 'tools/match_options_peer_test.mjs')" = '19d6d732f9cf1da346fa1d238afa9d2ccf6ebdcb'
+          test "$(git hash-object 'tools/match_options_test.mjs')" = '2cc23a4e59791081f14abe67b152cff626b21095'
+          test "$(git hash-object 'tools/shared_rules_peer_test.mjs')" = '87029d27134c13f13706cad3ebd0c290d2b702fd'
+          test "$(git hash-object 'tools/shared_rules_test.mjs')" = '586fbc70e85759f0ed63203bb55b1c0ae208e361'
+          test "$(git hash-object 'SCENARIO_FORMAT_V6.md')" = '7718cf277652ad9d020f972089a61e56d7e6701f'
+          test "$(git hash-object 'README.md')" = '9422ad994aa2a6f225cfd9467ce7d4d5b4938cc3'
+          if git grep -n -I 'AoN0000000006' HEAD; then echo 'Provisional identity survived'; exit 1; fi
+          git grep -n -I -E 'AoN202701012[0234567]' HEAD
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84
+          path: previous/PC231
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6ef540a88d2d1b908057daf25d4deb8527355222
+          path: previous/calibration
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 076d1c496f8982141b6301084449fa6b3fb798bd
+          path: previous/PC212
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: previous/PC207
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - name: Current codec and actual four prior builds reject each other on local fake
+        run: |
+          set -euo pipefail
+          test "$(git -C previous/PC231 rev-parse HEAD)" = '3dabdfe4a8b6e0adfaa7ac96313c1cf792edba84'
+          test "$(git -C previous/calibration rev-parse HEAD)" = '6ef540a88d2d1b908057daf25d4deb8527355222'
+          test "$(git -C previous/PC212 rev-parse HEAD)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git -C previous/PC207 rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          node tools/scenario_data_test.mjs
+          node tools/match_options_test.mjs
+          node tools/shared_rules_test.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/previous/PC231" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/previous/calibration" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/previous/PC212" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/previous/PC207" timeout 180s node tools/scenario_multiplayer_qa.mjs
+  native_rooms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 84aedd3583fc56b357f71b34649a8d99744885a8
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source ancestry, token and immutable source guards
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '84aedd3583fc56b357f71b34649a8d99744885a8'
+          test "$(git rev-parse HEAD^{tree})" = '609d3f52c4dc832ce4280be19bf0aab571ae9c7e'
+          test "$(git rev-parse HEAD^)" = '72b8cfc608c83d5965ebc7ef3c7bb28b04109822'
+          test "$(git rev-parse HEAD^1^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 23
+          git diff --exit-code HEAD^ HEAD -- tools/desktop.sh engine/civs.mjs engine/doctrine.mjs data/ ROSTER.md CIV_ECONOMY_BALANCE.md
+          test "$(node --version)" = 'v22.17.0'
+          test "$(git hash-object 'engine/bridge.mjs')" = '82ed3a5ae8968150e51a1f5ee77fb8631c4d1e1b'
+          test "$(git hash-object 'scenario_editor.gd')" = 'e46c210267906bf40664364939cfc79877c04f24'
+          test "$(git hash-object 'tools/scenario_v6_local_bridge_test.mjs')" = '10550973ab954a0519bfd015f4d88724a3923e67'
+          test "$(git hash-object 'tools/scenario_v6_surface_native_tcp_qa.gd')" = '9a64da74de4fed814005e70f22307fa6cb3a3b50'
+          test "$(git hash-object 'tools/scenario_trigger_workbench_native_tcp_qa.gd')" = '4fb312f0fe62b0c3ca3f30ec5335eb25587f340b'
+          test "$(git hash-object 'tools/scenario_native_tcp_qa.gd')" = '6544139176437d2b8ecd2a1842d3ee6a61a40405'
+          test "$(git hash-object 'tools/scenario_native_room_tcp_qa.gd')" = 'e1f8ca495d2a04ff1d2abe98b0a8db15e584ef99'
+          test "$(git hash-object 'tools/scenario_multiplayer_qa.mjs')" = 'ef3c8e87a5f7264cee25b61877e77fa0f705b1f6'
+          test "$(git hash-object 'tools/scenario_v6_peer_cases.mjs')" = '6b697c025132c91fd68e42f6dd6995e015811149'
+          test "$(git hash-object 'tools/scenario_v6_peer_gate.mjs')" = '23015185a38596ac25c3b04a1f8b66cd54075b25'
+          test "$(git hash-object 'tools/scenario_data_test.mjs')" = '14a60f7c13cea072b8bdc7ce3e7624b90c8f0c19'
+          test "$(git hash-object 'SCENARIO_FORMAT_V2.md')" = 'acb7599a9b184cb3abd380a69ab61d517f24caea'
+          test "$(git hash-object 'SCENARIO_FORMAT_V3.md')" = '40edab05978e9219efcad3209f0fe6852c581e5a'
+          test "$(git hash-object 'SCENARIO_FORMAT_V4.md')" = '36ae115f860723cbee4da5d118e55b495c3851da'
+          test "$(git hash-object 'SCENARIO_FORMAT_V5.md')" = 'b56bc4e45cada76af91ba5e2874132b95718a9dc'
+          test "$(git hash-object 'SCENARIO_MULTIPLAYER_QA.md')" = 'fe960b0787df2f44055e67e60e00d03c2b880419'
+          test "$(git hash-object 'docs/match-options.md')" = '6d3f8faa24946422df90ac628382c445f997328d'
+          test "$(git hash-object 'tools/match_options_peer_test.mjs')" = '19d6d732f9cf1da346fa1d238afa9d2ccf6ebdcb'
+          test "$(git hash-object 'tools/match_options_test.mjs')" = '2cc23a4e59791081f14abe67b152cff626b21095'
+          test "$(git hash-object 'tools/shared_rules_peer_test.mjs')" = '87029d27134c13f13706cad3ebd0c290d2b702fd'
+          test "$(git hash-object 'tools/shared_rules_test.mjs')" = '586fbc70e85759f0ed63203bb55b1c0ae208e361'
+          test "$(git hash-object 'SCENARIO_FORMAT_V6.md')" = '7718cf277652ad9d020f972089a61e56d7e6701f'
+          test "$(git hash-object 'README.md')" = '9422ad994aa2a6f225cfd9467ce7d4d5b4938cc3'
+          if git grep -n -I 'AoN0000000006' HEAD; then echo 'Provisional identity survived'; exit 1; fi
+          git grep -n -I -E 'AoN202701012[0234567]' HEAD
+      - name: Install pinned Godot and import tracked native runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Real native V1 and V6 local fake Host/Join/Ready/start and existing cancellation
+        run: |
+          set -euo pipefail
+          godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd 2>&1 | tee /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/scenario_room_cancel_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/scenario_v6_surface_editor_test.gd 2>&1 | tee -a /tmp/native.log
+          godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
