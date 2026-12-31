@@ -502,6 +502,11 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
   vis.update(u,0.,time)
   rig=vis.objs.get(id)
   if rig==null:return false
+ if rig.has("dropping") and not vis.Arrivals.active(u) and (b==null or not vis.Arrivals.active(b)):
+  vis.Arrivals.clear(rig)
+  rig.body.position.y=0.
+  rig.erase("dropping")
+  adopt(rig,u,vis.unit_defs[u[1]])
  var p=rig.get("place")
  if p==null:return false
  if p.kind==OTHER:return false

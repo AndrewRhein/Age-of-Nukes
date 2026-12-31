@@ -37,7 +37,8 @@ for(let n=2;n<=12;n++){
 }
 for(const n of [2,4,12]){
  const players=Array.from({length:n},(_,i)=>({name:'Seat '+i,civ:i%4,bot:i>1})),base={players,map:0,size:0,seed,mode:0,peace:true,code:'ROOM'}
- const legacy=new World(base),plain=ids(legacy.players),random=players.map(()=>-1),same=new World({...base,...room,openingHeroChoices:random})
+ const dealt=players.map(()=>({}));dealHeroes(dealt,seed,rng,{...base,...room})
+ const plain=ids(dealt),random=players.map(()=>-1),same=new World({...base,...room,openingHeroChoices:random})
  assert.deepEqual(ids(same.players),plain);assert(!heroChoiceRoom(same.room),'Online opening never enables local replacement')
  const choices=random.slice();choices[0]=plain[1];choices[1]=plain[1]
  const chosen=new World({...base,...room,openingHeroChoices:choices})

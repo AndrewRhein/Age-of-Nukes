@@ -1,9 +1,10 @@
+import {authorized,riotStep,suppressed,statusTick} from './operations.mjs'
 import * as recruitment from './recruitment.mjs'
-import {canSubmitEra} from './government_centers.mjs'
+import {canSubmitEra,completedGovernment} from './government_centers.mjs'
 import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
-import {dealHeroes,openingHero,replacementHero,completedHeroIdentity} from './heroes.mjs'
+import {dealHeroes,openingHero,localHeroRecruitment,replacementHero,completedHeroIdentity} from './heroes.mjs'
 import {heroMeleeTarget,attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -231,7 +232,7 @@ export class World{
  if(room.city&&!room.code&&!room.conquest)this.city();
  if((!room.code||room.seats)&&!room.stress)this.options(room)
  if(!room.stress){
-  dealHeroes(this.players,room.seed,rng)
+  dealHeroes(this.players,room.seed,rng,room)
   openingHero(this.players,room)
   if(!minimal)for(const p of this.players){
    if(!this.spawn(p.hq,'president'))throw Error('No opening hero exit for seat '+p.id)
@@ -610,9 +611,20 @@ export class World{
  }
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
- orders(a){let p=this.players[a.i];if(a.build||!a.b)return [];let list=spec(p,a.k).train.slice();if(canSubmitEra(this,p,a)&&p.era<2)list.push(p.era?'avi':'ind');if(invoker.canTrain(this,p,a))list.push('invoker');if(a.k==='townCenter'&&a.hp>0&&!a.plan&&!this.room.scenario&&invoker.localInvoker(this,p))list.push('prophet');return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))}
+ orders(a){
+  let p=this.players[a.i];if(a.build||!a.b)return []
+  let list=spec(p,a.k).train.slice()
+  if(canSubmitEra(this,p,a)&&p.era<2)list.push(p.era?'avi':'ind')
+  if(invoker.canTrain(this,p,a))list.push('invoker')
+  // Preserve the literal roster facility/IDs and standard paid queue. These
+  // additional offers are only for a completed civic center of the eligible
+  // local human. The ordinary global hero limit still counts every queue.
+  if(completedGovernment(a,p.id)&&!this.room.scenario&&invoker.localInvoker(this,p)&&!list.includes('prophet'))list.push('prophet')
+  if(a.k==='townCenter'&&localHeroRecruitment(this,p,a)&&!list.includes('president'))list.push('president')
+  return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))
+ }
  newSquad(){return this.squads=(this.squads||0)+1}
- selection(i,c){return selectCommand(this,i,c)}
+ selection(i,c){const units=selectCommand(this,i,c);return units.some(u=>u.riot)?units.filter(u=>!u.riot):units}
  // A blocked squad stays paid and queued at 100%. Commit all members
  // before issuing a single rally order, including for AI producers.
  muster(a,k){
@@ -964,6 +976,14 @@ export class World{
  if(kind==='powerbook')return influence.act(this,p,k)
  if(kind==='assignIdle')return assignIdle(this,p,units,k,c.target)
  if(!a)return;
+ if(kind==='go'&&tar?.riot&&tar.i===i&&tar.hp>0){
+  if(!c.attack)return this.note(i,'Use Attack on a rioter to authorize fire against this mob.')
+  const guards=units.filter(u=>types[u.k].damage&&!types[u.k].only&&!u.build)
+  if(!guards.length)return
+  for(const v of this.active)if(v.i===i&&v.riot?.id===tar.riot.id)v.riot.open=true
+  for(const u of guards)if(!u.b){this.clearRoute(u);this.order(u,tar.x,tar.y,tar)}
+  return
+ }
  if(kind==='build'||kind==='buildPlot'){const retired=liveConstructionReason(k);if(retired)return this.note(i,retired)}
  if(kind==='up'&&abilityOrders.isTargeted(k))return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&abilityOrders.order(this,p,a,k,c)
  if(kind==='up'&&k===domeSurge.KEY)return Array.isArray(c.ids)&&c.ids.length===1&&units.length===1&&domeSurge.cast(this,p,a)
@@ -1362,7 +1382,7 @@ export class World{
  this.idle(u);u.braced=false;u.follow=[];u.dest={x,y};u.job=attack?'advance':'move';
  if(o?.hp>0){
  if(transport.fits(this,o,u)){u.job='board';u.boardUntil=this.tick+600}
- else if(this.hostile(o.i,u.i)&&types[u.k].damage&&this.can(u,o))u.job='attack';
+ else if((this.hostile(o.i,u.i)||authorized(this,u,o))&&types[u.k].damage&&this.can(u,o))u.job='attack';
  else if(['trade','cargo'].includes(u.k)&&startTrade(this,u,o))return
  else if(u.k==='worker'&&u.cargo&&dropFor(u,o)&&o.hp>=o.max)u.job='return';
  else if(['worker','engineer'].includes(u.k)&&o.i===u.i&&o.b&&(o.build||o.hp<o.max))u.job='build';
@@ -1386,7 +1406,7 @@ export class World{
       this.hasFPV=true
       strategic.claim(this,o)
      }
-     const alliance=this.alliance[o.i]
+     const alliance=o.riot?.open?-2:this.alliance[o.i]
      const dx=o.b?(o.span||o.size)/2:0,dy=o.b?o.size/2:0
      for(let y=Math.floor((o.y-dy)/5);y<=Math.floor((o.y+dy)/5);y++)
        for(let x=Math.floor((o.x-dx)/5);x<=Math.floor((o.x+dx)/5);x++){
@@ -1420,7 +1440,7 @@ export class World{
   return found
  }
  enemy(u,range){
-   if(!this.bins)return this.near(u,a=>this.hostile(a.i,u.i)&&!types[a.k].peaceful&&this.can(u,a)&&this.gap(u,a)<=range)
+   if(!this.bins)return this.near(u,a=>(this.hostile(a.i,u.i)||authorized(this,u,a))&&!types[a.k].peaceful&&this.can(u,a)&&this.gap(u,a)<=range)
    // A structure's reach starts at its walls; widen the center prefilter.
    const reach=u.b?range+Math.hypot((u.span||u.size)/2,u.size/2):range
    const r=reach+1,l=Math.floor((u.x-r)/5),right=Math.floor((u.x+r)/5),end=Math.floor((u.y+r)/5)
@@ -1430,7 +1450,7 @@ export class World{
      const bin=this.bins.get(y*128+x)
      if(!bin||bin.alliance===alliance)continue
      for(const a of bin){
-       if(this.alliance[a.i]===alliance||a.hp<=0||types[a.k].peaceful)continue
+       if(this.alliance[a.i]===alliance&&!authorized(this,u,a)||a.hp<=0||types[a.k].peaceful)continue
        const delta=(a.x-u.x)**2+(a.y-u.y)**2
        if(delta>d||delta===d&&a.id>best.id||(!a.b&&delta>reachSq))continue
        if(this.can(u,a)&&this.gap(u,a)<=range){best=a;d=delta}
@@ -1498,7 +1518,7 @@ export class World{
  }
  can(u,t){
    const d=types[u.k],v=types[t.k]
-   if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)||t.i<0)return false
+   if(!v||t.plan||t.inside||t.hp<=0||this.allied(t.i,u.i)&&!authorized(this,u,t)||t.i<0||suppressed(this,u,t))return false
    // A hero's basic unarmed attack is a contact action against personnel,
    // never a way to target vehicles, structures or aircraft.
    if(u.k==='president')return u.hp>0&&!u.inside&&heroMeleeTarget(t.k)
@@ -1619,7 +1639,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
+  const speed=(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
@@ -1673,7 +1693,7 @@ export class World{
  }
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
-   let budget=pace(this,u,d.speed)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
    // A tank or truck turns its hull toward where it is going before it
@@ -1818,7 +1838,7 @@ export class World{
  let p=this.players[u.i],o=this.ids[u.target];
  if(u.k==='worker'&&u.job==='gather'&&u.task?.carcass)
   return frontier.harvest(this,u,()=>u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u)?0:
-   influence.gatheringRate(this,p,0,u)*(u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
+   influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
@@ -1874,13 +1894,13 @@ export class World{
    replantField(this,u,o,T);return
  }
  if(u.k==='worker'&&(u.job==='gather'||u.job==='build')&&u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u))return
- u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u)*(u.battleLabor>this.tick?1.5:1):1;
+ u.busy+=u.job==='gather'&&o.k!=='field'?influence.gatheringRate(this,p,u.resource,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1):1;
  if(o.k==='field'&&u.job==='gather'){
    // Only labor advances a plot. Deliver three loads per harvest before replanting.
    // Fixed-point labor keeps existing growth and harvest markers intact.
    // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.battleLabor>this.tick?1.5:1)/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)/ticks
    const next=o.crop<100?100:o.crop<125?125:150
    const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16
@@ -1891,7 +1911,7 @@ export class World{
  if(u.job==='build'){
  // Custom civ build times can end between two labor ticks. Clamp the last
  // step to zero so they complete, including a fractional timer from a save.
- if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(o.k==='field'&&finiteFarms(this.room))plantField(o,p);if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
+ if(o.build){const labor=Math.max(1,Math.min(o.build,Math.max(workdayLabor(this,p,u,o),influence.masonLabor(this,p,u,o),municipalLabor(this,p,u,o))*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)));o.build=p.god?0:Math.max(0,o.build-labor);if(!o.build){delete o.buildPriority;if(o.k==='field'&&finiteFarms(this.room))plantField(o,p);if(!isPiece(o.k))complete(this,o,'built',o.k);this.oilDirty=true;if(o.k==='road'||o.k==='bridge')this.roadVersion++;if(o.k==='gate'||o.k==='bridge')this.layoutChanged()}o.hp=p.god?o.max:Math.min(o.max,o.hp+labor*o.max*.88/(spec(p,o.k).time*T))}
  // Buildings have twice the health since Dec 27; repairs mend twice as fast
  // so a repair takes as long as it did.
  else o.hp=Math.min(o.max,o.hp+municipalRepair(this,p,u,o));
@@ -1978,6 +1998,7 @@ export class World{
   return this.moveTo(u,t,Math.max(.72,range))
  }
  fire(u,t){
+ if(u.riot||suppressed(this,u,t))return
   const p=this.players[u.i],d=spec(p,u.k);if(excludedFlyingPlane(d,types[t.k],t.landed))return
   if(d.oneWay)return strategic.detonate(this,u,t)
   if(u.k==='president'&&!this.can(u,t))return
@@ -1990,7 +2011,7 @@ export class World{
  if(attackCooldown(this,u)>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
  // Fixed wings fire short bursts on each pass at a ground target.
- startAttackCooldown(this,u,air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay);
+ startAttackCooldown(this,u,u.blitzUntil>this.tick?Math.ceil(d.delay/1.5):air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay);
  if(d.sub)naval.ping(this,u)
  let dmg=(u.attack??d.damage)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
@@ -2010,6 +2031,8 @@ export class World{
  }
  stepUnit(u,squadFire){
  let p=this.players[u.i],d=spec(p,u.k);u.move=false;if(u.cd)u.cd--;
+ if(u.riot)return riotStep(this,u)
+ if(u.empUntil>this.tick&&!air.fixed(u.k))return
  if(u.surgeCast||u.surgeReaction&&domeSurge.react(this,u))return
  if(u.invocation&&invoker.tickUnit(this,u))return
  if(u.invocationHushUntil&&u.invocationHushUntil<=this.tick)delete u.invocationHushUntil
@@ -2047,7 +2070,13 @@ export class World{
  // God mode finishes the current order on its first step.
  if(u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
  const k=u.q[0].k
- if(!types[k].tech&&!(queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k))){u.q[0].left=0;return}
+ if(!types[k].tech){
+  const placed=queueMembers(u.q[0])>1?this.muster(u,k):this.spawn(u,k)
+  if(!placed){u.q[0].left=0;return}
+  // Only instant orders that actually put a vehicle in the world.
+  // Commissioned planes still have to leave their hangar via the runway.
+  if(p.god&&placed!==true&&!placed.inside&&(types[k].armor||types[k].sea||types[k].air||k==='trade'))placed.skyTick=this.tick
+ }
  const receipt=u.q.shift()
  if(receipt.heroModel!==undefined)completedHeroIdentity(this,p,u,receipt)
  if(types[k].tech){
@@ -2069,8 +2098,8 @@ export class World{
  }
  if(air.fixed(u.k)){
   const x=u.x,y=u.y
-  if(!air.sortie(this,u))this.stepOrders(u,p,d)
-  air.bombStep(this,u)
+  if(!air.sortie(this,u)&&!(u.empUntil>this.tick))this.stepOrders(u,p,d)
+  if(!(u.empUntil>this.tick))air.bombStep(this,u)
   // Orders, cooldowns and a lost target can all leave a plane without
   // a movement step. A release can also clear the movement flag.
   if(u.hp>0&&!u.landed&&u.fuelTick===this.tick){
@@ -2162,7 +2191,7 @@ export class World{
  // A direct order owns the weapon. Transport, diving, a grounded jet
  // or a closed route may pause it but cannot hand it to auto-acquisition.
  if(manual){
-  if(!target||target.hp<=0){this.idle(u);return}
+  if(!target||target.hp<=0||this.allied(u.i,target.i)&&!authorized(this,u,target)){this.idle(u);return}
   // A formerly parked plane is no longer a legal infantry contact after
   // takeoff. Release the stale attack so the squad can resume its orders.
   if(excludedFlyingPlane(d,types[target.k],target.landed)){this.idle(u);return}
@@ -2395,7 +2424,7 @@ export class World{
  for(const p of this.players)if(!p.dead){
   expireLoads(p,this.tick)
   if(civicReview())civic.advance(this,p)
-  p.taxCarry+=income(p)
+  p.taxCarry+=income(p)*(p.boomUntil>this.tick?2:1)
   const earned=Math.floor(p.taxCarry/(60*T))
   p.stock[MONEY]+=earned;p.record.income+=earned
   if(earned){this.results?.earn(p.id,MONEY,earned);prosperity.earn(this,p.id,earned)}
@@ -2407,6 +2436,7 @@ export class World{
  for(const p of this.players)if(p.bot&&!p.dead&&(this.tick+(p.id+19)*7)%20===0)this.ai(p)
  if(civicReview())recruitment.tick(this)
  this.indexTargets()
+ statusTick(this)
  resolve(this)
  arrive(this)
  scorpion.warn(this)

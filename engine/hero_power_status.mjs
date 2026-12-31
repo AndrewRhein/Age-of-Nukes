@@ -1,6 +1,6 @@
 // Fictional leader spell readiness. Do not mutate the ordinary ready tick
 // for a temporary cheat overlay. Accepted casts still set the normal clock.
-export const STRIKE_COOLDOWN=1200
+export const STRIKE_COOLDOWN=450
 export const strikeRemaining=(w,p,u)=>p.god?0:Math.max(0,u.cd||0,(p.strikeReady||0)-w.tick)
 const MAX_SUPPORT=8
 export function strikeBlocked(w,p,u){

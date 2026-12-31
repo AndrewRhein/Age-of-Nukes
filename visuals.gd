@@ -1,6 +1,8 @@
 extends RefCounted
+const LeaderProfiles=preload("res://leader_profiles.gd")
 var db
 const Diagonal=preload("res://diagonal.gd")
+const Arrivals=preload("res://sky_arrivals.gd")
 var diagonals=Diagonal.new()
 var meshes=[]
 var textures={}
@@ -233,6 +235,26 @@ func has_art(civ):
 # Preferences are local art choices. Store stable art keys on disk and
 # resolve them once, so a reordered roster can't select a different kit.
 var unit_models={}
+var assignments
+
+func configure_models():
+ assignments=preload("res://model_assignments.gd").new(self)
+
+func sync_study():
+ unit_models.clear()
+ for k in assignments.choices:
+  if not universal(k):continue
+  var source=assignments.choices[k][assignments.get_cell(k,-1)].civ
+  if source>=0:unit_models[k]=source
+
+func share_model(k,civ):
+ if civ==1:unit_models.erase(k)
+ else:unit_models[k]=civ
+ if assignments and assignments.choices.has(k):
+  assignments.put(k,-1,"shared" if civ==1 else art_key(civ))
+  assignments.share(k,int(db.built_in))
+  assignments.refresh()
+
 var studying=false
 var study_roles={}
 var presidents=[]
@@ -273,20 +295,26 @@ func offers_model(civ,k):
 func load_models(cfg):
  unit_models.clear()
  select_president(cfg.get_value("appearance","president","us-president"))
+ if assignments and cfg.has_section_key("appearance","models"):
+  assignments.read_rows(cfg.get_value("appearance","models"))
+  sync_study()
+  return
  if not cfg.has_section("unit_models"):return
  var sources={}
  for i in int(db.built_in):sources[art_key(i)]=i
  for k in cfg.get_section_keys("unit_models"):
   var source=sources.get(cfg.get_value("unit_models",k),-1)
-  if source>=0 and universal(k) and offers_model(source,k):unit_models[k]=source
+  if source>=0 and universal(k) and offers_model(source,k):share_model(k,source)
 
 func save_models(cfg):
+ if assignments:cfg.set_value("appearance","models",assignments.edits)
  if presidents:cfg.set_value("appearance","president",presidents[president_index].source)
  for k in unit_models:cfg.set_value("unit_models",k,art_key(unit_models[k]))
 
 func seat_hero(seat):
  if seat>=0 and roster and seat<roster.size():
   var number=int(roster[seat].get("heroModel",-1))
+  if LeaderProfiles.has_id(number):return LeaderProfiles.identity(number)
   for model in presidents:
    if int(model.get("heroModel",-2))==number:return model
  return db.catalog.president
@@ -298,8 +326,15 @@ func model_for(k,civ,seat=-1):
  if k=="president" and presidents:
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
   var hero=seat_hero(seat)
+  # The portrait is a commander. Its field representative is the existing security unit.
+  if LeaderProfiles.has_id(int(hero.get("heroModel",-1))):hero=db.catalog.special
   if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
   return hero
+ if not studying and assignments and assignments.resolved.has(k) and int(civ)>=0 and int(civ)<assignments.keys.size():
+  var source=assignments.resolved[k][int(civ)]
+  var model=native_model(k,source.civ)
+  if source.style>=0 and model and source.style<model.get("skins",[]).size():return model.skins[source.style]
+  return model
  if not studying and int(civ)<db.get("built_in",0) and universal(k):
   if not unit_models.has(k):return db.catalog[k]
   civ=unit_models[k]
@@ -489,7 +524,21 @@ func piece(parent,mesh,mat):
  parent.add_child(v)
  return v
 
+var discovered_wells={}
+func sync_discoveries(deposits):
+ var oilfield=db.catalog.get("oilfield")
+ if not oilfield:return
+ for a in deposits:
+  var key=Vector2(a[0],a[1])
+  if discovered_wells.has(key):continue
+  var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
+  spot.position=Vector3(a[0],.004,a[1])
+  spot.scale=Vector3.ONE*oilfield.span
+  spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+  discovered_wells[key]=true
+
 func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
+ discovered_wells.clear()
  reset()
  Atmosphere.apply(local_atmosphere)
  outlines=preload("res://outlines.gd").new()
@@ -537,6 +586,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  var oilfield=db.catalog.get("oilfield")
  if oilfield:
   for a in info.get("oilFields",[]):
+   discovered_wells[Vector2(a[0],a[1])]=true
    var spot=piece(scene,quad,sheet(oilfield.texture,int(oilfield.slot),int(oilfield.cols),int(oilfield.rows),0,oilfield.anchor,false,true))
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
@@ -1044,6 +1094,7 @@ func update(u,dt,time,instant=false):
  var k=u[1] if db.catalog.has(u[1]) else unit_defs[u[1]].get("art",u[1])
  var seat=int(u[2])
  var d=unit_defs[u[1]]
+ var arriving=Arrivals.active(u)
  if rig and rig.model and not rig.model.get("kit",false) and (k in layered or k in crew) and throttle!=rig.low:
   remove(id)
   rig=null
@@ -1051,7 +1102,10 @@ func update(u,dt,time,instant=false):
   rig=make(u)
   if not d.get("b",false):
    unit_layers(rig,3)
-   if crowd:crowd.adopt(rig,u,d)
+   if crowd:
+    # The hull shader pins the body to terrain. Hand it the rig after landing.
+    if arriving and not d.get("air",false):rig.dropping=true
+    else:crowd.adopt(rig,u,d)
  # A soldier or hull in a match moves with its batch from here on.
  if rig.has("place") and rig.place.kind!=0:return
  if rig.has("plot") and u[9]>0:remove_plot(rig)
@@ -1148,6 +1202,14 @@ func update(u,dt,time,instant=false):
  a.position=position
  if not d.get("b",false) and not d.get("air",false) and not d.get("sea",false):a.position.y=deck_height(u[3],u[4])
  b.position.y=lerpf(b.position.y,altitude,q)
+ if arriving and air:
+  var age=maxf(0.,fx.clock-u[37]*.1)
+  if u[1]=="heavyBomber":
+   Arrivals.fly(b,age,d.speed)
+   rig.tail_pitch=-clampf(b.rotation.z*1.65,-.13,.21)
+   rig.tail_roll=clampf(b.rotation.x*.46,-.22,.22)
+  else:
+   b.position.y=altitude+7.*(1.-smoothstep(0.,Arrivals.TOUCHDOWN,age))
  if rig.has("taxi_scale"):
   var lift=1. if rig.get("field",false) else smoothstep(.18,2.48,b.position.y) if air else 0.
   var display_scale=lerpf(rig.taxi_scale,1.,lift)
@@ -1159,6 +1221,8 @@ func update(u,dt,time,instant=false):
   rig.prog=move_toward(rig.prog,1. if submerged else 0.,dt*2.9)
   b.position.y=-model.dive*model.s*rig.prog
   rig.parts[0].material_override.set_shader_parameter("depth_mix",rig.prog)
+ if arriving and not d.get("air",false):
+  Arrivals.lower(rig,maxf(0.,fx.clock-u[37]*.1),fx,d.get("sea",false))
  if rig.has("shadow"):
   if Diagonal.slope(u):rig.shadow.rotation.y=Diagonal.slope(u)*PI*.25
   elif k=="gate":
@@ -1702,6 +1766,8 @@ const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","ml
 # they stop, lean out of turns and rock back when the main gun fires. Ships
 # ride a slow swell. Land vehicles raise dust and ships push a wake.
 func vehicle_motion(rig,d,u,time):
+ # No wheel dust, wake or wave motion while still suspended.
+ if rig.has("suspended"):return
  var dt=clampf(time-rig.get("motion_time",time),0.,.1)
  rig.motion_time=time
  var pos=rig.root.position
@@ -2048,6 +2114,9 @@ func defense_tip(rig,k):
  return null
 
 # Also used by the camera before an offscreen plane has a rendered rig.
+# Cruise bands are deliberately separate. Fixed wings clear roofs and
+# helicopters, while rotorcraft and drones keep their lower maneuvering band.
+const HELICOPTER_HEIGHT=2.5
 const PLANE_HEIGHT=6.
 # Simulation packets use the old presentation height to identify a cruising
 # fixed-wing plane. Remap it only at the rendering boundary; leave lower
@@ -2064,8 +2133,13 @@ static func plane_approach(pose:float)->float:
 static func plane_height(approach:float,cruise:float=PLANE_HEIGHT)->float:
  return lerpf(cruise,.14,smoothstep(0.,1.,approach))
 
+static func flight_height_for(d):
+ # The airport facility is the fixed-wing band. Keep this keyed to both
+ # properties so a non-air airport record can never inherit flight altitude.
+ return PLANE_HEIGHT if d.get("air",false) and d.get("facility","")=="airport" else HELICOPTER_HEIGHT
+
 func flight_height(d):
- return PLANE_HEIGHT if d.get("facility","")=="airport" else 2.5
+ return flight_height_for(d)
 
 # Take one sample per tracer. Later rounds can leave a recoiling gun,
 # but an airborne round must never move with the gun after release.
@@ -2200,6 +2274,9 @@ func retire(f):
   elif def.get("air",false) and sky:death="heli" if m.get("keys",[]).has("rotor") else "drone" if k in DRONES else "air"
   else:death="vehicle"
  if rig.has("plot"):remove_plot(rig)
+ if rig.has("chute"):
+  Arrivals.clear(rig)
+  rig.body.position.y=0.
  objs.erase(id)
  if crowd:crowd.release(rig)
  rig.kind=k

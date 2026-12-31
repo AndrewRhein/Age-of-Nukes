@@ -14,13 +14,16 @@ const seed=724,players=Array.from({length:4},(_,i)=>({name:'Seat '+i,civ:i,bot:i
 const room={players,map:0,size:0,seed,mode:0,reveal:2}
 const seeded=players.map(()=>({}));dealHeroes(seeded,seed,rng)
 const ids=world=>world.players.map(p=>p.heroModel)
-const expected=seeded.map(p=>p.heroModel)
+const plainDeal=seeded.map(p=>p.heroModel)
+// A match with hero choice deals from the wider pool, which adds the portrait leaders.
+const wider=players.map(()=>({}));dealHeroes(wider,seed,rng,{...room,localPlaytestRulesVersion:1,heroChoice:true})
+const expected=wider.map(p=>p.heroModel)
 for(const id of heroModels){
  const deal=seeded.map(p=>({...p}));openingHero(deal,{...room,localPlaytestRulesVersion:1,heroChoice:true,startingHero:id});assert.equal(deal[0].heroModel,id);assert.equal(new Set(deal.map(p=>p.heroModel)).size,deal.length)
 }
 const old=new World(room)
-assert.deepEqual(ids(old),expected)
-assert.deepEqual(ids(decode(encode(old))),expected)
+assert.deepEqual(ids(old),plainDeal)
+assert.deepEqual(ids(decode(encode(old))),plainDeal)
 assert(!Object.hasOwn(old.room,'heroChoice'))
 const explicit={...room,localPlaytestRulesVersion:1,heroChoice:true,startingHero:expected[2]}
 const chosen=new World(explicit),swap=expected.slice()
@@ -34,7 +37,7 @@ assert.deepEqual(ids(new World({...room,localPlaytestRulesVersion:1,heroChoice:t
 for(const bad of [null,'189',189.5,188,226,999]){
  assert.deepEqual(ids(new World({...explicit,startingHero:bad})),expected)
 }
-assert(!heroChoiceRoom({...room,heroChoice:true}));assert.deepEqual(ids(new World({...room,heroChoice:true,startingHero:expected[2]})),expected)
+assert(!heroChoiceRoom({...room,heroChoice:true}));assert.deepEqual(ids(new World({...room,heroChoice:true,startingHero:expected[2]})),plainDeal)
 for(const opts of [{code:'online'},{watch:true},{city:true},{conquest:true},{front:true},{stress:true},{mode:5},...Array.from({length:5},(_,i)=>({scenario:{version:i+1}}))]){
  assert(!heroChoiceRoom({...explicit,...opts}))
 }
@@ -54,7 +57,7 @@ for(const copy of [combined,clone(combined),decode(encode(combined))]){
 for(const copy of [old,clone(old),decode(encode(old))]){
  assert.deepEqual(localPlaytestReport(copy.room),{})
  for(const key of Object.keys(markers))assert(!Object.hasOwn(copy.room,key),key)
- assert.deepEqual(ids(copy),expected)
+ assert.deepEqual(ids(copy),plainDeal)
 }
 for(const raw of [null,[],{}, {version:1},{version:'1',finiteFarms:true},{version:2,unifiedRoads:true},{version:1,civilianPlanner:1},{version:1,unknown:true,heroChoice:true},{version:1,heroChoice:false,startingHero:189,finiteFarms:true}]){
  assert.deepEqual(localPlaytestOptions({...request,localPlaytestRules:raw},0,false),{})
@@ -122,7 +125,7 @@ delete legacy.ids[legacyHero.id]
 legacy.recount();lp.stock=[10000,10000,10000,10000,10000]
 legacy.command(0,{kind:'train',what:'president',ids:[lhq.id],x:0,y:0,target:0,heroModel:free})
 assert.equal(lhq.q.length,1);assert(!Object.hasOwn(lhq.q[0],'heroModel'))
-assert.equal(lp.heroModel,expected[0])
+assert.equal(lp.heroModel,plainDeal[0])
 
 // Actual local TCP init and first report, no orders or combat. Standard
 // seeded fallback, explicit versioned setup, invalid ID, Watch, all scenarios
@@ -149,7 +152,7 @@ async function bridge(enabled){
   assert.deepEqual(raw.init.players.map(p=>p.heroModel),base)
   assert(!Object.hasOwn(raw.init,'heroChoice'));assert(!Object.hasOwn(raw.init,'localPlaytestRules'))
   const choose=await opening({localPlaytestRules:{version:1,heroChoice:true,startingHero:base[2]}})
-  const desired=base.slice();[desired[0],desired[2]]=[desired[2],desired[0]]
+  const desired=[base[2],...expected.slice(1)];assert(!expected.includes(base[2]))
   assert.deepEqual(choose.init.players.map(p=>p.heroModel),desired)
   assert.equal(choose.init.heroChoice,true);assert.equal(choose.packet.heroChoiceModel,desired[0])
   assert.deepEqual(choose.init.localPlaytestRules,{version:1,heroChoice:true})
@@ -162,7 +165,7 @@ async function bridge(enabled){
   assert.deepEqual(reset.init.players.map(p=>p.heroModel),base)
   assert(!Object.hasOwn(reset.init,'localPlaytestRules'));assert(!Object.hasOwn(reset.packet,'heroChoiceModel'))
   const invalid=await opening({localPlaytestRules:{version:1,heroChoice:true,startingHero:'189'}})
-  assert.deepEqual(invalid.init.players.map(p=>p.heroModel),base)
+  assert.deepEqual(invalid.init.players.map(p=>p.heroModel),expected)
   const watch=await opening({localPlaytestRules:{version:1,heroChoice:true,startingHero:base[2],finiteFarms:true,unifiedRoads:true,civilianPlanner:true},watch:true})
   assert.deepEqual(watch.init.players.map(p=>p.heroModel),base);inactive(watch)
   assert(!Object.hasOwn(watch.init,'heroChoice'));assert(!Object.hasOwn(watch.init,'localPlaytestRules'));assert(!Object.hasOwn(watch.packet,'heroChoiceModel'))

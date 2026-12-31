@@ -7,6 +7,7 @@ import {leadership,mentoring,workdayStatus} from './hero_leadership.mjs'
 import {strikeRemaining,strikeBlocked} from './hero_power_status.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
+import {localHeroRecruitment} from './heroes.mjs'
 
 export function startRecord(){
  return {kills:0,lost:0,buildings:0,damage:0,peak:0,income:0,spent:0,launches:0,intercepts:0}
@@ -34,6 +35,7 @@ export function complete(w,u,kind,k){
  if(p.dispatch)event(w,p,kind,{k,x:u.x,y:u.y})
 }
 export function damage(w,u,amount,seat,id,godCast=false){
+ if(u.riot&&!u.riot.open&&w.allied(seat,u.i))return
  if(u.battleShield>w.tick&&w.hostile(seat,u.i))amount*=.6
  const before=u.hp
  u.hp-=amount;u.hit=w.tick;u.attacker=id
@@ -106,7 +108,7 @@ export function copiedPrices(p){
 // hero or passenger roster: this is local HUD data, not match state.
 export function heroStatus(w,seat){
  const rank=leadership(w.players[seat])
- let hq=0,training=null
+ let hq=0,alternate=0,training=null
  for(const u of w.owned){
   if(u.i!==seat||u.hp<=0||u.plan)continue
   if(u.k==='president'){
@@ -115,8 +117,10 @@ export function heroStatus(w,seat){
    const p=w.players[seat],blocked=strikeBlocked(w,p,u)
    return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:strikeRemaining(w,p,u),...p.god&&blocked?{strikeBlocked:blocked}:{},leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
   }
-  if(u.k!=='hq'||u.build)continue
-  hq=u.id
+  const civic=u.k==='townCenter'&&localHeroRecruitment(w,w.players[seat],u)
+  if(u.build||u.k!=='hq'&&!civic)continue
+  if(u.k==='hq')hq=u.id
+  else if(!alternate||u.id<alternate)alternate=u.id
   let remaining=0
   for(const q of u.q){
    remaining+=Math.max(0,q.left)
@@ -126,7 +130,7 @@ export function heroStatus(w,seat){
    }
   }
  }
- return {...(training||{status:'lost',focus:hq}),leadership:{...rank,active:false},workday:workdayStatus(w,w.players[seat],null)}
+ return {...(training||{status:'lost',focus:hq||alternate}),leadership:{...rank,active:false},workday:workdayStatus(w,w.players[seat],null)}
 }
 
 export function brief(w,seat){

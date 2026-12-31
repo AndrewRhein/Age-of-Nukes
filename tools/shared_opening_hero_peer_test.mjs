@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {dealHeroes} from '../engine/heroes.mjs'
 import {rng} from '../engine/sim.mjs'
 import {opened,cleanup,Client,last,until,wait,closeHarness} from './shared_rules_peer_test.mjs'
-const seeded=Array.from({length:4},()=>({}));dealHeroes(seeded,301,rng)
+const seeded=Array.from({length:4},()=>({}));dealHeroes(seeded,301,rng,{code:'ROOM',mode:0,sharedRulesVersion:2,sharedRules:8})
 const original=seeded.map(p=>p.heroModel),chosen=original[1],expected=[original[1],original[0],...original.slice(2)]
 const identity=p=>p.players.map(v=>v.heroModel)
 const privateVector=p=>Object.hasOwn(p,'openingHeroChoices')||Object.hasOwn(p,'heroRequests')||Object.hasOwn(p,'heroModelRequests')

@@ -1,4 +1,5 @@
 extends RefCounted
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const InvokerPaint=preload("res://invoker_paint.gd")
 const MagicIcons=preload("res://magic_icons.gd")
 const CommandCard=preload("res://command_card.gd")
@@ -39,6 +40,7 @@ const BADGES={"airstrike":"2×","operator":"FPV","designate":"AIM","confirmStrik
 # The illustrated atlas is ordered by stable command and roster IDs.
 # Keep placement ghosts on the actual model art, even for buildings with icons.
 const ILLUSTRATED=preload("res://art/illustrated.webp")
+const INVOKER_FACE=preload("res://art/invoker_portrait.webp")
 const HERO_FACES=preload("res://art/hero_portraits.webp")
 const FACE_SIZE=96
 const FACE_COLUMNS=8
@@ -292,7 +294,22 @@ func symbol(idx,r,alpha=1.):
 func shared_tile(tile,sheet="shared"):
  return [tex[sheet],Rect2(tile%16*256,floori(tile/16.)*256,256,256)]
 const GOODS=["food","timber","steel","petroleum"]
+# A viewed unit can belong to a different seat from the local recruiter.
+func profile_art(k,seat):
+ if k=="invoker":return [INVOKER_FACE,Rect2(Vector2.ZERO,INVOKER_FACE.get_size())]
+ var number=226
+ if k=="president":
+  if not db.get("catalog",{}).has("president"):return []
+  if g.vis.has_method("seat_hero"):number=int(g.vis.seat_hero(seat).get("heroModel",-1))
+ elif k!="prophet":return []
+ if LeaderProfiles.has_id(number):return [LeaderProfiles.SHEET,LeaderProfiles.region(number)]
+ var region=hero_face_region(number)
+ return [HERO_FACES,region] if region.has_area() else []
+
 func art(k,civ):
+ if k in ["president","prophet","invoker"]:
+  var face=profile_art(k,owner)
+  if face:return face
  if k=="layMine":return model_art("seaMine",civ)
  if k.begins_with("buy") or k.begins_with("sell"):return illustrations[GOODS[int(k[-1])]]
  var key=db.types.get(k,{}).get("line",k)
@@ -352,11 +369,7 @@ func icon(k,r,civ=-1,dim=false):
  if k in ["prophetPage","prophetSurge"] or FantasyVFX.id_from_order(k)!="":
   ProphetPaint.icon(h,k,r,dim)
   return
- if k=="prophet":
-  icon("worker",r,civ,dim)
-  ProphetPaint.sigil(h,r.position+Vector2(r.size.x*.76,r.size.y*.24),r.size.x*.19,FAINT if dim else GOLD)
-  return
- if k in InvokerPaint.ORDERS or k=="invoker":
+ if k in InvokerPaint.ORDERS:
   MagicIcons.command(h,k,r,dim)
   return
  if k=="buildPriority":
@@ -445,7 +458,8 @@ func icon(k,r,civ=-1,dim=false):
   sz=Vector2(r.size.x,side)
  var dest=Rect2((r.get_center()-sz*.5).round(),sz)
  h.draw_texture_rect_region(a[0],dest,a[1],Color(.64,.64,.64,.58) if dim else Color.WHITE)
- if db.types.get(k,{}).has("line") or db.types.get(k,{}).has("program") or db.types.get(k,{}).get("municipal",false) or db.types.get(k,{}).get("freightResearch",false):
+ var entry=db.get("types",{}).get(k,{})
+ if entry.has("line") or entry.has("program") or entry.get("municipal",false) or entry.get("freightResearch",false):
   rect(r.end.x-21,r.position.y,21,15,Color("654717"))
   center("II" if db.types[k].get("tier",db.types[k].get("age",1))==1 else "III",r.end.x-21,r.position.y+12,21,11,IVORY)
  elif k in BADGES and r.size.x>=28:
@@ -649,6 +663,13 @@ func civilian_producers(k):
   eligible.append(u)
  return eligible
 
+# Alternative local recruitment is still a live authority-provided card.
+# Revalidate the selected completed civic rows at click/confirmation time.
+func common_civic_recruitment(k):
+ return k=="prophet" or k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
+func civic_recruitment_producers(k):
+ if k=="prophet" and (not ProphetPaint.local(g) or g.session.has("scenarioHash") or int(g.session.get("seat",-1))!=0):return []
+ return civilian_producers(k).filter(func(u):return u[1] in ["hq","townCenter"])
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -663,7 +684,8 @@ func blocked(k):
   var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
   if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
   if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
@@ -1387,7 +1409,10 @@ func single(u):
  var focused=pressable(r,["jump",int(u[0])],["info",title,hint])
  frame(r,focused)
  var model=g.vis.model_for(u[1],civ,int(u[2]))
- if model and (u[1]=="president" or model.has("skins")):
+ var face=profile_art(u[1],int(u[2]))
+ if face:
+  h.draw_texture_rect_region(face[0],r.grow(-4),face[1])
+ elif model and (u[1]=="president" or model.has("skins")):
   var tile=g.vis.lot(model,u[3],u[4])
   var image=shared_tile(int(tile.portrait),tile.get("shared","shared"))
   h.draw_texture_rect_region(image[0],r.grow(-4),image[1])
@@ -1746,7 +1771,9 @@ func formation():
   var info="%d / %d HP   ·   %s   ·   Ctrl-click to select this type"%[hp,capacity,job(u)]
   var over=pressable(r,["select",int(u[0])],["info",squad_title(u[1]) if squad else g.unit_name(u),info])
   frame(r,over)
-  icon(u[1],r.grow(-2))
+  var face=profile_art(u[1],int(u[2]))
+  if face:h.draw_texture_rect_region(face[0],r.grow(-2),face[1])
+  else:icon(u[1],r.grow(-2))
   health_bar(Rect2(r.position.x+1,r.end.y-5,36,5),float(hp)/capacity)
   if squad:
    rect(r.end.x-18,r.position.y,18,15,BLACK)
@@ -2416,12 +2443,14 @@ func draw_hero_strip():
    if u:prophet_card(item[0],u)
 
 func card_face(portrait:Rect2,look:Dictionary,health:bool):
- var crop=hero_face_region(int(look.get("heroModel",-1)))
+ var number=int(look.get("heroModel",-1))
+ var extended=LeaderProfiles.has_id(number)
+ var crop=LeaderProfiles.region(number) if extended else hero_face_region(number)
  var tint=Color.WHITE if health else Color(.6,.6,.6,.65)
  if crop.has_area():
   var trim=(crop.size.y-crop.size.x*portrait.size.y/portrait.size.x)*.5
   var source=Rect2(crop.position+Vector2(0,trim),crop.size-Vector2(0,trim*2.))
-  h.draw_texture_rect_region(HERO_FACES,portrait,source,tint)
+  h.draw_texture_rect_region(LeaderProfiles.SHEET if extended else HERO_FACES,portrait,source,tint)
  elif look.has("portrait") and tex.get(look.get("shared","shared")):
   var tile=shared_tile(int(look.portrait),look.get("shared","shared"))
   h.draw_texture_rect_region(tile[0],portrait,hero_portrait_crop(tile[1]),tint)
@@ -2448,7 +2477,8 @@ func hero_card(rectangle):
  var status=str(info.status)
  var caption="Lost"
  var color=OUT
- var hint="Train a replacement at your headquarters."
+ var local_choice=g.has_method("hero_choice_active") and g.hero_choice_active()
+ var hint="Train a replacement at your Headquarters or Town center." if local_choice else "Train a replacement at your headquarters."
  var health=status in ["field","aboard"]
  if health:
   var hp="%d / %d HP"%[int(info.hp),int(info.max)]
@@ -2464,9 +2494,9 @@ func hero_card(rectangle):
  elif status=="training":
   caption="Exit" if int(info.remaining)==0 else "T %ds"%ceili(info.remaining*.1)
   color=GOLD
-  hint="Waiting for a clear exit at headquarters." if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
+  hint=("Waiting for a clear exit at the civic center." if local_choice else "Waiting for a clear exit at headquarters.") if int(info.remaining)==0 else "Replacement in training. Click to view the queue."
  elif not info.focus:
-  hint="Rebuild your headquarters to train a replacement."
+  hint="Rebuild a civic center to train a replacement." if local_choice else "Rebuild your headquarters to train a replacement."
  if status=="field" and rank:
   hint+="  ·  "+hero_stewardship(rank)+(" (paused)" if not rank.get("active",false) else "")
  var heading=name+("   ·   Lv %d"%int(rank.level) if rank else "")+"   ·   "+Hotkeys.label(g,"hero")
@@ -2493,14 +2523,16 @@ func focus_hero(center=true):
  var target=g.units.get(id)
  # Rewinds and seat changes may invalidate the locator. Never select a
  # different seat's unit or issue an order as a side effect of this key.
- if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq")):
+ var local_choice=g.has_method("hero_choice_active") and g.hero_choice_active()
+ var alternate=local_choice and target and target[1]=="townCenter" and target.size()>9 and not target[9] and info.status in ["training","lost"]
+ if target and g.own(target) and target[7]>0 and (info.status=="aboard" or target[1]==("president" if info.status=="field" else "hq") or alternate):
   focus_id(id,center)
   match info.status:
    "aboard":flash("Your hero is aboard this unit. Unload to select them.")
    "training":flash("Your hero replacement is in this queue.")
    "lost":flash("Train your replacement hero here.")
  else:
-  flash("Rebuild HQ to train a replacement hero." if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
+  flash(("Rebuild a civic center to train a replacement hero." if local_choice else "Rebuild HQ to train a replacement hero.") if info.status=="lost" and not id else "Hero location unavailable. Try again shortly.")
  return true
 
 func navigation_hint(k):
@@ -2935,22 +2967,24 @@ func order_for(id,kind,k,target,hero_identity=-2):
  g.send({"op":"command","data":data})
 func train(k,count,hero_identity=-2):
  var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
- if choosing and hero_identity==-2:
-  g.open_hero_choice(true)
-  return
+ var common=common_civic_recruitment(k)
+ var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ if common and eligible.is_empty():flash("Select a completed owned Headquarters or Town center offering this recruit.");return
+ if choosing:
+  var reason=blocked(k)
+  if reason!="":flash(reason);return
+  if hero_identity==-2:
+   g.open_hero_choice(true)
+   return
  if hero_identity>=0 and (not choosing or not g.hero_choice_available(hero_identity)):return
 
  var d=db.types[k]
  var times={}
  var slots={}
  var space={}
- var eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
  if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
  for old_unit in eligible:
   var u=old_unit
-  if choosing and hero_identity>=0:
-   u=g.units.get(int(old_unit[0]))
-   if not u or not g.own(u) or u[1]!="hq" or u[7]<=0 or u[9] or not int(u[0]) in g.selected:continue
   if not u[17].has(k):continue
   var id=int(u[0])
   times[id]=0

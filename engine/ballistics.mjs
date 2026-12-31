@@ -106,6 +106,7 @@ export function land(w,h){
  // A direct shot fired at a parked aircraft cannot follow it into flight
  // if the shooter is not permitted that target class.
  if(t.hp<=0||t.inside||excludedFlyingPlane(d,types[t.k],t.landed))return
+ if(t.i===h.i&&t.k==='worker'&&!t.riot?.open)return
  hurt(t,power)
  if(h.k==='missileSub')w.fx.push({k:h.k,t:w.tick,x:t.x,y:t.y,impact:true})
  const p=w.players[h.i]

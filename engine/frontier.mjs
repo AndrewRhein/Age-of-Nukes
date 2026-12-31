@@ -227,6 +227,7 @@ export function callStrike(w,a,x,y){
  for(const flank of [-1,1]){
   const pos=step(start,heading+Math.PI/2,flank*1.1)
   const u=w.add(a.i,'heavyBomber',pos.x,pos.y)
+  u.skyTick=w.tick
   u.angle=heading;u.support={x,y,heading,left:19,...p.god?{god:true}:{}}
  }
  return true

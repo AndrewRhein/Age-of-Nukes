@@ -1,4 +1,5 @@
 extends Node3D
+const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
 const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
@@ -212,6 +213,7 @@ var watch=preload("res://watch.gd").new(self)
 # The setup screen is arranging a match of computer players only.
 var watching=false
 var library
+var model_table
 var motion=preload("res://motion.gd").new()
 var waiting_fx=[]
 var choosing_rally=false
@@ -263,6 +265,7 @@ func _ready():
  lens.draw.connect(func():on_canvas(lens,draw_lens))
  size=get_viewport().get_visible_rect().size
  vis=Visuals.new(world)
+ vis.configure_models()
  db=vis.db
  for k in db.catalog:
   var model=db.catalog[k]
@@ -987,6 +990,8 @@ func update_units_in_view():
   # while its ground position lies outside the ordinary padded viewport.
   var vertical=x+y-down
   var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
+  # The highest canopy can be visible ~14 tiles above its landing site.
+  if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
   if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
  view_dirty=false
@@ -1015,6 +1020,7 @@ func resize():
   refresh()
   if desk.page=="build":desk.position_finder_input()
   elif desk.page=="journal":desk.journal.position_input()
+ elif page=="model_table":model_table.layout()
  elif page=="inspect":inspect()
 
 # Milliseconds spent per part of a frame, for --test=perf and the frame
@@ -1320,7 +1326,8 @@ func _process(dt):
   vis.advance_remains(motion.cursor+epilogue*10.)
   vis.wildlife(state.get("wild",[]),dt,visual_clock)
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
-  battle_flights.advance(vis,state.get("battleEvents",[]))
+  if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
+  battle_flights.advance(vis,state.get("battleEvents",[]),units)
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
@@ -1977,11 +1984,18 @@ func home():
 func home_menu_items():
  var items=[]
  if menu_mode=="models":
-  items=[["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
+  items=[["Model Assignments",open_model_table,"Pick a default appearance for each unit and building, then choose national exceptions."],["3D Unit Study",inspect,"Turn, zoom and fire every unit and building model."],["3D Model Stress Trial",open_trial3d,"Controlled textured 3D movement and renderer benchmark, not full match simulation."],["All Models",library.open,"Every 3D model in the repository with its ID, and the units and buildings that use it."],["Back",func():menu_mode="main";home(),""]]
  else:
   items=[["Rejoin Match",rejoin,"Your online match is still on. Jump back in where you left off."]] if resume_code else []
   items+=[["Single Player",solo_ui,"Set up a match against computer opponents."],["Watch a Match",watch_ui,"Set up computer players against each other, then sit back with the whole map in view."],["Multiplayer",open_lobby,"Host or join a game through the lobby service."],["Scenario Builder",open_scenario_editor,"Paint terrain, add resources, customize players, and save or play a portable scenario."],["Model Library",func():menu_mode="models";home(),"Inspect every unit and building model."],["Options",options_ui,"Sound and display."],["Quit",func():get_tree().quit(),"Exit to the desktop."]]
  return items
+
+func open_model_table():
+ page="model_table"
+ clear()
+ model_table=preload("res://model_table.gd").new()
+ ui.add_child(model_table)
+ model_table.open(self)
 
 func open_trial3d():
  if page!="home":return
@@ -2315,6 +2329,7 @@ func hero_choice_active():
 func hero_choice_model(id:int):
  # Random/unselected is not a gallery identity. No lookup is needed.
  if id<0:return {}
+ if LeaderProfiles.has_id(id):return LeaderProfiles.identity(id)
  for m in vis.presidents:
   if int(m.get("heroModel",-2))==id:return m
  return {}
@@ -3378,7 +3393,17 @@ func inspect():
  choice(inspect_keys.map(func(key):return "Hero" if key=="president" else db.types[key].name),inspect_idx,size.x-433,33,270,study)
  button("Back",size.x-141,32,110,40,home)
  if hero:
-  label("Each player starts with a random hero.",size.x-613,78,510,36,15,GOLD)
+  var region=deck.hero_face_region(int(model.get("heroModel",-1)))
+  if region.has_area():
+   var profile=mount(TextureRect.new(),size.x-613,80,76,76)
+   var face=AtlasTexture.new()
+   face.atlas=HeroChoice.FACES
+   face.region=region
+   face.filter_clip=true
+   profile.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+   profile.texture=face
+   profile.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  label("Hero   /   %02d of %02d"%[vis.study_skin+1,styles.size()],size.x-525,99,360,36,15,GOLD)
  elif vis.universal(k):study_controls(k)
  button("Previous",size.x/2-215,size.y-77,133,44,cycle.bind(-1))
  if hero:
@@ -3392,13 +3417,17 @@ func inspect():
  label("Wheel to zoom" if model.get("flat",false) else "Drag to rotate    /    Wheel to zoom",32,size.y-69,345,28,14,FADE)
 func study_controls(k):
  var active=vis.unit_models.get(k,1)
- var source="Default" if active==1 else db.nations[active][0]
- label("Match model   ·   "+source,size.x-613,78,285,36,15,GOLD)
+ var source="Shared" if active==1 else db.nations[active][0]
+ var mixed=false
+ if vis.assignments and vis.assignments.choices.has(k):
+  for i in int(db.built_in):
+   if vis.assignments.get_cell(k,i):mixed=true
+ label("Default   ·   "+source,size.x-613,78,285,36,15,GOLD)
  if study_civ<db.built_in:
   var action="Restore default" if study_civ==1 else "Use for all regular nations"
-  var apply=button("In use" if active==study_civ else action,size.x-325,78,224,36,apply_model.bind(k),active!=study_civ)
-  apply.disabled=active==study_civ
-  apply.tooltip_text="Changes this unit's appearance on this computer only. Stats stay the same."
+  var apply=button("In use" if active==study_civ and not mixed else action,size.x-325,78,224,36,apply_model.bind(k),active!=study_civ or mixed)
+  apply.disabled=active==study_civ and not mixed
+  apply.tooltip_text="Sets the default and clears all regular nation exceptions for this role on this computer."
  else:
   label("Custom pack preview",size.x-325,78,224,36,15,FADE)
  if k=="worker":
@@ -3419,8 +3448,7 @@ func apply_president():
  inspect()
 
 func apply_model(k):
- if study_civ==1:vis.unit_models.erase(k)
- else:vis.unit_models[k]=study_civ
+ vis.share_model(k,study_civ)
  save_profile()
  inspect()
 
@@ -4893,6 +4921,7 @@ func _unhandled_input(e):
    return
   if page in ["presets","handicaps"] and e.keycode==KEY_ESCAPE:setup_ui();return
   if page in ["setup","options"] and e.keycode==KEY_ESCAPE:save_profile();home();return
+  if page=="model_table" and e.keycode==KEY_ESCAPE:home();return
   if page=="home" and menu_mode!="main" and e.keycode==KEY_ESCAPE:menu_mode="main";home();return
   if page!="game" or not state:return
   if chatting:return
@@ -5493,7 +5522,7 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
 func paint():
- if not db:return
+ if not db or page=="model_table":return
  if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps","hotkeys"]:
   var r=maxf(size.x/1672.,size.y/941.)
   var extent=Vector2(1672,941)*r
@@ -5580,13 +5609,18 @@ func paint():
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
+  if u.size()>34 and u[34] is Dictionary:battle_book.status(self,u)
   if u[1]=="gate" and u.size()>34 and u[34] and u[34].locked:padlock(screen(Vector2(u[3],u[4]))-Vector2(0,34*zoom))
   var sel=id in marked
   if not sel and id!=hover and u[7]>=u[8] and u[9]==0:continue
   var d=db.types[u[1]]
   # The batches carry the bars and rings of soldiers and vehicles.
   var batched=vis.crowd!=null and vis.crowd.marks_unit(id)
-  if batched and not (sel and (u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike" or u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder")))):continue
+  # Selection is the authority for health bars. Crowd batching only changes
+  # the mesh draw, so a selected enemy still gets a bar even when its rig is
+  # rendered by the instanced crowd.
+  var draw_health=HealthDisplay.should_draw_field_bar(sel,batched)
+  if batched and not (sel and (draw_health or u[19] or selected.size()==1 and own(u) and (show_vision or intent=="airstrike" or u.size()>34 and u[34] is Dictionary and u[34].has("abilityOrder")))):continue
   var pp=band(u)
   var p=pp[0]
   var ground=plane_ground(u) if sel else null
@@ -5613,7 +5647,7 @@ func paint():
     if d.get("sea",false) and not d.get("buoy",false):radius=Visuals.naval_ring_radius(vis.objs[id].get("length",0.))
     hud.draw_arc(Vector2.ZERO,zoom*radius,0,TAU,48 if d.get("sea",false) else 32,Color("fffff3e0"),1.32,true)
     hud.draw_set_transform(Vector2.ZERO)
-  if sel and not batched:
+  if draw_health:
    var w=clampf((23 if not b else d.size*14)*zoom,19,97)
    var owner_color=null if own(u) else vis.palette[clampi(int(u[2]),0,vis.palette.size()-1)]
    field_health_bar(p,w,pp[1],float(u[7])/maxf(1.,u[8]),owner_color)

@@ -47,7 +47,7 @@ try{
  const sx=safeHero[3],sy=safeHero[4]
  cmd('up','airstrike',[hero[0]],sx,sy);f=await read(p=>p.hero?.cd>0&&p.units)
  assert(f.hero.cd<=STRIKE_COOLDOWN&&f.hero.cd>=STRIKE_COOLDOWN-15)
- assert(f.units.find(u=>u[0]===hero[0])[23]>1100)
+ assert(f.units.find(u=>u[0]===hero[0])[23]>400)
  const before=f.hero.cd
  cmd('up','airstrike',[hero[0]],sx,sy)
  f=await read(p=>p.hero?.cd>0&&p.hero.cd<=before&&p.units&&p.note?.includes('Ready in'))
@@ -55,7 +55,7 @@ try{
  console.log(JSON.stringify({damageOnlyPoints:damageBook.points,damageToNext:damageBook.damageToNext,heroRemaining:f.hero.cd,pointSize:damageBook.damagePerPoint}))
  phase='God toggle'
  send({op:'speed',speed:2,pause:true});f=await read(p=>p.pause&&p.units);const paid=f.battleBook.points,progress=f.battleBook.progress
- cmd('chat','/god');f=await read(p=>p.pause&&p.god&&p.units);assert(f.battleBook.unlimited&&Object.keys(f.battleBook.ready).length===8);assert.equal(f.hero.cd,0)
+ cmd('chat','/god');f=await read(p=>p.pause&&p.god&&p.units);assert(f.battleBook.unlimited&&Object.keys(f.battleBook.ready).length===21);assert.equal(f.hero.cd,0)
  cmd('chat','/god');f=await read(p=>p.pause&&!p.god&&p.units);assert(!f.battleBook.unlimited);assert.equal(f.battleBook.points,paid);assert.equal(f.battleBook.progress,progress);assert(f.hero.cd>0)
  socket.destroy()
 }finally{clearTimeout(timer);child.kill();server.close()}

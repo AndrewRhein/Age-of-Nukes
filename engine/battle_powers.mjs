@@ -1,3 +1,4 @@
+import {operations,cast,pulse} from './operations.mjs'
 import {healWithFeedback} from './unit_effect_feedback.mjs'
 import {replenishSquads} from './squad_replenishment.mjs'
 // Match ticks are tenths of a second. Costs apply once, at unlock.
@@ -9,6 +10,7 @@ const power=(name,icon,effect,cost,needs,seconds,radius,description)=>({
  name,icon,effect,cost,needs,cd:seconds*10,radius,description
 })
 export const common={
+ ...operations,
  heal:power('Field medicine','invokerMend','verdantMend',5,[],90,6,'Restore 40% of maximum health to your units.'),
  fury:power('Battle cry','invokerStone','dawnWave',5,[],120,7,'Your troops deal 35% more weapon damage for 20s.'),
  labor:power('Golden harvest','harvest','sanctuaryVeil',5,[],135,8,'Your villagers gather and build 50% faster for 35s.'),
@@ -91,9 +93,13 @@ export function act(w,p,command,x,y){
  }
  if(!command.startsWith('pp!')||!p.god&&(!knows(s,k)||s.ready[k]>w.tick))return fail('Power unavailable or recharging.')
  if(!eventRoom(w,p))return fail('Power effect limit reached; wait for an earlier effect to finish.')
- if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=w.n||y>=w.n||!visible(w,p,x,y))return fail('Choose visible ground.')
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=w.n||y>=w.n||(k!=='recon'&&!visible(w,p,x,y)))return fail('Choose visible ground.')
  const hits=attack(w,p,k,x,y)
- if(!attacks.has(k)){
+ const event={id:'battle:'+((w.battleSerial||0)+1),i:p.id,k,t:w.tick,x,y,effect:d.effect,hits,...p.god?{god:true}:{}}
+ if(Object.hasOwn(operations,k)){
+  const error=cast(w,p,event)
+  if(error)return fail(error)
+ }else if(!attacks.has(k)){
   const group=w.active.filter(u=>ally(p,u,k)&&inRange(u,x,y,d.radius))
   if(!group.length)return fail(k==='heal'?'Choose wounded units.':k==='labor'?'Choose villagers.':'Choose eligible troops.')
   for(const u of group){
@@ -105,13 +111,17 @@ export function act(w,p,command,x,y){
   if(k==='renew')replenishSquads(w,p,group,x,y,d.radius)
  }
  if(knows(s,k))s.ready[k]=w.tick+d.cd
- ;(w.battleEvents??=[]).push({id:'battle:'+(w.battleSerial=(w.battleSerial||0)+1),i:p.id,k,t:w.tick,x,y,effect:d.effect,hits,...p.god?{god:true}:{}})
+ w.battleSerial=(w.battleSerial||0)+1
+ ;(w.battleEvents??=[]).push(event)
  return true
 }
 export function step(w){
  if(!w.battleEvents?.length)return
- for(const e of w.battleEvents)for(const h of e.hits)if(h.t===w.tick)strike(w,h)
- if(w.tick-w.battleEvents[0].t>60)w.battleEvents=w.battleEvents.filter(e=>w.tick-e.t<=60)
+ for(const e of w.battleEvents){
+  pulse(w,e)
+  for(const h of e.hits)if(h.t===w.tick)strike(w,h)
+ }
+ w.battleEvents=w.battleEvents.filter(e=>w.tick<(e.until??e.t+61))
 }
 export function report(w,p,vis,watch){
  if(!supported(w))return {}
@@ -123,18 +133,32 @@ export function report(w,p,vis,watch){
 }
 export function bot(w,p){
  if(!eligible(w,p))return
- const plan=['labor','fury','heal','bolt','shield','raid','renew','tempest']
+ const plan=['labor','fury','heal','bolt','shield','raid','renew','tempest','recon','emp','smoke','blitz','propaganda','covid','nano','stimulus','boom','firestorm','quake','tornado','oilFind']
  const s=p.battleBook??empty(),book=tree(p)
  const next=plan.find(k=>Object.hasOwn(book,k)&&!knows(s,k)&&connected(s,book[k]))
  if(next&&wallet(w,p).points>=book[next].cost)act(w,p,'pp+'+next)
  let vis
  for(const k of Object.keys(s.ready)){
   if(s.ready[k]>w.tick)continue
-  const offensive=attacks.has(k)
+  const offensive=attacks.has(k)||['firestorm','quake','tornado','emp','propaganda','covid'].includes(k)
+  if(k==='oilFind'){
+   const {x,y}=p.origin
+   let found=false
+   for(const [dx,dy] of [[-7,5],[8,6],[0,-9],[-9,-7]]){
+    if(act(w,p,'pp!oilFind',x+dx,y+dy)){found=true;break}
+   }
+   if(found)break
+   continue
+  }
+  if(k==='recon'){
+   const enemy=w.players.find(a=>!a.dead&&w.hostile(a.id,p.id))
+   if(enemy&&act(w,p,'pp!recon',enemy.origin.x,enemy.origin.y))break
+   continue
+  }
   if(offensive&&!vis){vis=new Uint8Array(w.n*w.n);observe(w,p,vis)}
   const u=w.active.find(a=>offensive?
-   ground(a)&&w.hostile(p.id,a.i)&&vis[Math.floor(a.x)+w.n*Math.floor(a.y)]:
-   ally(p,a,k)&&(k==='labor'||a.hp<a.max||a.job==='attack'))
+   (k!=='covid'||a.k==='worker'||types[a.k].category==='Infantry')&&(k!=='propaganda'||a.k==='worker')&&(k!=='emp'||types[a.k].armor)&&ground(a)&&w.hostile(p.id,a.i)&&vis[Math.floor(a.x)+w.n*Math.floor(a.y)]:
+   ally(p,a,k)&&(['stimulus','boom'].includes(k)?a.k==='worker':k==='labor'||a.hp<a.max||a.job==='attack'))
   if(u&&act(w,p,'pp!'+k,u.x,u.y))break
  }
 }

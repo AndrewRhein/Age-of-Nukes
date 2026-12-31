@@ -94,7 +94,7 @@ types.university.train.pop()
 // production menu. The actual World supplies the conditional order.
 unit('prophet','Prophet','worker','townCenter',100,2.15,12,0,0,0,[80,0,0,0,50],8,'Standard Solo test caster. Seventeen fictional powers share a 15-second recharge per Prophet; God mode bypasses recharge.',{pop:1,civilian:true,magicLocal:true,visualTest:true,look:'worker',grow:1.13})
 types.townCenter.train.pop()
-unit('president','Donald Trump','president','hq',350,2.55,14,.8,8,12,[180,0,0,0,250],25,'Basic melee against ground personnel. Orders two heavy bombers to strike within his own sight every 120 seconds.',{limit:1,hero:true,pop:1,melee:true})
+unit('president','Donald Trump','president','hq',350,2.55,14,.8,8,12,[180,0,0,0,250],25,'No basic attack. Orders two heavy bombers to strike within his own sight every 45 seconds.',{limit:1,hero:true,pop:1,melee:true})
 unit('trade','Trade truck','humvee','market',100,3.45,10,0,0,0,[0,65,25],8,'Right-click another market connected by road. Brings Steel home.',{pop:1})
 unit('fishing','Fishing boat','boat','port',120,2.4,12,0,0,0,[0,70],8,'Choose Fish to gather 2 Food/s here. Moving or stopping ends fishing.',{sea:true,pop:1})
 unit('cargo','Container vessel','ship','port',325,.8,14,0,0,0,[0,100,55],12,'Right-click another naval yard. Brings Steel home.',{sea:true,pop:2})
