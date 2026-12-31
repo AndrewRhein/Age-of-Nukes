@@ -158,7 +158,7 @@ func run():
  check(g.db.nations.size()==int(f.builtIn)+int(f.customCount),"Native guide installed pack catalogue count mismatch")
  # Built-in fixture texture sheet only. Actual installed pack data comes
  # from verified launcher JSON; no pack art/model tests are claimed.
- g.vis.textures.flags=Civs.flags(g.db,g.vis.textures.flags)
+ if int(f.customCount)>0:g.vis.textures.flags=Civs.flags(g.db,g.vis.textures.flags)
  for res in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
   root.content_scale_size=res;root.size=res;g.size=Vector2(res)
   g.page="lobby";g.session.players[0].civ=3;g.deck.layout();g.open_guide(3);await settle()
