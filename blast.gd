@@ -51,7 +51,7 @@ static func explosion(g,fx,at,age):
  if ground and hot<1.2:
   var dust=hot/1.2
   var reach=size*(.26+.62*sqrt(dust))
-  if not low_detail and size>53.:wave(g,at,reach,zoom*1.4,1.-dust,paint.ring)
+  if not low_detail and size>53. and key not in ["sub","missileSub"]:wave(g,at,reach,zoom*1.4,1.-dust,paint.ring)
   for side in [-1.,1.]:
    var drift=Vector2(side*reach*.53,size*.11)
    tinted_burst(g,at+drift,size*(.58+dust*.54),8+mini(3,int(dust*4)),ImpactPaint.tint(paint.hud_dust,.72*(1.-dust)))

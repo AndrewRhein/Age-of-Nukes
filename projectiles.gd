@@ -242,7 +242,7 @@ func blast(at:Vector3,k,born=-1.):
   "mortar":boom(at,born,.75,paint)
   "mlrs":boom(at,born,1.,paint)
   "bomber":boom(at,born,1.55,paint)
-  "missileSub":boom(at,born,1.25,paint)
+  "missileSub":boom(at,born,1.25,paint,false)
   _:boom(at,born,1.15,paint)
 
 # A confirmed strike arrives as one public event, visible to every seat. Throw
@@ -294,13 +294,15 @@ func nuke(at,born):
 # out, fire that rolls up and cools into smoke, thrown earth, and burnt ground
 # that stays for a while. `s` is its size in tiles, about.
 const SCORCH=Color(.075,.062,.05,.78)
-func boom(at,born,s,paint=ImpactPaint.CINDER):
+func boom(at,born,s,paint=ImpactPaint.CINDER,show_ring=true):
  var ground=at.y<1.2
  flash(at+Vector3(0,.35*s,0),born,.13,2.*s,paint.flash,paint.shape)
  flash(at,born,.55,5.2*s,Color(1.,.40,.10,.60),5)
  if ground:
   mark(at,born,1.5*s,SCORCH)
-  ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
+  # The submarine effect keeps the existing fire, smoke and dust without
+  # the conspicuous decorative circle, which reads as a placeholder.
+  if show_ring:ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
   for j in 3:
    var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/3.+rng.randf()*1.6)
    puff(at+dir*.4*s+Vector3(0,.15*s,0),dir*2.1*s,born+.02*j,2.1+.5*j,.6*s,1.75*s,Color(paint.dust,.62),3.2,.12)
