@@ -140,7 +140,7 @@ func valid_report(result:Dictionary,before_hash:String,after_hash:String)->bool:
  if not hash_valid(before_hash) or after_hash!=current_hash or not viewer.whole(result.get("version"),1,1) or not result.get("before") is Dictionary or not result.get("after") is Dictionary or not result.get("summary") is Dictionary or not result.get("alignment") is Dictionary or not result.get("actual") is Dictionary or not result.get("fields") is Dictionary or not result.get("sameHash") is bool or not result.get("validation") is Dictionary:return false
  var b=result.before;var a=result.after
  for info in [b,a]:
-  if not viewer.whole(info.get("version"),1,6) or not viewer.whole(info.get("seatCount"),2,12) or not viewer.whole(info.get("humanCount"),1,int(info.seatCount)):return false
+  if not viewer.whole(info.get("version"),1,7) or not viewer.whole(info.get("seatCount"),2,12) or not viewer.whole(info.get("humanCount"),1,int(info.seatCount)):return false
  if b.get("hash")!=before_hash or a.get("hash")!=after_hash or not viewer.whole(b.get("edge"),184,448) or int(b.edge)%8!=0 or not viewer.whole(a.get("edge"),184,448) or int(a.edge)!=current_edge:return false
  if not viewer.whole(result.alignment.get("authoredEdge"),184,448) or int(result.alignment.authoredEdge)!=maxi(int(b.edge),current_edge) or not result.alignment.get("actualComparable") is bool or result.alignment.actualComparable!=(int(b.edge)==current_edge):return false
  if result.sameHash!=(before_hash==after_hash) or not viewer.whole(result.validation.get("worlds"),1 if result.sameHash else 2,1 if result.sameHash else 2):return false
