@@ -87,6 +87,7 @@ var hotkey_draft={}
 var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
+var hotkey_save_error=""
 const HealthDisplay=preload("res://health_display.gd")
 const WildlifeInfo=preload("res://wildlife_info.gd")
 const ScoreDisplay=preload("res://score_display.gd")
@@ -1582,7 +1583,7 @@ func load_profile():
  if deck:deck.scores_open=player_scores_visible
  vis.load_models(cfg)
 func save_profile():
- if test!="":return
+ if test!="":return OK
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
@@ -1596,7 +1597,7 @@ func save_profile():
  ScoreDisplay.write(cfg,player_scores_visible)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
- cfg.save("user://setup.cfg")
+ return cfg.save("user://setup.cfg")
 func preset_limits():
  return {"map":db.maps.size(),"count":MAX_SEATS,"civ":db.nations.size(),"mode":MODES.size(),"size":SIZES.size(),"level":LEVELS.size(),"resources":PLENTY.size(),"era":ERAS.size(),"pop":POPS.size(),"victory":VICTORY.size(),"minutes":MINUTES.size(),"reveal":REVEAL.size(),"speed":SPEEDS.size()}
 
@@ -2135,6 +2136,7 @@ func hotkey_bindings()->Dictionary:
  return key_bindings
 
 func open_hotkeys():
+ hotkey_save_error=""
  hotkey_draft=Hotkeys.normalized(key_bindings)
  hotkey_capture="";hotkey_tab=0
  hotkeys_ui()
@@ -2166,7 +2168,7 @@ func hotkeys_ui():
  if hotkey_tab==1:
   label("Default finder: Ctrl+F / Meta+F. Default freight: Ctrl+T.",x+18,y+309,644,26,14,FADE)
   label("Economy needs starts unbound. All dashboard buttons remain available.",x+18,y+337,644,26,14,FADE)
- hotkey_feedback=label("HQ, idle and production keep modifiers; group and command keys are reserved." if hotkey_tab==0 else "Reserved groups, camera and command-grid keys remain protected.",x+18,y+400,644,28,14,GOLD)
+ hotkey_feedback=label(hotkey_save_error if hotkey_save_error!="" else "HQ, idle and production keep modifiers; group and command keys are reserved." if hotkey_tab==0 else "Reserved groups, camera and command-grid keys remain protected.",x+18,y+400,644,28,14,GOLD)
  button("Reset all",x+18,y+449,144,44,reset_hotkeys)
  button("Cancel",x+328,y+449,144,44,cancel_hotkeys)
  button("Save hotkeys",x+484,y+449,162,44,save_hotkeys,true)
@@ -2198,14 +2200,23 @@ func reset_hotkeys():
 
 func cancel_hotkeys():
  hotkey_capture=""
+ hotkey_save_error=""
  hotkey_draft={}
  options_ui()
 
 func save_hotkeys():
  hotkey_capture=""
+ # The candidate is visible to the synchronous profile writer only.
+ # Keep live shortcuts and the editable draft intact if the write fails.
+ var previous=key_bindings
  key_bindings=Hotkeys.normalized(hotkey_draft)
+ if save_profile()!=OK:
+  key_bindings=previous
+  hotkey_save_error="Could not save hotkeys. Previous shortcuts are active. Retry Save or Cancel."
+  hotkeys_ui()
+  return
+ hotkey_save_error=""
  hotkey_draft={}
- save_profile()
  options_ui()
 
 func capture_hotkey(e:InputEventKey):
