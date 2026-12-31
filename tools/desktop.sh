@@ -107,6 +107,7 @@ node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
 node tools/airfields_test.mjs
+node tools/carrier_production_test.mjs
 node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs

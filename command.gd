@@ -681,7 +681,7 @@ func blocked(k):
    for q in u[18]:
     if q[0]==k:return "Already researching"
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
-  var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
+  var bases=producers.filter(func(a):return a[1] in ["airport","carrier"] and a.size()>34 and a[34])
   if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
   var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
@@ -1054,9 +1054,10 @@ func actions():
    suffix="Shift  ×5"
   elif producers:
    slots=production_slots(producers[0])
-   if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
+   if producers[0][1]!="carrier" and slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
-   if producers[0][1]=="airport":
+   if producers[0][1]=="carrier":slots.append_array(["stop","patrol","vision"])
+   if producers[0][1] in ["airport","carrier"]:
     slots.append_array(SORTIES.keys())
     slots.append("standDown")
    if slots.size()<15 and group.size()==1:slots.append("demolition")
@@ -1451,7 +1452,7 @@ func single(u):
   else:txt("Nobody is building right now." if g.watch.on() else "Assign a worker to resume building.",detail,y+120,14,RED,width)
  elif u[1]=="market" and friendly and g.state.has("market"):
   market_panel(u,detail,y,width)
- elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
+ elif (b or u[1]=="carrier") and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
  elif hero_rank_for(u):
   hero_leadership(hero_rank_for(u),detail,y,width,spec(u[1],civ).speed,u[27])
@@ -1575,7 +1576,7 @@ func queue_panel(u,x,y,w,market_mode=false):
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),queue_share(slot),BLACK,GOLD)
  var info="Rally point set" if u[19] else "No rally point"
- if u[1]=="airport" and u.size()>34 and u[34]:
+ if u[1] in ["airport","carrier"] and u.size()>34 and u[34]:
   var t=u[34]
   var ready=t.planes.filter(func(a):return a[1]=="ready")
   var step=minf(29.,(w-150.)/maxf(1.,ready.size()))
@@ -2990,7 +2991,7 @@ func train(k,count,hero_identity=-2):
   times[id]=0
   slots[id]=u[18].size()
   space[id]=db.queueLimit
-  if not d.get("tech",false) and u[1]=="airport" and u.size()>34 and u[34]:
+  if not d.get("tech",false) and u[1] in ["airport","carrier"] and u.size()>34 and u[34]:
    space[id]=u[34].limit-u[34].planes.size()-u[34].reserved
   for task in u[18]:times[id]+=task[1]
  var accepted=0
