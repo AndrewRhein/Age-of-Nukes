@@ -1,0 +1,398 @@
+name: Future V7 tutorial cue exact native and isolated peer QA
+on:
+  push:
+    branches: ['dot/qa-v7-cue-authoring-candidate-jan01']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 70d590cff2a8e9aadddd525ed8a91d4235dac7d1
+          path: priorv7
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact immutable source and syntax
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f'
+          test "$(git -C current rev-parse HEAD^{tree})" = '80b77c2b0eae3e67e64d71e48fd42b3b3a840a69'
+          test "$(git -C baseline rev-parse HEAD)" = '2683e0c263fd7acd116a9084184a5bfb40bbd4fa'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(node --version)" = 'v22.17.0'
+          for f in scenario_triggers scenario_data scenario_transactions scenario_palette scenario_lint bridge; do node --check "current/engine/$f.mjs"; done
+      - name: Old V1–V6 canonical byte and digest parity
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/parity.mjs" <<'JS'
+          import {canonicalScenario,canonicalScenarioTriggers,scenarioAnnouncement} from './engine/scenario_data.mjs'
+          import {scenarioTemplate} from './engine/scenario_templates.mjs'
+          import {readFileSync,readdirSync} from 'node:fs'
+          const first={format:'age-of-nukes-scenario',version:1,name:'Legacy parity',template:{map:'sapphire-coast',size:'small',seed:42},rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},seats:[{civ:'builtin:france',team:1,color:0,bot:false,stock:null,era:null},{civ:'builtin:united-states',team:2,color:1,bot:false,stock:null,era:null}],terrain:[],resources:[]}
+          const rows=[first]
+          for(let v=2;v<=6;v++){
+           const s=scenarioTemplate('balanced-two-townships').scenario;s.version=v
+           if(v>=3)s.units=s.units.map(r=>[...r,null])
+           if(v>=4){s.sites=s.sites.map(r=>[...r,0]);s.berths=[]}
+           if(v>=6)s.surfaces=[[10,10,2,'snow']]
+           rows.push(s)
+          }
+          const snapshots=rows.map(s=>{const p=canonicalScenario(s);return [p.canonical,p.hash,scenarioAnnouncement(p.hash,s.version)]})
+          for(const name of readdirSync('tools').filter(x=>/^scenario.*example.*\.json$/.test(x)).sort()){
+           const raw=readFileSync('tools/'+name,'utf8'),d=JSON.parse(raw)
+           if(d.format==='age-of-nukes-scenario'&&d.version<=6){const p=canonicalScenario(raw);snapshots.push([name,p.canonical,p.hash])}
+           else if(d.format==='age-of-nukes-scenario-triggers'&&d.version===2){const p=canonicalScenarioTriggers(raw,2,2,184);snapshots.push([name,p.canonical,p.hash])}
+          }
+          console.log(JSON.stringify(snapshots))
+          JS
+          for d in baseline current; do
+            cp "$RUNNER_TEMP/parity.mjs" "$d/qa-old-parity.mjs"
+            (cd "$d" && node qa-old-parity.mjs) > "$RUNNER_TEMP/$d.json"
+          done
+          cmp "$RUNNER_TEMP/baseline.json" "$RUNNER_TEMP/current.json"
+          echo 'Pass: exact legacy V1–V6 canonical bytes, digest, marker and old example documents parity'
+      - name: Actual new V7 flow and legacy engine regressions
+        working-directory: current
+        run: |
+          set -euo pipefail
+          export AON_SCENARIO_LEGACY_BACKEND="$GITHUB_WORKSPACE/baseline"
+          for t in scenario_v7_cues_test scenario_v7_counters_test scenario_v7_trigger_flow_test scenario_v7_local_bridge_test scenario_data_test scenario_triggers_test scenario_v2_test scenario_v3_test scenario_v4_test scenario_v5_regions_test scenario_v6_surface_test scenario_region_copy_test scenario_move_region_test scenario_paste_region_test scenario_lint_test scenario_v6_legacy_compare; do
+            echo "RUN $t"
+            timeout 180s node "tools/$t.mjs" > "$RUNNER_TEMP/$t.log" 2>&1 || { cat "$RUNNER_TEMP/$t.log"; exit 1; }
+            tail -5 "$RUNNER_TEMP/$t.log"
+          done
+      - name: Actual pre-V7 V6 surface and regional trigger World parity
+        run: |
+          set -euo pipefail
+          cat > qa-v6-graph.mjs <<'JS'
+          import assert from 'node:assert/strict'
+          import {deserialize} from 'node:v8'
+          import {isDeepStrictEqual} from 'node:util'
+          import {scenarioV5RegionFixture} from './current/tools/scenario_v5_peer_cases.mjs'
+          import * as old from './baseline/engine/scenario_data.mjs'
+          import * as next from './current/engine/scenario_data.mjs'
+          import {World as OldWorld} from './baseline/engine/sim.mjs'
+          import {World as NewWorld} from './current/engine/sim.mjs'
+          import {scenarioPreview as oldPreview} from './baseline/engine/scenario_world.mjs'
+          import {scenarioPreview as newPreview} from './current/engine/scenario_world.mjs'
+          import {encode as oldEncode} from './baseline/engine/save.mjs'
+          import {encode as newEncode} from './current/engine/save.mjs'
+          const s=scenarioV5RegionFixture();s.version=6;s.surfaces=[[25,25,4,'snow']]
+          const a=old.canonicalScenario(s),b=next.canonicalScenario(s);assert.equal(a.canonical,b.canonical);assert.equal(a.hash,b.hash)
+          const left=new OldWorld(old.scenarioRoom(a.canonical,{watch:true})),right=new NewWorld(next.scenarioRoom(b.canonical,{watch:true}))
+          assert.deepEqual(oldPreview(left,true),newPreview(right,true))
+          const equal=()=>assert(isDeepStrictEqual(deserialize(oldEncode(left)),deserialize(newEncode(right))))
+          equal();for(let t=0;t<150;t++){left.step();right.step()}equal()
+          console.log('Pass: actual exact pre-V7 V6 canonical bytes, surface/region preview and decoded World opening/tick150 parity')
+          JS
+          node qa-v6-graph.mjs
+      - name: Exact previous V7 cue-absent byte, world, report and compare parity
+        run: |
+          set -euo pipefail
+          test "$(git -C priorv7 rev-parse HEAD)" = '70d590cff2a8e9aadddd525ed8a91d4235dac7d1'
+          test "$(git -C priorv7 rev-parse HEAD^{tree})" = '77dfce085d57f4004b02395db2574bb55d9576a5'
+          cat > qa-v7-absent.mjs <<'JS'
+          import assert from 'node:assert/strict'
+          import {deserialize} from 'node:v8'
+          import {isDeepStrictEqual} from 'node:util'
+          import {scenarioV5RegionFixture} from './current/tools/scenario_v5_peer_cases.mjs'
+          import * as old from './priorv7/engine/scenario_data.mjs'
+          import * as next from './current/engine/scenario_data.mjs'
+          import {World as OldWorld} from './priorv7/engine/sim.mjs'
+          import {World as NewWorld} from './current/engine/sim.mjs'
+          import {report as oldReport} from './priorv7/engine/scenario_triggers.mjs'
+          import {report as newReport} from './current/engine/scenario_triggers.mjs'
+          import {encode as oldEncode} from './priorv7/engine/save.mjs'
+          import {encode as newEncode} from './current/engine/save.mjs'
+          import * as oldCmp from './priorv7/engine/scenario_compare.mjs'
+          import * as newCmp from './current/engine/scenario_compare.mjs'
+          const s=scenarioV5RegionFixture();s.version=7;s.surfaces=[[25,25,4,'snow']]
+          s.triggers.version=4;s.triggers.triggers=s.triggers.triggers.map(t=>({...t,initiallyEnabled:true,maxFires:1,cooldownTicks:0}));s.triggers.counters=[{id:'chapter',name:'Chapter',initial:1}]
+          const a=old.canonicalScenario(s),b=next.canonicalScenario(s);assert.equal(a.canonical,b.canonical);assert.equal(a.hash,b.hash)
+          const left=new OldWorld(old.scenarioRoom(a.canonical,{watch:true})),right=new NewWorld(next.scenarioRoom(b.canonical,{watch:true}))
+          const l=oldCmp.scenarioRevisionSnapshot(left),r=newCmp.scenarioRevisionSnapshot(right)
+          assert.deepEqual(oldCmp.compareScenarioRevisions(oldCmp.prepareScenarioComparison(a.canonical,a.canonical,a.hash,a.hash),l,l),newCmp.compareScenarioRevisions(newCmp.prepareScenarioComparison(b.canonical,b.canonical,b.hash,b.hash),r,r))
+          const equal=()=>{assert(isDeepStrictEqual(deserialize(oldEncode(left)),deserialize(newEncode(right))));for(const seat of [0,1])assert.deepEqual(oldReport(left,seat),newReport(right,seat))}
+          equal();for(let t=0;t<150;t++){left.step();right.step()}equal()
+          console.log('Pass: exact #624 absent cue canonical bytes/hash, decoded World, private report and compare parity')
+          JS
+          node qa-v7-absent.mjs
+
+  peers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /data/
+            /*.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and isolated actual V7 and legacy peers
+        working-directory: current
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f'
+          test "$(git rev-parse HEAD^{tree})" = '80b77c2b0eae3e67e64d71e48fd42b3b3a840a69'
+          test "$(git -C ../baseline rev-parse HEAD)" = '2683e0c263fd7acd116a9084184a5bfb40bbd4fa'
+          test "$(git -C ../baseline rev-parse HEAD^{tree})" = 'e6d4fa26cdfab54fd1e813309e60e6066e1636b2'
+          test "$(node --version)" = 'v22.17.0'
+          export AON_SCENARIO_V6_BACKEND="$GITHUB_WORKSPACE/baseline"
+          for t in scenario_v7_peer_gate scenario_multiplayer_qa scenario_v2_peer_gate scenario_v3_peer_gate scenario_v4_peer_gate scenario_v5_peer_gate scenario_v6_peer_gate; do
+            echo "RUN $t"
+            timeout 900s node "tools/$t.mjs" > "$RUNNER_TEMP/$t.log" 2>&1 || { tail -100 "$RUNNER_TEMP/$t.log"; exit 1; }
+            tail -12 "$RUNNER_TEMP/$t.log"
+          done
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f'
+          test "$(git -C current rev-parse HEAD^{tree})" = '80b77c2b0eae3e67e64d71e48fd42b3b3a840a69'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Actual native import/parser and typed native fallback at all three sizes
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then tail -100 "$RUNNER_TEMP/import.log"; exit 1; fi
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for t in scenario_trigger_editor_test scenario_v5_trigger_editor_test scenario_objectives_ui_test scenario_v7_trigger_flow_native_tcp_qa scenario_v7_counters_native_tcp_qa scenario_v7_cues_native_tcp_qa; do
+            echo "RUN $t"
+            timeout 550s godot --headless --audio-driver Dummy --script "tools/$t.gd" > "$RUNNER_TEMP/$t.log" 2>&1 || { tail -100 "$RUNNER_TEMP/$t.log"; exit 1; }
+            tail -24 "$RUNNER_TEMP/$t.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/$t.log"; then tail -100 "$RUNNER_TEMP/$t.log"; exit 1; fi
+          done
+
+  graphics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.json
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'c4e2d1ccfa0be4569eb0ae8c2e68e89903043c2f'
+          test "$(git -C current rev-parse HEAD^{tree})" = '80b77c2b0eae3e67e64d71e48fd42b3b3a840a69'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Actual graphical native editor and actual local authority
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/editor-world"
+          export AON_QA_WORKBENCH_MEDIA="$RUNNER_TEMP/editor-world" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 1000s xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_v7_cues_rendered_test.gd > "$RUNNER_TEMP/editor-world.log" 2>&1 || { tail -100 "$RUNNER_TEMP/editor-world.log"; exit 1; }
+          grep -E '^Pass|OpenGL' "$RUNNER_TEMP/editor-world.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:|Message queue out of memory' "$RUNNER_TEMP/editor-world.log"; then tail -100 "$RUNNER_TEMP/editor-world.log"; exit 1; fi
+          python - <<'PY'
+          import os,glob,struct
+          paths=glob.glob(os.path.join(os.environ["AON_QA_WORKBENCH_MEDIA"],"*.png"))
+          assert len(paths)==2,paths
+          for p in paths:
+           data=open(p,"rb").read()
+           assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(1920,1080) and len(data)>10000
+           print("Verified actual rendered screenshot",os.path.basename(p),len(data))
+          PY
+      - name: Adjacent actual old V2–V6 workbench and V6 surface native gates
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/legacy-native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/legacy-native-config" XDG_CACHE_HOME="$RUNNER_TEMP/legacy-native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for t in scenario_v7_cues_rendered_test scenario_v7_counters_rendered_test scenario_v7_trigger_flow_rendered_test scenario_trigger_workbench_rendered_test scenario_v6_surface_native_tcp_qa scenario_v6_compare_native_tcp_qa; do
+            echo "RUN $t"
+            timeout 950s godot --headless --audio-driver Dummy --script "tools/$t.gd" > "$RUNNER_TEMP/$t.log" 2>&1 || { tail -100 "$RUNNER_TEMP/$t.log"; exit 1; }
+            tail -12 "$RUNNER_TEMP/$t.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/$t.log"; then tail -100 "$RUNNER_TEMP/$t.log"; exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Age-of-Nukes-actual-future-V7-cues
+          path: |
+            ${{ runner.temp }}/editor-world/*.png
+            ${{ runner.temp }}/editor-world.log
+          if-no-files-found: warn
