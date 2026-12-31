@@ -16,7 +16,10 @@ const BUNDLED={
  "caribbean-12":{"path":"res://data/caribbean-12.json","title":"Florida & Caribbean · 12 seats"},
  "west-asia-2":{"path":"res://data/west-asia-2.json","title":"West Asia & Middle East · 2 seats"},
  "west-asia-4":{"path":"res://data/west-asia-4.json","title":"West Asia & Middle East · 4 seats"},
- "west-asia-12":{"path":"res://data/west-asia-12.json","title":"West Asia & Middle East · 12 seats"}
+ "west-asia-12":{"path":"res://data/west-asia-12.json","title":"West Asia & Middle East · 12 seats"},
+ "gaul-2":{"path":"res://data/gaul-2.json","title":"Ancient Gaul & Armorica · 2 seats"},
+ "gaul-4":{"path":"res://data/gaul-4.json","title":"Ancient Gaul & Armorica · 4 seats"},
+ "gaul-12":{"path":"res://data/gaul-12.json","title":"Ancient Gaul & Armorica · 12 seats"}
 }
 const MAX_ROWS=128
 const FILE_PATTERN="^[a-z0-9-]{1,48}-([0-9a-f]{16}|[0-9a-f]{64})\\.json$"
