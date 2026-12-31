@@ -21,21 +21,21 @@ func run():
  await validate(g,e);await button_click(e.version_button);e.version_menu.id_pressed.emit(3);await process_frame
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
  await validate(g,e)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.map_button);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1)
  var p=await validate(g,e)
  check(e.model.v2() and e.model.config.template.kind=="blank","Actual blank V2 draft missing")
  await button_click(e.tabs[1]);await process_frame
  for i in 2:
-  await choose(e.player_panel.seat_picker,i);await button_click(e.player_panel.place_start)
+  await choose(e.player_panel.seat_picker,i);await click_start_placement(e)
   await tile(e,Vector2i(40,40) if i==0 else Vector2i(140,140));p=await validate(g,e)
  await button_click(e.tabs[0]);await process_frame
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  var road_a=Vector2i(56,56);var road_b=Vector2i(60,56);var worker_a=Vector2i(64,64);var worker_b=Vector2i(68,64)
  p=await place(e,g,"site","road",0,road_a);p=await place(e,g,"site","road",0,road_b)
  p=await place(e,g,"unit","worker",0,worker_a);p=await place(e,g,"unit","worker",0,worker_b)
  check(p.authoredSites.size()==2 and p.authoredUnits.size()==2,"Actual two adjacent road sites/workers not accepted")
- await button_click(named_button(e.sidebar_items,"Terrain / nodes"));await process_frame
+ await button_click(e.tabs[0]);await process_frame
  var start_hash=e.validated.hash;var start_doc=e.model.serialized().duplicate(true)
  var square=square_for(p)
  check(not square.is_empty(),"No legal actual terrain square")

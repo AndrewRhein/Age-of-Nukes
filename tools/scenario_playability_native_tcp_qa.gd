@@ -9,7 +9,7 @@ func child_button(parent:Node,title:String)->Button:
  return null
 
 func open_check(e):
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  var button=child_button(e.sidebar_items,"Playability Check…")
  if button!=null:e.sidebar.ensure_control_visible(button);await process_frame
  await button_click(button)
