@@ -10,6 +10,9 @@ func frames():
  await process_frame
  await process_frame
 func select_kind(panel,kind):
+ for row in panel.entry_list.item_count:
+  var meta=panel.entry_list.get_item_metadata(row)
+  if meta.get("section")=="when" and meta.get("index")==0:panel.entry_list.select(row);panel.entry_list.item_selected.emit(row);break
  var pick=panel.find_child("EntryKind",true,false)
  var i=-1
  for j in pick.item_count:
@@ -47,6 +50,15 @@ func run():
  for dims in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   p.size=dims;await frames()
   check(Rect2(Vector2.ZERO,dims).encloses(p._frame.get_global_rect()),"V5 trigger controls overflow "+str(dims))
+ var valid=p.get_document();p.setup(valid,2,5,{"edge":184,"raw":raw,"hash":"not-a-validated-digest"});await frames()
+ p._tab_changed(1);p._selection_changed(0);await frames()
+ for row in p.entry_list.item_count:
+  var meta=p.entry_list.get_item_metadata(row)
+  if meta.get("section")=="when" and meta.get("index")==0:p.entry_list.select(row);p.entry_list.item_selected.emit(row);break
+ await frames()
+ check(not p._map_ready() and p.area_go.disabled and p.area_set.disabled and p.region_picker.texture==null,"Missing or invalid validated snapshot exposed area controls")
+ var unchanged=p.get_document();p.arm_area();p.region_picker.selection_changed.emit(Rect2i(30,30,2,2))
+ check(p.area_arm.is_empty() and p.get_document()==unchanged and p.undo_stack.is_empty(),"Invalid snapshot accepted stale map selection")
  p.queue_free();await frames()
  var d=Draft.new();d.load_canonical(Draft.blank(4),184)
  var old=d.serialized()

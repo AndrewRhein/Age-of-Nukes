@@ -17,6 +17,10 @@ func native_line(panel,key,value):
   field.text=value;field.text_submitted.emit(value)
  await process_frame
 func native_kind(panel,kind):
+ for row in panel.entry_list.item_count:
+  var meta=panel.entry_list.get_item_metadata(row)
+  if meta.get("section")=="when" and meta.get("index")==0:panel.entry_list.select(row);panel.entry_list.item_selected.emit(row);break
+ await process_frame
  var picker=panel.find_child("EntryKind",true,false)
  var index=-1
  if is_instance_valid(picker):
@@ -64,7 +68,7 @@ func run():
  panel.redo();check(panel.document.version==3 and panel.tabs.tab_count==3,"Redo trigger version conversion")
  await panel_category(panel,2);await button_click(panel.add_button);await process_frame
  check(panel.document.regions.size()==1 and is_instance_valid(panel.region_picker) and panel.region_picker.texture!=null,"Actual map-backed named region picker unavailable")
- panel.detail_scroll.ensure_control_visible(panel.region_picker);await process_frame;await process_frame
+ await button_click(panel.area_set);await process_frame
  var picker=panel.region_picker
  await drag(picker,picker.tile_at(picker.point_at(Vector2i(41,44))),Vector2i(44,47))
  # Parent drag helper is for editor canvases with the same point_at API.

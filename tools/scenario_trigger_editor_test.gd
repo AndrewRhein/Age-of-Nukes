@@ -13,6 +13,12 @@ func redraw():
 func find_named(node,key):return node.find_child(key,true,false)
 func select_option(node,index):
  node.select(index);node.item_selected.emit(index)
+func select_entry(panel,section,index):
+ for i in panel.entry_list.item_count:
+  var m=panel.entry_list.get_item_metadata(i)
+  if m.get("section")==section and m.get("index")==index:
+   panel.entry_list.select(i);panel.entry_list.item_selected.emit(i);return
+ check(false,"Missing typed entry "+section+":"+str(index))
 func actual_click(button:Button):
  var pt=button.get_global_rect().get_center()
  var e=InputEventMouseButton.new();e.button_index=MOUSE_BUTTON_LEFT;e.position=pt;e.pressed=true;root.push_input(e,true)
@@ -36,7 +42,7 @@ func run():
  panel.setup({},12)
  await redraw()
  check(not panel.is_locally_valid(),"Blank document manufactured valid runnable trigger")
- for size in [Vector2i(1024,600),Vector2i(1920,1080)]:
+ for size in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
   root.size=size;await redraw()
   check(panel._frame.get_global_rect().size.x<=size.x+.1,"Editor frame overflow")
   check(panel.list.get_global_rect().end.x<=float(size.x),"Native list overflow")
@@ -51,7 +57,7 @@ func run():
  select_option(audience,12);check(panel.get_document().objectives[0].audience==11,"Seat 12 audience wrong")
  panel.tabs.current_tab=1;await redraw();panel.add_button.pressed.emit();await redraw()
  check(panel.get_document().triggers.size()==1 and panel.is_locally_valid(),"Native Add trigger failed")
- check(find_named(panel,"AddCondition").disabled,"Start should stand alone")
+ check(find_named(panel,"AddCondition").disabled and panel.duplicate_button.disabled,"Start should stand alone and cannot be copied")
  var first=find_named(panel,"Condition0");select_option(find_named(first,"EntryKind"),1);await redraw()
  var spin=find_named(panel,"TimerTicks");check(spin.min_value==1 and spin.max_value==Form.MAX_TICKS and not spin.allow_greater,"Timer bounds mismatch")
  spin.value=1200;check(panel.get_document().triggers[0].when[0].ticks==1200,"Native timer value failed")
@@ -62,7 +68,7 @@ func run():
  var seat=find_named(panel,"ConditionSeat");check(seat.item_count==12,"12-seat condition picker missing")
  select_option(seat,11);check(panel.get_document().triggers[0].when[1].seat==11,"Wrong seat index")
  var cap=find_named(panel,"SiteThreshold");check(cap.max_value==Form.MAX_SITES and cap.min_value==1,"Site threshold bounds incorrect")
- var effect=find_named(panel,"Effect0");select_option(find_named(effect,"EntryKind"),1);await redraw()
+ select_entry(panel,"effects",0);await redraw();var effect=find_named(panel,"Effect0");select_option(find_named(effect,"EntryKind"),1);await redraw()
  var ref=find_named(panel,"ObjectiveReference");check(ref.item_count>=2,"Objective selector missing")
  select_option(ref,1);check(panel.get_document().triggers[0].effects[0].objective=="objective_1","Objective reference failed")
  find_named(panel,"AddEffect").pressed.emit();await redraw()
@@ -75,14 +81,15 @@ func run():
  check(panel.get_document().triggers[0].when[2].resource=="oil" and threshold.max_value==Form.MAX_STOCK,"Stock condition native resource/bounds failed")
  find_named(panel,"AddEffect").pressed.emit();await redraw();var third_effect=find_named(panel,"Effect2");select_option(find_named(third_effect,"EntryKind"),3);await redraw()
  var winseat=find_named(panel,"VictorySeat");select_option(winseat,11);check(panel.get_document().triggers[0].effects[2].seat==11,"Victory seat 12 missing")
- var order_before=panel.get_document().triggers[0].effects;find_named(find_named(panel,"Effect2"),"EntryUp").pressed.emit();await redraw()
+ var order_before=panel.get_document().triggers[0].effects;find_named(panel,"EntryUp").pressed.emit();await redraw()
  check(panel.get_document().triggers[0].effects[1].kind=="victory","Native effect order not preserved")
  panel.undo();await redraw();check(panel.get_document().triggers[0].effects==order_before,"Undo effect reorder failed")
+ select_entry(panel,"when",2);await redraw()
  check(panel.detail.size.x<=panel.detail_scroll.size.x+.1,"Populated narrow forms overflow horizontally")
  check(panel.detail_scroll.get_v_scroll_bar().max_value>panel.detail_scroll.get_v_scroll_bar().page,"Long populated forms lost vertical scroll")
  # Long objective labels should not force horizontal overflow.
  panel.tabs.current_tab=0;await redraw();var longname=find_named(panel,"ObjectiveTitle");longname.text="A".repeat(80);longname.text_submitted.emit(longname.text);await redraw()
- panel.tabs.current_tab=1;await redraw();check(panel.detail.size.x<=panel.detail_scroll.size.x+.1,"Long objective dropdown expands beyond scroll viewport")
+ panel.tabs.current_tab=1;await redraw();select_entry(panel,"effects",0);await redraw();check(panel.detail.size.x<=panel.detail_scroll.size.x+.1,"Long objective dropdown expands beyond scroll viewport")
  print("DRAFT_JSON:"+JSON.stringify(panel.get_document()))
  # True native field rename rewrites references in one history command.
  panel.tabs.current_tab=0;await redraw();var id=find_named(panel,"ObjectiveId");id.text="village";id.text_submitted.emit(id.text);await redraw()
@@ -94,7 +101,7 @@ func run():
  key(panel,KEY_Y,true);await redraw();check(not panel.is_locally_valid(),"Ctrl+Y failed")
  key(panel,KEY_Z,true);await redraw();check(panel.is_locally_valid(),"Ctrl+Z second restore failed")
  # Create actual dependency cycle via native condition type and selectors.
- panel.tabs.current_tab=1;await redraw();var c=find_named(panel,"Condition0");select_option(find_named(c,"EntryKind"),4);await redraw()
+ panel.tabs.current_tab=1;await redraw();select_entry(panel,"when",0);await redraw();var c=find_named(panel,"Condition0");select_option(find_named(c,"EntryKind"),4);await redraw()
  var cref=find_named(panel,"ObjectiveReference");if cref.item_count>1:select_option(cref,1)
  check("cycle" in " ".join(panel.get_validation_errors()),"Actual form cycle not reported")
  panel.undo();await redraw();check(panel.is_locally_valid(),"Undo of cycle failed")
@@ -114,6 +121,12 @@ func run():
  panel.add_button.pressed.emit();await redraw();check(panel.get_validated_hash().is_empty(),"Editing retained stale canonical hash")
  var returned=panel.get_document();returned.objectives.clear();check(not panel.get_document().objectives.is_empty(),"Returned document aliases editor")
  check(not delivered.is_empty(),"Host changed signal missing")
+ # Copy must respect the total authored gift cap, not merely row count.
+ var cap_doc=Form.blank()
+ for i in 5:cap_doc.triggers.append({"id":"cap_"+str(i),"name":"Cap "+str(i),"when":[{"kind":"start"}],"effects":[{"kind":"grant","seat":0,"resource":"food","amount":1000}]})
+ panel.setup(cap_doc,12);panel.tabs.current_tab=1;await redraw();select_entry(panel,"effects",0);await redraw()
+ check(panel.is_locally_valid() and panel.duplicate_button.disabled,"Copy ignored the existing total per-seat gift cap")
+ var capped=panel.get_document();panel.duplicate_entry();check(panel.get_document()==capped and panel.undo_stack.is_empty(),"Rejected capped copy changed history")
  panel.queue_free();await process_frame
  if failures:quit(1)
- else:print("Pass: native V2 trigger editor 1024×600 and 1920×1080; forms, bounded inputs, IDs/references, undo/redo, cycle diagnostics, simulated host adapter/stale JSON isolation");quit(0)
+ else:print("Pass: native V2 trigger editor 1024×600, 1600×900 and 1920×1080; forms, bounded inputs, IDs/references, undo/redo, cycle diagnostics, simulated host adapter/stale JSON isolation");quit(0)
