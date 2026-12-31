@@ -1645,7 +1645,13 @@ func queue_panel(u,x,y,w,market_mode=false):
  elif q and q[0][1]<=0 and u[1]=="market":info="Clear a finished road beside the market."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","farm","lumber","mine","refinery"]:info="Research applies across your nation."
- elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
+ elif not g.session.stress:
+  var rally="Rally set" if u[19] else "No rally"
+  var reserved=int(g.state.pending)
+  var available=w-117. if market_mode else w
+  info="%s · %d pop reserved nationwide"%[rally,reserved]
+  if TEXT.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>available:
+   info="%s · %d reserved nationwide"%[rally,reserved]
  var wing=site_district(u)
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
