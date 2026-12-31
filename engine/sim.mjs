@@ -52,7 +52,7 @@ import {buildHousing} from './housing_planner.mjs'
 import {fullUnloadMark} from './civilian_haul_reallocation.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
-import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
+import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
@@ -1155,6 +1155,7 @@ export class World{
     let u=slot.unit
     const cohort=cohorts.get(u.sq)
     if(u.job==='fuel'||cohort?.full)continue
+    if(!mode&&!c.attack&&!c.queue&&sameTradeAssignment(this,u,tar))continue
     const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&(plan.length>1||plan.explicitFacing)?plan.heading:undefined}
     if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){

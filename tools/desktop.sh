@@ -101,6 +101,8 @@ node tools/tree_test.mjs
 node tools/trade_test.mjs
 node tools/trade_occupied_road_test.mjs
 180 node tools/trade_occupied_road_tcp_test.mjs | ^Pass: | no errors
+node tools/freight_same_route_test.mjs
+240 node tools/freight_same_route_tcp_test.mjs | ^Pass: | no errors
 node tools/freight_report_test.mjs
 node tools/roads_test.mjs
 node tools/market_test.mjs

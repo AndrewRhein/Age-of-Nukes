@@ -86,6 +86,16 @@ export function freightReport(u,seat,watch=false){
  return {load,value,phase,...(!watch&&partner?{home,partner:{id:partner.id,i:partner.i}}:{})}
 }
 
+// A plain repeat of an existing ordinary assignment is not a new route.
+// Only compare the explicitly clicked terminal and the owner's live home;
+// do not reset cargo, route leg, path, or the existing retry state.
+export function sameTradeAssignment(w,u,end){
+ const t=u.trade,partner=t?.partner,home=w.ids[t?.home]
+ return u.job==='trade'&&['trade','cargo'].includes(u.k)&&['home','out','back'].includes(t?.phase)&&!u.route?.length&&
+  terminal(u.k,end)&&partner?.id===end.id&&partner.i===end.i&&partner.k===end.k&&partner.x===end.x&&partner.y===end.y&&
+  home!==end&&home?.i===u.i&&terminal(u.k,home)
+}
+
 export function startTrade(w,u,end){
  if(!terminal(u.k,end))return false
  const valid=a=>a?.i===u.i&&a!==end&&terminal(u.k,a)
