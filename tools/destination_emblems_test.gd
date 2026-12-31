@@ -7,6 +7,7 @@ var failures=0
 var g
 var painted=0
 var painted_many=0
+var painted_catalogue=0
 func check(ok,why):
  if not ok:failures+=1;printerr("Destination emblems QA: "+why)
 func item(token,kind,x,y,count=1):
@@ -45,6 +46,10 @@ func run():
    check(shape.size()>=3,"Malformed filled polygon "+k)
    for pt in shape:check(pt.x>=0. and pt.x<=24. and pt.y>=0. and pt.y<=24.,"Glyph exceeds design grid "+k)
  check(classes.size()>=55,"Stock catalogue coverage unexpectedly small")
+ var catalogue=[]
+ for i in classes.size():catalogue.append(item(8000+i,classes[i],25+i%10*35,25+floori(i/10.)*35))
+ var catalogue_prepared=Emblems.prepare(catalogue,{})
+ check(catalogue_prepared.size()==classes.size() and catalogue_prepared[0].glyph==Emblems.glyph(classes[0]),"Vector glyphs depend on old image atlas")
  var known=["worker","rifle","mg","mortar","arty","tank","trade","medic"]
  for i in known.size():
   for j in range(i+1,known.size()):check(Emblems.glyph(known[i])!=Emblems.glyph(known[j]),"Distinct stock role silhouettes collided")
@@ -82,13 +87,15 @@ func run():
  var callback=func():
   painted=Emblems.draw(g.hud,p,func(v):return v,rect,1.6,Color("a4ffaf"),.8)
   painted_many=Emblems.draw(g.hud,many_prepared,func(v):return v,Rect2(0,0,800,600),1.6,Color("a4ffaf"),.8)
+  painted_catalogue=Emblems.draw(g.hud,catalogue_prepared,func(v):return v,Rect2(0,0,400,300),1.6,Color("a4ffaf"),1.)
   g.draw_order_mark(mark)
   g.draw_order_mark(old)
  g.hud.draw.connect(callback)
  g.hud.queue_redraw();await settle()
  check(painted==6,"Actual native rounded-square draw did not paint each visible emblem")
- check(painted_many==500,"Actual native batched draw did not retain 500 visible destination emblems")
+ check(painted_many==500,"Actual native vector draw did not retain 500 visible destination emblems")
+ check(painted_catalogue==classes.size(),"Actual native filled geometry draw omitted stock catalogue glyphs")
  g.hud.draw.disconnect(callback)
  g.queue_free();await settle()
- if not failures:print("Pass: native pure white vector role glyphs across stock catalogue, distinct fallback labels, transparent subtle outline, adaptive layout, one squad symbol, 500 actual draws, 3000 slots and typed/legacy actual mark draw")
+ if not failures:print("Pass: native pure white vector role glyphs drawn across stock catalogue, distinct fallback labels, transparent subtle outline, adaptive layout, one squad symbol, 500 actual draws, 3000 slots and typed/legacy actual mark draw")
  quit(int(failures>0))
