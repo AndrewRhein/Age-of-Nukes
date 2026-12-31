@@ -7,6 +7,8 @@
 // Needs headless WebGL: run from the repo root with
 //   (cd vehicle-models/building-standard/bake && npm install)
 //   xvfb-run -a -s "-screen 0 1280x1024x24" node vehicle-models/building-standard/bake/bake.cjs [only=id,id] [nation=russia]
+// If gl reports a missing GLIBCXX version, put LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6 in front:
+// the canvas package carries an older copy.
 // nation=<name> bakes that nation's own buildings from building-standard/<name>/ (parts in
 // <name>-kit.js, ids 'ru-hq' and so on) into art/buildings/<name>/ and
 // data/building-sprites-<name>.json. Paving, fields and oil stay shared.
@@ -208,7 +210,8 @@ function shoot(made, side, span, anchor, scale) {
 // ---- what the game uses ----
 async function jobs() {
   const { types } = await import(path.join(ROOT, 'engine/roster.mjs'));
-  const lot = k => types[k].size, list = [];
+  // A building taken out of the game keeps its last picture and is not baked again.
+  const lot = k => types[k] ? types[k].size : 0, list = [];
   const single = (k, id = k, extra = {}) => list.push({ key: id, game: k, fit: lot(k), variants: [{ id, turn: 0 }], ...extra });
   for (const k of ['hq', 'farm', 'lumber', 'mine', 'oil', 'refinery', 'dock', 'university', 'power', 'hospital', 'camp', 'academy', 'garage', 'mill', 'works',
     'heliport', 'droneBase', 'port', 'shipyard', 'armory', 'research', 'repair', 'lookout', 'guard', 'bunker', 'samSite', 'coastal', 'lab', 'fort', 'outpost', 'fieldRepair',
@@ -239,7 +242,7 @@ async function jobs() {
     for (const j of list) for (const v of j.variants) { v.id = PREFIX + v.id; if (v.stages) v.stages = PREFIX + v.stages; }
     list.splice(0, list.length, ...list.filter(j => !SHARED.includes(j.key)));
   }
-  return list.filter(j => !only.length || only.includes(j.key));
+  return list.filter(j => (types[j.game] || j.game === 'oilfield') && (!only.length || only.includes(j.key)));
 }
 
 (async () => {

@@ -162,6 +162,14 @@ func test():
    return
   if not m.get("kit",false):continue
   # Map art such as the oil field has no game type: check its sheet instead of spawning it.
+  # Animals, dens and the shared commander figures are sheets drawn for something else.
+  if m.get("neutral",false):
+   for s in m.skins:
+    if not ResourceLoader.exists("res://art/"+s.texture+".png"):
+     printerr("Missing neutral or commander sheet ",s.texture)
+     quit(61)
+     return
+   continue
   if not vis.db.types.has(k):
    if k!="oilfield" or not m.get("flat",false) or not ResourceLoader.exists("res://art/buildings/"+str(m.texture).substr(2)+".png"):
     printerr("Unexpected catalog entry without a type ",k)
@@ -617,7 +625,7 @@ func test():
     printerr("Dog never stands and sniffs")
     quit(77)
     return
-  elif k=="president":
+  elif k in ["president","prophet","invoker"]:
    if not m.get("marine",false) or m.tip or not m.tips.is_empty() or m.dirs!=24 or rig.pose<m.clips.run or rig.pose>=m.clips.aim:
     printerr("Missing unarmed hero stride or unexpected weapon")
     quit(78)
@@ -732,5 +740,5 @@ func test():
     return
   vis.remove(id)
  print("Validated shared models, aim, recoil and infantry poses for ",tested," roles")
- # 107 less two vehicles and seven buildings, plus the hero.
- quit(0 if tested==99 else 5)
+ # 107 less two vehicles and seven buildings, plus the hero, the Prophet and the Invoker.
+ quit(0 if tested==101 else 5)

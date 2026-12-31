@@ -318,8 +318,8 @@ func adopt(rig,u,d):
  p.root=rig.root
  p.body=rig.body
  if soldier:
-  # Scout dogs trot their own way.
-  if rig.model.clips.has("sniff"):return
+  # Scout dogs trot their own way. The Invoker and the Prophet hold cast poses.
+  if rig.model.clips.has("sniff") or u[1] in ["invoker","prophet"]:return
   p.kind=SOLDIER
   p.clips=rig.model.clips
   rig.sprite.layers=0
