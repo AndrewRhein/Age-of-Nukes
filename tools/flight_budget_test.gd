@@ -6,7 +6,7 @@ class TestView extends "res://visuals.gd":
  func _init(world):
   scene=world
   mapn=312
-  unit_defs={"bomber":{"facility":"airport"},"heavyBomber":{"facility":"airport"}}
+  unit_defs={"bomber":{"facility":"airport","air":true},"heavyBomber":{"facility":"airport","air":true}}
   unit_defs.jet={"facility":"airport","air":true}
   var path=OS.get_environment("AON_FLIGHT_FIXTURE")
   var shots={}
