@@ -1638,6 +1638,7 @@ func close():
  clear_relocation(false);stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
+ if is_instance_valid(map_canvas):map_canvas.clear_relocation_visual_if_stale()
  if relocation_active() and (not relocation_workspace() or not move_selection.is_empty() and not relocation_token_current()):clear_relocation(false)
  refresh_status_notice()
  var good=is_valid() and not draft_locked() and not region_busy()

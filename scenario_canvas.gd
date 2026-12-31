@@ -56,6 +56,7 @@ var pending_texture:ImageTexture
 var latest_world_packet={}
 # Accepted local neutral opening poses are also available without a 3D source.
 var relocation_visual_hash=""
+var relocation_visual_rev=-1
 var relocation_visual_rows=[]
 var latest_world_bytes=PackedByteArray()
 var overhead_signature=[]
@@ -227,7 +228,7 @@ func load_preview(packet,bytes):
  raw=bytes;nodes=packet.get("nodes",[]);bases=packet.get("bases",[])
  authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
- relocation_visual_hash=str(packet.get("hash",""));relocation_visual_rows=[]
+ relocation_visual_hash=str(packet.get("hash",""));relocation_visual_rev=model.revision;relocation_visual_rows=[]
  var relocation_visual=packet.get("editorVisual",{})
  if editor.has_method("relocation_eligible") and relocation_visual is Dictionary and relocation_visual.get("objects") is Array:
   for row in relocation_visual.objects:
@@ -520,6 +521,9 @@ func relocation_score(screen:Vector2,ground:Vector2,center:Vector2,kind:String,l
  var radius=maxf(7.,13.*world_view.scale) if is_rendered() else maxf(6.,minf(14.,rect_map().size.x/maxf(1.,model.n)*.65))
  var dist=minf(screen.distance_to(p),screen.distance_to(foot))
  return dist if dist<=radius else INF
+func clear_relocation_visual_if_stale():
+ if relocation_visual_hash!="" and (not editor.is_valid() or relocation_visual_rev!=model.revision or relocation_visual_hash!=editor.validated.get("hash","")):
+  relocation_visual_hash="";relocation_visual_rev=-1;relocation_visual_rows=[]
 func relocation_pick(tile:Vector2i)->Dictionary:
  if not model.in_bounds(tile) or not editor.is_valid():return {}
  var screen=cursor if tile_at(cursor)==tile else point_at(tile)
@@ -535,7 +539,7 @@ func relocation_pick(tile:Vector2i)->Dictionary:
  if not best.is_empty():return best
  # Generated opening data is inspect-only and never a movable identity.
  # Exact current visual rows are local preview metadata, not durable IDs.
- if relocation_visual_hash!=editor.validated.hash:return {}
+ if relocation_visual_rev!=model.revision or relocation_visual_hash!=editor.validated.hash:return {}
  var authored_visual={}
  for row in authored_sites+authored_units:
   if row is Array and row.size()>=6:
