@@ -13,16 +13,22 @@ static func bridges(q,site,anchor):
  return out
 static func caption(q):
  var reason=q.get("reason","")
+ var fog="Fog estimate · " if q.get("uncertain",false) else ""
+ var unfinished=int(q.get("unfinishedCount",0))
  match reason:
-  "bounds":return "Choose a road inside the map."
-  "reach":return "Drag a shorter road (up to 240 tiles)."
-  "blocked":return "Choose a clear road or bridge crossing."
-  "bank":return "Start on land or extend an existing bridge."
-  "straight_bridge":return "Straight bridges only. Curves/parallel decks pending."
-  "existing":return "This stretch is already paved."
+  "bounds":return fog+"Choose a road inside the map."
+  "reach":return fog+"Drag a shorter road (up to 240 tiles)."
+  "blocked":return fog+"Choose a clear road or bridge crossing."
+  "bank":return fog+"Start on land or extend an existing bridge."
+  "straight_bridge":return fog+"Straight bridges only. Curves/parallel decks pending."
+  "existing":
+   if unfinished>0:return fog+"%d unfinished section%s · Right-click with a worker to resume (no new purchase)"%[unfinished,"" if unfinished==1 else "s"]
+   return fog+"This stretch is already paved."
  var roads=int(q.get("roadCount",0));var spans=int(q.get("bridgeCount",0))
- var prefix="Need supplies · " if reason=="supplies" else "Site occupied · " if reason=="occupied" else "Fog estimate · " if q.get("uncertain",false) else ""
- return "%s%d road%s · %d bridge%s"%[prefix,roads,"" if roads==1 else "s",spans,"" if spans==1 else "s"]
+ var prefix=fog+("Need supplies · " if reason=="supplies" else "Site occupied · " if reason=="occupied" else "")
+ var amount="%d road%s · %d bridge%s"%[roads,"" if roads==1 else "s",spans,"" if spans==1 else "s"]
+ if unfinished>0:amount="New: "+amount+" · %d existing unfinished · Right-click with a worker to resume"%unfinished
+ return prefix+amount
 static func cost(q,names):
  var parts=[];var paid=q.get("cost",[])
  for i in mini(paid.size(),names.size()):

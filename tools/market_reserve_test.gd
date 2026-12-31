@@ -25,6 +25,7 @@ class Game:
  var mouse=Vector2(-1,-1)
  var sent=[]
  var units={}
+ var selected=[25] # The native panel fixture inspects this live own Market.
  func own(u):return u[2]==0
  func send(packet):sent.append(packet)
 func _init():

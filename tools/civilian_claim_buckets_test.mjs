@@ -179,6 +179,42 @@ for(const n of [2,4,12]){
  replay.forEach((w,j)=>compare(graph(api[j],worlds[j]),graph(api[j],w)))
  console.log('Pass '+n+' seats: concentrated/staggered resource assignment, same-tick source/Stop/append/live predicates/queue/cargo/replacement, save/clone/civilian-command replay')
 }
+// A source ID can appear more than once in a row-major patch scan.
+// Stage duplicate occupancy with a live claimant, warm the real indexed
+// reassignment path, and retain exact results after live predicate changes.
+{
+ const prepared=api.map(e=>prepare(e,2,true)),groups=prepared[0].groups
+ assert.deepEqual(prepared[1].groups,groups)
+ const worlds=prepared.map(v=>v.w)
+ function duplicate(e,w,phase){
+  const g=groups[0],a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
+  if(!phase){
+   c.stock=0;d.stock=0
+   const j=Math.floor(b.x)-1+Math.floor(b.y)*w.n
+   assert.equal(w.block[j],0);w.block[j]=b.id;w.layoutChanged()
+   const nodes=e.E.patch(w,e.E.assignment(a))
+   assert.equal(nodes.filter(v=>v===b).length,2);assert(nodes.every(v=>v===b))
+   for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
+   const u=resume(e,w,g,0);assert.equal(u.job,'gather');assert.equal(u.source,b.id)
+  }else{
+   const row=w.ids[g.crew[1]],hp=row.hp,task=row.task,owner=row.i
+   row.hp=0;resume(e,w,g,2);row.hp=hp
+   row.task=null;resume(e,w,g,4);row.task=task
+   row.i=(owner+1)%w.players.length;resume(e,w,g,5);row.i=owner
+   c.stock=100;order(w,row,c);resume(e,w,g,6)
+  }
+ }
+ worlds.forEach((w,j)=>duplicate(api[j],w,0));check(...worlds,'duplicate indexed source')
+ const clones=worlds.map((w,j)=>api[j].copy.clone(w)),saved=api[0].save.encode(worlds[0]),restored=api.map(e=>e.save.decode(saved))
+ for(const pair of [worlds,clones,restored]){
+  pair.forEach((w,j)=>duplicate(api[j],w,1));check(...pair,'duplicate source live continuation')
+ }
+ for(let j=0;j<2;j++){
+  compare(graph(api[j],worlds[j]),graph(api[j],clones[j]))
+  compare(graph(api[j],worlds[j]),graph(api[j],restored[j]))
+ }
+ console.log('Pass duplicate source query, live predicates, ordered graph, save/clone continuation')
+}
 // Use actual canonical authored documents, compare the unmodified
 // scenario rules/initial graphs and exercise real existing worker jobs.
 // V1 has generated workers; V2-V5 use civilian settlement templates.

@@ -1,6 +1,6 @@
 // Development-only loopback relay for native lobby integration, never public.
 import {createServer} from 'node:http'
-import {writeFileSync} from 'node:fs'
+import {writeFileSync,renameSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const rooms=new Map();let serial=0,reverse=false
 const view=r=>({name:r.title,code:r.code,cap:r.cap,map:0,players:r.members.map((m,i)=>({name:m.name,civ:m.civ,ready:i===0||m.ready===true})),chat:r.chat.slice(-30),...r.start?{start:r.start,seed:999999}:{}})
@@ -46,7 +46,14 @@ function reply(b){
 }
 const server=createServer(async(req,res)=>{
  let input='';for await(const text of req)input+=text
- let result;try{result=reply(JSON.parse(input))}catch(e){result={error:'Local QA relay assertion: '+e.message}}
+ let result,b;try{b=JSON.parse(input);result=reply(b)}catch(e){result={error:'Local QA relay assertion: '+e.message}}
+ // Explicit test-only delay: relay mutation happens now, but the bridge
+ // response is held so native cancellation exercises stale generation.
+ if(process.argv[3]==='delay-editor-membership'&&['create','join'].includes(b?.op)&&String(b.name).startsWith('Timeout ')){
+  const marker=process.argv[2]+'.mutation'
+  writeFileSync(marker+'.tmp',JSON.stringify({op:b.op,name:b.name,code:result.room?.code,seat:result.seat}));renameSync(marker+'.tmp',marker)
+  await new Promise(r=>setTimeout(r,5000))
+ }
  res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result))
 })
 server.listen(0,'127.0.0.1',()=>writeFileSync(process.argv[2],String(server.address().port)))

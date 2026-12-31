@@ -97,6 +97,9 @@ var last_wonder=null
 var objective_names={}
 var state={}
 var units={}
+# Local, derived HUD membership; never used for orders, visibility or simulation.
+const HudOwnedRows=preload("res://hud_owned_rows.gd")
+var hud_owned_index=HudOwnedRows.new()
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
@@ -612,6 +615,7 @@ func receive(p):
   clear()
   state={}
   visible_squads=null
+  hud_owned_index.invalidate()
   units.clear()
   units_in_view.clear()
   others=[]
@@ -735,6 +739,8 @@ func receive(p):
    if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
+  if hud_owned_index.valid or units.size()>=HudOwnedRows.MIN_VISIBLE:
+   hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
   visible_squads=null
   view_dirty=true
   lap("  scenery")
@@ -761,7 +767,12 @@ func receive(p):
 # A coalesced panel rebuild invalidates its unit marker cache after a packet
 # may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():
- deck.update_data()
+ if units.size()>=HudOwnedRows.MIN_VISIBLE:
+  var owner=session.get("seat")
+  var rows=hud_owned_index.rows(units,owner)
+  deck.update_data(rows)
+  if rows==null and hud_owned_index.can_seed:hud_owned_index.seed(units,owner,deck.own)
+ else:deck.update_data()
  chart_dirty=true
 
 func invalidate_minimap_supplies():
@@ -800,6 +811,7 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ hud_owned_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
  clear_neutral_selection()
  if correction.restored:
@@ -2231,6 +2243,7 @@ var hero_choice_entry:Button
 var shared_hero_entry:Button
 var shared_hero_draft={}
 var shared_hero_pending=false
+var shared_hero_epoch=0 # Native room action scope; not a wire value.
 var shared_hero_pending_scope={}
 var shared_hero_starting=false
 var shared_hero_notice=""
@@ -2317,10 +2330,34 @@ func shared_hero_setup_allowed():
  if not shared_hero_room() or shared_hero_pending or shared_hero_starting:return false
  var id=int(lobby.seat);var players=lobby.room.get("players",[])
  return id>=0 and id<players.size() and (id==0 or not players[id].get("ready",false))
+# Missing acknowledgement is not an explicitly confirmed Random choice.
+func shared_hero_confirmed_draft():
+ if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return false
+ var raw=shared_hero_draft.get("heroModel",-2)
+ return (raw is int or raw is float) and is_finite(float(raw)) and float(raw)==float(int(raw)) and (int(raw)==-1 or not hero_choice_model(int(raw)).is_empty())
 func shared_hero_current_draft():
- if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return -1
- return int(shared_hero_draft.get("heroModel",-1))
+ return int(shared_hero_draft.heroModel) if shared_hero_confirmed_draft() else -1
+
+# Only native enabled-room controls require an explicit acknowledged
+# opening choice. The existing bridge, Ready proof and Random fallback
+# remain unchanged; confirming the portrait never queues Ready/Start.
+func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int):
+ if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
+ var players=lobby.room.get("players",[])
+ if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
+ if action=="start":
+  if seat!=0 or not room_ready() or setup_problem()!="":return
+ elif action=="ready":
+  var ready=args.get("ready")
+  if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
+  if not ready:request(action,args);return
+ else:return
+ if not shared_hero_confirmed_draft():
+  if shared_hero_setup_allowed():open_hero_choice()
+  return
+ request(action,args)
 func reset_shared_hero():
+ shared_hero_epoch+=1
  shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
  if page=="lobby" and is_instance_valid(hero_choice_modal):close_hero_choice()
 func hero_choice_setup_allowed():
@@ -2703,7 +2740,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction/training, full vision, maximum population, unlimited power points and instant power recharge. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"Maximum reserved population for each player, not the map total. Squads can contain more members than their reserved population.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction/training, full vision, maximum population, unlimited power points and instant power recharge. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -2848,7 +2885,7 @@ func settings_panel():
    shared_hero_entry=button("Choose hero",r.end.x-226,r.position.y+4,112,26,open_hero_choice)
    shared_hero_entry.focus_mode=Control.FOCUS_ALL
    shared_hero_entry.disabled=not shared_hero_setup_allowed()
-   shared_hero_entry.tooltip_text="Starting request: "+str(model.get("name","Random"))+" · confirmed when all seats agree. Duplicate requests resolve by seat order."
+   shared_hero_entry.tooltip_text=("Starting request confirmed locally: "+str(model.get("name","Random"))+" · resolved when all seats agree. Duplicate requests resolve by seat order.") if shared_hero_confirmed_draft() else "Starting request not chosen. Choose a hero or explicitly confirm Random before Ready or Start."
  if handicap_available:
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
@@ -3573,6 +3610,7 @@ func request(action,args={}):
  if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ hud_owned_index.invalidate()
  squad_edges.clear()
  squad_reach.clear()
  visible_squads=null
@@ -3683,11 +3721,18 @@ func room_ui():
  button("Send",side.end.x-96,talk_y,80,36,talk)
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
+ var shared_opening=shared_hero_room()
+ var needs_opening=shared_opening and not shared_hero_confirmed_draft()
  if id==0:
-  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
+  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("start")
+  var start_hint="Choose a hero or Random first; then click Start Game after your choice is accepted." if needs_opening else "Starts for everyone, with the settings shown here."
+  menu_button("Start Game",size.x-286,by,270,52,start_action,start_hint).disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
-  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}),"Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else "").disabled=shared_hero_pending or shared_hero_starting
+  var ready_args={"ready":not rdy}
+  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("ready",ready_args)
+  var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
+  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
  var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
@@ -6423,6 +6468,7 @@ func qa():
    return
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
   if test_stage==0:
+   hud_owned_index.invalidate()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -6565,6 +6611,7 @@ func qa():
   var d=db.types[k]
   var id=50000+test_stage
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
+  hud_owned_index.invalidate()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)

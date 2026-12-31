@@ -556,6 +556,7 @@ export class World{
  let p=this.players[o.i];if(o.inside){if(o.abilityOrder||o.route?.some(v=>v.ability)){abilityOrders.clear(o);o.route=(o.route||[]).filter(v=>!v.ability)}if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
+ if(o.k==='carrier')for(const q of o.q)if(!types[q.k].tech)p.pending+=queuePopulation(q)
  if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(const q of o.q)if(!types[q.k].tech){
    // Old saves can have part of the paid squad on the map. Count its
    // reservation only once, even if the exit is still obstructed.
@@ -613,8 +614,8 @@ export class World{
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
  orders(a){
-  let p=this.players[a.i];if(a.build||!a.b)return []
-  let list=spec(p,a.k).train.slice()
+  let p=this.players[a.i];if(a.build||(!a.b&&a.k!=='carrier'))return []
+  let list=a.k==='carrier'?['fighter']:spec(p,a.k).train.slice()
   if(canSubmitEra(this,p,a)&&p.era<2)list.push(p.era?'avi':'ind')
   if(invoker.canTrain(this,p,a))list.push('invoker')
   // Preserve the literal roster facility/IDs and standard paid queue. These
@@ -1025,7 +1026,7 @@ export class World{
  const choose=k==='president'&&c.heroModel!==undefined&&this.room.heroChoice===true;
  if(choose&&!replacementHero(this,p,a,c.heroModel))return this.note(i,'Choose an available hero identity.');
  if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...d.specialistSquad?{members:d.squad}:{},...choose?{heroModel:c.heroModel}:{}});if(!d.tech)p.pending+=d.pop||1}
- }else if(kind==='cancel'&&a.b&&a.q.length){
+ }else if(kind==='cancel'&&(a.b||a.k==='carrier')&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
  const [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q)
@@ -2048,6 +2049,12 @@ export class World{
  if(transport.preStep(this,u))return
  if(d.sub)naval.tick(u,this)
  if(u.berths&&u.hp>0)air.service(this,u)
+ // Carrier production reserves a berth without turning the mobile unit into a building.
+ if(u.k==='carrier'&&u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
+  const k=u.q[0].k
+  if(k==='fighter'&&this.spawn(u,k)){u.q.shift();u.opened=this.tick}
+  else u.q[0].left=0
+ }
  if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
   if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
    a.hp=Math.min(a.max,a.hp+d.repairs);a.fixed=this.tick

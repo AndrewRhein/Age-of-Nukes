@@ -13,6 +13,17 @@ const BORDER=Color("94754b")
 const PAPER=Color("ead5ad")
 const COLORS=[Color("984a30"),Color("245c76"),Color("426249"),Color("654676")]
 const FILTERS=["All entries","Units","Research","National exclusives","Buildings"]
+# Verified fictional game-role pairs only. This catalogue does not infer
+# predictions from individual statistics, future tiers, or untested roles.
+const GAME_MATCHUPS={
+ "rifle":["Generalist squad","","Vehicle class; guard tower, bunker, fortress"],
+ "tank":["Vehicle class","Generalist squad","Vehicle-counter specialist"],
+ "rocket":["Vehicle-counter specialist","Vehicle class",""],
+ "mg":["Group specialist","",""],
+ "guard":["Static defense","Generalist squad",""],
+ "bunker":["Static defense","Generalist squad",""],
+ "fort":["Static defense","Generalist squad",""]}
+
 const SECTIONS={
  "Command":["hq","townCenter"],
  "Infantry":["camp","academy"],
@@ -117,7 +128,7 @@ func make_inspector():
  detail_scroll.add_child(detail_list)
  detail_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  detail_list.add_theme_constant_override("separation",5)
- for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
+ for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["matchup","Game matchup"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
   var heading=details_label(detail_list,SEMI,12,GOLD)
   heading.text=pair[1]
   detail_headings[pair[0]]=heading
@@ -531,7 +542,8 @@ func sync_live():
   # The current row dictionary is authoritative, including same-tick
   # corrections; do not trust the last draw's cached selection rows.
   for u in host.units.values():
-   if not host.own(u) or int(u[9])>0 or float(u[7])<=0 or not db.types.get(u[1],{}).get("b",false):continue
+   if not host.own(u) or int(u[9])>0 or float(u[7])<=0:continue
+   if not db.types.get(u[1],{}).get("b",false) and not host.deck.carrier_producer_row(u):continue
    var id=int(u[0])
    if not built.has(u[1]) or id<int(built[u[1]]):built[u[1]]=id
    for task in u[18]:
@@ -788,6 +800,18 @@ func field(key,value,tint=PALE):
  if body.text!=value:body.text=value
  if body.get_theme_color("font_color")!=tint:body.add_theme_color_override("font_color",tint)
 
+func game_matchup(k):
+ if not GAME_MATCHUPS.has(k):return ""
+ var relation=GAME_MATCHUPS[k]
+ var lines=["Role · "+relation[0]]
+ if relation[1]!="":lines.append("Favored vs. · "+relation[1])
+ if relation[2]!="":lines.append("Less favored vs. · "+relation[2])
+ if k=="mg":lines.append("Budget-dependent · Game resource and population comparisons may differ.")
+ if k in ["guard","bunker","fort","rifle"]:
+  lines.append("Budget and mobility · Static sites use no unit population; game costs and layout affect comparisons.")
+ lines.append("Tested game-role tendencies only; not guaranteed or equal-cost outcomes.")
+ return "\n".join(lines)
+
 func refresh_details():
  if not db or not is_instance_valid(detail_scroll):return
  active_id=0
@@ -795,7 +819,7 @@ func refresh_details():
   locate.hide()
   field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
   field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if live() else ""))
-  for key in ["context","cost","stats","requires","desc"]:field(key,"")
+  for key in ["context","cost","matchup","stats","requires","desc"]:field(key,"")
   detail_footer.text="Hover a card to inspect its model"
   return
  field("overview","")
@@ -805,11 +829,13 @@ func refresh_details():
  var state=tags.get(k,["",""])
  var site=k if d.get("b",false) else selected_site
  if live() and site:
-  if k=="worker" and not built.has(site):
+  if k in ["worker","fighter"] and not built.has(site):
    var alternate=host.deck.tree_producer(k,built)
    if built.has(alternate):site=alternate
   active_id=queued.get(k,built.get(site,0))
+  if k=="fighter" and active_id and host.deck.carrier_producer_row(host.units.get(active_id)):site="carrier"
  # Keep the native button focus stable on a paused or unchanged snapshot.
+ locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
  var availability=title(site) if site and site!=k else d.get("category","Building")
@@ -820,24 +846,36 @@ func refresh_details():
  field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
  if live():cost=host.state.get("researchPrices",{}).get(k,cost)
- var values=[]
- for i in mini(db.res.size(),cost.size()):
-  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
- if not values:values.append("No resource cost")
- field("cost","  ·  ".join(values))
  var base=spec(d.get("line",k))
  var age=int(d.get("tier",d.get("age",0)))
  if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
- var stats=["Time  ·  "+str(d.get("time",0))+" game s"]
- if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append("Population  ·  "+str(int(base.pop)))
- for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
-  if base.get(item[0],0)>0:stats.append(item[1]+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ var squad=int(base.get("squad",1)) if not d.get("tech",false) and not d.get("b",false) else 1
+ var values=[]
+ var averages=[]
+ for i in mini(db.res.size(),cost.size()):
+  if cost[i]>0:
+   values.append("%d %s"%[cost[i],db.res[i]])
+   if squad>1:averages.append("%.2f %s"%[float(cost[i])/squad,db.res[i]])
+ if not values:values.append("No resource cost")
+ var cost_text="  ·  ".join(values)
+ if squad>1:
+  cost_text="Squad order · "+str(squad)+" members\n"+cost_text
+  if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
+ field("cost",cost_text)
+ var stats=[("Time (order)" if squad>1 else "Time")+"  ·  "+str(d.get("time",0))+" game s"]
+ if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
+ if squad>1:stats.append("Squad members  ·  "+str(squad))
+ for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"]]:
+  if base.get(item[0],0)>0:
+   var label=item[1]+(" (per member)" if squad>1 else "")
+   stats.append(label+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
  if d.get("facility","")!="" and db.types.has(d.facility):
   var producer=title(d.facility)
   if k=="worker" and db.types.has("townCenter") and k in products("townCenter") and offered(spec("townCenter"),selected_nation):producer+=" or "+title("townCenter")
+  if k=="fighter" and db.types.has("carrier"):producer+=" or "+title("carrier")
   needs.append("Producer · "+producer)
  for req in [d.get("requires",""),d.get("study","")]:
   if req and db.types.has(req):needs.append("Requires · "+title(req))
@@ -846,6 +884,7 @@ func refresh_details():
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)
+ field("matchup",game_matchup(k))
  detail_footer.text=("Pinned · scroll details" if pinned else "Click card to pin & scroll")
  detail_footer.tooltip_text=("Rotating 3D model" if stage.active else "Illustration shown when a 3D model is unavailable")
 
