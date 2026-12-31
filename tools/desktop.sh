@@ -160,6 +160,8 @@ node tools/scenario_move_region_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
 node tools/scenario_v6_surface_test.mjs
+node tools/scenario_v7_trigger_flow_test.mjs
+node tools/scenario_v7_local_bridge_test.mjs
 node tools/scenario_v6_local_bridge_test.mjs
 node tools/scenario_trigger_reference_edits_test.mjs
 node tools/scenario_append_trigger_rows_test.mjs
@@ -170,6 +172,7 @@ node tools/scenario_compare_test.mjs
 node tools/scenario_compare_bridge_test.mjs
 node tools/scenario_v5_peer_gate.mjs | real time
 node tools/scenario_v6_peer_gate.mjs | real time
+node tools/scenario_v7_peer_gate.mjs | real time
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
@@ -372,6 +375,8 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_reference_native_tcp_qa.gd | ^Pass: | no errors
 300 godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_native_tcp_qa.gd | ^Pass: | no errors
 650 godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_rendered_test.gd | ^Pass: | no errors
+650 godot --headless --audio-driver Dummy --script tools/scenario_v7_trigger_flow_native_tcp_qa.gd | ^Pass: | no errors
+650 godot --headless --audio-driver Dummy --script tools/scenario_v7_trigger_flow_rendered_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_seat_repair_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_map_repair_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_objective_id_native_tcp_qa.gd | ^Pass: | no errors

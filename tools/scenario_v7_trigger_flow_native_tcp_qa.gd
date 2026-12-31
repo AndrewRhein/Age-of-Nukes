@@ -125,8 +125,10 @@ func native_flow_case(g,e,base,dims):
  check(cmp.get("ok",false) and cmp.report.summary.triggerChanges>=2 and cmp.report.triggerDocument.changed,"Actual V7 revision compare omitted flow changes")
  if cmp.get("ok",false):
   var compare=FlowCompare.new();root.add_child(compare);await process_frame
+  check(compare.setup(Marshalls.base64_to_raw(final.preview),int(final.n),final.hash,initial.canonical,initial.hash,Marshalls.base64_to_raw(final.get("surfaceMask",""))),"Actual V7 compare panel setup failed")
   check(compare.valid_report(cmp.report,initial.hash,final.hash),"Actual V7 compare panel rejected authority result")
   compare.queue_free();await process_frame
+ if failures:return false
  print("Pass: actual V7 typed Workbench activation/repeat, local history/rename/delete, stale canonical reply, exact export/import/compare ",dims," rendered=",renderer_expected," hash ",final.hash)
  return true
 func repair_flow(g,e):
