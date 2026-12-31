@@ -23,7 +23,8 @@ const GOOD=Color("9cda98")
 const WARN=Color("f1ae70")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
-const TAB_NAMES=["Paint","Players","Rules","Rooms"]
+const TAB_NAMES=["Terrain","Players","Match rules","Rooms"]
+const WORKSPACE_NAMES=["Map","Terrain","Players","Objects","Match rules","Tools","Objectives & triggers","Rooms"]
 const BRUSHES=["land","water","deep-water","food","timber","steel","erase","oil","remove"]
 const BRUSH_NAMES=["Land","Shallow water","Deep water","Food node","Timber node","Steel node","Erase edits","Oil reserve","Remove generated"]
 var g
@@ -32,7 +33,7 @@ var brush="land"
 var brush_size=3
 var stock=1000
 var fill_mode=false
-var navigation_open=false
+var navigation_open=true
 var navigation:Panel
 var navigation_button:Button
 var shape_tool="freehand"
@@ -94,6 +95,19 @@ var name_box:LineEdit
 var back:Button
 var validation_badge:Button
 var tabs=[]
+var workspace_buttons=[]
+var map_button:Button
+var objects_button:Button
+var tools_button:Button
+var trigger_button:Button
+var config_section="rules"
+var object_dock:Control
+var inspector:Panel
+var object_inspector:Control
+var context_label:Label
+var object_icons={}
+var object_icon_scope=[]
+var object_icon_rows={}
 var side:Panel
 var sidebar_guard:Panel
 var sidebar_guard_label:Label
@@ -192,11 +206,22 @@ func _ready():
  validation_badge=make_button(self,"Draft",func():if is_valid():DisplayServer.clipboard_set(validated.hash);set_notice("Exact scenario SHA-256 copied: "+validated.hash,GOOD));validation_badge.tooltip_text="Validate before copying the exact scenario digest."
  back=make_button(self,"Back",request_back);back.tooltip_text="Leave the editor. Unsaved changes require confirmation."
  for i in TAB_NAMES.size():
-  var b=make_button(self,TAB_NAMES[i],select_tab.bind(i));tabs.append(b)
+  var b=make_button(self,TAB_NAMES[i],select_workspace.bind(["terrain","players","rules","rooms"][i]));tabs.append(b)
   b.toggle_mode=true
+ map_button=make_button(self,"Map",select_workspace.bind("map"));map_button.toggle_mode=true
+ objects_button=make_button(self,"Objects",select_workspace.bind("objects"));objects_button.toggle_mode=true
+ tools_button=make_button(self,"Tools",select_workspace.bind("tools"));tools_button.toggle_mode=true
+ trigger_button=make_button(self,"Objectives & triggers",open_triggers)
+ workspace_buttons=[map_button,tabs[0],tabs[1],objects_button,tabs[2],tools_button,trigger_button,tabs[3]]
+ for b in workspace_buttons:b.add_theme_font_size_override("font_size",13)
+ map_button.tooltip_text="Generated map, seed, description and balance."
+ objects_button.tooltip_text="Search the actual owner roster and place existing authored objects."
+ tools_button.tooltip_text="Templates, batches, region transforms and validation review."
+ trigger_button.tooltip_text="Open the actual objectives and triggers workbench."
  side=Panel.new();add_child(side);side.add_theme_stylebox_override("panel",g.skin(Color("142732"),Color("526370")))
  sidebar=ScrollContainer.new();side.add_child(sidebar);sidebar.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  sidebar_items=VBoxContainer.new();sidebar_items.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sidebar_items.add_theme_constant_override("separation",7);sidebar.add_child(sidebar_items)
+ object_dock=Control.new();side.add_child(object_dock);object_dock.hide()
  sidebar_guard=Panel.new();sidebar_guard.mouse_filter=Control.MOUSE_FILTER_STOP;sidebar_guard.add_theme_stylebox_override("panel",g.skin(Color("12202de9"),Color("526370")));side.add_child(sidebar_guard);sidebar_guard.hide()
  sidebar_guard_label=make_label(sidebar_guard,"Waiting for match service…",14,GOLD);sidebar_guard_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  canvas_bar=Panel.new();add_child(canvas_bar);canvas_bar.add_theme_stylebox_override("panel",g.skin(Color("162630"),Color("526370")))
@@ -212,7 +237,10 @@ func _ready():
  canvas_hint=make_label(canvas_bar,"",13,MUTED)
  map_canvas=Canvas.new(self);add_child(map_canvas)
  room_panel=Panel.new();add_child(room_panel);room_panel.add_theme_stylebox_override("panel",g.skin(Color("11242f"),GOLD));room_panel.hide()
- status_box=make_label(self,notice,14,MUTED);status_box.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status_box.clip_text=true
+ inspector=Panel.new();add_child(inspector);inspector.add_theme_stylebox_override("panel",g.skin(Color("142732"),Color("526370")))
+ object_inspector=Control.new();inspector.add_child(object_inspector);object_inspector.hide()
+ context_label=make_label(inspector,"",15,LIGHT);context_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ status_box=make_label(self,notice,13,MUTED);status_box.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status_box.clip_text=true
  save_button=make_button(self,"Save locally",save_local);save_button.tooltip_text="Save the exact validated JSON into your scenario library."
  library_button=make_button(self,"Library",open_library);library_button.tooltip_text="Browse verified local saved scenario files; opening still requires match-service validation."
  import_button=make_button(self,"Import JSON",open_import);import_button.tooltip_text="Choose a portable scenario JSON file; validate before replacing the current draft."
@@ -239,27 +267,49 @@ func put(n,x,y,w,h):n.position=Vector2(x,y);n.size=Vector2(w,h)
 func arrange():
  viewport_size=g.size;size=g.size
  var w=size.x;var h=size.y
- var sw=clampf(w*.28,300.,340.)
+ var compact=w<1450.
+ var sw=clampf(w*.23,292.,340.)
  var mx=sw+30.;var mw=w-mx-14.
- put(header,16,7,248,42);put(version_button,270,12,90,34);put(name_box,370,12,minf(360.,w-660.),34);put(validation_badge,w-282,12,158,34);put(back,w-112,12,96,34)
- var tab_w=(sw-10.)/tabs.size()
- for i in tabs.size():put(tabs[i],16+i*tab_w,54,tab_w-4.,33)
- put(side,14,94,sw,h-202.)
- put(sidebar,8,8,sw-16,h-218.)
- put(sidebar_guard,0,0,sw,h-202.)
+ var dock_h=clampf(h*.17,150.,184.)
+ var dock_y=h-dock_h
+ var nav_w=clampf(w*.17,238.,300.)
+ var content_w=w-42.-nav_w
+ put(header,16,4,225,36);put(version_button,247,6,76,32);put(name_box,333,6,minf(360.,w-640.),32);put(validation_badge,w-282,6,158,32);put(back,w-112,6,96,32)
+ var widths=[88.,105.,105.,105.,124.,88.,175.,105.]
+ var total=0.
+ for v in widths:total+=v
+ var x=16.
+ var available=w-32.-(workspace_buttons.size()-1)*6.
+ for i in workspace_buttons.size():
+  var tw=available*widths[i]/total
+  put(workspace_buttons[i],x,44,tw,32);x+=tw+6.
+ var actions_w=w-32. if compact else minf(850.,w-580.)
+ var bw=(actions_w-(footer.size()-1)*5.)/footer.size()
+ for i in footer.size():put(footer[i],16+i*(bw+5.),82,bw,31)
+ var side_top=120.
+ var canvas_top=154. if compact else 120.
+ var bar_x=mx if compact else actions_w+25.
+ var bar_width=w-bar_x-14.
+ put(canvas_bar,bar_x,120. if compact else 82.,bar_width,31)
+ put(minus,4,2,37,27);put(plus,45,2,37,27);put(fit_button,86,2,55,27);put(grid_button,149,2,74,27)
+ put(undo_button,229,2,63,27);put(redo_button,296,2,63,27)
+ put(mask_button,365,2,72,27)
+ put(navigation_button,442,2,78,27);put(canvas_hint,525,2,maxf(0.,bar_width-534.),27)
+ var side_h=(h-56. if tab==3 else dock_y-6.)-side_top
+ put(side,14,side_top,sw,side_h)
+ put(sidebar,8,8,sw-16,side_h-16.)
+ put(object_dock,8,8,sw-16,side_h-16.)
+ if is_instance_valid(object_panel):put(object_panel,0,0,object_dock.size.x,object_dock.size.y)
+ put(sidebar_guard,0,0,sw,side_h)
  put(sidebar_guard_label,14,12,sw-28,75)
- put(canvas_bar,mx,54,mw,33)
- put(minus,4,2,37,29);put(plus,45,2,37,29);put(fit_button,86,2,55,29);put(grid_button,149,2,74,29)
- put(undo_button,229,2,63,29);put(redo_button,296,2,63,29)
- put(mask_button,365,2,72,29)
- put(navigation_button,442,2,78,29);put(canvas_hint,525,2,mw-534,29)
- put(map_canvas,mx,94,mw,h-202.)
- if is_instance_valid(navigation):navigation.place_on(Rect2(map_canvas.position,map_canvas.size))
- put(room_panel,mx,94,mw,h-202.)
- if is_instance_valid(room_content):put(room_content,14,10,mw-28,h-222.)
- put(status_box,16,h-102,w-32,46)
- var bw=(w-32-(footer.size()-1)*7.)/footer.size()
- for i in footer.size():put(footer[i],16+i*(bw+7.),h-48,bw,38)
+ put(map_canvas,mx,canvas_top,mw,dock_y-canvas_top-6.)
+ put(room_panel,mx,side_top,mw,h-side_top-56.)
+ if is_instance_valid(room_content):put(room_content,14,10,mw-28,room_panel.size.y-20.)
+ put(inspector,14,dock_y,content_w,dock_h-8.)
+ put(object_inspector,8,6,content_w-16.,dock_h-52.)
+ put(context_label,14,8,content_w-28.,dock_h-52.)
+ put(status_box,26,h-42,w-52. if tab==3 else content_w-24.,34)
+ if is_instance_valid(navigation):navigation.place_docked(Rect2(w-nav_w-14.,dock_y,nav_w,dock_h-8.))
  arrange_playability()
  queue_redraw();map_canvas.queue_redraw()
 func _draw():draw_rect(Rect2(Vector2.ZERO,size),Color("0b1822"))
@@ -325,24 +375,53 @@ func refresh_status_notice():
 func set_notice(text,color=MUTED):
  notice=str(text);notice_color=color
  refresh_status_notice()
+func current_workspace()->String:
+ if tab==3:return "rooms"
+ if tab==1:return "players"
+ if tab==2:return config_section
+ return "objects" if paint_mode==1 else "tools" if paint_mode==2 else "terrain"
+func select_workspace(mode,refresh_rooms=true):
+ if in_room() and mode!="rooms" or not in_room() and draft_locked():return
+ if mode=="objects" and not model.v2():return
+ if tab==0 and paint_mode==1 and mode!="objects" and model.v3():cancel_object()
+ match mode:
+  "map","rules","tools":
+   config_section=mode;select_tab(2,refresh_rooms)
+  "terrain","objects":
+   paint_mode=1 if mode=="objects" else 0;fill_mode=false;select_tab(0,refresh_rooms)
+  "players":select_tab(1,refresh_rooms)
+  "rooms":select_tab(3,refresh_rooms)
 func select_tab(i,refresh_rooms=true):
  map_canvas.finish_gesture()
  var next=3 if in_room() else clampi(int(i),0,TAB_NAMES.size()-1)
+ if tab==0 and paint_mode==1 and next!=0 and model.v3():cancel_object()
  if next!=1 and not start_placing.is_empty():start_placing.clear();start_notice=""
  tab=next
- for j in tabs.size():tabs[j].set_pressed_no_signal(j==tab)
  room_panel.visible=tab==3
  map_canvas.visible=tab!=3
  canvas_bar.visible=tab!=3
+ inspector.visible=tab!=3
+ arrange()
  build_sidebar()
  if tab==3:
   build_rooms()
   if refresh_rooms and not in_room() and not room_pending:room_request("list")
  refresh_controls()
+func refresh_workspace():
+ var active=current_workspace()
+ var modes=["map","terrain","players","objects","rules","tools","triggers","rooms"]
+ for i in workspace_buttons.size():
+  var b=workspace_buttons[i]
+  if b.toggle_mode:b.set_pressed_no_signal(modes[i]==active)
+  b.disabled=in_room() and modes[i]!="rooms" or not in_room() and draft_locked() or modes[i] in ["objects","triggers"] and not model.v2()
+ if is_instance_valid(context_label):
+  context_label.visible=not object_inspector.visible
+  context_label.text=WORKSPACE_NAMES[modes.find(active)]+" workspace\nUse the current verified map overview to navigate."
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;object_panel=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
+ player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
+ sidebar.show();object_dock.hide();object_inspector.hide()
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
 func body(text):
@@ -365,11 +444,7 @@ func build_sidebar():
  clean_sidebar()
  match tab:
   0:
-   if model.v2():
-    var modes=HBoxContainer.new();sidebar_items.add_child(modes)
-    for i in 2:
-     var mode_button=make_button(modes,["Terrain / nodes","Object palette" if model.v3() else "Civilian assets"][i],set_paint_mode.bind(i));mode_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;mode_button.custom_minimum_size.y=32;mode_button.toggle_mode=true;mode_button.set_pressed_no_signal(paint_mode==i)
-   elif paint_mode==1:paint_mode=0
+   if not model.v2() and paint_mode==1:paint_mode=0
    if paint_mode==2:
     side_button("Back to terrain paint",set_paint_mode.bind(0))
     build_region_tools();return
@@ -421,39 +496,42 @@ func build_sidebar():
    refresh_play_seats()
    body("At least two human seats are required for an online scenario room. "+("Select Place on map to author a start; existing terrain/spacing and opening constraints are verified." if model.v2() else "Starts are generated, not placed manually in v1."))
   2:
-   side_button("Quick-start templates…",open_templates)
-   side_button("Apply edit batch…",open_batch)
-   var check_button=side_button("Playability Check…",open_playability)
-   check_button.tooltip_text="Check the real opening for optional advice. Strict validation remains separate."
-   compare_open_button=side_button("Compare revisions…",open_compare)
-   compare_open_button.tooltip_text="Read-only exact review of the current validated draft against a user-selected baseline; no file or draft changes."
-   if model.v2():
-    side_button("Objectives & triggers…",open_triggers)
-    map_setup_panel=MapSetup.new();sidebar_items.add_child(map_setup_panel);map_setup_panel.custom_minimum_size=Vector2(270,390);map_setup_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-    map_setup_panel.setup(model.config.duplicate(true),map_context())
-    map_setup_panel.changed.connect(func(patch):
-     var c=model.config.duplicate(true)
-     for k in ["template","description","tags"]:
-      if patch.has(k):c[k]=patch[k].duplicate(true) if patch[k] is Dictionary or patch[k] is Array else patch[k]
-     change_config(c,true))
+   if config_section=="tools":
+    side_button("Quick-start templates…",open_templates)
+    side_button("Apply edit batch…",open_batch)
+    var check_button=side_button("Playability Check…",open_playability)
+    check_button.tooltip_text="Check the real opening for optional advice. Strict validation remains separate."
+    compare_open_button=side_button("Compare revisions…",open_compare)
+    compare_open_button.tooltip_text="Read-only exact review of the current validated draft against a user-selected baseline; no file or draft changes."
+    side_button("Region copy & transform…",func():fill_mode=false;paint_mode=2;select_tab(0,false))
+   elif config_section=="map":
+    if model.v2():
+     map_setup_panel=MapSetup.new();sidebar_items.add_child(map_setup_panel);map_setup_panel.custom_minimum_size=Vector2(270,390);map_setup_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+     map_setup_panel.setup(model.config.duplicate(true),map_context())
+     map_setup_panel.changed.connect(func(patch):
+      var c=model.config.duplicate(true)
+      for k in ["template","description","tags"]:
+       if patch.has(k):c[k]=patch[k].duplicate(true) if patch[k] is Dictionary or patch[k] is Array else patch[k]
+      change_config(c,true))
+    else:
+     subsection("Generated template")
+     side_choice("Map",Draft.MAP_KEYS.map(func(s):return s.replace("-"," ").capitalize()),Draft.MAP_KEYS,model.config.template.map,set_template.bind("map"))
+     side_choice("Size",Draft.SIZE_KEYS.map(func(s):return s.capitalize()),Draft.SIZE_KEYS,model.config.template.size,set_template.bind("size"))
+     subsection("Repeatable seed")
+     var seed=SpinBox.new();seed.min_value=0;seed.max_value=2147483646;seed.step=1;seed.value=model.config.template.seed;seed.custom_minimum_size.y=31;sidebar_items.add_child(seed);seed.value_changed.connect(func(v):set_template(int(v),"seed"))
+     side_button("New random seed",func():seed.value=randi_range(0,2147483646))
+     body("Changing the template keeps your authored coordinates; validation flags out-of-bounds or incompatible edits.")
    else:
-    subsection("Generated template")
-    side_choice("Map",Draft.MAP_KEYS.map(func(s):return s.replace("-"," ").capitalize()),Draft.MAP_KEYS,model.config.template.map,set_template.bind("map"))
-    side_choice("Size",Draft.SIZE_KEYS.map(func(s):return s.capitalize()),Draft.SIZE_KEYS,model.config.template.size,set_template.bind("size"))
-    subsection("Repeatable seed")
-    var seed=SpinBox.new();seed.min_value=0;seed.max_value=2147483646;seed.step=1;seed.value=model.config.template.seed;seed.custom_minimum_size.y=31;sidebar_items.add_child(seed);seed.value_changed.connect(func(v):set_template(int(v),"seed"))
-    side_button("New random seed",func():seed.value=randi_range(0,2147483646))
-    body("Changing the template keeps your authored coordinates; validation flags out-of-bounds or incompatible edits.")
-   subsection("Match rules")
-   var r=model.config.rules
-   side_choice("Difficulty",g.LEVELS,[0,1,2],r.level,set_rule.bind("level"))
-   side_choice("Starting supplies",g.PLENTY,[0,1,2,3],r.resources,set_rule.bind("resources"))
-   side_choice("Epoch",g.ERAS,[0,1,2,3],r.era,set_rule.bind("era"))
-   side_choice("Population cap",Draft.POPS.map(str),Draft.POPS,r.pop,set_rule.bind("pop"))
-   side_choice("Victory",g.VICTORY,Draft.VICTORIES,r.victory,func(v):set_rule(v,"victory");build_sidebar())
-   side_choice("Prosperity goal" if r.victory=="prosperity" else "Time limit",g.PROSPERITY_GOALS if r.victory=="prosperity" else Draft.MINUTES.map(func(v):return "%d minutes"%v),Draft.MINUTES,r.minutes,set_rule.bind("minutes"))
-   side_choice("Map visibility",g.REVEAL,[0,1,2],r.reveal,set_rule.bind("reveal"))
-   side_choice("Speed",g.SPEEDS,[1,2],r.speed,set_rule.bind("speed"))
+    subsection("Match rules")
+    var r=model.config.rules
+    side_choice("Difficulty",g.LEVELS,[0,1,2],r.level,set_rule.bind("level"))
+    side_choice("Starting supplies",g.PLENTY,[0,1,2,3],r.resources,set_rule.bind("resources"))
+    side_choice("Epoch",g.ERAS,[0,1,2,3],r.era,set_rule.bind("era"))
+    side_choice("Population cap",Draft.POPS.map(str),Draft.POPS,r.pop,set_rule.bind("pop"))
+    side_choice("Victory",g.VICTORY,Draft.VICTORIES,r.victory,func(v):set_rule(v,"victory");build_sidebar())
+    side_choice("Prosperity goal" if r.victory=="prosperity" else "Time limit",g.PROSPERITY_GOALS if r.victory=="prosperity" else Draft.MINUTES.map(func(v):return "%d minutes"%v),Draft.MINUTES,r.minutes,set_rule.bind("minutes"))
+    side_choice("Map visibility",g.REVEAL,[0,1,2],r.reveal,set_rule.bind("reveal"))
+    side_choice("Speed",g.SPEEDS,[1,2],r.speed,set_rule.bind("speed"))
   3:
    subsection("Scenario multiplayer")
    body("Every participant must import the exact same scenario JSON before entering its locked room. Share the exported file and the room code separately.")
@@ -463,6 +541,7 @@ func build_sidebar():
     side_button("Import matching file",open_import)
    body("Normal multiplayer games remain available from the main menu. Scenario rooms use fixed authored rules and seats.")
  sidebar.scroll_vertical=0
+ refresh_workspace()
 func open_version_menu():
  if draft_locked():return
  version_menu.clear()
@@ -499,9 +578,10 @@ func new_draft(version):
 func set_paint_mode(i):
  if draft_locked():return
  map_canvas.finish_gesture()
+ if paint_mode==1 and int(i)!=1 and model.v3():cancel_object()
  paint_mode=clampi(int(i),0,2);fill_mode=false;start_placing.clear()
  if paint_mode==1 and not model.v2():paint_mode=0
- build_sidebar();map_canvas.queue_redraw()
+ build_sidebar();refresh_workspace();map_canvas.queue_redraw()
 func region_active():return tab==0 and paint_mode==2 and is_instance_valid(region_panel)
 func region_busy():return region_active() and (region_panel.pending==region_panel.revision or region_panel.accepted==region_panel.revision)
 func region_can_pick():return region_active() and not draft_locked() and not region_pick_mode.is_empty() and model.n>0 and preview_geometry==geometry()
@@ -585,14 +665,16 @@ func build_asset_tools():
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
  asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
 func reset_object_mode():
- object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_turn=0;asset_seat=0;asset_erase=false
+ object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_turn=0;asset_seat=0;asset_erase=false;object_icon_scope=[];object_icon_rows={}
 func current_catalog_scope():
  if not model.v3() or model.config.seats.is_empty():return []
  asset_seat=clampi(asset_seat,0,model.config.seats.size()-1)
  var seat=model.config.seats[asset_seat]
  return [int(model.config.version),asset_seat,int(seat.color),str(seat.civ),int(model.config.rules.era if seat.era==null else seat.era)]
 func catalog_current():return not catalog_scope.is_empty() and catalog_scope==current_catalog_scope()
+func object_workspace_active()->bool:return tab==0 and paint_mode==1 and model.v3()
 func request_catalog():
+ if not object_workspace_active():return
  var scope=current_catalog_scope()
  if scope.is_empty() or draft_locked():return
  if catalog_current() or catalog_request and pending.get(catalog_request,{}).get("scope",[])==scope:return
@@ -601,26 +683,45 @@ func request_catalog():
  pending[catalog_request].scope=scope
  refresh_object_panel()
 func build_object_tools():
- subsection("Existing roster objects")
- object_panel=Objects.new();sidebar_items.add_child(object_panel)
- object_panel.custom_minimum_size.y=maxf(470. if model.v4() else 438.,sidebar.size.y-64.)
- object_panel.owner_changed.connect(catalog_owner)
- object_panel.placement_requested.connect(object_place_mode)
- object_panel.site_placement_requested.connect(object_site_mode)
- object_panel.berth_requested.connect(object_berth_mode)
- object_panel.erase_requested.connect(object_erase_mode)
- object_panel.cancel_requested.connect(cancel_object)
- object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
- side_button("Refresh roster",func():catalog_scope=[];request_catalog())
+ sidebar.hide();object_dock.show();object_inspector.show()
+ if not is_instance_valid(object_panel):
+  object_panel=Objects.new();object_dock.add_child(object_panel)
+  object_panel.owner_changed.connect(catalog_owner)
+  object_panel.placement_requested.connect(object_place_mode)
+  object_panel.site_placement_requested.connect(object_site_mode)
+  object_panel.berth_requested.connect(object_berth_mode)
+  object_panel.erase_requested.connect(object_erase_mode)
+  object_panel.cancel_requested.connect(cancel_object)
+  object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
+  object_panel.refresh_requested.connect(func():catalog_scope=[];request_catalog())
+  object_panel.dock_inspector(object_inspector)
+ put(object_panel,0,0,object_dock.size.x,object_dock.size.y)
  refresh_object_panel();request_catalog()
+func catalog_icons()->Dictionary:
+ if object_icon_scope==catalog_scope:return object_icon_rows
+ var out={}
+ var art=g.deck.get("illustrations") if g.deck else null
+ if not art is Dictionary:return out
+ for row in catalog_entries:
+  if not row is Dictionary:continue
+  var id=str(row.get("id",""));var key=str(row.get("layer",""))+":"+id
+  if not object_icons.has(key):
+   var line=str(g.db.types.get(id,{}).get("line",id))
+   var entry=art.get(line)
+   if entry is Array and entry.size()==2 and entry[0] is Texture2D and entry[1] is Rect2:
+    var icon=AtlasTexture.new();icon.atlas=entry[0];icon.region=entry[1];object_icons[key]=icon
+  if object_icons.has(key):out[key]=object_icons[key]
+ object_icon_scope=catalog_scope.duplicate();object_icon_rows=out
+ return out
 func refresh_object_panel():
- if not is_instance_valid(object_panel) or not model.v3():return
+ if not is_instance_valid(object_panel) or not object_workspace_active():return
  var scope=current_catalog_scope()
  var valid=catalog_current()
  if not valid and not object_active.is_empty():object_active={}
  var context={"version":int(model.config.version),"owner":asset_seat,"global_era":int(model.config.rules.era),"current":valid,"locked":draft_locked(),"color_names":g.COLOR_NAMES,"limitations":catalog_limits if valid else [],"active":object_active,"notice":catalog_notice,"recent":object_recent}
  if valid:
   context.catalog_version=scope[0];context.catalog_seat=scope[1];context.catalog_color=scope[2];context.catalog_civ=scope[3];context.catalog_era=scope[4]
+  context.icons=catalog_icons()
  if model.v4():
   context.facilities_current=is_valid()
   context.facilities=facility_rows() if is_valid() else []
@@ -718,7 +819,7 @@ func map_click(p):
  map_canvas.queue_redraw()
 func active_brush():return erase_layer if model.v2() and brush=="erase" else brush
 func navigation_visible()->bool:
- return navigation_open and tab!=3 and not draft_locked() and not confirmation.visible and not file_dialog.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible) and map_canvas.size.x>=Navigation.WIDTH+16. and map_canvas.size.y>=Navigation.HEIGHT+16.
+ return navigation_open and tab!=3 and not draft_locked() and not confirmation.visible and not file_dialog.visible and not (is_instance_valid(library) and library.visible) and not (is_instance_valid(trigger_panel) and trigger_panel.visible) and navigation.size.x>=180. and navigation.size.y>=110.
 func navigation_blocks(point:Vector2)->bool:
  return is_instance_valid(navigation) and navigation.visible and navigation.get_global_rect().has_point(point)
 func navigation_allowed()->bool:
@@ -729,7 +830,7 @@ func toggle_navigation():
  navigation_open=not navigation_open;refresh_navigation()
 func refresh_navigation():
  if not is_instance_valid(navigation) or not is_instance_valid(navigation_button):return
- var available=map_canvas.size.x>=Navigation.WIDTH+16. and map_canvas.size.y>=Navigation.HEIGHT+16.
+ var available=navigation.size.x>=180. and navigation.size.y>=110.
  navigation_button.disabled=not available or draft_locked()
  navigation_button.set_pressed_no_signal(navigation_open)
  navigation.visible=navigation_visible()
@@ -1205,7 +1306,7 @@ func receive(p):
      if row is Dictionary:
       var entry=row.duplicate(true);entry.layer=layer
       if Objects._valid_entry(entry,req.scope[0]):entries.append(entry)
-   catalog_entries=entries;catalog_scope=req.scope.duplicate();catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
+   catalog_entries=entries;catalog_scope=req.scope.duplicate();object_icon_scope=[];catalog_limits=p.get("limitations",[]) if p.get("limitations") is Array else [];catalog_notice=""
    refresh_object_panel()
   "region_preview":
    if not region_active() or region_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
@@ -1348,7 +1449,7 @@ func refresh_controls():
  library_button.disabled=draft_locked()
  validate_button.disabled=draft_locked() or model.painting
  name_box.editable=not draft_locked()
- for i in tabs.size():tabs[i].disabled=in_room() and i!=3 or not in_room() and draft_locked()
+ refresh_workspace()
  var lock_side=draft_locked() and tab!=3
  sidebar_guard.visible=lock_side
  if lock_side and not last_locked:
