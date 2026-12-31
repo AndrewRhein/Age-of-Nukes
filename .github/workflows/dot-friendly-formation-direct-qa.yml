@@ -1,0 +1,40 @@
+name: Friendly formation actual player move regression
+on:
+  push:
+    branches: [dot/qa-friendly-formation-direct-20261231]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 9ba55fb41adae6397edba6dccbb5826b314050dc
+          path: candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 761b0eaf41c66071359b29f051a484f77ddaf895
+          path: original
+      - name: Verify exact source
+        run: test "$(git -C candidate rev-parse HEAD^{tree})" = "d693d77a99306941951d8f3f40ee5d03cbcc9795"
+      - name: Install pinned Node
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual original player move reproduction
+        run: |
+          cp candidate/tools/friendly_formation_yield_test.mjs original/tools/friendly_formation_yield_test.mjs
+          cd original
+          node tools/friendly_formation_yield_test.mjs --baseline
+      - name: Actual corrected World movement and formation regressions
+        run: |
+          cd candidate
+          node tools/friendly_formation_yield_test.mjs
+          node tools/formation_test.mjs
