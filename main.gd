@@ -1384,7 +1384,7 @@ func _process(dt):
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
   vis.falling.advance(vis,vis.fx.clock)
-  vis.crowd.treads.advance(vis.fx.clock)
+  if vis.crowd:vis.crowd.treads.advance(vis.fx.clock)
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:
