@@ -53,6 +53,17 @@ export async function registerV7Cases(h){
     writeFileSync(join(c.home,'match.bin'),serialize(w));writeFileSync(join(c.home,'match.json'),JSON.stringify(y.meta))
    }})
    assert(!bad.init.from);assert.equal(bad.init.scenarioHash,expected.hash)
+   // The serialized checkpoint retains the length of a deleted index.
+   // Both counter and no-counter flow cases must reject a sparse save too.
+   const sparse=await restart(p.guest,r.code,{mutate:c=>{
+    const w=deserialize(Buffer.from(y.bytes)),row=counters?w.scenarioTriggers.counters:w.scenarioTriggers.flow,n=row.length
+    assert(Object.hasOwn(row,0));delete row[0];assert.equal(row.length,n);assert(!Object.hasOwn(row,0))
+    const bytes=serialize(w),decoded=deserialize(bytes),again=counters?decoded.scenarioTriggers.counters:decoded.scenarioTriggers.flow
+    assert.equal(again.length,n);assert(!Object.hasOwn(again,0),'serialized sparse checkpoint was unexpectedly densified')
+    writeFileSync(join(c.home,'match.bin'),bytes);writeFileSync(join(c.home,'match.json'),JSON.stringify(y.meta))
+   }})
+   assert(!sparse.init.from,'sparse checkpoint improperly resumed instead of replaying');assert.equal(sparse.init.scenarioHash,expected.hash)
+   console.log('Actual isolated V7 rejected sparse '+(counters?'counter':'flow')+' checkpoint and replayed the same canonical file')
    p.relay.advance(r,670)
    const [host,guest]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=300&&v.scenarioObjectives,'actual V7 later reports')))
    assert.deepEqual(host.scenarioObjectives.messages.filter(m=>m.title==='Private pulse').map(m=>m.tick),[5,125,245])

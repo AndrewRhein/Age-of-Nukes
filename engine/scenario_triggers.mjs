@@ -202,11 +202,12 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
  const rows=s.document.triggers,known=new Map(rows.map((t,i)=>[t.id,i])),limit=rows.reduce((n,t)=>n+t.maxFires,0)
  const safe=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max
  const exactKeys=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>own(o,k))
+ const exactArray=(a,n)=>Array.isArray(a)&&a.length===n&&Object.keys(a).length===n
  if(!safe(seats,2,12)||!safe(s.lastTick,0,tick)||!Array.isArray(s.fired)||s.fired.length>limit||!Array.isArray(s.flow)||s.flow.length!==rows.length||!Array.isArray(s.regionHolds)||s.regionHolds.length!==rows.length)return false
  if(!Array.isArray(s.messages)||s.messages.length>FLOW_LIMITS.executedEffects||!Array.isArray(s.completed)||s.completed.length>s.document.objectives.length||!Array.isArray(s.granted)||s.granted.length!==seats)return false
  const state=rows.map(t=>({enabled:t.initiallyEnabled,count:0,nextTick:1})),messages=[],completed=[],done=new Set(),grants=Array.from({length:seats},()=>[0,0,0,0,0]),victories=new Map()
  const counters=s.document.counters?.map(c=>c.initial)
- if(counters?(!Array.isArray(s.counters)||s.counters.length!==counters.length):own(s,'counters'))return false
+ if(counters?(!own(s,'counters')||!exactArray(s.counters,counters.length)):own(s,'counters'))return false
  let previous=0,at=0
  while(at<s.fired.length){
   const first=s.fired[at]
@@ -234,10 +235,10 @@ export function validScenarioTriggerProgress(s,tick,seats=null){
   for(const [id,enabled] of activation)state[known.get(id)].enabled=enabled
   previous=stamp
  }
- if(counters&&!s.counters.every((v,i)=>v===counters[i]))return false
- const recordsEqual=(a,b,keys)=>a.length===b.length&&a.every((v,i)=>exactKeys(v,keys)&&keys.every(k=>v[k]===b[i][k]))
+ if(counters&&!counters.every((v,i)=>own(s.counters,i)&&s.counters[i]===v))return false
+ const recordsEqual=(a,b,keys)=>exactArray(a,b.length)&&b.every((v,i)=>own(a,i)&&exactKeys(a[i],keys)&&keys.every(k=>a[i][k]===v[k]))
  if(!recordsEqual(s.flow,state,['enabled','count','nextTick'])||!recordsEqual(s.messages,messages,['audience','title','text','tick'])||!recordsEqual(s.completed,completed,['id','tick']))return false
- if(!s.granted.every((r,i)=>Array.isArray(r)&&r.length===RESOURCES.length&&r.every((v,j)=>safe(v,0,grants[i][j]))))return false
+ if(!exactArray(s.granted,grants.length)||!grants.every((r,i)=>own(s.granted,i)&&exactArray(s.granted[i],r.length)&&r.every((v,j)=>own(s.granted[i],j)&&safe(s.granted[i][j],0,v))))return false
  if(s.outcome!==null){
   const o=s.outcome,eligible=victories.get(o?.tick)
   if(!exactKeys(o,['winner','tick','triggers'])||!safe(o.tick,1,s.lastTick)||o.tick!==s.lastTick||!(o.winner===-2||safe(o.winner,0,seats-1))||!Array.isArray(o.triggers)||!o.triggers.length||!eligible||new Set(o.triggers).size!==o.triggers.length||o.triggers.some(k=>!eligible.has(k)))return false

@@ -83,6 +83,27 @@ assert.equal(state(a).score,26)
 for(const mutate of [s=>s.counters[2]++,s=>delete s.counters,s=>s.counters.push(0),s=>s.counters[0]='1',s=>s.counters[2]=1000001]){
  const x=copy(a.scenarioTriggers);mutate(x);assert(!validScenarioTriggerProgress(x,a.tick,2))
 }
+// V8 checkpoints can retain sparse arrays whose length is unchanged.
+const rejectHole=(saved,tick,field,index,nested=null)=>{
+ const x=copy(saved),row=nested===null?x[field]:x[field][nested],n=row.length
+ assert(n>index&&Object.hasOwn(row,index),'fixture must contain the saved own index')
+ delete row[index];assert.equal(row.length,n);assert(!Object.hasOwn(row,index))
+ assert(!validScenarioTriggerProgress(x,tick,2),'checkpoint accepted sparse '+field)
+ // An unrelated own property must not hide the missing authoritative index.
+ row.unrelated=0;assert(!validScenarioTriggerProgress(x,tick,2),'checkpoint accepted disguised sparse '+field)
+}
+for(const [field,index,nested] of [['counters',2,null],['flow',1,null],['messages',0,null],['completed',0,null],['granted',0,null],['granted',3,1]])rejectHole(a.scenarioTriggers,a.tick,field,index,nested)
+const inherited=copy(a.scenarioTriggers),inheritedValues=inherited.counters;delete inherited.counters
+Object.setPrototypeOf(inherited,{counters:inheritedValues})
+assert(!validScenarioTriggerProgress(inherited,a.tick,2),'checkpoint accepted inherited counter array')
+assert(validScenarioTriggerProgress(legacy.scenarioTriggers,legacy.tick,2),'legacy no-counter V7 progress rejected')
+assert(!Object.hasOwn(legacy.scenarioTriggers,'counters'))
+rejectHole(legacy.scenarioTriggers,legacy.tick,'flow',0)
+rejectHole(legacy.scenarioTriggers,legacy.tick,'messages',0)
+rejectHole(legacy.scenarioTriggers,legacy.tick,'granted',0)
+const phantom=copy(legacy.scenarioTriggers);phantom.counters=[]
+assert(!validScenarioTriggerProgress(phantom,legacy.tick,2),'absent counter state accepted phantom field')
+console.log('Pass: actual saved V7 counter and no-counter flow reject sparse own-index/length-preserving checkpoint forgeries')
 for(const seat of [0,1]){const r=report(a,seat);assert(!Object.hasOwn(r,'counters')&&!Object.hasOwn(r,'flow')&&!Object.hasOwn(r,'fired'));assert.equal(r.messages.some(x=>x.title==='New state'),seat===0);assert.equal(r.objectives.length,seat===0?1:0)}
 console.log('Pass: bounded V7 counters, canonical namespace, atomic rename/append, ordered saturation, prior-tick readiness, repeat, exact save/clone, strict checkpoint and report privacy')
 
