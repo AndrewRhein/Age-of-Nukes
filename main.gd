@@ -81,6 +81,9 @@ const SeatAiEconomy=preload("res://seat_ai_economy.gd")
 var match_presets=MatchPresets.slots([])
 var presets_notice=""
 var terrain_surface="auto"
+var terrain_edges="smooth"
+var terrain_edge_option:OptionButton
+var terrain_edge_status:Label
 var field_atmosphere="daylight"
 var key_bindings=Hotkeys.defaults()
 var hotkey_draft={}
@@ -652,6 +655,7 @@ func receive(p):
   showing_menu=false
   results_tab=-1
   if is_instance_valid(guide):guide.queue_free()
+  if vis.has_method("set_surface_edges"):vis.set_surface_edges(terrain_edges)
   vis.battlefield(p,terrain_surface,field_atmosphere)
   if squad_floor:
    squad_floor.material=ShaderMaterial.new()
@@ -1596,6 +1600,8 @@ func load_profile():
  city_views_open=CityViews.read(cfg)
  economy_needs_on=EconomyNeeds.read(cfg)
  terrain_surface=Ground.preference(cfg.get_value("options","terrain_surface","auto"))
+ terrain_edges=Ground.read_edges(cfg)
+ if vis and vis.has_method("set_surface_edges"):vis.set_surface_edges(terrain_edges)
  field_atmosphere=Atmosphere.read(cfg)
  key_bindings=Hotkeys.read(cfg)
  set_health_contrast(HealthDisplay.read(cfg))
@@ -1611,6 +1617,7 @@ func save_profile():
  CityViews.write(cfg,city_views_open)
  EconomyNeeds.write(cfg,economy_needs_on)
  cfg.set_value("options","terrain_surface",Ground.preference(terrain_surface))
+ Ground.write_edges(cfg,terrain_edges)
  Atmosphere.write(cfg,field_atmosphere)
  Hotkeys.write(cfg,key_bindings)
  HealthDisplay.write(cfg,high_contrast_health)
@@ -2176,12 +2183,31 @@ func set_field_atmosphere(value):
  field_atmosphere=Atmosphere.preference(value)
  Atmosphere.apply(field_atmosphere)
 
+# A local view preference, never a scenario rule or network order. Roll back
+# the current choice if the ordinary profile writer reports failure.
+func set_terrain_edges(value):
+ var next=Ground.edge_preference(value)
+ if next==terrain_edges:return true
+ var previous=terrain_edges
+ terrain_edges=next
+ var result=save_profile()
+ if result is int and result!=OK:
+  terrain_edges=previous
+  return false
+ if vis and vis.has_method("set_surface_edges"):vis.set_surface_edges(terrain_edges)
+ if is_instance_valid(scenario_editor):scenario_editor.apply_local_surface_edges(terrain_edges)
+ return true
+func surface_edge_option_selected(index):
+ if index<0 or index>=Ground.EDGE_STYLES.size():return
+ var good=set_terrain_edges(Ground.EDGE_STYLES[index])
+ if is_instance_valid(terrain_edge_option):terrain_edge_option.select(Ground.EDGE_STYLES.find(terrain_edges))
+ if is_instance_valid(terrain_edge_status):terrain_edge_status.text="" if good else "Could not save local surface edges. Previous choice kept."
 func options_ui():
  page="options"
  clear()
  var w=560.
  var x=size.x*.5-w*.5
- var y=size.y*.5-246
+ var y=maxf(12.,size.y*.5-254.)
  heading("Options",x,y,w,34,HORIZONTAL_ALIGNMENT_CENTER)
  y+=46
  label("Sound effects",x+40,y,220,38,17,LIGHT)
@@ -2197,6 +2223,11 @@ func options_ui():
   save_profile())
  ground_choice.tooltip_text="Your map's unpainted ground appearance and minimap colors only. Scenario-authored tiles keep their painted appearance. Terrain, vegetation and other players are unchanged."
  y+=38
+ label("Painted surface edges",x+40,y,220,38,17,LIGHT)
+ terrain_edge_option=choice(Ground.EDGE_NAMES,Ground.EDGE_STYLES.find(terrain_edges),x+280,y,220,surface_edge_option_selected)
+ terrain_edge_option.tooltip_text="Local rendered V6 painted surface edges only. Smooth blends narrow boundaries; Crisp is the original performance fallback. Terrain, minimap, scenario file and other players are unchanged."
+ terrain_edge_status=label("",x+40,y+38,w-80,18,12,Color("f1ae70"))
+ y+=56
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
   set_field_atmosphere(Atmosphere.MODES[i])

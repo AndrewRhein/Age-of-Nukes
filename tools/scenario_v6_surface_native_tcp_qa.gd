@@ -101,10 +101,12 @@ func run():
  var all_hash=reply_packet.hash
  var material=c.world_view.vis.surface.material_override
  check(material.get_shader_parameter("has_authored_surface")==true and material.get_shader_parameter("authored_surface") is ImageTexture,"Existing native material accepts mask")
+ check(g.terrain_edges=="smooth" and material.get_shader_parameter("feather_authored_surface")==true,"V6 actual authored materials default Smooth")
  var tex=material.get_shader_parameter("authored_surface")
  check(tex.get_width()==448 and tex.get_height()==448,"Single bounded R8 mask")
  var snapshot=tex.get_image().get_data()
  check(snapshot==SurfaceGround.surface_mask(reply_packet,448),"Actual renderer exact R8 data")
+ var style_data=e.model.serialized().duplicate(true);var style_history=e.model.past.duplicate(true);var style_rev=e.model.revision;var style_sent=g.sent.size();var style_writes=g.profile_writes;var normal_profile=g.profile.duplicate(true)
  for display in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
   root.size=display;g.size=Vector2(display);e.arrange();await process_frame;await process_frame
   check(Rect2(Vector2.ZERO,Vector2(display)).encloses(c.get_global_rect()),"V6 canvas fits "+str(display))
@@ -112,6 +114,15 @@ func run():
   var snow=named_button(e.sidebar_items,"Snow")
   e.sidebar.ensure_control_visible(snow);await process_frame
   check(snow.is_visible_in_tree(),"Appearance controls accessible "+str(display))
+  var edge=e.surface_edge_picker
+  e.sidebar.ensure_control_visible(edge);await process_frame
+  check(is_instance_valid(edge) and edge.is_visible_in_tree() and edge.item_count==2 and e.side.get_global_rect().encloses(edge.get_global_rect()),"Actual local edge control accessible "+str(display))
+  await choose(edge,1)
+  check(g.terrain_edges=="crisp" and material.get_shader_parameter("feather_authored_surface")==false,"Actual native Crisp toggle "+str(display))
+  await choose(edge,0)
+  check(g.terrain_edges=="smooth" and material.get_shader_parameter("feather_authored_surface")==true,"Actual native Smooth toggle "+str(display))
+  check(material.get_shader_parameter("authored_surface")==tex and c.world_view.vis.editor_terrain_rebuilds==old_rebuild and e.model.serialized()==style_data and e.model.past==style_history and e.model.revision==style_rev and e.validated.hash==all_hash and g.sent.size()==style_sent,"Local edge toggle never rebuilds, edits or sends data")
+ check(g.profile==normal_profile and g.profile_writes==style_writes+6,"Only explicit local appearance choices persisted")
  c.world_view.scale=1.25;await locate(e,Vector2i(55,55));await screenshot("V6-Surface-Editor")
  var p0=c.world_view.vis.editor_terrain_rebuilds
  var cpu=[];var rendered_frame=[]
@@ -133,7 +144,10 @@ func run():
  check(reply_packet.get("hash","")==all_hash,"All native appearance tools preserve exact undo baseline")
  var path="user://v6-surface-proof-"+Crypto.new().generate_random_bytes(8).hex_encode()+".json"
  check(e.write_file(path) and FileAccess.get_sha256(path)==all_hash,"Exact native V6 export")
- var old=e;g.vis=Art.new();g.terrain_surface="snow"
+ var old=e
+ await choose(e.surface_edge_picker,1)
+ check(g.terrain_edges=="crisp" and c.world_view.vis.surface.material_override.get_shader_parameter("feather_authored_surface")==false,"Crisp local preference selected before Playtest")
+ g.vis=Art.new();g.terrain_surface="snow"
  e.playtest(false)
  check(await until(func():return g.page=="game" and g.session.get("scenarioHash","")==all_hash,"Actual V6 playtest"),"Exact V6 Playtest")
  var init={}
@@ -146,6 +160,9 @@ func run():
   real.battlefield(init,"snow")
   var live=real.surface.material_override
   check(live.get_shader_parameter("has_authored_surface") and live.get_shader_parameter("climate")==3 and live.get_shader_parameter("authored_surface").get_image().get_data()==snapshot,"Actual game material, authored tiles override local snow")
+  check(not live.get_shader_parameter("feather_authored_surface"),"Actual local game material retains Crisp preference")
+  var live_tex=live.get_shader_parameter("authored_surface");real.set_surface_edges("smooth")
+  check(live.get_shader_parameter("feather_authored_surface") and live.get_shader_parameter("authored_surface")==live_tex,"Actual game setting changes only existing shader uniform")
   check(real.mini.get_image()!=null,"Actual match minimap produced")
   # The TCP fixture's Main deliberately stubs the gameplay viewport. Put
   # the actual normal material scene in its own real visible viewport,
@@ -169,7 +186,7 @@ func run():
    check(swatches[0].g>swatches[0].r and swatches[1].r>swatches[1].g and swatches[2].r>swatches[2].g and swatches[3].b>swatches[3].r and swatches[4].b>swatches[4].r,"Actual live material color classes and unpainted local snow: "+str(swatches))
    var out=OS.get_environment("AON_EDITOR_WORLD_SCREENSHOT")
    if out!="":check(im.save_png(out.path_join("V6-Surface-Actual-Match-Material.png"))==OK,"Actual nonblank match-material capture")
-  g.world.reparent(g,false);vp.queue_free();real.reset()
+  g.world.reparent(g,false);vp.queue_free();real.set_surface_edges("crisp");real.reset()
  check(g.can_return_to_scenario_editor(),"Actual V6 editor parked")
  check(await until(func():return g.state.has("tick"),"Actual game snapshot before Return"),"Actual game reached playable state")
  g.hold_pause_ack=true;g.menu();await process_frame
@@ -178,6 +195,9 @@ func run():
  if is_instance_valid(return_button):await return_during_pause_ack(g,return_button)
  check(await until(func():return g.page=="scenario" and g.scenario_editor==old,"Actual native Return game reset"),"Actual Return to editor completed")
  check(g.scenario_editor==old and old.is_valid() and old.validated.hash==all_hash and old.model.surfaces.size()==484,"Actual V6 return preserves canonical exact")
+ check(g.terrain_edges=="crisp" and old.surface_edge_picker.selected==1 and not old.map_canvas.world_view.vis.surface.material_override.get_shader_parameter("feather_authored_surface"),"Actual parked editor returns with exact local Crisp preference")
+ await choose(old.surface_edge_picker,0)
+ check(old.validated.hash==all_hash and old.map_canvas.world_view.vis.surface.material_override.get_shader_parameter("feather_authored_surface"),"Actual returned editor Smooth unchanged canonical")
  var library_path="user://scenarios/"+e.safe_name()+"-"+all_hash.left(16)+".json"
  var existed_before=FileAccess.file_exists(library_path)
  e.save_local()

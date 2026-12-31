@@ -10,6 +10,11 @@ const PAINT={
 const MAP_PAINT={1:"snow",2:"dead_grass",13:"snow"}
 const SURFACES=["auto","grass","dead_grass","desert","snow"]
 const SURFACE_NAMES=["Map default","Green grass","Dry grass","Desert sand","Snow"]
+const EDGE_STYLES=["smooth","crisp"]
+const EDGE_NAMES=["Smooth","Crisp"]
+static func edge_preference(value):return value if value is String and value in EDGE_STYLES else "smooth"
+static func read_edges(cfg:ConfigFile):return edge_preference(cfg.get_value("options","terrain_edges","smooth"))
+static func write_edges(cfg:ConfigFile,value):cfg.set_value("options","terrain_edges",edge_preference(value))
 
 static func preference(value):
  return value if value is String and value in SURFACES else "auto"

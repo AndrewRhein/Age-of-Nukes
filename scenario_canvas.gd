@@ -73,6 +73,7 @@ func _ready():
  # Missing or older render sources retain the exact overhead editor.
  if editor.g.vis==null or editor.g.vis.get_script()!=WorldView.Visuals:return
  world_view=WorldView.new(editor.g.vis);add_child(world_view)
+ world_view.set_surface_edges(editor.g.terrain_edges)
  view_button=Button.new();view_button.name="EditorWorldMode";view_button.text="World view";view_button.focus_mode=Control.FOCUS_NONE;view_button.mouse_filter=Control.MOUSE_FILTER_STOP;view_button.z_index=5
  view_button.tooltip_text="Switch between the rendered editable game world and precise overhead map."
  view_button.position=Vector2(9,9);view_button.size=Vector2(106,30);add_child(view_button)
