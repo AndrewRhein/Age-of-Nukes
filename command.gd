@@ -701,6 +701,11 @@ func live_recruitment_producers(k):
  return eligible
 func civilian_producers(k):
  return live_recruitment_producers(k)
+# The same current eligible civilian rows drive both card and detail status.
+# Freight studies are ordinary civilian economy only; leave other research unchanged.
+func civilian_card_eligibility(k):
+ var d=db.types.get(k,{})
+ return k in CIVILIAN_PRODUCTION or d.get("tech",false) and d.get("freightResearch",false)
 # Only ordinary repeatable recruitment can use the larger mouse batch.
 func bulk_recruitment(k):
  if not db.types.has(k):return false
@@ -758,9 +763,9 @@ func blocked(k,live_bulk=false):
    if bases.any(func(a):return a[1]=="carrier"):return "Carrier berths full. Choose an airfield or carrier with space."
    return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else selected_producers
+  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if civilian_card_eligibility(k) else selected_producers
   if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
-  if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
+  if civilian_card_eligibility(k) and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
   if not eligible.is_empty() and eligible.all(func(u):return u[18].size()>=db.queueLimit):return "Queue full. Click a queued order to refund it."
  var cost=prices(d)
@@ -2049,7 +2054,7 @@ func tooltip(fields):
   if k=="homebase":message="%s finds headquarters. %s finds your command tank."%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"hq",Hotkeys.CTRL)]
  var title=fields[1] if k=="info" else name_for(k)
  var note=fields[1] if detailed else ""
- if detailed and k in CIVILIAN_PRODUCTION:note=blocked(k)
+ if detailed and civilian_card_eligibility(k):note=blocked(k)
  if detailed and g.state.get("researchPrices",{}).has(k) and note!="Already researching":title+="   ·   Copy discount"
  if k.begins_with("buy") or k.begins_with("sell"):message="Shared market prices move after each lot. A five-lot trade uses the changing quote and stops if supplies run out."
  # An unavailable order gives its reason under the description.
@@ -2083,7 +2088,7 @@ func tooltip(fields):
   if short:sections.append({"text":"Short: "+", ".join(short),"tone":"blocked"})
   var eligible=[]
   if not d.get("b",false):
-   eligible=civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers.filter(func(u):return u[17].has(k))
+   eligible=civilian_producers(k) if civilian_card_eligibility(k) else producers.filter(func(u):return u[17].has(k))
    if eligible:
     var used=0
     for u in eligible:used+=u[18].size()

@@ -54,7 +54,7 @@ class Game extends "res://main.gd":
   var deny="globalThis.fetch=async()=>{throw Error('Remote fetch disabled by local scenario QA')}"
   var keep=ProjectSettings.globalize_path("user://scenario-native-tcp-home")
   if relay_port>0 and relay_port<65536:
-   deny="const localFetch=globalThis.fetch; globalThis.fetch=async(_url,options)=>localFetch('http://127.0.0.1:%d/',options)"%relay_port
+   deny="const localFetch=globalThis.fetch; globalThis.fetch=async(_url,options)=>localFetch('http://127.0.0.1:%d/',{...options,redirect:'error'})"%relay_port
    keep+="-"+token
   pid=OS.create_process(node,["--import","data:text/javascript,"+deny.uri_encode(),ProjectSettings.globalize_path("res://engine/bridge.mjs"),str(server.get_local_port()),token,keep],false)
  func send(packet):

@@ -8,6 +8,11 @@ func fail(text)->bool:
  return true
 class Field:
  var palette=[Color.BLUE,Color.RED]
+ var fog:ImageTexture
+ func _init():
+  var sight=Image.create_empty(4,4,false,Image.FORMAT_L8)
+  sight.fill(Color.WHITE)
+  fog=ImageTexture.create_from_image(sight)
  var shadow_plane=QuadMesh.new()
  var quad=QuadMesh.new()
  var deck_version=0
@@ -177,8 +182,10 @@ func _init():
  for spec in [[true,true],[true,false],[false,true],[false,false]]:
   var batch=Crowd.Batch.new(parent,BoxMesh.new(),StandardMaterial3D.new(),spec[0],1,spec[1])
   if not check_packed(batch,spec[0]) and fail("draw rows not compact after culling or survivor pose changed"):return
- var crowd=Crowd.new(Field.new())
+ var field=Field.new()
+ var crowd=Crowd.new(field)
  root.add_child(crowd)
+ if crowd.shadows.node.material_override.get_shader_parameter("sight")!=field.fog and fail("crowd shadows did not bind the exact visibility texture"):return
  crowd.sheets.marine=Crowd.Batch.new(crowd,QuadMesh.new(),StandardMaterial3D.new(),true,1)
  if not check_pictures(crowd) and fail("photo queue or memory cap keeps a rejected request busy"):return
  for seat in [0,1]:

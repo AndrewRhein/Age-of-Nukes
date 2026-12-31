@@ -5,9 +5,10 @@ signal pick_requested(mode:String)
 signal changed
 signal preview_requested(operation:Dictionary,revision:int)
 signal apply_requested(revision:int)
+signal repeat_requested(revision:int)
 const PreviewMap=preload("res://scenario_preview_image.gd")
 const TRANSFORMS=["copy","mirror-x","mirror-y","rotate-180","rotate-90","rotate-270"]
-const LAYERS=["terrain","resources","civilian-sites","civilian-units"]
+const LAYERS=["terrain","resources","civilian-sites","civilian-units","surfaces"]
 const GOLD=Color("edc889")
 const FADE=Color("a2b7bf")
 const WARN=Color("f1ae70")
@@ -21,11 +22,12 @@ var has_source=false
 var has_target=false
 var transform="copy"
 var terrain_mode="overlay"
-var layers={"terrain":true,"resources":false,"civilian-sites":false,"civilian-units":false}
+var layers={"terrain":true,"resources":false,"civilian-sites":false,"civilian-units":false,"surfaces":false}
 var seat_map={}
 var revision=0
 var pending=-1
 var accepted=-1
+var accepted_hash=""
 var source_fields=[]
 var target_fields=[]
 var source_button:Button
@@ -39,6 +41,7 @@ var count_label:Label
 var notice:Label
 var preview_button:Button
 var apply_button:Button
+var repeat_button:Button
 var image_view:TextureRect
 var preview_legend:Label
 var preview_data={}
@@ -70,7 +73,7 @@ func build():
  transform_picker.item_selected.connect(func(i):transform=TRANSFORMS[i];invalidate())
  label(self,"4 · Authored layers",14,GOLD)
  for i in LAYERS.size():
-  var k=LAYERS[i];var toggle=CheckButton.new();toggle.text=["Terrain paint","Neutral additions","Civilian sites","Civilian units"][i];toggle.button_pressed=layers[k];add_child(toggle);layer_buttons[k]=toggle
+  var k=LAYERS[i];var toggle=CheckButton.new();toggle.text=["Terrain paint","Neutral additions","Civilian sites","Civilian units","Ground appearance"][i];toggle.button_pressed=layers[k];add_child(toggle);layer_buttons[k]=toggle
   toggle.toggled.connect(func(v):layers[k]=v;invalidate())
  terrain_picker=OptionButton.new();terrain_picker.fit_to_longest_item=false;add_child(terrain_picker)
  terrain_picker.add_item("Overlay: keep other target paint");terrain_picker.add_item("Replace: clear uncovered target paint")
@@ -83,6 +86,7 @@ func build():
  image_view.visible=false
  preview_legend=label(self,"",11);preview_legend.visible=false
  apply_button=button(self,"Apply validated region",apply)
+ repeat_button=button(self,"Apply & repeat",repeat_apply)
  notice=label(self,"Select the source and destination first.")
  update_fields();refresh()
 func setup(next:Dictionary):
@@ -99,15 +103,17 @@ func setup(next:Dictionary):
   has_source=false;has_target=false;source=Rect2i(0,0,1,1);target=Vector2i.ZERO
  if int(context.get("version",1))<2:
   layers["civilian-sites"]=false;layers["civilian-units"]=false
+ if int(context.get("version",1))<6:layers["surfaces"]=false
  if old_hash!=context.get("hash","") or old_edge!=edge or old_version!=context.get("version",1):
-  revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
+  revision+=1;pending=-1;accepted=-1;accepted_hash="";image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  if old_owners!=context.get("owners",[]) or old_names!=context.get("seat_names",[]) or old_version!=context.get("version",1):rebuild_mapping()
  updating=true
  for i in source_fields.size():source_fields[i].max_value=edge if i>=2 else edge-1
  for s in target_fields:s.max_value=edge-1
  for k in LAYERS:
   layer_buttons[k].set_pressed_no_signal(layers[k])
-  layer_buttons[k].disabled=context.get("locked",false) or str(k).begins_with("civilian-") and int(context.get("version",1))<2
+  layer_buttons[k].visible=k!="surfaces" or int(context.get("version",1))>=6
+  layer_buttons[k].disabled=context.get("locked",false) or str(k).begins_with("civilian-") and int(context.get("version",1))<2 or k=="surfaces" and int(context.get("version",1))<6
  updating=false
  update_fields();refresh()
 func update_fields():
@@ -133,7 +139,7 @@ func destination_rect():
  var swapped=transform in ["rotate-90","rotate-270"]
  return Rect2i(target,Vector2i(source.size.y,source.size.x) if swapped else source.size)
 func active_layers():
- return LAYERS.filter(func(k):return layers[k])
+ return LAYERS.filter(func(k):return layers.get(k,false))
 func rebuild_mapping():
  if not built:return
  for c in remap_rows.get_children():remap_rows.remove_child(c);c.queue_free()
@@ -169,14 +175,31 @@ func geometry_valid():
  if not has_source or not has_target:return false
  var map=Rect2i(0,0,int(context.get("edge",0)),int(context.get("edge",0)))
  return source.size.x>0 and source.size.y>0 and map.encloses(source) and map.encloses(destination_rect())
+func repeat_ready():
+ return accepted==revision and not operation().is_empty() and not source.intersects(destination_rect()) and not accepted_hash.is_empty() and accepted_hash!=context.get("hash","")
+func repeat_intent():
+ if not repeat_ready():return {}
+ return {"source":source,"transform":transform,"terrain_mode":terrain_mode,"layers":layers.duplicate(true),"seat_map":seat_map.duplicate(true)}
+func restore_repeat(intent:Dictionary):
+ var fixed=intent.get("source")
+ var map=Rect2i(0,0,int(context.get("edge",0)),int(context.get("edge",0)))
+ if not fixed is Rect2i or fixed.size.x<1 or fixed.size.y<1 or not map.encloses(fixed) or not intent.get("transform","") in TRANSFORMS:return false
+ source=fixed;has_source=true;target=Vector2i.ZERO;has_target=false
+ transform=intent.transform;terrain_mode=intent.terrain_mode
+ layers=intent.layers.duplicate(true);layers["surfaces"]=layers.get("surfaces",false) and int(context.get("version",1))>=6;seat_map=intent.seat_map.duplicate(true)
+ transform_picker.select(TRANSFORMS.find(transform));terrain_picker.select(1 if terrain_mode=="replace" else 0)
+ for k in LAYERS:layer_buttons[k].set_pressed_no_signal(layers[k])
+ update_fields();invalidate()
+ set_notice("Source and settings kept. Pick a new destination, then preview and validate.",GOOD)
+ return true
 func operation():
  if not context.get("valid",false) or context.get("locked",false) or not geometry_valid() or active_layers().is_empty() or not mapping_valid():return {}
  var mappings=[]
  if layers["civilian-sites"] or layers["civilian-units"]:
   for seat in context.get("owners",[]):mappings.append([int(seat),int(seat_map[seat])])
- return {"op":"copy_region","source":[source.position.x,source.position.y,source.size.x,source.size.y],"destination":[target.x,target.y],"transform":transform,"layers":active_layers(),"terrainMode":terrain_mode if layers.terrain else null,"seatMap":mappings}
+ return {"op":"copy_region","source":[source.position.x,source.position.y,source.size.x,source.size.y],"destination":[target.x,target.y],"transform":transform,"layers":active_layers(),"terrainMode":terrain_mode if layers.terrain or layers.surfaces else null,"seatMap":mappings}
 func invalidate():
- revision+=1;pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
+ revision+=1;pending=-1;accepted=-1;accepted_hash="";image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={}
  changed.emit();refresh()
 func refresh():
  if not built:return
@@ -184,18 +207,25 @@ func refresh():
  source_button.disabled=locked or int(context.get("edge",0))<1
  target_button.disabled=source_button.disabled or not has_source
  for s in source_fields+target_fields:s.editable=not locked
- transform_picker.disabled=locked;terrain_picker.disabled=locked or not layers.terrain
+ transform_picker.disabled=locked;terrain_picker.disabled=locked or not (layers.terrain or layers.surfaces)
  for p in remap_pickers.values():p.disabled=locked
  preview_button.disabled=operation().is_empty() or pending==revision
  apply_button.disabled=accepted!=revision or operation().is_empty()
+ var overlap=geometry_valid() and source.intersects(destination_rect())
+ var no_change=accepted==revision and not accepted_hash.is_empty() and accepted_hash==context.get("hash","")
+ repeat_button.disabled=not repeat_ready()
+ repeat_button.text="Repeat unavailable (overlap)" if overlap else "Repeat unavailable (no change)" if no_change else "Apply & repeat"
+ repeat_button.tooltip_text="Source and destination overlap. Use normal Apply; repeating requires an unchanged source." if overlap else "No document change. Use normal Apply or pick a new destination." if no_change else "Apply this validated copy, keep source and settings, then choose a new destination and validate it."
  source_button.text="1 · Source %d,%d (%d×%d)"%[source.position.x,source.position.y,source.size.x,source.size.y] if has_source else "1 · Pick source rectangle"
  var d=destination_rect()
  target_button.text="2 · Target %d,%d (%d×%d)"%[d.position.x,d.position.y,d.size.x,d.size.y] if has_target else "2 · Pick destination anchor"
  var amount=context.get("counts",{})
  count_label.text="Source: %d painted tiles · %d resources · %d sites · %d units"%[int(amount.get("terrain",0)),int(amount.get("resources",0)),int(amount.get("sites",0)),int(amount.get("units",0))]
+ if int(context.get("version",1))>=6:count_label.text+=" · %d appearance cells"%int(amount.get("surfaces",0))
  if pending==revision or accepted==revision:return
  if not context.get("valid",false):set_notice("Validate the current draft to preview this copy.",WARN)
- elif not has_source or not has_target:set_notice("Select source and destination on the map or enter tile coordinates.")
+ elif not has_source:set_notice("Select source and destination on the map or enter tile coordinates.")
+ elif not has_target:set_notice("Source ready. Pick a destination or enter target tile coordinates.")
  elif not geometry_valid():set_notice("Source or transformed destination exceeds the actual map. Nothing clips.",WARN)
  elif active_layers().is_empty():set_notice("Select at least one authored layer.",WARN)
  elif not mapping_valid():set_notice("Map each copied civilian owner to a distinct destination owner.",WARN)
@@ -205,21 +235,25 @@ func set_notice(message:String,color=FADE):
 func request_preview():
  var op=operation()
  if op.is_empty() or preview_button.disabled:return
- pending=revision;accepted=-1;refresh();set_notice("Checking the transformed region in the actual world…");preview_requested.emit(op,revision)
+ pending=revision;accepted=-1;accepted_hash="";refresh();set_notice("Checking the transformed region in the actual world…");preview_requested.emit(op,revision)
 func show_result(local_revision:int,result_hash:String,raw:PackedByteArray,edge:int,delta:Dictionary,packet:Dictionary={},document:Dictionary={},palette:Array=[],prior:Dictionary={}):
  if local_revision!=revision or pending!=revision or raw.size()!=edge*edge or edge<1 or edge>512:return false
  preview_data=PreviewMap.render(raw,edge,packet,document,palette,prior)
  if preview_data.is_empty():return false
- pending=-1;accepted=revision
+ pending=-1;accepted=revision;accepted_hash=result_hash
  image_view.texture=ImageTexture.create_from_image(preview_data.image);image_view.visible=true
  preview_legend.text="Actual markers: starts · deposits · sites · units · ready berths"+(" • Gold: %d changed tiles, %d marker locations."%[preview_data.terrainChanges,preview_data.markerChanges] if preview_data.compared else "")
  preview_legend.visible=true
  refresh()
+ if preview_data.has("surfaceChanges"):preview_legend.text+=" • %d appearance tiles changed."%int(preview_data.surfaceChanges)
  set_notice("Validated result: %+d paint · %+d resources · %+d sites · %+d units. SHA %s"%[int(delta.get("terrain",0)),int(delta.get("resources",0)),int(delta.get("sites",0)),int(delta.get("units",0)),result_hash.left(12)],GOOD)
  return true
 func reject(local_revision:int,message:String):
  if local_revision!=revision:return
- pending=-1;accepted=-1;image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={};refresh();set_notice(message,WARN)
+ pending=-1;accepted=-1;accepted_hash="";image_view.texture=null;image_view.visible=false;preview_legend.visible=false;preview_data={};refresh();set_notice(message,WARN)
 func apply():
  if accepted!=revision or apply_button.disabled:return
  apply_requested.emit(revision)
+func repeat_apply():
+ if not repeat_ready() or repeat_button.disabled:return
+ repeat_requested.emit(revision)

@@ -156,7 +156,53 @@ function replaySetup(e,r){
  near.stock=7.5;next.stock=12.5
  w.add(0,r===2?'mine':'lumber',97,101)
  w.recount();w.results=new e.Results(w)
- return {w,id:worker.id,target:near.id,far:far.id,farStock:far.stock}
+ return {w,id:worker.id,target:near.id,next:next.id,far:far.id,farStock:far.stock}
+}
+// A temporarily closed worker tile rules out all candidates for this
+// search only. Keep the task and retry on a layout change before timeout.
+function blockedSearch(e){
+ const {w,id,target,next}=replaySetup(e,2),u=w.ids[id],source=w.ids[target]
+ const east=w.ids[next],stock=east.stock
+ e.startPatch(w,u,{patch:e.assignment(source),id:target})
+ east.stock=0
+ w.layoutChanged()
+ e.resumeGather(w,u,source)
+ assert.equal(w.regions,null,'an excluded-only patch must not populate the saved region map')
+ assert.equal(u.job,'blocked')
+ source.stock=0;east.stock=stock
+ const north=w.node(99,91,2) // Same distance as east, earlier in row-major order.
+ const tile=e.cell(u.x,u.y)
+ w.closed=new Set([tile]);w.layoutChanged()
+ e.resumeGather(w,u,source)
+ assert.equal(w.regions[u.i].labels[tile],0)
+ assert.equal(u.job,'blocked');assert.equal(u.source,target)
+ assert.deepEqual(u.task,e.assignment(source))
+ assert.equal(u.retryAt,w.tick+20+id%10);assert.equal(u.retryLayout,w.layout)
+ const blocked=e.encode(w)
+ const snapshots=[blocked]
+ for(const state of [w,restore(e,blocked),e.clone(w)]){
+  const worker=state.ids[id]
+  state.closed.clear();state.layoutChanged()
+  state.stepOrders(worker,state.players[worker.i],e.types.worker)
+  assert.equal(worker.job,'gather');assert.equal(worker.target,north.id)
+  assert.equal(worker.source,north.id);assert.equal(worker.retryAt,0)
+  if(state===w)snapshots.push(e.encode(state))
+  else same(e.encode(state),snapshots[1],'reopened worker tile after restore or clone')
+ }
+ // A reachable worker can still fail the first node's edge test. Keep
+ // searching when only that node is isolated from the worker's region.
+ const isolated=restore(e,blocked),worker=isolated.ids[id]
+ isolated.closed.clear()
+ for(let y=90;y<=92;y++)for(let x=98;x<=100;x++)isolated.closed.add(e.cell(x,y))
+ isolated.layoutChanged()
+ isolated.stepOrders(worker,isolated.players[worker.i],e.types.worker)
+ assert.equal(worker.job,'gather');assert.equal(worker.target,east.id)
+ return [...snapshots,e.encode(isolated)]
+}
+if(!profileOnly){
+ const snapshots=blockedSearch(current)
+ if(base)blockedSearch(base).forEach((bytes,i)=>same(bytes,snapshots[i],'blocked search parity '+i))
+ console.log('Pass: excluded source, blocked worker, layout retry and equal-distance source order')
 }
 function timeline(e,id,target,w,at=0){
  const o=w.ids[target],tl=new e.Timeline(1000,100)

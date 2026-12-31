@@ -17,6 +17,7 @@ class Game extends "res://main.gd":
  func save_profile():
   saves+=1
   Keys.write(saved_config,key_bindings)
+  return OK
  func refresh():pass
  func center_at(pt):focus=pt
  func camera_target(u):return Vector2(u[3],u[4])
