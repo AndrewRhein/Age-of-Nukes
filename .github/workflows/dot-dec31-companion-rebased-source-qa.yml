@@ -1,0 +1,155 @@
+name: Exact rebased companion corrected fixtures and core QA
+on:
+  push:
+    branches: ['dot/qa-dec31-companion-rebased-source-20261231']
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b8d7f97f351c8a33a5c93b61328fe84e77bd1173
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and corrected upstream fixture hashes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b8d7f97f351c8a33a5c93b61328fe84e77bd1173'
+          test "$(git rev-parse HEAD^{tree})" = '7c54767737270eebd98519001ccd95e56f43ff5e'
+          test "$(git hash-object tools/check.mjs)" = '1093c238aeb2653e246e360ff15949eda3c5ed8e'
+          test "$(git hash-object tools/frontier_test.mjs)" = '55bab0d8bc1c6a26741735b388d55605ec0d2ddc'
+          test "$(git hash-object tools/orders_test.mjs)" = '21ea274f4bcda406d13f445670160c9c65790b60'
+          test "$(node --version)" = 'v22.17.0'
+      - name: All three exact corrected upstream regressions
+        run: |
+          set -euo pipefail
+          node tools/orders_test.mjs
+          node tools/frontier_test.mjs
+          node tools/check.mjs
+      - name: Existing verified companion logical/save regressions
+        run: |
+          set -euo pipefail
+          node tools/friendly_formation_yield_test.mjs
+          node tools/formation_test.mjs
+          node tools/carrier_production_test.mjs
+          node tools/rifle_budget_test.mjs
+          node tools/mg_budget_test.mjs
+          node tools/civilian_claim_buckets_test.mjs --audit-only
+          node tools/save_test.mjs
+          node tools/clone_test.mjs
+          node tools/shared_opening_hero_test.mjs
+          git diff --exit-code
+  peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b8d7f97f351c8a33a5c93b61328fe84e77bd1173
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and independent local ordinary/authored peers
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b8d7f97f351c8a33a5c93b61328fe84e77bd1173'
+          test "$(git rev-parse HEAD^{tree})" = '7c54767737270eebd98519001ccd95e56f43ff5e'
+          test "$(node --version)" = 'v22.17.0'
+          node tools/shared_rules_peer_test.mjs
+          node tools/match_options_peer_test.mjs
+          node tools/shared_opening_hero_peer_test.mjs
+          node tools/shared_ready_peer_test.mjs
+          node tools/scenario_multiplayer_qa.mjs
+          for v in 2 3 4 5; do node "tools/scenario_v${v}_peer_gate.mjs"; done
+          git diff --exit-code
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b8d7f97f351c8a33a5c93b61328fe84e77bd1173
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b8d7f97f351c8a33a5c93b61328fe84e77bd1173'
+          test "$(git rev-parse HEAD^{tree})" = '7c54767737270eebd98519001ccd95e56f43ff5e'
+          test "$(node --version)" = 'v22.17.0'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Existing tracked native resource import
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native scenario and adjacent companion safety checks
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in scenario_native_tcp_qa shared_opening_hero_prompt_native_test carrier_bulk_compat_test game_matchup_guide_ui_test market_policy_selection_native_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+          for f in road_fog_uncertainty_gate road_resume_warning_gate; do
+            timeout 180s node "tools/$f.mjs" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Actual 2/4/12 HUD snapshot/current-row parity
+        run: |
+          set -euo pipefail
+          AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 AON_QA_SCORE_PRIVACY=1 node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/hud"
+          AON_MINIMAP_FIXTURE_DIR="$RUNNER_TEMP/hud" timeout 180s godot --headless --audio-driver Dummy --script tools/hud_owned_rows_test.gd 2>&1 | tee "$RUNNER_TEMP/hud-owned.log"
+          grep -q '^PASS actual native HUD ownership index' "$RUNNER_TEMP/hud-owned.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/hud-owned.log"; then exit 1; fi
