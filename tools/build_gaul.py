@@ -45,41 +45,52 @@ def names(features):
 
 def choose_village(land):
  dry=distance_transform_edt(land); yy,xx=np.indices((N,N))
- # Full camp rectangles remain substantially dry and are intentionally roomy.
- # Actual engine placement tests are authoritative, not these area estimates.
- near=np.argwhere((dry>=18)&(xx>=project(-4.35,0)[0])&(xx<=project(-2.3,0)[0])&(yy>=project(0,48.55)[1])&(yy<=project(0,47.8)[1]))
- target=np.array(project(-3.65,48.25))[::-1]
+ # Region centers occupy a generous contiguous dry area, including allowance
+ # for natural shore contours. Exact footprint tests further validate each.
+ near=np.argwhere((dry>=18)&(xx>=project(-4.3,0)[0])&(xx<=project(-1.75,0)[0])&(yy>=project(0,48.7)[1])&(yy<=project(0,47.6)[1]))
+ target=np.array(project(-3.15,48.22))[::-1]
  near=sorted(near,key=lambda v:float(np.sum((v-target)**2)))
  field=uniform_filter(land.astype(float),size=21,mode="constant")
- pool=np.argwhere((field>.94)&(dry>=9)&(xx>=project(-4.95,0)[0])&(xx<=project(-1.2,0)[0])&(yy>=project(0,48.75)[1])&(yy<=project(0,47.35)[1]))
+ pool=np.argwhere((field>.88)&(dry>=8)&(xx>=project(-5.15,0)[0])&(xx<=project(-.65,0)[0])&(yy>=project(0,49.05)[1])&(yy<=project(0,47.0)[1]))
  def overlap(a,b):return not(a[0]+a[2]+2<=b[0] or b[0]+b[2]+2<=a[0] or a[1]+a[3]+2<=b[1] or b[1]+b[3]+2<=a[1])
- best=None
- for cy,cx in near[:800]:
+ best=None;counts=[]
+ for cy,cx in near[:1500]:
   cx,cy=int(cx),int(cy)
   village=[cx-14,cy-14,29,29]
   zones=[{"name":"Armorican Village","center":[cx,cy],"rect":village}]
-  loss=float(np.sum((np.array([cy,cx])-target)**2))*.8
+  base_loss=float(np.sum((np.array([cy,cx])-target)**2))*.8
+  if best is not None and base_loss>best[0]:break
+  options={}
   for name,dx,dy in CAMP_SPECS:
-   desired=np.array([cy+dy,cx+dx])
-   dist=np.sum((pool-desired)**2,axis=1)
-   candidates=pool[np.argsort(dist)[:250]]
-   chosen=None
-   for y,x in candidates:
-    x,y=int(x),int(y);vx,vy=x-cx,y-cy
-    # Original broad compass arrangement, not a copied artwork or an actual site.
-    if name=="Compendium" and not(vx>=12 and vy<=-3):continue
-    if name=="Laudanum" and not(vx>=16 and vy>=3):continue
-    if name=="Totorum" and not(vy>=18 and abs(vx)<=24):continue
-    if name=="Aquarium" and not(vx<=-12 and vy>=-5):continue
-    rect=[x-10,y-10,21,21]
-    if any(overlap(rect,z["rect"]) for z in zones):continue
-    err=float((x-cx-dx)**2+(y-cy-dy)**2)
-    if err>25**2:continue
-    chosen={"name":name,"center":[x,y],"rect":rect};loss+=err;break
-   if chosen is None:break
-   zones.append(chosen)
-  if len(zones)==5 and (best is None or loss<best[0]):best=(loss,zones)
- assert best is not None,"No separated playable Armorican village-and-four-camp arrangement"
+   desired=np.array([cy+dy,cx+dx]);dist=np.sum((pool-desired)**2,axis=1)
+   vx=pool[:,1]-cx;vy=pool[:,0]-cy
+   if name=="Compendium":direction=(vx>=12)&(vy<=-2)
+   elif name=="Laudanum":direction=(vx>=15)&(vy>=3)
+   elif name=="Totorum":direction=(vy>=17)&(np.abs(vx)<=38)
+   else:direction=(vx<=-11)&(vy>=-8)
+   valid=pool[direction&(dist<=42**2)];scores=dist[direction&(dist<=42**2)]
+   opts=[]
+   for k in np.argsort(scores):
+    y,x=map(int,valid[k]);rect=[x-10,y-10,21,21]
+    if overlap(rect,village):continue
+    opts.append((float(scores[k]),{"name":name,"center":[x,y],"rect":rect}))
+    if len(opts)>=18:break
+   options[name]=opts
+  counts.append([len(v) for v in options.values()])
+  if any(not v for v in options.values()):continue
+  # Backtracking avoids a greedy choice crowding a neighboring camp.
+  order=sorted(options,key=lambda k:len(options[k]))
+  def solve(depth,chosen,loss):
+   nonlocal best
+   if best is not None and loss>=best[0]:return
+   if depth==len(order):
+    ordered=zones+[next(z for z in chosen if z["name"]==name) for name,_,_ in CAMP_SPECS]
+    best=(loss,ordered);return
+   for cost,z in options[order[depth]]:
+    if any(overlap(z["rect"],v["rect"]) for v in chosen):continue
+    solve(depth+1,chosen+[z],loss+cost)
+  solve(0,[],base_loss)
+ assert best is not None,("No separated playable Armorican village-and-four-camp arrangement",len(near),len(pool),np.max(counts,axis=0).tolist() if counts else [])
  return best[1]
 
 def geography(data):
