@@ -1,0 +1,43 @@
+name: Abstract game defense-role aggregate budget audit only
+on:
+  push:
+    branches: [dot/qa-fictional-defense-role-budget-20261231]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: b32ee0d93c413c1f30d082472167678ea59aaeec
+          path: current
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: qa
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_defense_budget_audit.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact staged source
+        run: |
+          test "$(git -C current rev-parse HEAD)" = "b32ee0d93c413c1f30d082472167678ea59aaeec"
+          test "$(git -C current rev-parse HEAD^{tree})" = "1b7e8ab9543f15d206eeb20b792aef12bbcb51e2"
+          test "$(node -v)" = v22.17.0
+      - name: Actual fictional game aggregate replacement-budget and health audit
+        run: |
+          set -euo pipefail
+          cp qa/tools/qa_defense_budget_audit.mjs current/tools/qa_defense_budget_audit.mjs
+          cd current
+          node tools/qa_defense_budget_audit.mjs
