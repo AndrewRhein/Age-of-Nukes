@@ -91,15 +91,16 @@ func modal_preview_roundtrip(g,e,view,fixture):
  await button_click(e.trigger_button);await process_frame
  if not is_instance_valid(e.trigger_panel):check(false,"Actual trigger modal unavailable over object preview");return
  var t=e.trigger_panel
+ check(t.is_locally_valid(),"Actual normal trigger fixture must close without discard")
  check(view.modal_paused and stage.active and not stage.is_processing() and stage.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Visible object preview not paused under actual trigger modal")
  if not fixture:check(not c.borrowed_world.is_empty() and t.region_picker.world_view==w and w.get_parent()==t.region_picker and not c.is_rendered(),"Actual single world renderer not borrowed while turntable paused")
  var angle=stage.angle;await create_timer(.2).timeout
  check(stage.angle==angle and view.current_key==key and stage.turn.get_children().map(func(n):return n.get_instance_id())==ids and not stage.is_processing(),"Covered preview rotated or rebuilt its selected rig")
  await button_click(named_button(t,"Close"));await process_frame
- check(not is_instance_valid(e.trigger_panel) and c.borrowed_world.is_empty() and w.get_parent()==c and not view.modal_paused and stage.is_processing() and stage.active and view.current_key==key and stage.turn.get_children().map(func(n):return n.get_instance_id())==ids,"Released modal failed to restore exact selected turntable")
+ check(not is_instance_valid(e.trigger_panel) and not e.confirmation.visible and c.borrowed_world.is_empty() and (fixture and not is_instance_valid(w) or is_instance_valid(w) and w.get_parent()==c) and not view.modal_paused and stage.is_processing() and stage.active and view.current_key==key and stage.turn.get_children().map(func(n):return n.get_instance_id())==ids,"Released modal failed to restore exact selected turntable")
  check(e.model.serialized()==doc and e.model.past==history and e.model.revision==rev and e.validated.hash==hash and g.sent.size()==sent,"Preview/Workbench modal handoff changed authority")
  if not fixture:c.set_rendered(old_mode)
- print("Pass: actual visible Objects turntable paused while single Workbench world borrowed, exact rig/selection/authority restored")
+ print("Pass: actual visible Objects turntable paused "+("in explicit source-only fixture, exact rig/selection/authority restored" if fixture else "while single Workbench world borrowed, exact rig/selection/authority restored"))
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
  var g=Game.new();root.add_child(g);g.initialize()
@@ -128,6 +129,9 @@ func run():
  e.new_draft(5)
  var cfg=e.model.config.duplicate(true)
  cfg.name="Civilian model workshop";cfg.template.map="heartland";cfg.template.kind="blank";cfg.template.opening="minimal"
+ # A real valid neutral trigger permits a normal no-edit Close. The
+ # independent detached-map gate covers the invalid/read-only discard.
+ cfg.triggers={"format":"age-of-nukes-scenario-triggers","version":2,"objectives":[{"id":"preview","audience":"all","title":"Preview check","description":""}],"triggers":[{"id":"preview_intro","name":"Preview intro","when":[{"kind":"start"}],"effects":[{"kind":"message","audience":"all","title":"Preview","text":"Editor fixture"}]}]}
  e.change_config(cfg,true);e.name_box.text=cfg.name
  var before=await validate(g,e)
  if not before.get("ok",false):g.queue_free();quit(1);return
