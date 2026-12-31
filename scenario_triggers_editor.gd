@@ -14,7 +14,7 @@ const DIM=Color("a9c1c9")
 const GREEN=Color("91dac0")
 const RED=Color("ffab8f")
 const HISTORY_MAX=32
-const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory","setTriggerEnabled":"Named trigger activation"}
+const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory","setTriggerEnabled":"Named trigger activation","counterCompare":"Counter comparison","setCounter":"Set counter","addCounter":"Add to counter"}
 
 signal changed(data:Dictionary)
 signal validation_changed(errors:Array)
@@ -400,9 +400,12 @@ func enable_regions():
  if not blocked_source.is_empty() or outer_version<5 or regional():return
  if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling named regions.";_refresh_status();return
  var before=_snapshot();document.version=Form.REGIONAL_VERSION;document.regions=[];category=2;selected=-1;entry_section="";entry_index=-1;json_mode=false;_json_dirty=false;_commit(before,true)
-func _rows()->Array:return document.objectives if category==0 else document.triggers if category==1 else document.get("regions",[])
+func _rows()->Array:return document.objectives if category==0 else document.triggers if category==1 else document.get("regions",[]) if category==2 else document.get("counters",[])
 func _first_region()->String:return "" if not regional() or document.regions.is_empty() else str(document.regions[0].id)
-func row_limit():return Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS if category==1 else Form.MAX_REGIONS
+func row_limit():return Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS if category==1 else Form.MAX_REGIONS if category==2 else Form.MAX_COUNTERS
+func _first_counter()->String:return "" if document.get("counters",[]).is_empty() else str(document.counters[0].id)
+func _sort_counters(key:String):
+ document.counters.sort_custom(func(a,b):return str(a.id)<str(b.id));selected=document.counters.find_custom(func(c):return c.id==key)
 func _first_objective()->String:return "" if document.objectives.is_empty() else str(document.objectives[0].id)
 func _first_trigger()->String:
  for tr in document.triggers:
@@ -469,9 +472,13 @@ func add_item():
   var k=Form.next_id(rows,"trigger");var row={"id":k,"name":"New trigger","when":[Form.condition("start")],"effects":[Form.effect("message")]}
   if flow():row.initiallyEnabled=true;row.maxFires=1;row.cooldownTicks=0
   rows.append(row)
- else:
+ elif category==2:
   var k=Form.next_id(rows,"region");rows.append({"id":k,"name":"New region","x":0,"y":0,"width":mini(8,map_edge),"height":mini(8,map_edge)})
- selected=rows.size()-1;entry_section="when" if category==1 else "";entry_index=0 if category==1 else -1;json_mode=false;_commit(before,true)
+ elif flow():
+  var k=Form.next_id(rows,"counter");rows.append({"id":k,"name":"New counter","initial":0});document.counters=rows;_sort_counters(k)
+ else:return
+ if category!=3:selected=rows.size()-1
+ entry_section="when" if category==1 else "";entry_index=0 if category==1 else -1;json_mode=false;_commit(before,true)
 
 func region_referenced(key:String)->bool:
  for tr in document.triggers:
@@ -485,6 +492,14 @@ func trigger_referenced(key:String)->bool:
   for entry in tr.effects:
    if entry.get("kind")=="setTriggerEnabled" and entry.get("trigger")==key:return true
  return false
+func counter_referenced(key:String)->bool:
+ if not flow():return false
+ for tr in document.triggers:
+  for c in tr.when:
+   if c.get("kind")=="counterCompare" and c.get("counter")==key:return true
+  for e in tr.effects:
+   if e.get("kind") in Form.COUNTER_WRITES and e.get("counter")==key:return true
+ return false
 func delete_item():
  if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
@@ -492,11 +507,15 @@ func delete_item():
   backend_notice="Remove or change every condition referencing this region before deleting it.";_refresh_status();return
  if category==1 and trigger_referenced(str(rows[selected].id)):
   backend_notice="Remove or change every activation effect referencing this trigger before deleting it.";_refresh_status();return
- var before=_snapshot();rows.remove_at(selected);selected=mini(selected,rows.size()-1);entry_section="";entry_index=-1;_commit(before,true)
+ if category==3 and counter_referenced(str(rows[selected].id)):
+  backend_notice="Remove or change every condition and effect referencing this counter before deleting it.";_refresh_status();return
+ var before=_snapshot();rows.remove_at(selected)
+ if category==3 and rows.is_empty():document.erase("counters")
+ selected=mini(selected,rows.size()-1);entry_section="";entry_index=-1;_commit(before,true)
 
 func move_item(delta:int):
  if not blocked_source.is_empty():return
- if category==2:return # canonical named regions are sorted by stable ID
+ if category in [2,3]:return # canonical named regions and counters are sorted by stable ID
  var rows=_rows();var to=selected+delta
  if selected<0 or to<0 or to>=rows.size():return
  var before=_snapshot();var row=rows.pop_at(selected);rows.insert(to,row);selected=to;_commit(before,true)
@@ -506,11 +525,12 @@ func edit_item(field:String,value):
  var rows=_rows();if selected<0 or selected>=rows.size():return
  var allowed=["id","title","description","audience"] if category==0 else ["id","name"]
  if category==1 and flow():allowed.append_array(["initiallyEnabled","maxFires","cooldownTicks"])
+ if category==3 and flow():allowed.append("initial")
  if not field in allowed:return
  var before=_snapshot();var row=rows[selected];var old=row.get(field)
- if (category in [0,2] or category==1 and flow()) and field=="id" and value!=old:
+ if (category in [0,2,3] or category==1 and flow()) and field=="id" and value!=old:
   if not Form.valid_id(value) or rows.any(func(r):return r.id==value):
-   backend_notice=("Objective" if category==0 else "Region" if category==2 else "Trigger")+" ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
+   backend_notice=("Objective" if category==0 else "Region" if category==2 else "Counter" if category==3 else "Trigger")+" ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
  if category==1 and flow():
   if field=="initiallyEnabled" and (not value is bool or not value and row.when.any(func(c):return c.kind=="start")):return
   if field=="maxFires":
@@ -518,6 +538,9 @@ func edit_item(field:String,value):
    if value>1 and not _repeat_allowed(row):return
    if _executed_effect_total()+(int(value)-int(row.maxFires))*row.effects.size()>Form.MAX_EXECUTED_EFFECTS:backend_notice="Potential executed effect limit reached.";_refresh_details();_refresh_status();return
   if field=="cooldownTicks" and (not (value is int or value is float) or value!=floor(value) or value<(Form.MIN_COOLDOWN if row.maxFires>1 else 0) or value>(Form.MAX_TICKS if row.maxFires>1 else 0)):return
+ if category==3 and field=="initial":
+  if not (value is int or value is float) or value!=floor(value) or absi(int(value))>Form.COUNTER_MAGNITUDE:_refresh_details();return
+  if int(old)==int(value):return
  if category==1 and flow() and field in ["maxFires","cooldownTicks"] and int(old)==int(value):return
  if typeof(old)==typeof(value) and old==value:return
  row[field]=value
@@ -544,6 +567,13 @@ func edit_item(field:String,value):
   for tr in document.triggers:
    for entry in tr.effects:
     if entry.get("kind")=="setTriggerEnabled" and entry.get("trigger")==old:entry.trigger=value
+ if category==3 and field=="id":
+  for tr in document.triggers:
+   for c in tr.when:
+    if c.get("kind")=="counterCompare" and c.get("counter")==old:c.counter=value
+   for e in tr.effects:
+    if e.get("kind") in Form.COUNTER_WRITES and e.get("counter")==old:e.counter=value
+  _sort_counters(str(value))
  _commit(before,field in ["id","maxFires","initiallyEnabled"])
 
 func edit_region_rect(rect:Rect2i):
@@ -585,6 +615,12 @@ func _trigger()->Dictionary:
  if not blocked_source.is_empty():return {}
  return document.triggers[selected] if category==1 and selected>=0 and selected<document.triggers.size() else {}
 
+func _counter_related(tr:Dictionary)->bool:return tr.when.any(func(c):return c.kind=="counterCompare") or tr.effects.any(func(e):return e.kind in Form.COUNTER_WRITES)
+func _counter_allowed(tr:Dictionary,except_effect=-1)->bool:
+ if not flow() or _first_counter().is_empty():return false
+ for i in tr.effects.size():
+  if i!=except_effect and tr.effects[i].kind in ["grant","victory"]:return false
+ return true
 func _repeat_allowed(tr:Dictionary)->bool:
  return not tr.when.any(func(c):return c.kind=="start") and not tr.effects.any(func(e):return e.kind in ["grant","victory"])
 func _executed_effect_total()->int:
@@ -694,23 +730,29 @@ func edit_entry(section:String,index:int,field:String,value):
  if field=="kind":
   if entry.kind==value:return
   if flow() and section=="when" and value=="start" and (tr.maxFires>1 or not tr.initiallyEnabled):return
-  if section=="when" and (value in Form.CONDITIONS or regional() and value=="civilianRegion"):tr[section][index]=Form.condition(value,_first_objective(),_first_region())
-  elif section=="effects" and (value in Form.EFFECTS or flow() and value=="setTriggerEnabled"):
-   if flow() and tr.maxFires>1 and value in ["grant","victory"]:return
-   tr[section][index]=Form.effect(value,_first_objective(),_first_trigger())
+  if section=="when" and (value in Form.CONDITIONS or regional() and value=="civilianRegion" or value=="counterCompare" and _counter_allowed(tr)):tr[section][index]=Form.condition(value,_first_objective(),_first_region(),_first_counter())
+  elif section=="effects" and (value in Form.EFFECTS or flow() and value=="setTriggerEnabled" or value in Form.COUNTER_WRITES and _counter_allowed(tr,index)):
+   if flow() and (tr.maxFires>1 or _counter_related(tr)) and value in ["grant","victory"]:return
+   tr[section][index]=Form.effect(value,_first_objective(),_first_trigger(),_first_counter())
   else:return
   _commit(before,true)
  elif entry.has(field) and (typeof(entry[field])!=typeof(value) or entry[field]!=value):
+  if entry.kind=="counterCompare" or entry.kind in Form.COUNTER_WRITES:
+   if field=="counter" and not document.get("counters",[]).any(func(c):return c.id==value):return
+   if field=="operator" and not value in Form.COUNTER_OPERATORS:return
+   if field in ["value","delta"] and (not (value is int or value is float) or value!=floor(value) or absi(int(value))>Form.COUNTER_MAGNITUDE):return
   entry[field]=value;_commit(before)
 
 func _refresh_all():
  if not built:return
  tabs.set_block_signals(true)
+ if not flow() and tabs.tab_count>3:tabs.remove_tab(3);category=mini(category,2)
  if regional() and tabs.tab_count==2:tabs.add_tab("Regions")
+ if flow() and tabs.tab_count==3:tabs.add_tab("Counters")
  if not regional() and tabs.tab_count>2:tabs.remove_tab(2);category=mini(category,1)
  regional_button.visible=blocked_source.is_empty() and outer_version>=5 and not regional()
  flow_button.visible=blocked_source.is_empty() and outer_version>=7 and not flow()
- workbench_caption.text="TRIGGER WORKBENCH   •   Named activation · bounded repeats · ordered effects   •   Exact scenario file" if flow() else "TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file"
+ workbench_caption.text="TRIGGER WORKBENCH   •   Named activation · bounded repeats · counters   •   Exact scenario file" if flow() else "TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file"
  tabs.visible=blocked_source.is_empty();list.visible=blocked_source.is_empty();json_button.disabled=not blocked_source.is_empty()
  tabs.current_tab=category;tabs.set_block_signals(false)
  list.clear();var rows=_rows()
@@ -725,10 +767,10 @@ func _update_list_text():
  for i in mini(rows.size(),list.item_count):
   var item=rows[i];var label=str(item.get("title","")) if category==0 else str(item.get("name",""))
   if label.is_empty():label="(Untitled)"
-  var state=" · "+("Starts on" if item.initiallyEnabled else "Starts off")+" · ×"+str(int(item.maxFires)) if category==1 and flow() else ""
+  var state=" · "+("Starts on" if item.initiallyEnabled else "Starts off")+" · ×"+str(int(item.maxFires)) if category==1 and flow() else " · "+str(int(item.initial)) if category==3 else ""
   list.set_item_text(i,label+"  ["+str(item.id)+"]"+state)
   list.set_item_tooltip(i,label+" — ID: "+str(item.id)+state)
-  if i==selected and is_instance_valid(detail_heading) and (category!=1 or entry_section.is_empty()):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  ")+label
+  if i==selected and is_instance_valid(detail_heading) and (category!=1 or entry_section.is_empty()):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  " if category==2 else "Counter  /  ")+label
 
 func _refresh_buttons():
  var rows=_rows();var exists=blocked_source.is_empty() and selected>=0 and selected<rows.size()
@@ -736,8 +778,9 @@ func _refresh_buttons():
  add_button.tooltip_text="Potential executed effect budget is full." if flow() and category==1 and _executed_effect_total()>=Form.MAX_EXECUTED_EFFECTS else ""
  var used=exists and category==2 and region_referenced(str(rows[selected].id))
  var activation_used=exists and category==1 and trigger_referenced(str(rows[selected].id))
- remove_button.disabled=not exists or used or activation_used;remove_button.tooltip_text="Remove dependent activation effects first" if activation_used else "Remove dependent conditions first" if used else ""
- up_button.disabled=category==2 or not exists or selected==0;down_button.disabled=category==2 or not exists or selected==rows.size()-1
+ var counter_used=exists and category==3 and counter_referenced(str(rows[selected].id))
+ remove_button.disabled=not exists or used or activation_used or counter_used;remove_button.tooltip_text="Remove dependent conditions and effects first" if counter_used else "Remove dependent activation effects first" if activation_used else "Remove dependent conditions first" if used else ""
+ up_button.disabled=category in [2,3] or not exists or selected==0;down_button.disabled=category in [2,3] or not exists or selected==rows.size()-1
  undo_button.disabled=not blocked_source.is_empty() or undo_stack.is_empty();redo_button.disabled=not blocked_source.is_empty() or redo_stack.is_empty()
  var e=_selected_entry();var tr=_trigger()
  add_condition_button.disabled=not _can_add_entry("when");add_effect_button.disabled=not _can_add_entry("effects")
@@ -848,11 +891,16 @@ func _triggers_choice(grid:GridContainer,value,callback:Callable,key:String):
  for tr in document.triggers:values.append(tr.id);labels.append(Form.trigger_label(document,tr.id))
  _choice(grid,"Named trigger",values,labels,value,callback,key)
 
+func _counters_choice(grid:GridContainer,value,callback:Callable,key:String):
+ var values=[];var labels=[]
+ for c in document.get("counters",[]):values.append(c.id);labels.append(Form.counter_label(document,c.id))
+ _choice(grid,"Named counter",values,labels,value,callback,key)
+
 func _refresh_details():
  _clear_detail()
  if selected<0 or selected>=_rows().size():
-  _label(detail,"No "+("objective" if category==0 else "trigger" if category==1 else "named region")+" selected",GOLD,22)
-  _label(detail,"Add a named rectangle and reference it in a civilian dwell condition. Validate the current map first if no dimensions are available." if category==2 else "Create a named objective or a bounded event-flow trigger." if flow() else "Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
+  _label(detail,"No "+("objective" if category==0 else "trigger" if category==1 else "named region" if category==2 else "counter")+" selected",GOLD,22)
+  _label(detail,"Add a named rectangle and reference it in a civilian dwell condition. Validate the current map first if no dimensions are available." if category==2 else "Create a named integer counter. Use 0/1 as a flag or track bounded scenario progress." if category==3 else "Create a named objective or a bounded event-flow trigger." if flow() else "Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
  if category==0:
   var o=document.objectives[selected];detail_heading=_label(detail,"Objective  /  "+str(o.title),GOLD,22)
   _label(detail,"Objectives are visible to the chosen audience. A trigger effect marks them complete; naming one alone does not create a win condition.",DIM,13)
@@ -876,6 +924,13 @@ func _refresh_details():
    region_fields[key]=_number(g,labels[key],int(row[key]),lo,hi,func(v):edit_region_value(key,v),"Region"+key.capitalize())
    region_fields[key].editable=not outside
   _label(detail,"Set area arms a map rectangle; Go to area centers the preview. "+("Repair the original rectangle using the validated map." if outside else "Exact tile fields remain editable."),DIM,12)
+  return
+ if category==3:
+  var row=document.counters[selected];detail_heading=_label(detail,"Counter  /  "+str(row.name),GOLD,22)
+  _label(detail,"Shared deterministic scenario state. Conditions read the previous tick; ordered effects set or add. Values are bounded; no automatic player HUD disclosure.",DIM,13)
+  var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"CounterId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"CounterName")
+  _number(g,"Initial value",row.initial,-Form.COUNTER_MAGNITUDE,Form.COUNTER_MAGNITUDE,func(v):edit_item("initial",v),"CounterInitial")
+  _label(detail,"%d / %d named counters · Range −1,000,000 to +1,000,000. Use 0 or 1 for a flag."%[document.counters.size(),Form.MAX_COUNTERS],DIM,12)
   return
  var tr=_trigger();var selected_row=_selected_entry()
  if selected_row.is_empty():
@@ -903,9 +958,11 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
   var tr=_trigger()
   if section=="when" and (tr.maxFires>1 or not tr.initiallyEnabled):
    var at=kinds.find("start");if at>=0:kinds.remove_at(at);labels.remove_at(at)
+  if section=="when" and _counter_allowed(tr):kinds.append("counterCompare");labels.append("Named counter comparison")
   if section=="effects":
    kinds.append("setTriggerEnabled");labels.append("Enable / disable named trigger")
-   if tr.maxFires>1:
+   if _counter_allowed(tr,index):kinds.append_array(Form.COUNTER_WRITES);labels.append_array(["Set named counter","Add to named counter"])
+   if tr.maxFires>1 or _counter_related(tr):
     for forbidden in ["grant","victory"]:
      var at=kinds.find(forbidden);if at>=0:kinds.remove_at(at);labels.remove_at(at)
  var pick=OptionButton.new();pick.name="EntryKind";pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -943,6 +1000,16 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    _choice(grid,"Resource",Form.RESOURCES,Form.RESOURCES.map(func(v):return v.capitalize()),entry.resource,func(v):edit_entry(section,index,"resource",v),"GrantResource")
    _number(grid,"Amount (gift)",entry.amount,1,Form.MAX_GRANT,func(v):edit_entry(section,index,"amount",v),"GrantAmount")
   "victory":_audience(grid,"Winning player",entry.seat,func(v):edit_entry(section,index,"seat",v),"VictorySeat")
+  "counterCompare":
+   _counters_choice(grid,entry.counter,func(v):edit_entry(section,index,"counter",v),"CounterReference")
+   _choice(grid,"Comparison",Form.COUNTER_OPERATORS,["Equals","At least","At most"],entry.operator,func(v):edit_entry(section,index,"operator",v),"CounterOperator")
+   _number(grid,"Value",entry.value,-Form.COUNTER_MAGNITUDE,Form.COUNTER_MAGNITUDE,func(v):edit_entry(section,index,"value",v),"CounterValue")
+   _label(content,"Uses the value before this tick’s effects. A newly written value is eligible next tick.",DIM,12)
+  "setCounter","addCounter":
+   _counters_choice(grid,entry.counter,func(v):edit_entry(section,index,"counter",v),"CounterReference")
+   var key="value" if entry.kind=="setCounter" else "delta"
+   _number(grid,"Set value" if key=="value" else "Add (signed)",entry[key],-Form.COUNTER_MAGNITUDE,Form.COUNTER_MAGNITUDE,func(v):edit_entry(section,index,key,v),"CounterValue")
+   _label(content,"Writes run in authored order. Each add clamps to ±1,000,000; conditions see the result next tick.",DIM,12)
   "setTriggerEnabled":
    _triggers_choice(grid,entry.trigger,func(v):edit_entry(section,index,"trigger",v),"TriggerReference")
    _choice(grid,"Next-tick state",[true,false],["Enable","Disable"],entry.enabled,func(v):edit_entry(section,index,"enabled",v),"TriggerActivationState")
