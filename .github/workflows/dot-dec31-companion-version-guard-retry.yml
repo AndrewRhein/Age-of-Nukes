@@ -1,0 +1,74 @@
+name: Exact PC207 build isolation focused retry
+on:
+  push:
+    branches: ['dot/qa-dec31-companion-version-guard-retry-20261231']
+permissions:
+  contents: read
+jobs:
+  version-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 25ff3deb7ceff62d9d7eac70842c86d77563b5b8
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: previous
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual PC207 ordinary and authored build isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git -C current rev-parse HEAD^{tree})" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          test "$(git -C previous rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          test "$(node --version)" = 'v22.17.0'
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('current/tools/scenario_multiplayer_qa.mjs')
+          source=p.read_text()
+          key="await Promise.all([...clients].map(c=>c.stop()))"
+          assert source.count(key)==1
+          case=r'''
+          if(only==='companion-previous-authored-build')await runCase('companion-previous-authored-build',async()=>{
+           const old=process.env.AON_PREVIOUS_COMPANION_BACKEND;assert(old,'Set exact PC207 backend')
+           const oldData=await import(pathToFileURL(join(old,'engine/scenario_data.mjs')).href)
+           for(const [version,make] of [[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]){
+            const p=await pair({guestBackend:resolve(old)})
+            try{
+             const s=make(),expected=canonicalScenario(s),previous=oldData.canonicalScenario(s)
+             assert.equal(expected.canonical,previous.canonical);assert.equal(expected.hash,previous.hash)
+             const opened=await hostFile(p,s),code=opened.lobby.room.code
+             await importFile(p.guest,expected.canonical)
+             assert.equal(ok(await p.guest.room('list'),'PC207 authored list').lobby.rooms.length,0)
+             no(await p.guest.room('join',{code}),/version|scenario|different|build/i,'PC207 cannot join updated authored build')
+             assert.equal(p.relay.scene().members.length,1)
+             assert(!p.guest.messages.some(v=>v.init||v.tick!==undefined))
+             console.log('Pass: identical authored V'+version+' canonical/hash but PC207 cannot discover or enter current build')
+            }finally{await dispose(p)}
+           }
+          })
+          '''
+          p.with_name('dot_companion_version_qa.mjs').write_text(source.replace(key,case+'\n'+key))
+          PY
+          cd current
+          AON_SCENARIO_CASE=ordinary-previous-build AON_SCENARIO_V4_BACKEND="$GITHUB_WORKSPACE/previous" timeout 120s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=companion-previous-authored-build AON_PREVIOUS_COMPANION_BACKEND="$GITHUB_WORKSPACE/previous" timeout 180s node tools/dot_companion_version_qa.mjs
+          git diff --exit-code
