@@ -1,0 +1,37 @@
+name: Dot civilian occupied road loss baseline
+on:
+  push:
+    branches: ['dot/qa-trade-occupied-road-tcp-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '06181621baccae4ec5c994fd1cacec32ff429240'
+          test "$(git rev-parse "HEAD^1^{tree}")" = 'ed7507887f7101aa737eb73e94293c839ca75f08'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual paid civilian freight occupied road loss
+        run: |
+          node tools/dot_trade_occupied_road_tcp_probe.mjs
