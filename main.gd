@@ -2348,7 +2348,7 @@ func shared_hero_current_draft():
 # Only native enabled-room controls require an explicit acknowledged
 # opening choice. The existing bridge, Ready proof and Random fallback
 # remain unchanged; confirming the portrait never queues Ready/Start.
-func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int):
+func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int,scope:Dictionary={}):
  if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
  var players=lobby.room.get("players",[])
  if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
@@ -2357,12 +2357,14 @@ func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,
  elif action=="ready":
   var ready=args.get("ready")
   if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
-  if not ready:request(action,args);return
+  if not ready:request(action,args,scope);return
  else:return
+ if scope.is_empty():scope=room_action_context()
+ if not room_action_same_context(scope,true):room_action_reprompt(action);return
  if not shared_hero_confirmed_draft():
   if shared_hero_setup_allowed():open_hero_choice()
   return
- request(action,args)
+ request(action,args,scope)
 func reset_shared_hero():
  shared_hero_epoch+=1
  shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
@@ -3601,15 +3603,60 @@ func open_lobby():
  ensure_seats()
  lobby_ui()
  request("list")
-func request(action,args={}):
- if action=="ready" and args.get("ready",false):shared_ready_notice={}
+# Room action acknowledgement is native-only. Bind a positive Ready/Start
+# to what the player actually saw, not a newer setup the bridge happens
+# to hold when a queued request finally leaves this UI.
+func room_action_context()->Dictionary:
+ if not in_room():return {}
+ var r=lobby.room
+ var id=int(lobby.seat)
+ if id<0 or id>=r.get("players",[]).size():return {}
+ return {"code":str(r.code),"seat":id,"epoch":shared_hero_epoch,"setup":str(r.get("setup","")),"title":str(r.get("wireTitle","")),"civ":int(profile.civ),"hero":shared_hero_current_draft() if shared_hero_confirmed_draft() else -2}
+
+func room_action_same_context(scope:Dictionary,positive:bool)->bool:
+ var now=room_action_context()
+ if scope.is_empty() or now.is_empty() or scope.get("code")!=now.code or int(scope.get("seat",-1))!=now.seat or int(scope.get("epoch",-1))!=now.epoch:return false
+ return not positive or (now.setup!="" and scope==now)
+
+func room_action_reprompt(action):
+ if not in_room():return
+ var text="Settings changed. Ready again to confirm." if action=="ready" else "Room changed. Review the room and click Start again."
+ status=text
+ shared_ready_notice={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"text":text}
+ refresh_lobby()
+
+func room_action_allowed(action,args,scope:Dictionary)->bool:
+ var positive=action=="start" or args.get("ready")==true
+ if not room_action_same_context(scope,positive):
+  if positive:room_action_reprompt(action)
+  return false
+ var id=int(lobby.seat);var players=lobby.room.get("players",[])
+ if id<0 or id>=players.size() or players[id].get("bot",false):return false
+ if action=="ready":
+  var ready=args.get("ready")
+  if id==0 or not ready is bool or ready==players[id].get("ready",false):return false
+  if ready and (shared_hero_pending or shared_hero_starting):room_action_reprompt(action);return false
+  return true
+ if action=="start":
+  if id!=0:return false
+  if not room_ready() or setup_problem()!="" or shared_hero_pending or shared_hero_starting:
+   room_action_reprompt(action);return false
+  return true
+ return false
+
+func request(action,args={},scope:Dictionary={}):
+ var scoped=action in ["ready","start"]
+ if scoped:
+  if scope.is_empty():scope=room_action_context()
+  if not room_action_allowed(action,args,scope):return
  if busy:
   # Polls repeat on their own. Anything else waits its turn; a newer press of
   # the same button replaces an older one, and every message is kept.
   if action in ["poll","list"]:return
   pending=pending.filter(func(q):return q[0]=="chat" or q[0]!=action)
-  pending.append([action,args])
+  pending.append([action,args,scope] if scoped else [action,args])
   return
+ if scoped and (action=="start" or args.get("ready",false)):shared_ready_notice={}
  poll=1.6
  busy=true
  asked=action
@@ -3640,9 +3687,9 @@ func room_ready():
  return r.players.size()>=2 and r.players.all(func(m):return m.ready)
 
 func send_pending():
- if busy or pending.is_empty() or page!="lobby":return
- var q=pending.pop_front()
- request(q[0],q[1])
+ while not busy and not pending.is_empty() and page=="lobby":
+  var q=pending.pop_front()
+  request(q[0],q[1],q[2] if q.size()>2 else {})
 # Rebuild the lobby for news from the lobby service while keeping what the
 # player is typing, where the cursor is and an open list of nations.
 func refresh_lobby():
@@ -3730,19 +3777,20 @@ func room_ui():
  var problem=setup_problem()
  var shared_opening=shared_hero_room()
  var needs_opening=shared_opening and not shared_hero_confirmed_draft()
+ var action_scope=room_action_context()
  if id==0:
-  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("start")
+  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch,action_scope) if shared_opening else request.bind("start",{},action_scope)
   var start_hint="Choose a hero or Random first; then click Start Game after your choice is accepted." if needs_opening else "Starts for everyone, with the settings shown here."
   menu_button("Start Game",size.x-286,by,270,52,start_action,start_hint).disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
   var ready_args={"ready":not rdy}
-  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("ready",ready_args)
+  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch,action_scope) if shared_opening else request.bind("ready",ready_args,action_scope)
   var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
   menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
+ var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and (id==0 or not r.players[id].get("ready",false)) else ""
  var hint=status if status!="" else reconfirm if reconfirm!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."
  label(hint,26,by+12,size.x-646,28,15,GOLD)
 # One line of the room's conversation. A change of settings says who made it.
