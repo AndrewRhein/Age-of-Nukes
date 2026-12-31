@@ -261,10 +261,23 @@ export function applyScenarioWorld(w,s){
  }
 }
 export function scenarioPreview(w){
- const n=w.n,units=occupied(w),edit=new Uint8Array(n*n),resources=new Uint8Array(n*n)
+ const n=w.n,units=occupied(w),edit=new Uint8Array(n*n),resources=new Uint8Array(n*n),apron=new Uint8Array(n*n)
+ // This is a preview-local geometry raster, not cached World state. Bound
+ // each exact opening circle to its interior tile window; keep strict radii.
+ for(const [a,b] of w.bases){
+  const minX=Math.max(1,Math.ceil(a-18)),maxX=Math.min(n-2,Math.floor(a+18))
+  const minY=Math.max(1,Math.ceil(b-18)),maxY=Math.min(n-2,Math.floor(b+18))
+  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+   const distance=(x-a)**2+(y-b)**2
+   if(distance<18*18)apron[x+y*n]|=distance<6*6?3:1
+  }
+ }
+ // Same live tile predicates as terrainSafe/resourceSafe above; the loop
+ // itself guarantees interior bounds and apron holds exact near-base flags.
  for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){
   const j=x+y*n
-  edit[j]=+terrainSafe(w,units,x,y);resources[j]=+resourceSafe(w,units,x,y)
+  edit[j]=+(!units[j]&&!w.block[j]&&!w.fields[j]&&!w.oilLand[j]&&!(apron[j]&1))
+  resources[j]=+(!units[j]&&!(apron[j]&2)&&w.free(x,y))
  }
  const preview=w.islands?islandShore(w.terrain,n):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))
  const result={n,preview:Buffer.from(preview).toString('base64'),editMask:Buffer.from(edit).toString('base64'),resourceMask:Buffer.from(resources).toString('base64'),
