@@ -2095,6 +2095,7 @@ func card_gesture(k,slot):
  elif k=="demolition":pieces.append("Click: remove one selected unit or structure. Delete key also works.")
  elif k=="clear":pieces.append("Click: clear selection. Esc clears selection if no placement is active.")
  elif k=="vision":pieces.append("Click or O: toggle selected sight overlay.")
+ elif k in SHAPES:pieces.append("Select one squad or multiple mobile units. Hold right-click on empty ground and drag to face; on a selected unit to turn in place. With several units or squads, farther = wider; inward = more rows. Shift at press queues; Esc cancels.")
  elif k=="map":pieces.append("Click: cycle map filter.")
  elif k=="communityWorkday" or k in CIVIC_POWERS or k in DISTRICT_ORDERS or k in ANNEX_ORDERS:pieces.append("Click to use with the current eligible own selection.")
  elif k in InvokerPaint.SPELLS:pieces.append("Click: choose an eligible area. Right-click or Esc cancels selection.")
