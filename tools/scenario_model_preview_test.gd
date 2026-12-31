@@ -37,7 +37,7 @@ func bounds(g,e,w,h):
  var stage=p.catalog_preview.stage
  check(stage.size.x>=60 and stage.size.y>=45 and stage.size.x<=150 and stage.size.y<=160,"Bounded model viewport %s at %dx%d"%[str(stage.size),w,h])
  if w>=1600 and h>=900:check(stage.size.x>=135 and stage.size.y>=108,"Desktop model preview too small: "+str(stage.size))
- check(stage.viewport.own_world_3d and stage.viewport.msaa_3d==Viewport.MSAA_DISABLED,"Model preview not isolated/compact")
+ check(stage.viewport.own_world_3d and stage.viewport.msaa_3d==Viewport.MSAA_4X,"Model preview not isolated/compact")
 func check_model(e,kind,civ,seat):
  var preview=e.object_panel.catalog_preview
  check(preview.is_visible_in_tree() and preview.stage.active,"Existing "+kind+" model not shown")
@@ -54,11 +54,35 @@ func check_model(e,kind,civ,seat):
   check(nodes[i] is MeshInstance3D and nodes[i].mesh==e.g.vis.meshes[int(parts[i][0])] and nodes[i].material_override==preview.source_view.paint,"Preview did not reuse exact model mesh and material")
  if preview.source_view.paint is ShaderMaterial:
   check(preview.source_view.paint.get_shader_parameter("team")==e.g.vis.base_mats[int(e.model.config.seats[seat].color)].get_shader_parameter("team"),"Actual owner color paint differed")
-func capture(name):
+# Godot prohibits reading rendering globals from a running game via its
+# editor-only getter. An actual tiny rendered shader witnesses values instead.
+func globals_probe():
+ if DisplayServer.get_name()=="headless":return PackedByteArray()
+ var vp=SubViewport.new();vp.size=Vector2i(4,4);vp.disable_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+ root.add_child(vp)
+ var rect=ColorRect.new();rect.size=Vector2(4,4);vp.add_child(rect)
+ var shader=Shader.new()
+ shader.code="shader_type canvas_item; global uniform float map_edge; global uniform int field_atmosphere; global uniform float view_zoom; void fragment(){ COLOR=vec4(map_edge/1024.,float(field_atmosphere)/4.,view_zoom/4.,1.); }"
+ var mat=ShaderMaterial.new();mat.shader=shader;rect.material=mat
+ await process_frame;await RenderingServer.frame_post_draw
+ var im=vp.get_texture().get_image();var pixels=im.get_data()
+ vp.queue_free();await process_frame
+ check(not pixels.is_empty() and im.get_pixel(1,1).r>.1 and im.get_pixel(1,1).g>.2 and im.get_pixel(1,1).b>.1,"Actual shader sentinel probe failed to render")
+ return pixels
+func capture(e,name):
  var folder=OS.get_environment("AON_QA_CAPTURE")
  if folder.is_empty() or DisplayServer.get_name()=="headless":return
- await process_frame;await RenderingServer.frame_post_draw
+ # Use the actual rendered civilian world when showing the preview. The
+ # native authoring assertions still run on the exact overhead tile picker.
+ var previous=e.map_canvas.is_rendered()
+ check(e.map_canvas.set_rendered(true),"Actual rendered scene unavailable for screenshot")
+ if e.map_canvas.is_rendered():
+  e.map_canvas.center_on_tile(Vector2i(52,52))
+  e.map_canvas.zoom_by(2.,e.map_canvas.size*.5)
+ for i in 12:await process_frame
+ await RenderingServer.frame_post_draw
  check(root.get_texture().get_image().save_png(folder+"/"+name+".png")==OK,"Native screenshot failed")
+ if not previous:e.map_canvas.set_rendered(false)
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
  var g=Game.new();root.add_child(g);g.initialize()
@@ -71,8 +95,16 @@ func run():
   if failures:g.queue_free();quit(1);return
   g.vis=preload("res://visuals.gd").new(g.world)
   g.vis.configure_models();g.db=g.vis.db
- var globals={}
- for key in ["map_edge","field_atmosphere","battle_clock","view_zoom"]:globals[key]=RenderingServer.global_shader_parameter_get(key)
+ if DisplayServer.get_name()!="headless":
+  RenderingServer.global_shader_parameter_set("map_edge",317.)
+  RenderingServer.global_shader_parameter_set("field_atmosphere",2)
+  RenderingServer.global_shader_parameter_set("view_zoom",1.31)
+ var globals=await globals_probe()
+ var source_map=g.vis.mapn if not fixture else 0
+ var source_palette=g.vis.team_mats.duplicate() if not fixture else []
+ var source_fx=g.vis.fx if not fixture else null
+ for path in ["res://scenario_model_preview.gd","res://tech_turntable.gd"]:
+  check(not FileAccess.get_file_as_string(path).contains("global_shader_parameter_set("),"Preview may not mutate global shaders: "+path)
  g.open_scenario_editor();await process_frame
  var e=g.scenario_editor
  e.map_canvas.set_rendered(false)
@@ -98,10 +130,10 @@ func run():
  check(e.model.revision==revision and e.validated.hash==hash and g.sent.size()==sent and e.object_active.is_empty(),"Inspecting alone changed document or issued action")
  for size in [[1024,600],[1600,900],[1920,1080]]:
   await bounds(g,e,size[0],size[1])
-  if size[0]==1600:await capture("scenario-worker-model")
+  if size[0]==1600:await capture(e,"scenario-worker-model")
  if not await selected(e,"home","site"):g.queue_free();quit(1);return
  check_model(e,"home",civ0,0)
- await bounds(g,e,1600,900);await capture("scenario-house-model")
+ await bounds(g,e,1600,900);await capture(e,"scenario-house-model")
  for n in 12:
   await selected(e,"worker","unit");await selected(e,"home","site")
   check(stage.turn.get_child_count()>0 and stage.turn.get_child_count()<32,"Repeated selection accumulated mesh parts")
@@ -150,7 +182,12 @@ func run():
  check(not stage.is_processing() and stage.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Parked Playtest still rendering")
  e.resume_after_playtest();await process_frame
  check(stage.is_processing() and stage.active,"Restored editor failed to resume selected model")
- for key in globals:check(RenderingServer.global_shader_parameter_get(key)==globals[key],"Editor model preview changed global shader "+key)
+ if not fixture:check(g.vis.mapn==source_map and g.vis.team_mats==source_palette and g.vis.fx==source_fx,"Editor model preview mutated live renderer map/palette/effects")
+ if DisplayServer.get_name()!="headless":
+  check(await globals_probe()==globals,"Actual rendered global shader sentinel changed during scenario preview")
+  RenderingServer.global_shader_parameter_set("map_edge",208.)
+  RenderingServer.global_shader_parameter_set("field_atmosphere",0)
+  RenderingServer.global_shader_parameter_set("view_zoom",1.)
  check(e.validated.hash==digest and e.model.serialized().units.size()==1,"Visibility/room/park altered scenario")
  g.queue_free();await process_frame;await process_frame
  if not failures:print("Pass: actual native catalog model selection, owner/civ, bounded inspector 3 sizes, missing fallback, stale/pause, worker placement Undo/Redo/export ("+("source-only fixture preflight" if fixture else "existing real game meshes")+")")

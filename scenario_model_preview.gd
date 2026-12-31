@@ -44,8 +44,8 @@ func _ready():
  stage=Turntable.new();picture.add_child(stage)
  stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
- # A compact independent model viewer: never use viewport-sized MSAA targets.
- stage.viewport.msaa_3d=Viewport.MSAA_DISABLED
+ # Keep the tech-tree antialiasing in this small, bounded preview target.
+ stage.viewport.msaa_3d=Viewport.MSAA_4X
  visibility_changed.connect(_sync_rendering)
  clear_selection()
 
