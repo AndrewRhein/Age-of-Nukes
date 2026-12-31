@@ -2018,7 +2018,11 @@ func tooltip(fields):
  # Attach exact quote and current selection context, not example costs.
  # Keep the existing authoritative blocker string and existing action routing.
  var sections=[]
- if detailed:
+ var queued_research=detailed and db.types[k].get("tech",false) and note=="Already researching"
+ if queued_research:
+  sections.append({"text":"Research queued. No further payment required.","tone":"quote","bold":true})
+  sections.append({"text":"Cancel from the production queue to refund the original payment.","tone":"body"})
+ elif detailed:
   var d=db.types[k]
   var amounts=[]
   var short=[]
@@ -2053,7 +2057,7 @@ func tooltip(fields):
   sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
   sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
  elif message:sections.append({"text":message,"tone":"body"})
- if k!="info":
+ if k!="info" and not queued_research:
   var gesture=card_gesture(k,str(fields[2]))
   if gesture:sections.append({"text":gesture,"tone":"gesture","size":13,"bold":true})
  var card=CommandCard.layout(g.size,top,g.mouse,title,sections,TITLE,TEXT,BOLD)
