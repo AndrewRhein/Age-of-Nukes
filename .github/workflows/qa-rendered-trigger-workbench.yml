@@ -1,0 +1,170 @@
+name: Isolated exact rendered Trigger Workbench QA
+on:
+  push:
+    branches: ['dot/qa-rendered-workbench-dec31-final']
+permissions:
+  contents: read
+jobs:
+  graphics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [graphics, headless, fallback]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 16ebe17af5f550a310370fa9491504cb6313df3b
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '16ebe17af5f550a310370fa9491504cb6313df3b'
+          test "$(git -C current rev-parse HEAD^{tree})" = '5f7033020b43b27fe2ee548d8cf6a7ff7e359f8f'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Exact actual registered rendered/overhead gate and actual graphical capture
+        if: matrix.mode != 'fallback'
+        working-directory: current
+        shell: bash
+        env:
+          QA_MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+          export AON_QA_WORKBENCH_MEDIA="$RUNNER_TEMP/workbench" LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$AON_QA_WORKBENCH_MEDIA"
+          grep -Fx '650 godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_rendered_test.gd | ^Pass: | no errors' tools/desktop.sh
+          if [[ "$QA_MODE" = graphics ]]; then
+            timeout 1200s xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_trigger_workbench_rendered_test.gd > "$RUNNER_TEMP/render-workbench.log" 2>&1 || { tail -120 "$RUNNER_TEMP/render-workbench.log"; exit 1; }
+          else
+            timeout 650s godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_rendered_test.gd > "$RUNNER_TEMP/render-workbench.log" 2>&1 || { tail -120 "$RUNNER_TEMP/render-workbench.log"; exit 1; }
+          fi
+          grep -E '^Pass:|^Actual V|^Actual detached|native actual canonical|OpenGL' "$RUNNER_TEMP/render-workbench.log"
+          test "$(grep -c '^Actual V' "$RUNNER_TEMP/render-workbench.log")" = 12
+          grep -F 'Actual detached rendered and overhead repair, held stale preview, exact discarded scene restored, one canonical outer commit' "$RUNNER_TEMP/render-workbench.log"
+          grep -F 'all 12 rendered+overhead cases and camera restore/suspension/stale/global sentinel' "$RUNNER_TEMP/render-workbench.log"
+          grep -F 'matching peer digest tick80 55a6b315' "$RUNNER_TEMP/render-workbench.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/render-workbench.log"; then tail -120 "$RUNNER_TEMP/render-workbench.log"; exit 1; fi
+          if [[ "$QA_MODE" = graphics ]]; then
+            python - <<'PY'
+          import os,glob,struct
+          paths=glob.glob(os.path.join(os.environ["AON_QA_WORKBENCH_MEDIA"],"*.png"))
+          assert len(paths)==3,paths
+          for p in paths:
+           data=open(p,"rb").read()
+           width=int(os.path.basename(p).rsplit("-",1)[1].split(".")[0]);height={1024:600,1600:900,1920:1080}[width]
+           assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(width,height) and len(data)>10000
+           print("Verified actual rendered Workbench screenshot",os.path.basename(p),len(data))
+          PY
+          fi
+      - name: Actual adjacent main world registered gate
+        if: matrix.mode == 'headless'
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+          timeout 650s godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd > "$RUNNER_TEMP/main-world.log" 2>&1 || { tail -100 "$RUNNER_TEMP/main-world.log"; exit 1; }
+          grep -E '^Pass:' "$RUNNER_TEMP/main-world.log"
+          grep -F 'Pass: actual editor world native 448' "$RUNNER_TEMP/main-world.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/main-world.log"; then tail -100 "$RUNNER_TEMP/main-world.log"; exit 1; fi
+      - name: Actual raster-only and adjacent native repair, shell, V2–V5 gates
+        if: matrix.mode == 'fallback'
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fallback"
+          for case in scenario_region_picker_test scenario_trigger_editor_test scenario_v5_trigger_editor_test scenario_trigger_workbench_native_tcp_qa scenario_trigger_seat_repair_native_tcp_qa scenario_trigger_map_repair_native_tcp_qa scenario_native_v2_tcp_qa scenario_native_v3_tcp_qa scenario_native_v4_tcp_qa scenario_native_v5_tcp_qa scenario_shell_native_tcp_qa scenario_trigger_reference_native_tcp_qa; do
+            export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+            timeout 300s godot --headless --audio-driver Dummy --script "tools/$case.gd" > "$RUNNER_TEMP/fallback/$case.log" 2>&1 || { tail -100 "$RUNNER_TEMP/fallback/$case.log"; exit 1; }
+            grep -E '^Pass:' "$RUNNER_TEMP/fallback/$case.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/fallback/$case.log"; then tail -100 "$RUNNER_TEMP/fallback/$case.log"; exit 1; fi
+          done
+          echo 'All 12 actual fallback and adjacent gates passed'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rendered-workbench-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/workbench/*.png
+            ${{ runner.temp }}/render-workbench.log
+            ${{ runner.temp }}/main-world.log
+            ${{ runner.temp }}/fallback/*.log
+          if-no-files-found: warn
