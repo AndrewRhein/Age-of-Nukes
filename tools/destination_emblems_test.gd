@@ -1,5 +1,5 @@
 extends SceneTree
-# Actual native command atlas, helper draw callback and legacy mark renderer.
+# Actual native monochrome vector helper, draw callback and legacy mark renderer.
 const Emblems=preload("res://destination_emblems.gd")
 const Deck=preload("res://command.gd")
 const Fixture=preload("res://tools/guide_inspector_test.gd")
@@ -29,26 +29,40 @@ func run():
  var p=Emblems.prepare(raw,g.deck.illustrations)
  check(p.size()==6,"One emblem per distinct actual token, malformed/duplicate entries rejected")
  if p.size()!=6:quit(1);return
- check(p[0].token==-1 and p[0].count==15,"Squad kept a single typed count badge")
+ check(p[0].token==-1 and p[0].count==15,"Squad kept one typed emblem and original metadata")
  for i in 3:
-  check(p[i].texture==Deck.ILLUSTRATED and p[i].region==g.deck.illustrations[p[i].kind][1],"Did not reuse actual class illustration "+p[i].kind)
- check(p[0].region!=p[1].region and p[1].region!=p[2].region,"Known distinct art collided")
- check(p[3].texture==null and p[4].texture==null and p[3].tag!=p[4].tag and p[4].tag==p[5].tag,"Unknown catalogue class badges not distinct/stable")
+  check(not p[i].glyph.is_empty() and not p[i].has("texture") and not p[i].has("region"),"Known class must use pure vector geometry, never image "+p[i].kind)
+ check(p[0].glyph!=p[1].glyph and p[1].glyph!=p[2].glyph,"Known distinct role glyphs collided")
+ check(p[3].glyph.is_empty() and p[4].glyph.is_empty() and p[3].tag!=p[4].tag and p[4].tag==p[5].tag,"Unknown catalogue glyph labels not distinct/stable")
+ var classes=[]
+ for k in g.db.types:
+  var d=g.db.types[k]
+  if d.get("b",false) or d.get("tech",false):continue
+  classes.append(k)
+  var shapes=Emblems.glyph(k)
+  check(not shapes.is_empty(),"Stock mobile game class has no monochrome glyph "+k)
+  for shape in shapes:
+   check(shape.size()>=3,"Malformed filled polygon "+k)
+   for pt in shape:check(pt.x>=0. and pt.x<=24. and pt.y>=0. and pt.y<=24.,"Glyph exceeds design grid "+k)
+ check(classes.size()>=55,"Stock catalogue coverage unexpectedly small")
+ var known=["worker","rifle","mg","mortar","arty","tank","trade","medic"]
+ for i in known.size():
+  for j in range(i+1,known.size()):check(Emblems.glyph(known[i])!=Emblems.glyph(known[j]),"Distinct stock role silhouettes collided")
  var rev=raw.duplicate();rev.reverse()
  var rp=Emblems.prepare(rev,g.deck.illustrations)
  var tags={}
  for e in rp:
-  if e.texture==null:tags[e.kind]=e.tag
+  if e.glyph.is_empty():tags[e.kind]=e.tag
  check(tags.get(p[3].kind)==p[3].tag and tags.get(p[4].kind)==p[4].tag,"Fallback aliases changed when slot order changed")
  check(p[3].tag.begins_with("AL") and p[4].tag.begins_with("AL"),"Fallback label lost recognizable catalogue leaf")
  var style=Emblems.square(Color("a4ffaf"),.8)
- check(style.corner_radius_top_left==3 and style.corner_radius_bottom_right==3 and style.border_width_left==1,"Native emblem frame is not rounded square")
+ check(style.corner_radius_top_left==3 and style.corner_radius_bottom_right==3 and style.border_width_left==1 and style.bg_color.a==0. and style.border_color.a<.5,"Native slot is not a subtle transparent rounded outline")
  var rect=Rect2(0,0,400,240)
  var close=Emblems.prepare([item(7,"rifle",70,140),item(8,"tank",80,140),item(9,"worker",200,180),item(10,"worker",-10,30)],g.deck.illustrations)
  var placed=Emblems.layout(close,func(v):return v,rect,1.6)
  check(placed.size()==3,"Viewport cull or dense centers lost typed entry")
  if placed.size()==3:
-  check(placed[0].side<=9. and placed[1].side<=9. and placed[2].side>placed[0].side,"Dense local overlap did not shrink badges independently")
+  check(placed[0].side<=9. and placed[1].side<=9. and placed[2].side>=27.,"Dense local overlap or readable sparse symbol sizing incorrect")
   check(placed[0].center==Vector2(70,140) and placed[1].center==Vector2(80,140),"Marker centers moved away from actual slots")
  var many=[]
  for j in 500:many.append(item(100+j,"rifle" if j%2==0 else "tank",40+j%25*26,40+floori(j/25.)*25))
@@ -76,5 +90,5 @@ func run():
  check(painted_many==500,"Actual native batched draw did not retain 500 visible destination emblems")
  g.hud.draw.disconnect(callback)
  g.queue_free();await settle()
- if not failures:print("Pass: existing native class atlas, unique catalogue fallback labels, adaptive square layout, viewport culling, one squad badge, 500 actual draws, 3000-slot layout and typed/legacy actual mark draw")
+ if not failures:print("Pass: native pure white vector role glyphs across stock catalogue, distinct fallback labels, transparent subtle outline, adaptive layout, one squad symbol, 500 actual draws, 3000 slots and typed/legacy actual mark draw")
  quit(int(failures>0))
