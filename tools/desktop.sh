@@ -55,6 +55,7 @@ node tools/checks_import_retry_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
+90 node tools/conquest_refinery_reserve_test.mjs | ^Pass: | no errors
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
