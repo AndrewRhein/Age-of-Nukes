@@ -1,0 +1,68 @@
+name: Fictional game matchup native guide QA
+on:
+  push:
+    branches: ['dot/qa-game-matchup-guide-20261231']
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: exact-guide-draft
+            ref: 1ae340fdd112e0f71f1fdabf3085e8da5db6894f
+            tree: 6e9f493d439e33712abb295727d7b0e04defe433
+          - name: combined-with-verified-squad-denominators
+            ref: 25037c81129912e50239b3ff42deb2acac7e5c64
+            tree: d6670e5ea49c9a9c78ded5e6e211d17f21289d16
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - name: Verify exact immutable source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ matrix.ref }}"
+          test "$(git rev-parse HEAD^{tree})" = "${{ matrix.tree }}"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Native guide and adjacent UI only
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 90s godot --headless --audio-driver Dummy --script tools/game_matchup_guide_ui_test.gd 2>&1 | tee "$RUNNER_TEMP/native.log"
+          timeout 90s godot --headless --audio-driver Dummy --script tools/carrier_guide_ui_test.gd 2>&1 | tee -a "$RUNNER_TEMP/native.log"
+          timeout 90s godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd 2>&1 | tee -a "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: verified fictional game-role matchup guide' "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: actual native fighter guide' "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: lobby and F2 shared technology atlas' "$RUNNER_TEMP/native.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native.log"; then exit 1; fi
