@@ -1,0 +1,89 @@
+name: Fictional game formation gesture and plan verification
+on:
+  push:
+    branches: ['dot/qa-formation-envelope-final-20261231']
+permissions:
+  contents: read
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 649b7a225d211a377a76e6f5b97be6e838d85b26
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact game source and movement-only verification
+        run: |
+          test "$(git rev-parse HEAD)" = '649b7a225d211a377a76e6f5b97be6e838d85b26'
+          test "$(git rev-parse HEAD^{tree})" = '2d62bffd10cc60ecc2ec968e083e50cb90d85f05'
+          test "$(node --version)" = 'v22.17.0'
+          node --check engine/formations.mjs
+          node --check engine/sim.mjs
+          node --check engine/bridge.mjs
+          node tools/formation_envelope_test.mjs
+          node tools/formation_test.mjs
+          node tools/squad_commands_test.mjs
+          node tools/friendly_formation_yield_test.mjs
+          node tools/formation_envelope_peer_gate.mjs
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 649b7a225d211a377a76e6f5b97be6e838d85b26
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '649b7a225d211a377a76e6f5b97be6e838d85b26'
+          test "$(git rev-parse HEAD^{tree})" = '2d62bffd10cc60ecc2ec968e083e50cb90d85f05'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Actual native pointer, local TCP plan, emblems and old movement guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 150s godot --headless --audio-driver Dummy --script tools/formation_gesture_native_test.gd 2>&1 | tee "$RUNNER_TEMP/native.log"
+          timeout 60s godot --headless --audio-driver Dummy --script tools/destination_emblems_test.gd 2>&1 | tee -a "$RUNNER_TEMP/native.log"
+          timeout 90s godot --headless --audio-driver Dummy --script tools/squad_selection_test.gd 2>&1 | tee -a "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: actual native member turn' "$RUNNER_TEMP/native.log"
+          grep -q '^Pass actual local TCP: selected-member turn' "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: squad clicks, drag facing' "$RUNNER_TEMP/native.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native.log"; then exit 1; fi
