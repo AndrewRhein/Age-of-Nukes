@@ -1,0 +1,140 @@
+name: Exact primary fallback road fog and resume QA
+on:
+  push:
+    branches: ['dot/qa-dec31-primary-fallback-road-20261231']
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ddac636edd4faa922ae6ae18bc1f278e6068d9a1
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ef14b13f4740d6a151ff1799ec1790e156c7f1d2
+          path: road-qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/dot_road_exact_parity.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact current/prior source and read-only parity fixture
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'ddac636edd4faa922ae6ae18bc1f278e6068d9a1'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'c0509865988e3b678a3d62e647a216f696dd2406'
+          test "$(git -C baseline rev-parse HEAD)" = '3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e'
+          test "$(git -C road-qa rev-parse HEAD)" = 'ef14b13f4740d6a151ff1799ec1790e156c7f1d2'
+          test "$(node --version)" = 'v22.17.0'
+          cp baseline/engine/infrastructure.mjs current/engine/dot_baseline_infrastructure.mjs
+          test "$(git -C current hash-object engine/dot_baseline_infrastructure.mjs)" = '4be82a03aafd9a577358a968cb7c3c8d96e866fa'
+          cp road-qa/tools/dot_road_exact_parity.mjs current/tools/
+      - name: Actual 432 prior/current authoritative quotes and existing road receipts
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/dot_road_exact_parity.mjs
+          node tools/infrastructure_trial_test.mjs
+          node tools/roads_test.mjs
+      - name: Existing civilian claim and save graph parity
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/civilian_claim_buckets_test.mjs --audit-only
+          node tools/civilian_claim_buckets_test.mjs ../baseline/engine
+          node tools/save_test.mjs
+          node tools/clone_test.mjs
+          git diff --exit-code
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ddac636edd4faa922ae6ae18bc1f278e6068d9a1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact current source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'ddac636edd4faa922ae6ae18bc1f278e6068d9a1'
+          test "$(git rev-parse HEAD^{tree})" = 'c0509865988e3b678a3d62e647a216f696dd2406'
+          test "$(node --version)" = 'v22.17.0'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Existing tracked native fixture import
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual registered fog and unfinished road gates, placement and finite fields
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in road_fog_uncertainty_gate road_resume_warning_gate finite_farms_gate; do
+            timeout 180s node "tools/$f.mjs" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+          for f in infrastructure_trial_ui_test placement_native_tcp_test shared_opening_hero_prompt_native_test command_card_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Actual 2/4/12 HUD snapshot and current-row parity
+        run: |
+          set -euo pipefail
+          AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 AON_QA_SCORE_PRIVACY=1 node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/hud"
+          AON_MINIMAP_FIXTURE_DIR="$RUNNER_TEMP/hud" timeout 180s godot --headless --audio-driver Dummy --script tools/hud_owned_rows_test.gd 2>&1 | tee "$RUNNER_TEMP/hud-owned.log"
+          grep -q '^PASS actual native HUD ownership index' "$RUNNER_TEMP/hud-owned.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/hud-owned.log"; then exit 1; fi
