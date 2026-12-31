@@ -1,99 +1,219 @@
-name: Windows game update
+name: Exact next-batch final own targeted native verification
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: ['dot/qa-dec31-next-batch-own-verified-final']
 permissions:
   contents: read
-
 jobs:
-  package:
+  team_supplies:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
+    timeout-minutes: 20
+    env:
+      CIVS: none
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 3d755176b925eb8bc3e63f5f8bb5f200ff641eba
           persist-credentials: false
-      - name: Install pinned build tools
-        shell: bash
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
-          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
-          tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          test "$(git rev-parse HEAD)" = '3d755176b925eb8bc3e63f5f8bb5f200ff641eba'
+          test "$(git rev-parse HEAD^{tree})" = 'f20377e7ca581219e7ff4dd216dfdc106bb59e79'
+          test "$(git rev-parse HEAD^)" = '678ae01a3b3c73045ed4540ed6428c205c9bf4cb'
+          test "$(git rev-parse HEAD^1^{tree})" = '4242f24a45665db52a80b49a2b982dc75c5a2274'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 12
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '3\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob e7dce0ba1b537538e48bf9803aaf7ba7f5302655'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob c18643146b37d34fce1621f06460aa469d4a83f6'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_fixture.mjs' | cut -f1)" = '100644 blob a65751570b66e845b3ef6d4f052ea8057e896292'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_gate.mjs' | cut -f1)" = '100644 blob a620de502701c317d116f5cab39a5727148d4e04'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_native_test.gd' | cut -f1)" = '100644 blob da8222d11ab5857c1c1f33fd0460389b94f18675'
+          test "$(git ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 6d76ce2ee33f67a52a99f5ccd71aa24410f5dff5'
+          test "$(git ls-tree HEAD -- 'tools/scenario_editor_test.gd' | cut -f1)" = '100644 blob 3ded950b9a6a5a2562f9d833477ce55c75119bb4'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob c3be6190fe2b0b44b54452c4f6fd1316f1402107'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_gate.mjs' | cut -f1)" = '100644 blob 788ac894a7ce3c5b18bbac841f209f8be41ec7a3'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_test.gd' | cut -f1)" = '100644 blob d5386735d866df91735e3fdf3be6078696fd6dfe'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_bridge.mjs' | cut -f1)" = '100644 blob fbd25c7bbd84edd64c26bb1c47cdec042c42032d'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_test.gd' | cut -f1)" = '100644 blob f073c2eef236cd8f471e4c66429462139f459987'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Actual team gift receipts and current eligibility with adjacent locators
+        run: |
+          set -euo pipefail
+          timeout 300s node tools/team_gift_live_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/worker_locator_live_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/field_supply_status_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/shared_opening_hero_prompt_native_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
+  gather_and_help:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3d755176b925eb8bc3e63f5f8bb5f200ff641eba
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '3d755176b925eb8bc3e63f5f8bb5f200ff641eba'
+          test "$(git rev-parse HEAD^{tree})" = 'f20377e7ca581219e7ff4dd216dfdc106bb59e79'
+          test "$(git rev-parse HEAD^)" = '678ae01a3b3c73045ed4540ed6428c205c9bf4cb'
+          test "$(git rev-parse HEAD^1^{tree})" = '4242f24a45665db52a80b49a2b982dc75c5a2274'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 12
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '3\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob e7dce0ba1b537538e48bf9803aaf7ba7f5302655'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob c18643146b37d34fce1621f06460aa469d4a83f6'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_fixture.mjs' | cut -f1)" = '100644 blob a65751570b66e845b3ef6d4f052ea8057e896292'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_gate.mjs' | cut -f1)" = '100644 blob a620de502701c317d116f5cab39a5727148d4e04'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_native_test.gd' | cut -f1)" = '100644 blob da8222d11ab5857c1c1f33fd0460389b94f18675'
+          test "$(git ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 6d76ce2ee33f67a52a99f5ccd71aa24410f5dff5'
+          test "$(git ls-tree HEAD -- 'tools/scenario_editor_test.gd' | cut -f1)" = '100644 blob 3ded950b9a6a5a2562f9d833477ce55c75119bb4'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob c3be6190fe2b0b44b54452c4f6fd1316f1402107'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_gate.mjs' | cut -f1)" = '100644 blob 788ac894a7ce3c5b18bbac841f209f8be41ec7a3'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_test.gd' | cut -f1)" = '100644 blob d5386735d866df91735e3fdf3be6078696fd6dfe'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_bridge.mjs' | cut -f1)" = '100644 blob fbd25c7bbd84edd64c26bb1c47cdec042c42032d'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_test.gd' | cut -f1)" = '100644 blob f073c2eef236cd8f471e4c66429462139f459987'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Actual current gather labor, F1 production controls and adjacent guide/Market
+        run: |
+          set -euo pipefail
+          timeout 300s node tools/gather_tooltip_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/worker_guide_facility_locate_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 300s node tools/market_sell_status_gate.mjs 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/manual_production_help_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/research_guide_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/command_card_test.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
+  scenario_masks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3d755176b925eb8bc3e63f5f8bb5f200ff641eba
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact staged source, parent, blobs and gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '3d755176b925eb8bc3e63f5f8bb5f200ff641eba'
+          test "$(git rev-parse HEAD^{tree})" = 'f20377e7ca581219e7ff4dd216dfdc106bb59e79'
+          test "$(git rev-parse HEAD^)" = '678ae01a3b3c73045ed4540ed6428c205c9bf4cb'
+          test "$(git rev-parse HEAD^1^{tree})" = '4242f24a45665db52a80b49a2b982dc75c5a2274'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 12
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '3\t0')"
+          test "$(node --version)" = 'v22.17.0'
+          git diff --summary HEAD^ HEAD
+          test "$(git ls-tree HEAD -- 'field_desk.gd' | cut -f1)" = '100644 blob e7dce0ba1b537538e48bf9803aaf7ba7f5302655'
+          test "$(git ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob c18643146b37d34fce1621f06460aa469d4a83f6'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_fixture.mjs' | cut -f1)" = '100644 blob a65751570b66e845b3ef6d4f052ea8057e896292'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_gate.mjs' | cut -f1)" = '100644 blob a620de502701c317d116f5cab39a5727148d4e04'
+          test "$(git ls-tree HEAD -- 'tools/team_gift_live_native_test.gd' | cut -f1)" = '100644 blob da8222d11ab5857c1c1f33fd0460389b94f18675'
+          test "$(git ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 6d76ce2ee33f67a52a99f5ccd71aa24410f5dff5'
+          test "$(git ls-tree HEAD -- 'tools/scenario_editor_test.gd' | cut -f1)" = '100644 blob 3ded950b9a6a5a2562f9d833477ce55c75119bb4'
+          test "$(git ls-tree HEAD -- 'command.gd' | cut -f1)" = '100644 blob c3be6190fe2b0b44b54452c4f6fd1316f1402107'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_gate.mjs' | cut -f1)" = '100644 blob 788ac894a7ce3c5b18bbac841f209f8be41ec7a3'
+          test "$(git ls-tree HEAD -- 'tools/gather_tooltip_test.gd' | cut -f1)" = '100644 blob d5386735d866df91735e3fdf3be6078696fd6dfe'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_bridge.mjs' | cut -f1)" = '100644 blob fbd25c7bbd84edd64c26bb1c47cdec042c42032d'
+          test "$(git ls-tree HEAD -- 'tools/manual_production_help_test.gd' | cut -f1)" = '100644 blob f073c2eef236cd8f471e4c66429462139f459987'
+          git diff --exit-code HEAD^ HEAD -- engine/bridge.mjs data/ ROSTER.md tools/check.mjs tools/orders_test.mjs tools/frontier_test.mjs tools/results_test.mjs tools/results_fractional_fixture.mjs
+      - name: Install pinned native Godot and import existing tracked runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          echo /tmp/godot >> "$GITHUB_PATH"
+          /tmp/godot/godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+      - name: Exact strict mask and raster values, actual brush/editor/seat/map/cancel
+        run: |
+          set -euo pipefail
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_editor_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_v2_editor_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_trigger_seat_repair_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_trigger_map_repair_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_room_cancel_native_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          timeout 240s godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd 2>&1 | tee -a /tmp/native.log
+          ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' /tmp/native.log
