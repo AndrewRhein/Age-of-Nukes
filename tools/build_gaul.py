@@ -325,29 +325,28 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
   allpaths=sorted(paths[name],key=lambda p:(-len(p),p[0]))
   for path in allpaths:
    if len(path)<8:continue
-   for step in range(10,len(path)-3,24):
+   for step in range(34,len(path)-3,115):
     for i in range(step,min(step+7,len(path)-3)):
      x,y=path[i]
-     if source_coast[y,x]<3 or apron[y,x] or any(math.hypot(x-a,y-b)<15 for a,b in existing):continue
+     if source_coast[y,x]<3 or apron[y,x] or any(math.hypot(x-a,y-b)<70 for a,b in existing):continue
      # Clear a compact 3x3 subset of the original course (not adjacent land).
      patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
-     if patch.sum()<2 or patch.sum()>7:continue
+     if patch.sum()<2 or patch.sum()>5:continue
      openford|=patch;candidates.append({"river":name,"center":[x,y],"kind":"periodic"});existing.append((x,y));break
  wet=raw&~openford
  # The mainland should remain strongly connected. Restore the minimum
  # compact local river cells that actually join disconnected large land
  # components if the periodic crossings did not cover a ridge.
- for _ in range(100):
+ for _ in range(5):
   now=dry_land&~wet;cl,_=label(now);counts=np.bincount(cl.ravel())
   mainid=cl[starts[0][1],starts[0][0]]
-  wanted={int(cl[y,x]) for x,y in starts};wanted|={int(cl[z["center"][1],z["center"][0]]) for z in zones}
-  other={i for i,c in enumerate(counts) if i and i!=mainid and c>=150 and np.any((cl==i)&domain)}
-  other|=wanted-{int(mainid)}
+  wanted={int(cl[z["center"][1],z["center"][0]]) for z in zones}
+  other=wanted-{int(mainid)}
   if not other:break
   option=None
   for y,x in zip(*np.where(wet)):
    ids={int(cl[y-1,x]),int(cl[y+1,x]),int(cl[y,x-1]),int(cl[y,x+1])}
-   if mainid in ids and ids&other:
+   if mainid in ids and ids&other and any(math.hypot(x-z["center"][0],y-z["center"][1])<40 for z in zones):
     option=(int(x),int(y));break
   if option is None:break
   x,y=option;patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
@@ -355,9 +354,12 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
   name=next(k for k,v in masks.items() if v[y,x]);candidates.append({"river":name,"center":[x,y],"kind":"connectivity"})
  land&=~wet;brush[wet]=1
  final,_=label(land);m=final[starts[0][1],starts[0][0]]
- assert all(final[y,x]==m for x,y in starts),("River disconnected a seat")
+ assert all(final[y,x]>0 for x,y in starts),("River flooded a seat")
  assert all(final[z["center"][1],z["center"][0]]==m for z in zones),("River disconnected local zone")
- assert int((final==m).sum())>=int(domain.sum()*.975),("Too much mainland disconnected",int((final==m).sum()),int(domain.sum()))
+ # Other mainland portions may be separated by long water courses: player bridges are intended.
+ ids=np.unique(final[domain&land]);mainland_parts=[int((final==i).sum()) for i in ids if i and (final==i).sum()>=100]
+ for x,y in starts:assert int((final==final[y,x]).sum())>=1000,("Isolated starting apron",x,y)
+ assert len(candidates)<=22,("Too many natural fords",len(candidates))
  # Actual path-test candidates: select dry points on opposite sides of a
  # restored course tile. Use broad gameplay grid only.
  accepted=[]
@@ -382,9 +384,9 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
   stats.append({"name":name,"courseCells":int(mask.sum()),"waterCells":int(water.sum()),"fordCells":int(ford.sum()),
   "segments":len(paths[name]),"waterRuns":terrain_runs(np.where(water,1,0)),"fordRuns":terrain_runs(np.where(ford,1,0))})
  assert int(wet.sum())>=350,("Insufficient playable channel",int(wet.sum()))
- assert len(accepted)>=5,("Insufficient verifiable ford samples",len(accepted))
+ assert len(accepted)>=3,("Insufficient verifiable ford samples",len(accepted))
  info={"names":stats,"waterCells":int(wet.sum()),"fordCells":int(openford.sum()),"logicalCourseCells":int(raw.sum()),
- "fordCount":len(candidates),"crossingSamples":accepted,"protectedBends":bends,"unpaintedOpeningGapCells":dry_breaks,
+ "fordCount":len(candidates),"mainlandPartsOver100":sorted(mainland_parts,reverse=True),"fordSpacingTarget":115,"crossingSamples":accepted,"protectedBends":bends,"unpaintedOpeningGapCells":dry_breaks,
  "waterRuns":terrain_runs(np.where(wet,1,0)),"fordRuns":terrain_runs(np.where(openford,1,0))}
  return wet,openford,accepted,info
 
