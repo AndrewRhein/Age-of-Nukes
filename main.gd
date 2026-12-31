@@ -1,5 +1,6 @@
 extends Node3D
 const LeaderProfiles=preload("res://leader_profiles.gd")
+const DestinationEmblems=preload("res://destination_emblems.gd")
 const Visuals=preload("res://visuals.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
@@ -5265,6 +5266,10 @@ func squad_destination_hull(squad):
  return Geometry2D.convex_hull(corners)
 
 func draw_order_mark(mark):
+ var emblems=mark.get("emblems",[])
+ # Old or partially populated local preview replies retain their existing
+ # dots. Exact typed replies replace them with one class emblem per entity.
+ var complete=not emblems.is_empty() and emblems.size()==mark.points.size()+mark.get("squads",[]).size()
  var t=mark.age/.66
  var alpha=smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
  var light=Color("ff6751") if mark.red else Color("a4ffaf")
@@ -5300,13 +5305,14 @@ func draw_order_mark(mark):
    var start=j*PI*.5-.41
    hud.draw_arc(center,radius*zoom,start,start+.82,10,Color("ffe6c4",alpha),2.6,true)
  else:
-  var dot=(3.4+1.3*(1.-t))*zoom
-  for point in mark.points:
-   var q=screen(point)
-   if q.x< -10 or q.x>size.x+10 or q.y< -10 or q.y>size.y+10:continue
-   q.y*=2.
-   hud.draw_circle(q,dot+1.6,rim,true,-1.,true)
-   hud.draw_circle(q,dot,tint,true,-1.,true)
+  if not complete:
+   var dot=(3.4+1.3*(1.-t))*zoom
+   for point in mark.points:
+    var q=screen(point)
+    if q.x< -10 or q.x>size.x+10 or q.y< -10 or q.y>size.y+10:continue
+    q.y*=2.
+    hud.draw_circle(q,dot+1.6,rim,true,-1.,true)
+    hud.draw_circle(q,dot,tint,true,-1.,true)
   # Squad order feedback is one outlined formation footprint, not fifteen
   # individual command dots. Individual actors keep their normal markers.
   for hull in mark.get("squads",[]):
@@ -5317,8 +5323,12 @@ func draw_order_mark(mark):
    if fill.size()>=3:hud.draw_colored_polygon(fill,Color(light,alpha*.10))
    hud.draw_polyline(edge,rim,4.,true)
    hud.draw_polyline(edge,tint,1.8,true)
-  hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
+  if not complete:hud.draw_circle(center,3.4*zoom,Color("ffffdf",alpha),true,-1.,true)
  hud.draw_set_transform(Vector2.ZERO)
+ # World positions use the existing projection, but unit emblems stay
+ # upright and square after the ground ellipse transform is reset.
+ if not mark.target and not emblems.is_empty():
+  DestinationEmblems.draw(hud,emblems,Callable(self,"screen"),Rect2(Vector2(0,32),Vector2(size.x,maxf(0.,size.y-panel_y-32.))),zoom,light,alpha)
 
 # All feet share the same projected radius. Reuse the sixteen offsets
 # while the camera pans, even when soldiers stand on different bridge tiles.
