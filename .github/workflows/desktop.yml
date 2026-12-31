@@ -1,13 +1,7 @@
-name: Windows game update
+name: QA Gaul final package (isolated no publish)
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
+    branches: [dot/qa-gaul-final-1d9fe232-dec31]
 
 # A newer push replaces the build of the same branch. Trying a branch leaves the
 # release build alone.
@@ -22,10 +16,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 1d9fe23232a7ac886af4668bfc9586cd648700f1
           persist-credentials: false
       - name: Install pinned build tools
         shell: bash
@@ -42,6 +37,27 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/gaul-venv"
+          "$RUNNER_TEMP/gaul-venv/bin/pip" -q install numpy==2.3.5 scipy==1.17.0 pillow==13.0.0
+      - name: Exact final geography and native library verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "1d9fe23232a7ac886af4668bfc9586cd648700f1"
+          git show -s --format='%H %T %P' HEAD
+          mkdir -p "$RUNNER_TEMP/gaul-evidence"
+          export AON_GAUL_EVIDENCE="$RUNNER_TEMP/gaul-evidence"
+          "$RUNNER_TEMP/gaul-venv/bin/python" tools/build_gaul.py --cache "$RUNNER_TEMP/gaul-source" --out "$RUNNER_TEMP/gaul-generated"
+          node tools/gaul_map_test.mjs "$RUNNER_TEMP/gaul-generated" "$RUNNER_TEMP/gaul-evidence" --canonicalize
+          for f in 2 4 12 geography; do cmp "data/gaul-$f.json" "$RUNNER_TEMP/gaul-generated/gaul-$f.json"; done
+          sha256sum data/gaul-{2,4,12,geography}.json
+          cmp references/gaul-overview.png "$RUNNER_TEMP/gaul-generated/gaul-overview.png"
+          cmp references/gaul-armorica-detail.png "$RUNNER_TEMP/gaul-generated/gaul-armorica-detail.png"
+          godot --headless --audio-driver Dummy --script tools/gaul_map_native_test.gd
+          godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd
+          cmp references/gaul-native-overview.png "$AON_GAUL_EVIDENCE/gaul-native-overview.png"
+          cmp references/gaul-native-armorica.png "$AON_GAUL_EVIDENCE/gaul-native-armorica.png"
+          git diff --exit-code
       # Finished art from the last build. tools/bake_cache.mjs and
       # tools/import_art.mjs check each piece against what it was made from
       # before using it, so an old cache costs time but never ships old art.
@@ -58,42 +74,4 @@ jobs:
           key: art-none
           restore-keys: art-
       - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
         run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
