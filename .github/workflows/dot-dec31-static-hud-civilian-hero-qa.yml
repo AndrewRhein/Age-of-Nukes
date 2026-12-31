@@ -1,0 +1,172 @@
+name: Exact integrated HUD civilian claim and hero prompt QA
+on:
+  push:
+    branches: ['dot/qa-dec31-static-hud-civilian-hero-20261231']
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e2d46499c5ae8ec34c89131850f369ec291ba413
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and prior civilian graph
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'd63513e34937fce42353ce17e6d5a1903f423b7e'
+          test "$(git -C baseline rev-parse HEAD)" = 'e2d46499c5ae8ec34c89131850f369ec291ba413'
+          test "$(node --version)" = 'v22.17.0'
+      - name: Actual civilian claims differential and old-save continuation
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/civilian_claim_buckets_test.mjs --audit-only
+          node tools/civilian_claim_buckets_test.mjs ../baseline/engine
+          node tools/save_test.mjs
+          node tools/clone_test.mjs
+          node tools/civilian_field_haul_test.mjs
+          node tools/ai_civilian_nearest_transfer_test.mjs
+          node tools/civilian_haul_reallocation_test.mjs
+          node tools/civilian_haul_reallocation_legacy_test.mjs
+      - name: Existing exact opening identity and Random parity
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/shared_opening_hero_test.mjs
+          git diff --exit-code
+  peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact stage and independent private civilian/hero peers
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e'
+          test "$(git rev-parse HEAD^{tree})" = 'd63513e34937fce42353ce17e6d5a1903f423b7e'
+          test "$(node --version)" = 'v22.17.0'
+          node tools/shared_rules_peer_test.mjs
+          node tools/match_options_peer_test.mjs
+          node tools/shared_opening_hero_peer_test.mjs
+          node tools/shared_ready_peer_test.mjs
+          git diff --exit-code
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '3f0ef360eee6fcfdd22eaec6a0b2276e2dd1de9e'
+          test "$(git rev-parse HEAD^{tree})" = 'd63513e34937fce42353ce17e6d5a1903f423b7e'
+          test "$(node --version)" = 'v22.17.0'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import existing tracked native fixture resources
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual shared hero prompt and adjacent Ready/rules
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in shared_opening_hero_prompt_native_test shared_opening_hero_native_test shared_ready_native_test shared_rules_native_test hero_choice_ui_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Actual 2/4/12-seat snapshot fixture and HUD ownership parity
+        run: |
+          set -euo pipefail
+          AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 AON_QA_SCORE_PRIVACY=1 node tools/minimap_resource_fixture.mjs "$RUNNER_TEMP/hud"
+          export AON_MINIMAP_FIXTURE_DIR="$RUNNER_TEMP/hud"
+          timeout 180s godot --headless --audio-driver Dummy --script tools/hud_owned_rows_test.gd 2>&1 | tee "$RUNNER_TEMP/hud-owned.log"
+          grep -q '^PASS actual native HUD ownership index' "$RUNNER_TEMP/hud-owned.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/hud-owned.log"; then exit 1; fi
+          for f in snapshot_reconcile_performance resource_geometry_invalidation_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+          XDG_DATA_HOME="$RUNNER_TEMP/score-profile" AON_SCORE_PROFILE_ROOT="$RUNNER_TEMP/score-profile" timeout 180s godot --headless --audio-driver Dummy --script tools/minimap_score_test.gd 2>&1 | tee "$RUNNER_TEMP/minimap-score.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/minimap-score.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/minimap-score.log"; then exit 1; fi
+      - name: Adjacent native HUD, guide, bulk and Market compatibility
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          for f in economy_needs_test worker_dashboard_test command_card_test field_manual_test watch_ui_test game_matchup_guide_ui_test guide_inspector_test carrier_bulk_compat_test bulk_recruitment_native_test market_policy_selection_native_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
