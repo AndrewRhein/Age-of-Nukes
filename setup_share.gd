@@ -140,4 +140,4 @@ static func decode(code,defaults,limits,nations,maps)->Dictionary:
   colors.append(seat.color)
  if data.seats[0].civ!=data.civ or data.seats[0].nation_name!=data.civ_name:return invalid("Commander nation and first seat disagree.")
  var restored=Presets.restore(data,defaults,limits,nations,maps)
- return {"ok":true,"settings":restored.settings,"missing":restored.missing}
+ return {"ok":true,"settings":restored.settings,"missing":restored.missing,"portable":data.duplicate(true)}

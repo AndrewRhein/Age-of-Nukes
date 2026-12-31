@@ -316,6 +316,7 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --script tools/lobby_test.gd | no errors
 45 godot --headless --script tools/match_presets_test.gd | ^Pass: | no errors
 45 godot --headless --script tools/setup_share_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/preset_import_archive_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/preset_playtest_notice_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_players_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_player_starts_test.gd | ^Pass: | no errors
