@@ -34,6 +34,7 @@ func run():
  if not result.get("ok",false) or panel.report.is_empty():
   check(false,"Actual V6 native comparison rejected: "+str(panel.status.text));g.queue_free();await process_frame;quit(1);return
  check(result.report.summary.authoredSurfaceTiles==1 and result.report.summary.authoredTerrainTiles==0 and result.report.summary.actualTerrainTiles==0,"Separate actual cosmetic and gameplay change counts")
+ check(panel.details.text.find("Authored ground appearance · 1")>=0 and panel.details.text.find("Authored ground appearance · 1")<panel.details.text.find("Actual opening changes"),"Appearance overview remains in authored, not gameplay section")
  await select_section(panel,"surfaces")
  var v=panel.viewer
  check(v.changed_tiles==1 and v.is_changed(at) and v.display_image.get_pixelv(at).is_equal_approx(preload("res://scenario_compare_map.gd").HIGHLIGHT),"Actual surface-only exact comparison overlay")
