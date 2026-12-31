@@ -135,6 +135,7 @@ node tools/scenario_multiplayer_qa.mjs | real time
 node tools/scenario_v2_test.mjs
 node tools/caribbean_map_test.mjs
 node tools/west_asia_map_test.mjs
+node tools/gaul_map_test.mjs
 node tools/scenario_v2_local_bridge_test.mjs
 node tools/scenario_v2_peer_gate.mjs | real time
 node tools/scenario_objective_scope_test.mjs
@@ -343,6 +344,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/west_asia_map_native_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/gaul_map_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_authoring_panels_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_region_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_region_picker_test.gd | ^Pass: | no errors

@@ -1,0 +1,652 @@
+{
+  "worlds": [
+    {
+      "seats": 2,
+      "sha256": "0c583b0a56127283a2d606b90613bd05e7573fb066a604cc678a84b623dec665",
+      "canonicalBytes": 99694,
+      "runs": 2546,
+      "resources": 1880,
+      "landHash": "4fa9af88dac0b82f85f3e3e025331fb15c4d2ac085e868a5bb9370d179673113",
+      "loadMs": 102,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 68485,
+      "waterLabels": {
+        "Atlantic": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Channel": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 68485
+        }
+      },
+      "waterInterior": {
+        "Atlantic": 1,
+        "Channel": 1,
+        "Mediterranean": 48
+      },
+      "landStarts": [
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        }
+      ],
+      "state": "cfac7f2c4306f661cb3137adf398d96132f24487fc5e6930dee6ba8a4516f9e7",
+      "afterEight": "110a99a053d2c560c28e5e962dda9d31d7b94f6862d7442cdf7d776befef08cd"
+    },
+    {
+      "seats": 4,
+      "sha256": "578c3ddf5f984110c2fec0bc234fadbd4246a48fdfc77a60d73b519d25dfcf54",
+      "canonicalBytes": 99899,
+      "runs": 2546,
+      "resources": 1880,
+      "landHash": "4fa9af88dac0b82f85f3e3e025331fb15c4d2ac085e868a5bb9370d179673113",
+      "loadMs": 79,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6.1
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 68485,
+      "waterLabels": {
+        "Atlantic": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Channel": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 68485
+        }
+      },
+      "waterInterior": {
+        "Atlantic": 1,
+        "Channel": 1,
+        "Mediterranean": 48
+      },
+      "landStarts": [
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        }
+      ],
+      "state": "c13e806bdec7646ef60b4f0008a32e73d0c5eb524793689bbe36c83ae027004a",
+      "afterEight": "ea5bbea0d1770cbf2512106fe70ab627fc849e35f32bbf179ff3358795f9635a"
+    },
+    {
+      "seats": 12,
+      "sha256": "2e691d30cec2907eccf0acd87ed7cbf02abdbf46e472e270841c923edf8a37f3",
+      "canonicalBytes": 100697,
+      "runs": 2546,
+      "resources": 1880,
+      "landHash": "4fa9af88dac0b82f85f3e3e025331fb15c4d2ac085e868a5bb9370d179673113",
+      "loadMs": 68,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 4,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.1,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 5,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              5.4,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 6,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              5,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 7,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              7.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 8,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 9,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              7
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 10,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              4.5,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 11,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 68485,
+      "waterLabels": {
+        "Atlantic": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Channel": {
+          "id": 1,
+          "tiles": 68485
+        },
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 68485
+        }
+      },
+      "waterInterior": {
+        "Atlantic": 1,
+        "Channel": 1,
+        "Mediterranean": 48
+      },
+      "landStarts": [
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        },
+        {
+          "id": 4,
+          "tiles": 117687
+        }
+      ],
+      "state": "c0ae28ac96993a71fce4b1de432328a686d4a267042b865f6b562088ab0b5e1b",
+      "afterEight": "fc87c229660d75bd7933968ef75dbb701a192cafc1a6acfa4b2fafbaede73645"
+    }
+  ],
+  "expansion": [
+    {
+      "name": "Corsica",
+      "tiles": 914,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        2940,
+        2700,
+        1800
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Belle-Île",
+      "tiles": 316,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        1320,
+        2700,
+        1800
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    }
+  ],
+  "local": [
+    {
+      "name": "Armorican Village",
+      "townCenter": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "workerExit": true,
+      "reachableStock": [
+        6130,
+        9450,
+        25230
+      ],
+      "connectedRegions": 5
+    },
+    {
+      "name": "Compendium",
+      "townCenter": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "workerExit": true,
+      "reachableStock": [
+        6420,
+        9150,
+        24330
+      ],
+      "connectedRegions": 5
+    },
+    {
+      "name": "Laudanum",
+      "townCenter": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "workerExit": true,
+      "reachableStock": [
+        8250,
+        14760,
+        25230
+      ],
+      "connectedRegions": 5
+    },
+    {
+      "name": "Totorum",
+      "townCenter": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "workerExit": true,
+      "reachableStock": [
+        9240,
+        12510,
+        23000
+      ],
+      "connectedRegions": 5
+    },
+    {
+      "name": "Aquarium",
+      "townCenter": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "workerExit": true,
+      "reachableStock": [
+        3600,
+        6750,
+        20300
+      ],
+      "connectedRegions": 5
+    }
+  ]
+}
