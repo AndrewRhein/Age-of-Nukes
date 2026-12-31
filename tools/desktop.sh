@@ -270,6 +270,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/research_guide_test.gd | ^Pass: | no errors
 180 node tools/research_guide_availability_gate.mjs | ^Pass: | no errors
 120 node tools/tech_worker_producer_gate.mjs | ^Pass: | real time | no errors
+180 node tools/worker_guide_facility_locate_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/research_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/initiatives_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/god_battle_ui_test.gd | ^Pass: | no errors
@@ -416,6 +417,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd | ^Pass: | no errors
 120 node tools/field_supply_status_gate.mjs | ^Pass: | no errors
+240 node tools/worker_locator_live_gate.mjs | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/city_journal_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_sites_test.gd | ^Pass: | no errors
@@ -428,6 +430,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors
+120 node tools/market_sell_status_gate.mjs | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/market_queue_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/market_policy_selection_native_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/islands_test.gd | no errors
