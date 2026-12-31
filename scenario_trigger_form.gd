@@ -4,6 +4,10 @@ extends RefCounted
 const FORMAT="age-of-nukes-scenario-triggers"
 const VERSION=2
 const REGIONAL_VERSION=3
+const FLOW_VERSION=4
+const MAX_FIRES=8
+const MIN_COOLDOWN=100
+const MAX_EXECUTED_EFFECTS=256
 const MAX_REGIONS=16
 const MAX_REGION_UNITS=2000
 const REGION_UNITS=["worker","trade","fishing","cargo","any"]
@@ -26,9 +30,9 @@ const CONDITION_LABELS=["Match starts","Game timer","Resource stock","Completed 
 const EFFECT_LABELS=["Show message","Complete objective","Grant supplies","Declare scenario victory"]
 const SITE_LABELS=["Headquarters","Town center","House","Apartments","Office","Barn","Field","Lumberyard","Mining camp","Market","University","Oil pump","Refinery","Road","Pipeline"]
 
-static func blank(regional=false)->Dictionary:
- var result={"format":FORMAT,"version":REGIONAL_VERSION if regional else VERSION,"objectives":[],"triggers":[]}
- if regional:result.regions=[]
+static func blank(regional=false,flow=false)->Dictionary:
+ var result={"format":FORMAT,"version":FLOW_VERSION if flow else REGIONAL_VERSION if regional else VERSION,"objectives":[],"triggers":[]}
+ if regional or flow:result.regions=[]
  return result
 
 static func valid_id(value)->bool:
@@ -52,12 +56,13 @@ static func condition(kind:String,objective_id:String="",region_id:String="")->D
   "civilianRegion":return {"kind":"civilianRegion","seat":0,"region":region_id,"unit":"worker","atLeast":1,"holdTicks":10}
  return condition("timer")
 
-static func effect(kind:String,objective_id:String="")->Dictionary:
+static func effect(kind:String,objective_id:String="",trigger_id:String="")->Dictionary:
  match kind:
   "message":return {"kind":"message","audience":"all","title":"Scenario update","text":"A new chapter begins."}
   "complete":return {"kind":"complete","objective":objective_id}
   "grant":return {"kind":"grant","seat":0,"resource":"food","amount":100}
   "victory":return {"kind":"victory","seat":0}
+  "setTriggerEnabled":return {"kind":"setTriggerEnabled","trigger":trigger_id,"enabled":true}
  return effect("message")
 
 static func human_audience(value)->String:
@@ -72,6 +77,10 @@ static func region_label(doc:Dictionary,key:String)->String:
  for region in doc.get("regions",[]):
   if region is Dictionary and region.get("id","")==key:return str(region.get("name",key))+" ["+key+"]"
  return "Choose a named region" if key.is_empty() else "Missing region ["+key+"]"
+static func trigger_label(doc:Dictionary,key:String)->String:
+ for tr in doc.get("triggers",[]):
+  if tr is Dictionary and tr.get("id","")==key:return str(tr.get("name",key))+" ["+key+"]"
+ return "Choose a named trigger" if key.is_empty() else "Missing trigger ["+key+"]"
 static func summary(entry:Dictionary,doc:Dictionary)->String:
  var kind=str(entry.get("kind",""))
  match kind:
@@ -91,6 +100,7 @@ static func summary(entry:Dictionary,doc:Dictionary)->String:
   "complete":return "Complete objective: "+objective_label(doc,str(entry.get("objective","")))
   "grant":return "Grant %d %s to %s (authored gift)"%[int(entry.get("amount",0)),str(entry.get("resource","")).capitalize(),human_audience(entry.get("seat",0))]
   "victory":return "Declare scenario victory for "+human_audience(entry.get("seat",0))
+  "setTriggerEnabled":return ("Enable: " if entry.get("enabled",false) else "Disable: ")+trigger_label(doc,str(entry.get("trigger","")))+" · next tick"
  return "Unknown entry type"
 
 static func _fields(value,required:Array,optional:Array,at:String,errors:Array)->bool:
@@ -141,16 +151,17 @@ static func _cycle(k:String,edges:Dictionary,visited:Dictionary,visiting:Diction
  visiting.erase(k);visited[k]=true
  return false
 
-static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
+static func validate(doc,seat_count:int,allow_regions=false,map_edge=0,allow_flow=false)->Array:
  var errors=[]
  if seat_count<2 or seat_count>12:return ["Scenario requires 2–12 seats."]
- var regional=doc is Dictionary and (doc.get("version") is int or doc.get("version") is float) and doc.get("version")==REGIONAL_VERSION
+ var flow=doc is Dictionary and (doc.get("version") is int or doc.get("version") is float) and doc.get("version")==FLOW_VERSION
+ var regional=doc is Dictionary and (doc.get("version") is int or doc.get("version") is float) and doc.get("version")==REGIONAL_VERSION or flow
  var required=["format","version","objectives","triggers"]
  if regional:required.append("regions")
  if not _fields(doc,required,[],"Document",errors):
   if not doc is Dictionary:return errors
  if JSON.stringify(doc).to_utf8_buffer().size()>MAX_BYTES:return ["Document exceeds 64 KiB."]
- if not doc.get("format") is String or doc.get("format")!=FORMAT or not (doc.get("version") is int or doc.get("version") is float) or (doc.get("version")!=VERSION and not (regional and allow_regions)):errors.append("Document: expected supported trigger format (V3 regions require scenario V5)")
+ if not doc.get("format") is String or doc.get("format")!=FORMAT or not (doc.get("version") is int or doc.get("version") is float) or (doc.get("version")!=VERSION and not (doc.get("version")==REGIONAL_VERSION and allow_regions) and not (flow and allow_regions and allow_flow)):errors.append("Document: expected supported trigger format (V3 regions require scenario V5; V4 flow requires scenario V7)" if flow else "Document: expected supported trigger format (V3 regions require scenario V5)")
  var objectives=doc.get("objectives")
  var triggers=doc.get("triggers")
  if not objectives is Array:errors.append("Objectives: expected a list");objectives=[]
@@ -173,7 +184,10 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
     var x_ok=_integer(r.get("x"),0,map_edge-1,path+" x",errors);var y_ok=_integer(r.get("y"),0,map_edge-1,path+" y",errors)
     _integer(r.get("width"),1,map_edge-int(r.x) if x_ok else map_edge,path+" width",errors)
     _integer(r.get("height"),1,map_edge-int(r.y) if y_ok else map_edge,path+" height",errors)
- var ids={};var trigger_ids={};var edges={};var grants=[];grants.resize(seat_count);grants.fill(0);var total=0
+ var ids={};var trigger_ids={};var edges={};var grants=[];grants.resize(seat_count);grants.fill(0);var total=0;var executed=0;var known_triggers={}
+ if flow:
+  for tr in triggers:
+   if tr is Dictionary and valid_id(tr.get("id")):known_triggers[tr.id]=true
  for i in mini(objectives.size(),MAX_OBJECTIVES+1):
   var o=objectives[i];var at="Objective %d"%(i+1)
   if not _fields(o,["id","audience","title"],["description"],at,errors):
@@ -184,9 +198,14 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
   if o.has("description"):_text(o.description,180,at+" description",errors,true)
  for i in mini(triggers.size(),MAX_TRIGGERS+1):
   var tr=triggers[i];var at="Trigger %d"%(i+1)
-  if not _fields(tr,["id","name","when","effects"],[],at,errors):
+  if not _fields(tr,["id","name","when","effects"]+(["initiallyEnabled","maxFires","cooldownTicks"] if flow else []),[],at,errors):
    if not tr is Dictionary:continue
   _id(tr.get("id"),at+" ID",errors,trigger_ids);_text(tr.get("name"),80,at+" name",errors)
+  var max_fires=1
+  if flow:
+   if not tr.get("initiallyEnabled") is bool:errors.append(at+": initial enabled must be a boolean")
+   if _integer(tr.get("maxFires"),1,MAX_FIRES,at+" maximum fires",errors):max_fires=int(tr.maxFires)
+   _integer(tr.get("cooldownTicks"),0 if max_fires==1 else MIN_COOLDOWN,0 if max_fires==1 else MAX_TICKS,at+" cooldown ticks",errors)
   var conditions=tr.get("when");var effects=tr.get("effects")
   if not conditions is Array:errors.append(at+": conditions must be a list");conditions=[]
   if not effects is Array:errors.append(at+": effects must be a list");effects=[]
@@ -200,6 +219,7 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
     "start":
      _fields(c,["kind"],[],path,errors)
      if conditions.size()>1:errors.append(path+": Match starts must stand alone")
+     if flow and (tr.get("initiallyEnabled")!=true or max_fires!=1):errors.append(path+": Match starts must be initially enabled and one-shot")
     "timer":
      _fields(c,["kind","ticks"],[],path,errors);_integer(c.get("ticks"),1,MAX_TICKS,path+" ticks",errors)
     "stock":
@@ -221,6 +241,7 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
   for j in mini(effects.size(),MAX_ROWS+1):
    var e=effects[j];var path=at+", effect %d"%(j+1);total+=1
    if not e is Dictionary:errors.append(path+": expected an object");continue
+   if flow and max_fires>1 and not e.get("kind") in ["message","complete","setTriggerEnabled"]:errors.append(path+": repeat effects are limited to messages, objective completion and named activation")
    match e.get("kind"):
     "message":
      _fields(e,["kind","audience","title","text"],[],path,errors);_audience(e.get("audience"),seat_count,path+" audience",errors);_text(e.get("title"),48,path+" title",errors);_text(e.get("text"),160,path+" message",errors)
@@ -234,9 +255,16 @@ static func validate(doc,seat_count:int,allow_regions=false,map_edge=0)->Array:
      if seat_ok and amount_ok:grants[int(e.seat)]+=int(e.amount)
     "victory":
      _fields(e,["kind","seat"],[],path,errors);_integer(e.get("seat"),0,seat_count-1,path+" seat",errors)
+    "setTriggerEnabled":
+     if not flow:errors.append(path+": unknown effect type");continue
+     _fields(e,["kind","trigger","enabled"],[],path,errors)
+     if not valid_id(e.get("trigger")) or not known_triggers.has(e.get("trigger")):errors.append(path+": unknown named trigger")
+     if not e.get("enabled") is bool:errors.append(path+": enabled must be a boolean")
     _:errors.append(path+": unknown effect type")
   for dep in dependencies:
    for target in completions:edges[dep].append(target)
+  if flow:executed+=effects.size()*max_fires
+ if flow and executed>MAX_EXECUTED_EFFECTS:errors.append("Document: maximum 256 potential executed effects")
  if total>MAX_EFFECTS:errors.append("Document: maximum 64 effects")
  for i in grants.size():
   if grants[i]>MAX_SEAT_GRANTS:errors.append("Player %d: authored grants exceed 5,000 total supplies"%(i+1))

@@ -615,6 +615,8 @@ func open_version_menu():
  if not model.v4():version_menu.add_item("Upgrade current draft to V4",6)
  if not model.v5():version_menu.add_item("Upgrade current draft to V5",9)
  if not model.v6():version_menu.add_item("Upgrade current draft to V6",11)
+ if not model.v7():version_menu.add_item("Upgrade current draft to V7",13)
+ version_menu.add_item("New V7 scenario",14)
  version_menu.add_item("New V6 scenario",12)
  version_menu.add_item("New V5 scenario",10)
  version_menu.add_item("New V4 scenario",7)
@@ -626,11 +628,11 @@ func version_action(id):
  if is_instance_valid(version_menu):version_menu.hide()
  if draft_locked():return
  if id==8:open_templates();return
- if id in [2,4,6,9,11]:
-  var version=6 if id==11 else 5 if id==9 else 4 if id==6 else 3 if id==4 else 2
+ if id in [2,4,6,9,11,13]:
+  var version=7 if id==13 else 6 if id==11 else 5 if id==9 else 4 if id==6 else 3 if id==4 else 2
   ask("Upgrade this portable draft to V%d? Current authored content and settings are retained. The upgrade is undoable; older clients cannot open the new version."%version,func():if model.upgrade(version):after_history())
  else:
-  var version=6 if id==12 else 5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
+  var version=7 if id==14 else 6 if id==12 else 5 if id==10 else 4 if id==7 else 3 if id==5 else 2 if id==3 else 1
   if is_dirty() and model.revision>1:ask("Create a new V%d scenario? Unsaved current edits will be replaced."%version,func():new_draft(version))
   else:new_draft(version)
 func new_draft(version):
@@ -1736,7 +1738,7 @@ func refresh_controls():
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else current_preview_error() if not current_preview_error().is_empty() else notice
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2 or model.v6()
- host_button.tooltip_text="V6 shared rooms are not enabled in this draft build. Local Playtest and export remain available." if model.v6() else "Create an online scenario room using the exact validated file. At least two human seats are required."
+ host_button.tooltip_text=("V%d shared rooms are not enabled in this draft build. Local Playtest and export remain available."%int(model.config.version)) if model.v6() else "Create an online scenario room using the exact validated file. At least two human seats are required."
  if is_instance_valid(compare_open_button):compare_open_button.disabled=not good
  import_button.disabled=draft_locked()
  library_button.disabled=draft_locked()
@@ -1863,7 +1865,7 @@ func resume_after_playtest():
  set_notice("Back from playtest · draft and undo history preserved.",GOOD)
 func in_room():return lobby.get("room",{}) is Dictionary and not lobby.get("room",{}).is_empty()
 func host_room():
- if model.v6():set_notice("V6 shared rooms are not enabled in this draft build. Local Playtest and export remain available.",WARN);return
+ if model.v6():set_notice(("V%d shared rooms are not enabled in this draft build. Local Playtest and export remain available."%int(model.config.version)),WARN);return
  if region_busy() or draft_locked() or not is_valid() or human_count()<2 or in_room() or room_pending:return
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
@@ -1877,7 +1879,7 @@ func room_request(action,args={}):
  if action!="poll":set_notice("Scenario room: "+action+"…",MUTED)
  refresh_controls()
 func join_code(code):
- if model.v6():set_notice("V6 shared rooms are not enabled in this draft build. Import an earlier matching scenario to join its room.",WARN);return
+ if model.v6():set_notice(("V%d shared rooms are not enabled in this draft build. Import an earlier matching scenario to join its room."%int(model.config.version)),WARN);return
  code=str(code).strip_edges().to_upper()
  if code=="" or room_pending or room_canceling:return
  if not is_valid():set_notice("Import and validate the exact matching scenario JSON before joining a scenario room.",WARN);return
@@ -1926,10 +1928,10 @@ func refresh_room_browser():
   room_list.set_item_text(i,"%s · %s · V%d · %s"%[entry.get("name","Scenario"),room_codes[i],room_version(entry),room_file_status(entry)])
   room_list.set_item_tooltip(i,"Required SHA256: "+room_digest(entry) if good_hash(room_digest(entry)) else "Waiting for the host to announce the exact file digest.")
  room_join_button.disabled=locked or code.is_empty() or not is_valid() or model.v6() or (not r.is_empty() and not exact)
- room_join_button.tooltip_text="V6 shared rooms are not enabled in this draft build." if model.v6() else "Join using the exact validated scenario and selected room code."
+ room_join_button.tooltip_text=("V%d shared rooms are not enabled in this draft build."%int(model.config.version)) if model.v6() else "Join using the exact validated scenario and selected room code."
  room_import_button.disabled=locked or r.is_empty() or not good_hash(required) or exact
  if model.v6():
-  room_details.text="V6 public rooms are not enabled in this draft build. Local Playtest and export remain available. Import an earlier matching scenario if you want to join its room."
+  room_details.text=("V%d public rooms are not enabled in this draft build. Local Playtest and export remain available. Import an earlier matching scenario if you want to join its room."%int(model.config.version))
  elif r.is_empty():
   room_details.text="Choose a room or enter its code. Import the JSON your host sent, then join explicitly. Refresh to find its exact digest."
  elif not good_hash(required):

@@ -245,8 +245,8 @@ func _picker(parent:Control)->OptionButton:
 func _button(parent:Control,title:String,callback:Callable)->Button:
  var b=Button.new();b.text=title;b.add_theme_font_size_override("font_size",12);b.pressed.connect(callback);parent.add_child(b);return b
 
-func _v3()->bool:return context.get("version",0) in [3,4,5,6]
-func _v4()->bool:return context.get("version",0) in [4,5,6]
+func _v3()->bool:return context.get("version",0) in [3,4,5,6,7]
+func _v4()->bool:return context.get("version",0) in [4,5,6,7]
 func _locked()->bool:return bool(context.get("locked",false))
 func _valid_owner()->bool:
  return selected_owner>=0 and selected_owner<seats.size() and seats[selected_owner] is Dictionary and seats[selected_owner].get("civ") is String and _whole(seats[selected_owner].get("color")) and seats[selected_owner].color<12

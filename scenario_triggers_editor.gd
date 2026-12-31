@@ -14,7 +14,7 @@ const DIM=Color("a9c1c9")
 const GREEN=Color("91dac0")
 const RED=Color("ffab8f")
 const HISTORY_MAX=32
-const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory"}
+const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory","setTriggerEnabled":"Named trigger activation"}
 
 signal changed(data:Dictionary)
 signal validation_changed(errors:Array)
@@ -26,6 +26,8 @@ var outer_version=2
 var map_edge=0
 var map_context={}
 var regional_button:Button
+var flow_button:Button
+var workbench_caption:Label
 var region_picker:Control
 var world_mode_button:Button
 var map_scope_guard=Callable()
@@ -96,21 +98,21 @@ func _ready():
 func setup(data:Dictionary={},seats:int=2,scenario_version:int=2,geometry:Dictionary={}):
  seat_count=clampi(seats,2,12)
  outer_version=scenario_version;map_context=geometry.duplicate(true);map_edge=int(map_context.get("edge",0))
- document=Form.blank(outer_version>=5)
+ document=Form.blank(outer_version>=5,outer_version>=7)
  blocked_source={}
  backend_notice=""
  if not data.is_empty():
-  var errors=Form.validate(data,seat_count,outer_version>=5,map_edge)
-  if errors.is_empty() or data==Form.blank() or outer_version>=5 and data==Form.blank(true):document=data.duplicate(true)
+  var errors=Form.validate(data,seat_count,outer_version>=5,map_edge,outer_version>=7)
+  if errors.is_empty() or data==Form.blank() or outer_version>=5 and data==Form.blank(true) or outer_version>=7 and data==Form.blank(true,true):document=data.duplicate(true)
   # A previously canonical scenario can become invalid when a last player
   # slot is removed. Keep the existing bounded form rows, including the
   # now-missing seat values, so authors can explicitly repair references.
-  elif Form.validate(data,12,outer_version>=5,map_edge).is_empty():
+  elif Form.validate(data,12,outer_version>=5,map_edge,outer_version>=7).is_empty():
    document=data.duplicate(true)
    backend_notice="Existing objectives and triggers retained. Repair missing player references before applying, or restore the removed player slots."
   # A verified current map may be smaller than a previously canonical
   # rectangle. 448 is the format ceiling, not an estimate of current n.
-  elif outer_version>=5 and map_edge>=184 and map_edge<=448 and map_edge%8==0 and Form.validate(data,12,true,448).is_empty():
+  elif outer_version>=5 and map_edge>=184 and map_edge<=448 and map_edge%8==0 and Form.validate(data,12,true,448,outer_version>=7).is_empty():
    document=data.duplicate(true)
    backend_notice="Existing objectives and regions retained. Repair out-of-bounds rectangles on the verified current map, and any missing player references, before applying."
   else:
@@ -155,7 +157,7 @@ func request_validation()->int:
 func apply_validated_document(data:Dictionary,request:int,hash_value:String)->bool:
  if not blocked_source.is_empty():return false
  if not validator_available or not is_visible_in_tree() or request<=0 or request!=pending_request or pending_revision!=revision or not json_mode or json_edit.text!=pending_text:return false
- if RegEx.create_from_string("^[0-9a-f]{64}\\z").search(hash_value)==null or not Form.validate(data,seat_count,outer_version>=5,map_edge).is_empty():
+ if RegEx.create_from_string("^[0-9a-f]{64}\\z").search(hash_value)==null or not Form.validate(data,seat_count,outer_version>=5,map_edge,outer_version>=7).is_empty():
   reject_validation(request,"The host returned an invalid canonical response.");return false
  var before=_snapshot();document=data.duplicate(true);category=0;selected=0 if not document.objectives.is_empty() else -1;entry_section="";entry_index=-1
  json_mode=false;_json_dirty=false
@@ -215,8 +217,9 @@ func _ensure_ui():
  var title=_label(head,"Scenario Objectives & Triggers",GOLD,23);title.add_theme_font_override("font",TITLE)
  undo_button=_button(head,"Undo",undo,"UndoDraft",60);redo_button=_button(head,"Redo",redo,"RedoDraft",60)
  regional_button=_button(head,"Enable named regions",enable_regions,"EnableRegions",144);regional_button.visible=false
+ flow_button=_button(head,"Enable trigger flow",enable_flow,"EnableFlow",130);flow_button.visible=false
  json_button=_button(head,"JSON",toggle_json,"JsonToggle",68);_button(head,"Close",_close_workbench,"CloseEditor",68)
- _label(root,"TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file",DIM,12)
+ workbench_caption=_label(root,"TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file",DIM,12)
  var body=_h(root,8);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
  var left=PanelContainer.new();left.name="TriggerWorkbenchLists";left.custom_minimum_size=Vector2(276,0);left.add_theme_stylebox_override("panel",_style(Color("122731")));body.add_child(left)
  var column=_v(left,4)
@@ -384,7 +387,15 @@ func _area_rejected(message:String):
  if not blocked_source.is_empty():return
  _cancel_area(message)
 
-func regional()->bool:return outer_version>=5 and document.get("version")==Form.REGIONAL_VERSION
+func flow()->bool:return outer_version>=7 and document.get("version")==Form.FLOW_VERSION
+func regional()->bool:return outer_version>=5 and document.get("version")==Form.REGIONAL_VERSION or flow()
+func enable_flow():
+ if not blocked_source.is_empty() or outer_version<7 or flow():return
+ if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling trigger flow.";_refresh_status();return
+ var before=_snapshot();document.version=Form.FLOW_VERSION
+ if not document.has("regions"):document.regions=[]
+ for tr in document.triggers:tr.initiallyEnabled=true;tr.maxFires=1;tr.cooldownTicks=0
+ category=1;selected=0 if not document.triggers.is_empty() else -1;entry_section="";entry_index=-1;json_mode=false;_json_dirty=false;_commit(before,true)
 func enable_regions():
  if not blocked_source.is_empty() or outer_version<5 or regional():return
  if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling named regions.";_refresh_status();return
@@ -393,6 +404,10 @@ func _rows()->Array:return document.objectives if category==0 else document.trig
 func _first_region()->String:return "" if not regional() or document.regions.is_empty() else str(document.regions[0].id)
 func row_limit():return Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS if category==1 else Form.MAX_REGIONS
 func _first_objective()->String:return "" if document.objectives.is_empty() else str(document.objectives[0].id)
+func _first_trigger()->String:
+ for tr in document.triggers:
+  if tr.id!=_trigger().get("id"):return str(tr.id)
+ return str(_trigger().get("id",""))
 func _snapshot()->Dictionary:return {"data":document.duplicate(true),"category":category,"selected":selected,"entry_section":entry_section,"entry_index":entry_index}
 
 func _invalidate():
@@ -446,12 +461,14 @@ func _selection_changed(index:int):
 
 func add_item():
  if not blocked_source.is_empty():return
- var rows=_rows();if rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1):return
+ var rows=_rows();if rows.size()>=row_limit() or (category==1 and (_effect_total()>=Form.MAX_EFFECTS or flow() and _executed_effect_total()>=Form.MAX_EXECUTED_EFFECTS)) or (category==2 and map_edge<1):return
  var before=_snapshot()
  if category==0:
   var k=Form.next_id(rows,"objective");rows.append({"id":k,"audience":"all","title":"New objective","description":""})
  elif category==1:
-  var k=Form.next_id(rows,"trigger");rows.append({"id":k,"name":"New trigger","when":[Form.condition("start")],"effects":[Form.effect("message")]})
+  var k=Form.next_id(rows,"trigger");var row={"id":k,"name":"New trigger","when":[Form.condition("start")],"effects":[Form.effect("message")]}
+  if flow():row.initiallyEnabled=true;row.maxFires=1;row.cooldownTicks=0
+  rows.append(row)
  else:
   var k=Form.next_id(rows,"region");rows.append({"id":k,"name":"New region","x":0,"y":0,"width":mini(8,map_edge),"height":mini(8,map_edge)})
  selected=rows.size()-1;entry_section="when" if category==1 else "";entry_index=0 if category==1 else -1;json_mode=false;_commit(before,true)
@@ -461,11 +478,20 @@ func region_referenced(key:String)->bool:
   for entry in tr.when:
    if entry.get("kind")=="civilianRegion" and entry.get("region")==key:return true
  return false
+func trigger_referenced(key:String)->bool:
+ if not flow():return false
+ for tr in document.triggers:
+  if tr.id==key:continue
+  for entry in tr.effects:
+   if entry.get("kind")=="setTriggerEnabled" and entry.get("trigger")==key:return true
+ return false
 func delete_item():
  if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
  if category==2 and region_referenced(str(rows[selected].id)):
   backend_notice="Remove or change every condition referencing this region before deleting it.";_refresh_status();return
+ if category==1 and trigger_referenced(str(rows[selected].id)):
+  backend_notice="Remove or change every activation effect referencing this trigger before deleting it.";_refresh_status();return
  var before=_snapshot();rows.remove_at(selected);selected=mini(selected,rows.size()-1);entry_section="";entry_index=-1;_commit(before,true)
 
 func move_item(delta:int):
@@ -479,13 +505,23 @@ func edit_item(field:String,value):
  if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
  var allowed=["id","title","description","audience"] if category==0 else ["id","name"]
+ if category==1 and flow():allowed.append_array(["initiallyEnabled","maxFires","cooldownTicks"])
  if not field in allowed:return
  var before=_snapshot();var row=rows[selected];var old=row.get(field)
- if category in [0,2] and field=="id" and value!=old:
+ if (category in [0,2] or category==1 and flow()) and field=="id" and value!=old:
   if not Form.valid_id(value) or rows.any(func(r):return r.id==value):
-   backend_notice=("Objective" if category==0 else "Region")+" ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
+   backend_notice=("Objective" if category==0 else "Region" if category==2 else "Trigger")+" ID must be valid and unique; existing references were not changed.";_refresh_details();_refresh_status();return
+ if category==1 and flow():
+  if field=="initiallyEnabled" and (not value is bool or not value and row.when.any(func(c):return c.kind=="start")):return
+  if field=="maxFires":
+   if not (value is int or value is float) or value!=floor(value) or value<1 or value>Form.MAX_FIRES:return
+   if value>1 and not _repeat_allowed(row):return
+   if _executed_effect_total()+(int(value)-int(row.maxFires))*row.effects.size()>Form.MAX_EXECUTED_EFFECTS:backend_notice="Potential executed effect limit reached.";_refresh_status();return
+  if field=="cooldownTicks" and (not (value is int or value is float) or value!=floor(value) or value<(Form.MIN_COOLDOWN if row.maxFires>1 else 0) or value>(Form.MAX_TICKS if row.maxFires>1 else 0)):return
+ if category==1 and flow() and field in ["maxFires","cooldownTicks"] and int(old)==int(value):return
  if typeof(old)==typeof(value) and old==value:return
  row[field]=value
+ if category==1 and flow() and field=="maxFires":row.cooldownTicks=0 if int(value)==1 else maxi(Form.MIN_COOLDOWN,int(row.cooldownTicks))
  # A valid unique rename updates all objective references as one undoable edit.
  if category==0 and field=="id" and Form.valid_id(value):
   var count=0
@@ -504,7 +540,11 @@ func edit_item(field:String,value):
   for tr in document.triggers:
    for entry in tr.when:
     if entry.get("kind")=="civilianRegion" and entry.get("region")==old:entry.region=value
- _commit(before,field=="id")
+ if category==1 and flow() and field=="id":
+  for tr in document.triggers:
+   for entry in tr.effects:
+    if entry.get("kind")=="setTriggerEnabled" and entry.get("trigger")==old:entry.trigger=value
+ _commit(before,field in ["id","maxFires","initiallyEnabled"])
 
 func edit_region_rect(rect:Rect2i):
  if not blocked_source.is_empty() or category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
@@ -545,6 +585,12 @@ func _trigger()->Dictionary:
  if not blocked_source.is_empty():return {}
  return document.triggers[selected] if category==1 and selected>=0 and selected<document.triggers.size() else {}
 
+func _repeat_allowed(tr:Dictionary)->bool:
+ return not tr.when.any(func(c):return c.kind=="start") and not tr.effects.any(func(e):return e.kind in ["grant","victory"])
+func _executed_effect_total()->int:
+ var count=0
+ for tr in document.triggers:count+=tr.effects.size()*int(tr.get("maxFires",1))
+ return count
 func _effect_total()->int:
  var count=0
  for tr in document.triggers:count+=tr.effects.size()
@@ -555,7 +601,7 @@ func _can_add_entry(section:String)->bool:
  var tr=_trigger()
  if json_mode or tr.is_empty() or not section in ["when","effects"]:return false
  var rows=tr[section]
- return rows.size()<Form.MAX_ROWS and not (section=="when" and rows.any(func(r):return r.kind=="start")) and not (section=="effects" and _effect_total()>=Form.MAX_EFFECTS)
+ return rows.size()<Form.MAX_ROWS and not (section=="when" and rows.any(func(r):return r.kind=="start")) and not (section=="effects" and (_effect_total()>=Form.MAX_EFFECTS or flow() and _executed_effect_total()+int(tr.maxFires)>Form.MAX_EXECUTED_EFFECTS))
 
 func add_entry(section:String):
  if not blocked_source.is_empty():return
@@ -647,8 +693,11 @@ func edit_entry(section:String,index:int,field:String,value):
  var entry=tr[section][index];var before=_snapshot()
  if field=="kind":
   if entry.kind==value:return
+  if flow() and section=="when" and value=="start" and (tr.maxFires>1 or not tr.initiallyEnabled):return
   if section=="when" and (value in Form.CONDITIONS or regional() and value=="civilianRegion"):tr[section][index]=Form.condition(value,_first_objective(),_first_region())
-  elif section=="effects" and value in Form.EFFECTS:tr[section][index]=Form.effect(value,_first_objective())
+  elif section=="effects" and (value in Form.EFFECTS or flow() and value=="setTriggerEnabled"):
+   if flow() and tr.maxFires>1 and value in ["grant","victory"]:return
+   tr[section][index]=Form.effect(value,_first_objective(),_first_trigger())
   else:return
   _commit(before,true)
  elif entry.has(field) and (typeof(entry[field])!=typeof(value) or entry[field]!=value):
@@ -660,6 +709,8 @@ func _refresh_all():
  if regional() and tabs.tab_count==2:tabs.add_tab("Regions")
  if not regional() and tabs.tab_count>2:tabs.remove_tab(2);category=mini(category,1)
  regional_button.visible=blocked_source.is_empty() and outer_version>=5 and not regional()
+ flow_button.visible=blocked_source.is_empty() and outer_version>=7 and not flow()
+ workbench_caption.text="TRIGGER WORKBENCH   •   Named activation · bounded repeats · ordered effects   •   Exact scenario file" if flow() else "TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file"
  tabs.visible=blocked_source.is_empty();list.visible=blocked_source.is_empty();json_button.disabled=not blocked_source.is_empty()
  tabs.current_tab=category;tabs.set_block_signals(false)
  list.clear();var rows=_rows()
@@ -674,15 +725,18 @@ func _update_list_text():
  for i in mini(rows.size(),list.item_count):
   var item=rows[i];var label=str(item.get("title","")) if category==0 else str(item.get("name",""))
   if label.is_empty():label="(Untitled)"
-  list.set_item_text(i,label+"  ["+str(item.id)+"]")
-  list.set_item_tooltip(i,label+" — ID: "+str(item.id))
+  var state=" · "+("Starts on" if item.initiallyEnabled else "Starts off")+" · ×"+str(int(item.maxFires)) if category==1 and flow() else ""
+  list.set_item_text(i,label+"  ["+str(item.id)+"]"+state)
+  list.set_item_tooltip(i,label+" — ID: "+str(item.id)+state)
   if i==selected and is_instance_valid(detail_heading) and (category!=1 or entry_section.is_empty()):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  ")+label
 
 func _refresh_buttons():
  var rows=_rows();var exists=blocked_source.is_empty() and selected>=0 and selected<rows.size()
- add_button.disabled=not blocked_source.is_empty() or rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1)
+ add_button.disabled=not blocked_source.is_empty() or rows.size()>=row_limit() or (category==1 and (_effect_total()>=Form.MAX_EFFECTS or flow() and _executed_effect_total()>=Form.MAX_EXECUTED_EFFECTS)) or (category==2 and map_edge<1)
+ add_button.tooltip_text="Potential executed effect budget is full." if flow() and category==1 and _executed_effect_total()>=Form.MAX_EXECUTED_EFFECTS else ""
  var used=exists and category==2 and region_referenced(str(rows[selected].id))
- remove_button.disabled=not exists or used;remove_button.tooltip_text="Remove dependent conditions first" if used else ""
+ var activation_used=exists and category==1 and trigger_referenced(str(rows[selected].id))
+ remove_button.disabled=not exists or used or activation_used;remove_button.tooltip_text="Remove dependent activation effects first" if activation_used else "Remove dependent conditions first" if used else ""
  up_button.disabled=category==2 or not exists or selected==0;down_button.disabled=category==2 or not exists or selected==rows.size()-1
  undo_button.disabled=not blocked_source.is_empty() or undo_stack.is_empty();redo_button.disabled=not blocked_source.is_empty() or redo_stack.is_empty()
  var e=_selected_entry();var tr=_trigger()
@@ -692,7 +746,7 @@ func _refresh_buttons():
  entry_delete_button.disabled=e.is_empty();entry_up_button.disabled=e.is_empty() or entry_index==0;entry_down_button.disabled=e.is_empty() or entry_index>=tr.get(entry_section,[]).size()-1
 
 func _refresh_status():
- local_errors=Form.validate(document if blocked_source.is_empty() else blocked_source,seat_count,outer_version>=5,map_edge)
+ local_errors=Form.validate(document if blocked_source.is_empty() else blocked_source,seat_count,outer_version>=5,map_edge,outer_version>=7)
  if not blocked_source.is_empty():local_errors.append("Existing document cannot safely populate forms; close without applying.")
  var lines=[]
  if local_errors.is_empty():lines.append("STRUCTURE VALID  •  "+("Engine validated current draft." if not validated_hash.is_empty() else "Canonical engine validation required before use."))
@@ -725,7 +779,7 @@ func _refresh_json_controls():
  json_send.disabled=not blocked_source.is_empty() or not validator_available or pending_request>0
  json_edit.editable=blocked_source.is_empty()
  if not blocked_source.is_empty():json_notice.text="Read-only original JSON. Close without applying, then undo or restore valid scenario settings.";return
- json_notice.text=("Scratch has unsent edits. " if _json_dirty else "")+("Edit JSON in this scratchpad; forms change only after trusted V2 engine validation." if validator_available else "Editable JSON scratchpad only. V2 canonical import adapter is not connected; forms remain unchanged.")
+ json_notice.text=("Scratch has unsent edits. " if _json_dirty else "")+(("Edit JSON in this scratchpad; forms change only after trusted canonical engine validation." if validator_available else "Editable JSON scratchpad only. Canonical import adapter is not connected; forms remain unchanged.") if flow() else ("Edit JSON in this scratchpad; forms change only after trusted V2 engine validation." if validator_available else "Editable JSON scratchpad only. V2 canonical import adapter is not connected; forms remain unchanged."))
 
 func _clear_detail():
  region_fields={}
@@ -788,12 +842,16 @@ func _objectives_choice(grid:GridContainer,value,callback:Callable,key:String):
  var values=[""];var labels=["Choose an objective"]
  for obj in document.objectives:values.append(obj.id);labels.append(Form.objective_label(document,obj.id))
  _choice(grid,"Objective",values,labels,value,callback,key)
+func _triggers_choice(grid:GridContainer,value,callback:Callable,key:String):
+ var values=[""];var labels=["Choose a named trigger"]
+ for tr in document.triggers:values.append(tr.id);labels.append(Form.trigger_label(document,tr.id))
+ _choice(grid,"Named trigger",values,labels,value,callback,key)
 
 func _refresh_details():
  _clear_detail()
  if selected<0 or selected>=_rows().size():
   _label(detail,"No "+("objective" if category==0 else "trigger" if category==1 else "named region")+" selected",GOLD,22)
-  _label(detail,"Add a named rectangle and reference it in a civilian dwell condition. Validate the current map first if no dimensions are available." if category==2 else "Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
+  _label(detail,"Add a named rectangle and reference it in a civilian dwell condition. Validate the current map first if no dimensions are available." if category==2 else "Create a named objective or a bounded event-flow trigger." if flow() else "Create a named objective to track progress, or a one-shot trigger to define when something happens.",DIM,14);return
  if category==0:
   var o=document.objectives[selected];detail_heading=_label(detail,"Objective  /  "+str(o.title),GOLD,22)
   _label(detail,"Objectives are visible to the chosen audience. A trigger effect marks them complete; naming one alone does not create a win condition.",DIM,13)
@@ -802,7 +860,7 @@ func _refresh_details():
   return
  if category==2:
   var row=document.regions[selected];detail_heading=_label(detail,"Region  /  "+str(row.name),GOLD,22)
-  _label(detail,"A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
+  _label(detail,"A named rectangular tile area used by civilian-arrival conditions. Disabled or cooling triggers reset their dwell." if flow() else "A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
   var outside=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
   if outside:_label(detail,"Original rectangle: (%d, %d), %d × %d tiles. Outside verified %d × %d map. Draw a replacement rectangle on the map above; fields stay unchanged until then."%[int(row.x),int(row.y),int(row.width),int(row.height),map_edge,map_edge],RED,13)
   var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"RegionId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"RegionName")
@@ -821,8 +879,15 @@ func _refresh_details():
  var tr=_trigger();var selected_row=_selected_entry()
  if selected_row.is_empty():
   detail_heading=_label(detail,"Trigger  /  "+str(tr.name),GOLD,19)
-  _label(detail,"ONE SHOT  •  Every condition must be true. All ready triggers are evaluated before effects; dependent objectives wait until the next game tick.",DIM,12)
+  _label(detail,"BOUNDED EVENT FLOW  •  All ready triggers evaluate before effects. Activation changes apply next tick; enabling never resets a fire count." if flow() else "ONE SHOT  •  Every condition must be true. All ready triggers are evaluated before effects; dependent objectives wait until the next game tick.",DIM,12)
   var g=_grid(detail);_line(g,"Stable ID",tr.id,32,func(v):edit_item("id",v),"TriggerId");_line(g,"Name",tr.name,80,func(v):edit_item("name",v),"TriggerName")
+  if flow():
+   var starts=tr.when.any(func(c):return c.kind=="start")
+   var initial=_choice(g,"Starting state",[true,false],["Enabled","Disabled"],tr.initiallyEnabled,func(v):edit_item("initiallyEnabled",v),"TriggerInitiallyEnabled");initial.disabled=starts;initial.tooltip_text="Match starts must be initially enabled." if starts else "Named activation can change eligibility from the next tick."
+   var repeat_ok=_repeat_allowed(tr)
+   var fires=_number(g,"Maximum fires",tr.maxFires,1,Form.MAX_FIRES if repeat_ok else 1,func(v):edit_item("maxFires",v),"TriggerMaxFires");fires.editable=repeat_ok;fires.tooltip_text="Starts and grant/victory effects are one-shot." if not repeat_ok else "Finite number of executions. Re-enabling never resets this cap."
+   if tr.maxFires>1:_number(g,"Cooldown ticks (10/sec)",tr.cooldownTicks,Form.MIN_COOLDOWN,Form.MAX_TICKS,func(v):edit_item("cooldownTicks",v),"TriggerCooldown")
+   _label(detail,"Conditions must be true again after cooldown. Disabled/cooling civilian dwell resets. %d / %d potential document effects."%[_executed_effect_total(),Form.MAX_EXECUTED_EFFECTS],DIM,12)
   _label(detail,"%d / 4 conditions · %d / 4 ordered effects. Select a row on the left to edit its properties."%[tr.when.size(),tr.effects.size()],DIM,12)
  else:
   detail_heading=_label(detail,("Condition %d" if entry_section=="when" else "Effect %d")%(entry_index+1)+"  /  "+str(tr.name),GOLD,19)
@@ -833,6 +898,15 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
  var content=_v(card,5);var head=_h(content,4)
  var kinds=(Form.CONDITIONS.duplicate() if section=="when" else Form.EFFECTS.duplicate());var labels=(Form.CONDITION_LABELS.duplicate() if section=="when" else Form.EFFECT_LABELS.duplicate())
  if section=="when" and regional():kinds.append("civilianRegion");labels.append("Civilian arrival / dwell in region")
+ if flow():
+  var tr=_trigger()
+  if section=="when" and (tr.maxFires>1 or not tr.initiallyEnabled):
+   var at=kinds.find("start");if at>=0:kinds.remove_at(at);labels.remove_at(at)
+  if section=="effects":
+   kinds.append("setTriggerEnabled");labels.append("Enable / disable named trigger")
+   if tr.maxFires>1:
+    for forbidden in ["grant","victory"]:
+     var at=kinds.find(forbidden);if at>=0:kinds.remove_at(at);labels.remove_at(at)
  var pick=OptionButton.new();pick.name="EntryKind";pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  for i in kinds.size():pick.add_item(labels[i]);pick.set_item_metadata(i,kinds[i])
  pick.select(kinds.find(entry.kind));head.add_child(pick)
@@ -858,7 +932,7 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    _choice(grid,"Civilian unit",Form.REGION_UNITS,Form.REGION_UNIT_LABELS,entry.unit,func(v):edit_entry(section,index,"unit",v),"RegionUnit")
    _number(grid,"At least",entry.atLeast,1,Form.MAX_REGION_UNITS,func(v):edit_entry(section,index,"atLeast",v),"RegionThreshold")
    _number(grid,"Continuous ticks (10/sec)",entry.holdTicks,1,Form.MAX_TICKS,func(v):edit_entry(section,index,"holdTicks",v),"RegionDwellTicks")
-   _label(content,"Count includes only eligible own live civilian objects. Dwell resets whenever the count or other trigger conditions fail.",DIM,12)
+   _label(content,"Count includes only eligible own live civilian objects. Dwell resets when disabled, cooling, or any condition fails." if flow() else "Count includes only eligible own live civilian objects. Dwell resets whenever the count or other trigger conditions fail.",DIM,12)
   "objectiveComplete","complete":_objectives_choice(grid,entry.objective,func(v):edit_entry(section,index,"objective",v),"ObjectiveReference")
   "message":
    _audience(grid,"Audience",entry.audience,func(v):edit_entry(section,index,"audience",v),"MessageAudience",true)
@@ -868,6 +942,10 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
    _choice(grid,"Resource",Form.RESOURCES,Form.RESOURCES.map(func(v):return v.capitalize()),entry.resource,func(v):edit_entry(section,index,"resource",v),"GrantResource")
    _number(grid,"Amount (gift)",entry.amount,1,Form.MAX_GRANT,func(v):edit_entry(section,index,"amount",v),"GrantAmount")
   "victory":_audience(grid,"Winning player",entry.seat,func(v):edit_entry(section,index,"seat",v),"VictorySeat")
+  "setTriggerEnabled":
+   _triggers_choice(grid,entry.trigger,func(v):edit_entry(section,index,"trigger",v),"TriggerReference")
+   _choice(grid,"Next-tick state",[true,false],["Enable","Disable"],entry.enabled,func(v):edit_entry(section,index,"enabled",v),"TriggerActivationState")
+   _label(content,"All ready triggers are chosen before effects. Last ordered activation wins; exhausted triggers cannot restart.",DIM,12)
 
 func _refresh_summaries():
  var tr=_trigger()
