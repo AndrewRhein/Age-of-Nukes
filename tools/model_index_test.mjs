@@ -23,10 +23,10 @@ assert.deepEqual(saved.unmatched,[])
 
 // Check the committed building bake in both directions. Godot exports
 // unreferenced sheets too. Custom packs have their own manifests.
-function buildingTextures(model,found=new Set()){
+function textures(model,prefix,found=new Set()){
  if(model&&typeof model==='object'){
-  if(model.texture?.startsWith('b:'))found.add(model.texture.slice(2))
-  for(const child of Object.values(model))buildingTextures(child,found)
+  if(model.texture?.startsWith(prefix))found.add(model.texture.slice(prefix.length))
+  for(const child of Object.values(model))textures(child,prefix,found)
  }
  return found
 }
@@ -37,10 +37,10 @@ for(const {key,catalog} of [atlas,...nations]){
  const suffix=key?'-'+key:''
  const sprites=JSON.parse(fs.readFileSync('data/building-sprites'+suffix+'.json','utf8'))
  const expected=new Set(Object.values(sprites).map(s=>s.texture))
- assert.deepEqual(buildingTextures(catalog),expected,'Catalog and building sheets disagree for '+(key||'shared'))
+ assert.deepEqual(textures(catalog,'b:'),expected,'Catalog and building sheets disagree for '+(key||'shared'))
  for(const {game,texture} of Object.values(sprites)){
   assert(game==='oilfield'||atlas.types[game]?.b,'Retired building sheet: '+texture)
-  assert(buildingTextures(catalog[game]).has(texture),
+  assert(textures(catalog[game],'b:').has(texture),
    'Unused building sheet: '+texture)
   const file=texture+'.png'
   assert(!sheets.has(file),'Duplicate building sheet: '+file)
@@ -52,6 +52,14 @@ for(const path of fs.readdirSync('art/buildings',{recursive:true})){
  const file=path.replaceAll('\\','/')
  if(!file.startsWith('civ-')&&/\.png(\.import)?$/.test(file))
   assert(sheets.has(file.replace(/\.import$/,'')),'Orphaned building art: '+file)
+}
+
+// The infantry PNGs are generated locally. Check any import metadata
+// that ships in the repository, including job, hero and wildlife variants.
+const infantry=textures([atlas,...nations].map(a=>a.catalog),'infantry_')
+for(const file of fs.readdirSync('art')){
+ const match=/^infantry_(.+)\.png\.import$/.exec(file)
+ if(match&&!file.includes('_civ-'))assert(infantry.has(match[1]),'Orphaned infantry import: '+file)
 }
 
 const ids=new Set(),paths=new Set(),covered=new Set()
