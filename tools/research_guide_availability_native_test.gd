@@ -134,7 +134,7 @@ func inspect_precision(guide,res,label,expect_live,expect_locked):
  print("Actual native ",res," ",label,": ",context.replace("\n"," / ")," ; ",req.replace("\n"," / ")," ; quote ",guide.detail_fields.cost.text)
 func hover_card(guide,k):
  guide.release_pin();search_for(guide,guide.title(k));await settle()
- guide.scroll.scroll_horizontal=0;guide.scroll_vertical=0;await settle()
+ guide.scroll.scroll_horizontal=0;guide.scroll.scroll_vertical=0;await settle()
  var cols=guide.groups.filter(func(c):return c.cells.has(k))
  check(not cols.is_empty(),"Actual card missing "+k)
  if cols.is_empty():return
