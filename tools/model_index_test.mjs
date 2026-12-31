@@ -21,6 +21,47 @@ assert.equal(saved.used+saved.unused,saved.total)
 assert.equal(saved.used,saved.models.filter(m=>m.used).length)
 assert.deepEqual(saved.unmatched,[])
 
+// Check the committed building bake in both directions. Godot exports
+// unreferenced sheets too. Custom packs have their own manifests.
+function textures(model,prefix,found=new Set()){
+ if(model&&typeof model==='object'){
+  if(model.texture?.startsWith(prefix))found.add(model.texture.slice(prefix.length))
+  for(const child of Object.values(model))textures(child,prefix,found)
+ }
+ return found
+}
+const sheets=new Set()
+for(const {key,catalog} of [atlas,...nations]){
+ for(const [role,model] of Object.entries(catalog))assert(model.kit,(key||'shared')+' has an unsupported model for '+role)
+ if(!catalog.hq)continue
+ const suffix=key?'-'+key:''
+ const sprites=JSON.parse(fs.readFileSync('data/building-sprites'+suffix+'.json','utf8'))
+ const expected=new Set(Object.values(sprites).map(s=>s.texture))
+ assert.deepEqual(textures(catalog,'b:'),expected,'Catalog and building sheets disagree for '+(key||'shared'))
+ for(const {game,texture} of Object.values(sprites)){
+  assert(game==='oilfield'||atlas.types[game]?.b,'Retired building sheet: '+texture)
+  assert(textures(catalog[game],'b:').has(texture),
+   'Unused building sheet: '+texture)
+  const file=texture+'.png'
+  assert(!sheets.has(file),'Duplicate building sheet: '+file)
+  sheets.add(file)
+  for(const path of [file,file+'.import'])assert(fs.existsSync('art/buildings/'+path),'Missing '+path)
+ }
+}
+for(const path of fs.readdirSync('art/buildings',{recursive:true})){
+ const file=path.replaceAll('\\','/')
+ if(!file.startsWith('civ-')&&/\.png(\.import)?$/.test(file))
+  assert(sheets.has(file.replace(/\.import$/,'')),'Orphaned building art: '+file)
+}
+
+// The infantry PNGs are generated locally. Check any import metadata
+// that ships in the repository, including job, hero and wildlife variants.
+const infantry=textures([atlas,...nations].map(a=>a.catalog),'infantry_')
+for(const file of fs.readdirSync('art')){
+ const match=/^infantry_(.+)\.png\.import$/.exec(file)
+ if(match&&!file.includes('_civ-'))assert(infantry.has(match[1]),'Orphaned infantry import: '+file)
+}
+
 const ids=new Set(),paths=new Set(),covered=new Set()
 const prefixes={G:'vehicle-models/ground-vehicles/',V:'vehicle-models/vehicles/',
  B:'vehicle-models/buildings-us/vehicles/',S:'vehicle-models/building-standard/buildings/',
@@ -50,14 +91,10 @@ for(const model of saved.models){
  }
 }
 
-// A gameplay role can be absent only when it deliberately uses the legacy
-// sprite families. Every catalog-backed 3D role must resolve to a model.
-const missing=Object.values(atlas.types).filter(d=>!d.tech&&!covered.has(d.k))
-const spriteOnlyRoles=new Set(['fishing','boat','landing','corvette','cruiser','tender'])
-for(const role of missing){
- assert(spriteOnlyRoles.has(role.k),role.k+' is missing from the model inventory')
- assert(!atlas.catalog[role.k],role.k+' has a catalog model but no inventory usage')
- assert(!atlas.catalog[role.art],role.k+' borrows a catalog model but is missing from its usage')
+for(const d of Object.values(atlas.types)){
+ if(d.tech)continue
+ assert(covered.has(d.k),d.k+' is missing from the model inventory')
+ assert(atlas.catalog[d.k]||atlas.catalog[d.look],d.k+' has no playable model')
 }
 
 assert.equal(saved.models.filter(m=>m.id.startsWith('G-')).length,
@@ -79,4 +116,4 @@ for(const n of nations){
 }
 for(const n of nations)assert.equal(saved.models.filter(m=>m.file.startsWith('vehicle-models/'+n.key+'/')).length,
  fs.readdirSync('vehicle-models/'+n.key+'/vehicles').filter(f=>/^\d+-.*\.js$/.test(f)).length)
-console.log('Pass: stable model IDs, complete source inventory, refreshed usage and explicit sprite fallbacks')
+console.log('Pass: stable model IDs, playable roles and',sheets.size,'building sheets')

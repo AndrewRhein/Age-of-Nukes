@@ -8,7 +8,7 @@ class Art:
  var textures={}
  var mapn=448
  func _init():
-  for k in ["armor","defense","fighters","flags","fleet","icons","people","planes","poses-aviation","poses-layers","ships","tanks","town","warships"]:
+  for k in ["armor","defense","fighters","flags","fleet","icons","people","planes","poses-aviation","ships","tanks","town","warships"]:
    textures[k]=load("res://art/"+k+".webp")
  func model_for(_k,_civ,_seat=-1):return null
 

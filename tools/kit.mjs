@@ -152,7 +152,7 @@ function load(folder,id,aim=false){
 // Entries without a turntable use hull heading.
 const vehicles={
  lightTank:[2,.26,'T','GN','muzzle'],tank:[1,.315,'T','GN','muzzle'],
- heavyTank:[4,.314,'T','GN','muzzle'],bradley:[5,.285,'T','GN','muzzle'],
+ heavyTank:[4,.314,'T','GN','muzzle'],
  lav:[8,.24,'T','GN','muzzle'],apc:[6,.26,'T','GN','muzzle'],
  destroyer:[10,.30,'T','GN','muzzle'],arty:[11,.30,'T','GN','muzzle'],
  mlrs:[13,.286,'T','B','muzzle'],aa:[15,.23,'T','P','muzzle'],
@@ -1101,8 +1101,6 @@ function siteStates(k,slot){
  const turns=e.variants.length>1?e.variants.map((_,row)=>{const {work,ruin,ruin2}=spriteTile(e,row);return {work,ruin,ruin2,face:spriteFrame(e,e.variants[row],'build')}}):undefined
  return {slot,portrait,portraitSpan:v.span,portraitAnchor:v.anchor,work,ruin,ruin2,...(turns?{turns}:{})}
 }
-// Taken out of the game on Dec 27; their art stays in the repository.
-const REMOVED=new Set(['dock','power','lookout','outpost','wall','research','droneBase'])
 // Reuse the standing building's geometry, origin and quarter turn from
 // building-standard/bake/bake.cjs. No viewer terrain or runtime geometry.
 function buildingCast(name,e,variant,tile,footprint,center,fit){
@@ -1221,8 +1219,6 @@ function standardSites(types,catalog,encode){
   if(['atGun','flak','silo','airport'].includes(k))continue
   // Ground art under every oil reserve: no portrait, no states, drawn by visuals.gd.
   if(k==='oilfield'){catalog.oilfield={kit:true,flat:true,name:e.name,source:standard+'/oilfield',...spriteTile(e,0),footprint:e.footprint};continue}
-  // Buildings taken out of the game keep their sprite sheets but are not baked.
-  if(!types[k]&&REMOVED.has(k))continue
   if(!types[k])throw Error('Unknown building '+k)
   const variants=e.variants.map((_,row)=>spriteTile(e,row))
   // Open gates share the closed gate's site and wrecks on the same axis.

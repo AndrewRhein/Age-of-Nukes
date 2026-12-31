@@ -327,6 +327,9 @@ func model_art(k,civ):
  civ=1
  var key=k+str(civ)
  if icon_cache.has(key):return icon_cache[key]
+ if k=="apache":
+  icon_cache[key]=[tex["poses-aviation"],Rect2(0,6*120,160,120)]
+  return icon_cache[key]
  var d=db.types.get(k,{})
  var a=[]
  if d.get("b",false):
@@ -336,7 +339,7 @@ func model_art(k,civ):
  elif k in MARK:
   a=["icons",MARK[k],5,5]
  else:
-  a={"tank":["tanks",civ*5+1,5,4],"aa":["defense",civ*5+1,5,4],"arty":["armor",11,5,3],"ship":["warships",civ*5+1,5,4],"jet":["fighters",maxi(0,civ-1)*5+1,5,3],"boat":["ships",1,5,3],"cruiser":["fleet",1,5,3],"bomber":["planes",11,5,3],"humvee":["armor",6,5,3],"bradley":["armor",1,5,3],"apache":["poses-layers",0,16,40]}.get(k,["icons",24,5,5])
+  a={"tank":["tanks",civ*5+1,5,4],"aa":["defense",civ*5+1,5,4],"arty":["armor",11,5,3],"ship":["warships",civ*5+1,5,4],"jet":["fighters",maxi(0,civ-1)*5+1,5,3],"boat":["ships",1,5,3],"cruiser":["fleet",1,5,3],"bomber":["planes",11,5,3],"humvee":["armor",6,5,3],"bradley":["armor",1,5,3]}.get(k,["icons",24,5,5])
   if k=="jet" and civ==1:a=["planes",1,5,3]
  var texture=tex[a[0]]
  var dims=texture.get_size()/Vector2(a[2],a[3])
@@ -344,9 +347,6 @@ func model_art(k,civ):
  if k in ["worker","medic","rifle","rocket"]:
   region.position+=Vector2(52,14)
   region.size=Vector2(162,162)
- elif k=="apache":
-  texture=tex["poses-aviation"]
-  region=Rect2(0,6*120,160,120)
  elif not d.get("b",false) and a[0]!="icons":
   region=region.grow(-dims.x*.058)
  icon_cache[key]=[texture,region]

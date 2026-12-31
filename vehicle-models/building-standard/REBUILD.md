@@ -1,23 +1,12 @@
-# Rebuild every building to the standard
+# Building bake and model references
 
-The job, from the owner on Dec 23, 2026: "go through every building we currently use and re-build them in this method. Every building should have 3x stages of being built for the building animation, and 2x stages of being destroyed."
+[Visual standard](README.md) · [Current roles](../../ROSTER.md) · [Model assignments](../../docs/models.md)
 
-Read [README.md](README.md) first. It holds the look and the rules. This file holds the work order, the checklist and what the game needs.
+The tables below record the original rebuild and its earlier B-series references. Use `engine/roster.mjs` and the committed `data/building-sprites*.json` manifests to check current roles and sheets. The old work order is complete. An entry here does not mean that a model is used in a match.
 
-**Scope:** 48 building types. 43 of them stand up and get six pictures each: 3 construction, 1 finished, 2 destroyed. Four of those types have 32 city styles between them. The other 5 are ground surfaces.
+Edit shared models in `buildings/` and national variants in their own folders. Preserve gallery IDs and source models. Start with the job of the building, then compare against the shared US and Iran examples at the same scale.
 
-## Work order
-
-1. **Pilot.** Finish `lumber` and `mill`, then build `port` from nothing. The naval yard proves that a completely different structure still fits. Show the owner all six states of all three side by side. **Stop until he approves.**
-2. **Get the pilot into the game** (next section) and show him a match with all three. **Stop until he approves.**
-3. **Everything else,** one table at a time, in the order below. After each table, show one picture of the whole group from the game camera, at the same scale, next to the two examples. Fix what he says, then go on. Tick the boxes here as part of the same commit.
-4. When he corrects something that applies to every building, add it to README.md so it is never repeated.
-
-One building at a time, designed for its own job. Do not write a script that stamps out variations of one shape. If you use helpers or subagents, give each one README.md and its own building, and check every result yourself against the examples.
-
-Write each building to `buildings/<id>.js` (city styles: `buildings/<style>.js`). Leave the old models in `../buildings-us` alone. They keep their library IDs.
-
-## Checklist
+## Original rebuild record
 
 ### Pilot (3)
 
@@ -142,7 +131,7 @@ These stay 32 separate designs. A match picks one per lot. Period styles such as
 
 Work on a branch and open a pull request. Merging to `main` builds and publishes a new PC version.
 
-How it works now (December 2026):
+The bake uses these files.
 
 | Part | Where | Now |
 |---|---|---|
@@ -165,24 +154,11 @@ xvfb-run -a -s "-screen 0 1280x1024x24" node vehicle-models/building-standard/ba
 node tools/bake.mjs
 ```
 
-Leave out `only=` to rebake everything (about two minutes).
+Leave out `only=` for a full set. Add `nation=iran` to bake the Iranian set. Use the sheet key, for example `only=depot` for the market.
 
-Known traps:
+## Checks before review
 
-- **Team color.** `sprite.gdshader` recolors every pixel that is clearly blue. Solar panels, blue drums, blue signs and dark glass in this kit would turn team color too. Bake a separate team mask, or shift those blues.
-- **Atlas space.** 43 types and 32 styles with six pictures each do not fit in the shared 256-slot sheet. Give buildings their own sheets.
-- **Fire and damage.** `fireSeats()` finds smoke positions from the depth buffer of the finished picture. Whatever replaces the raster still has to supply `frame.fire`, `span` and `anchor`.
-- **Portraits.** The command panel uses the finished picture as the portrait.
-- **Light direction.** Units and the old buildings are lit differently. Until every building is replaced, old and new will look mixed in a match. Tell the owner before merging a partial set.
-- **Model list.** `tools/model_index.mjs` scans fixed folders. Add this one so the new models get IDs.
-
-Special cases:
-
-- `atGun` and `flak` have a turning turret and barrel, so they are live meshes with pivots and a muzzle point, not flat pictures. Keep the parts named `turret` and `barrel`.
-- `airport` is a live mesh that aircraft taxi through. Keep the opening and the empty groups `hangar_park`, `hangar_mouth` and `runway_end`.
-- `silo` has moving `east` and `west` doors and a `missile`.
-- Walls and gates need pieces for each direction, and gates an open and a closed version. Both faces look the same.
-
-Do not change gameplay: IDs, costs, health and collision stay as they are in `engine/roster.mjs`. Lot sizes changed once on the owner's word (Dec 23): military production buildings are at least the tank factory's 4 × 4 (barracks, armory, repair depot, helipad and drone facility went from 3 to 4), the market went from 3 to 4 and the warehouse from 2 to 3. The bake fits each model to its lot, so a size change only needs a rebake.
-
-Before you open the pull request, run the bake and the checks listed under "Checks" in the main [README](../../README.md), above all `tools/building_test.mjs` and `tools/kit_test.gd`. Those two describe the old single wreck and sliced stages, so update them on purpose and say so.
+- Keep `turret` and `barrel` on the rotating guns, the airfield’s taxi sockets and the silo’s doors and missile. Preserve the separate directional variants for roads, bridges, reinforced walls and gates.
+- Verify construction, wrecks, team tint, smoke anchors and portraits in the game. Check contact with the ground and shadow direction at normal zoom.
+- Run `node tools/model_index_test.mjs`, `node tools/building_test.mjs` and, after import, `godot --headless --script tools/kit_test.gd`. The inventory check rejects unused sheets, missing images and orphaned import files.
+- If a role is retired, check national and shared catalogs, saves and galleries before removing generated sheets, their `.import` files and their manifest entries together. A hidden build button alone is insufficient.

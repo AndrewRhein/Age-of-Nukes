@@ -2,7 +2,7 @@
 
 The owner wants French versions of all buildings with the same feel and method as the US ones, "similar enough that they're recognizable that they're just the equivalent of the same building".
 
-`$S` = `/home/claude/age-of-nukes/vehicle-models/building-standard`. The look and its rules are in `$S/README.md`. Read it first. Everything there still holds: small lapped panels, no large flat faces, thin team bands with `m.team`, buildings and not scenes, six states. No parking lots, tents, people or cars. The building fills its lot.
+From the repository root, set `S="$PWD/vehicle-models/building-standard"`. The look and its rules are in `$S/README.md`. Read it first. Everything there still holds: small lapped panels, no large flat faces, thin team bands with `m.team`, buildings and not scenes, six states. No parking lots, tents, people or cars. The building fills its lot.
 
 ## Method
 1. Start from the current building, `$S/buildings/<id>.js`. That file is what the game draws. Look at `$S/russia/<id>.js` too: it shows how the same building was re-dressed for a nation, and its structure is a good shortcut. The result must not look Russian.
@@ -23,9 +23,9 @@ Vary these by building. Two neighbours in a base should not look like the same b
 
 ## Check
 ```
-$S/../russia/building.sh $S/france/<id>.js --out <your own temp dir>
+"$S/../russia/building.sh" "$S/france/mill.js" --out "$(mktemp -d)"
 ```
-About 4 seconds. It writes `_game _close _left _back` and the five other states, and prints floating parts, footprint, height and warnings. Render the US original the same way and put both in one sheet: `python3 $S/../russia/sheet.py out.png 2 700 a.png b.png`. Look at the pictures with the Read tool, several to a sheet to save time.
+About 4 seconds. It writes `_game _close _left _back` and the five other states, and prints floating parts, footprint, height and warnings. Render the US original the same way and put both in one sheet: `python3 $S/../russia/sheet.py out.png 2 700 a.png b.png`. Look at the pictures at game zoom, several to a sheet to save time.
 
 Done means:
 - `floating` `[]`, `errors` `[]`, `minY` 0, no stage `MISSING` or with a `warning`, widest side within 5% of the original
@@ -33,9 +33,3 @@ Done means:
 - `_build2` and `_destroyed1` are still recognizable
 - no large flat face in `_close`, nothing rusty or patched, team colour only as thin bands
 - two full look-and-fix rounds (stop after three)
-
-## Working rules
-- The machine has 4 cores shared by several builders: run one render at a time.
-- Install nothing. Do not commit, push or touch git. Use your own temp folder, `/home/user/work/<your id>/`. Edit only your own building files.
-- Do not call any `mcp__hearthbot__` tool. If something needs the owner's decision, say so in your report.
-- Finish with 4 lines at most per building: file, footprint, what was kept, what is French, anything unsure.

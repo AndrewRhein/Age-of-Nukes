@@ -4,12 +4,7 @@
 
 BRIEF.md was written for vehicles. Here you build ONE building for the RTS's economy roster, in a modern-day United States style.
 
-## Paths in this environment
-- Kit folder: `/home/user/bkit` (BRIEF.md's `/home/claude/russia` means this folder).
-- Viewer + helper kit: `/home/user/bkit/index.html` (read its KIT and makeHelpers sections; do not edit it). The file format is the same: `registerVehicle({id, name, nation:'United States', role, build(K){...}})`.
-- Style reference: `/home/user/bkit/reference-bradley.html` (for finish, detail density and how team-colour markings read; it is a vehicle, so take the finish, not the shapes).
-- Your output: `/home/user/bkit/vehicles/<file>.js`. Never open, list or copy any other file in `/home/user/bkit/vehicles/` or in `/home/user/kit/`: each building is made from scratch.
-- Render + check: `KITDIR=/home/user/bkit node /home/user/tools/render.js <id> /home/user/bkit/renders/<id>` (this replaces `python3 render.py <id>`; it uses the same kit code and the exact same floating-part check from index.html). It writes 5 PNGs `/home/user/bkit/renders/<id>_{hero,front,rear,top,low}.png` and prints `{parts, floating, size, minY, errors}`. Look at every PNG with the Read tool. Big buildings look small in those views, so also make close-ups with your own copy of the renderer in your own /tmp folder.
+For the current kit and bake workflow see [the building standard](../building-standard/README.md). This document describes gallery artwork.
 
 ## Style (from the owner)
 - Modern-day US: what you would see in an American town or county today. Real materials and colours: brick, vinyl or fibre-cement siding, tilt-up concrete, corrugated and standing-seam metal, asphalt shingles, membrane roofs with rooftop HVAC units, glass curtain walls, chain-link fences, asphalt parking with painted lines, concrete kerbs and sidewalks, utility poles, US-style signage blanks (no real brand names or logos).

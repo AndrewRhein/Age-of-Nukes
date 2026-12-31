@@ -1,16 +1,10 @@
-# Russian civilization: references and plan
+# Russian civilization artwork references
 
-Traced on Dec 24, 2026 from what the game loads today: `data/atlas.json` (`catalog[*].source`), `tools/kit.mjs` (`vehicles`, `planes`, `guns`, `soldiers`, `navy`, `submarines`, `freight`, `workerSprite`, `standardSites`, `facilities`) and `building-standard/bake/bake.cjs`.
-
-Only these files are references. `buildings-us/` is superseded by `building-standard/buildings/`; the game does not draw it, apart from the Minuteman (`125`) inside the silo.
-
-**Current standard for units:** the realistic generation (graded paint, true proportions, weathering). That is `ground-vehicles/01` to `17` and `21` to `23`, `navies/`, `projectiles/`, `civilians/`. Files `ground-vehicles/18` to `20` and `24` to `36`, and the aircraft in `vehicles/21` to `70`, are the older blocky generation. A Russian model from that generation is a source of facts, not a finished model.
-
-**Status, Dec 24, 2026:** every row below is built and in the game. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs russia` bakes it.
+This table records the original December 2026 design choices. Use [nation.mjs](nation.mjs) for current assignments and [the baked catalog](../../data/atlas-russia.json) for runtime art. The work column describes how the set was made. See [TODO](../../TODO.md) for open work.
 
 ## Units
 
-| Role | Drawn today | Russian version | Work |
+| Role | Original reference | Russian version | Work |
 |---|---|---|---|
 | `tank` | ground-vehicles/01-t90m | T-90M | reuse |
 | `lightTank` | ground-vehicles/02-t72b3m | T-72B3M | reuse |

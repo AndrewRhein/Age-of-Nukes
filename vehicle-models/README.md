@@ -10,12 +10,12 @@
 - Models in `ground-vehicles/`, `navies/`, `projectiles/` and `civilians/` keep the look of those viewers in the game: `tools/kit.mjs` bakes their graded paint, textures and height maps, and `real.gdshaderinc` repeats the weathering, shadows and sunlight. Pictures for the in-game library are in `data/library/`.
 - `index.html`: the viewer and helper kit. `BRIEF.md`, `BRIEF_NAVAL.md`, `BRIEF_SOLDIER.md` and `AIRCRAFT.md`: the build rules.
 
-- `russia/`, `france/`, `israel/`, `iran/`: the units of one nation, its role table (`nation.mjs`), plan and builder brief. The buildings are in `building-standard/<nation>/`.
-- `building-standard/`: **the approved look for all buildings**, with rules, shared kit, two finished examples and the rebuild checklist. Start there for any building work. Its models are references and are not in the game yet.
+- `russia/`, `france/`, `israel/`, `iran/`, `china/`, `japan/`: the units of one nation, its role table (`nation.mjs`), and supporting art. National building sets, where present, live in `building-standard/<nation>/`.
+- [Building standard](building-standard/README.md) covers the active shared US and national buildings. Compare US and Iranian art at game zoom. The [model guide](../docs/models.md) explains assignments and how to check active uses. Older plans describe original design references.
 
 ## World leaders
 
-The **All Models → World leader** filter shows the still portraits for V-196 through V-225. Each source in `vehicles/` calls `worldLeader` with a profile. The figures use the Marine's dimensions, share tailoring with `presidents.js` and freeze the final pose into meshes. These are gallery pieces with no simulation role.
+The **All Models → World leader** filter shows the still portraits for V-196 through V-225. Each source in `vehicles/` calls `worldLeader` with a profile. The figures use the Marine's dimensions, share tailoring with `presidents.js` and freeze the final pose into meshes. See [the art notes](../docs/art/README.md) for how portrait identities share field figures.
 
 Open `index.html` and choose a leader by name to inspect the geometry. For the standalone renderer, set `KITDIR` to this folder and run `node tools/render.js leader-winston-churchill`. Store the corresponding square WebP preview in `data/library/<ID>.pic` at the repository root.
 

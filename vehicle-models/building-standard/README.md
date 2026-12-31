@@ -130,8 +130,8 @@ Done means:
 - [ ] team color only as thin bands
 - [ ] compared side by side with `reference/`
 
-## Status
+## In the game
 
-- These models are references. The game does not use them yet. `tools/kit.mjs` bakes one flat color per mesh, while this kit stores its shades per piece and draws grain in the material. The baker needs support for both first. [REBUILD.md](REBUILD.md) has the plan.
-- The lumber mill and tank factory do not have their five stages yet.
-- `building-kit.js` keeps its original weathered materials behind `modern: 0`. Do not use that for new buildings.
+Use the shared US models in [buildings](buildings/) and the [Iranian set](iran/) as the quality references. Compare the [US tank factory](buildings/mill.js) and [its Iranian counterpart](iran/mill.js). Both should read as factories at game zoom, with grounded foundations, matching sun direction and distinctive silhouettes.
+
+The game loads committed building sheets and uses live meshes for moving parts. [Bake and check the affected sheets](REBUILD.md#getting-them-into-the-game) when changing a building. Use the modern material set for new work.

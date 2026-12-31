@@ -1,8 +1,6 @@
-# Iranian civilization: references and plan
+# Iranian civilization artwork references
 
-Iran is a new nation at the end of the list in `engine/roster.mjs`. Same method as `israel/PLAN.md`. References are what the game draws today: `tools/kit.mjs` for units, `building-standard/buildings/` for buildings. Roles and files are in `roster.json`.
-
-**Status, Dec 25, 2026:** every row below is built. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs iran` bakes it.
+This table records the original December 2026 design choices. Use [nation.mjs](nation.mjs) for current assignments and [the baked catalog](../../data/atlas-iran.json) for runtime art. The work column describes how the set was made. See [TODO](../../TODO.md) for open work.
 
 The owner asked for Iran to be **especially stereotypical**: the national look is pushed hard in architecture, ornament, paint and hardware. The people are as serious as every other nation's soldiers and workers.
 

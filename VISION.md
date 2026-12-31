@@ -4,7 +4,7 @@ This is a living design proposal. All values, access rules, names and timings ar
 
 ## Playable milestones
 
-- **Conquest foundation** — Five resources, automatic housing and office taxes, a 500-population ceiling, faster infantry production, three epochs and shared upgrades for riflemen, light tanks, main battle tanks and artillery. Large groups share long-distance navigation. The [play guide](README.md) explains current rules.
+- **Conquest foundation** — Five resources, automatic housing and office taxes, three epochs and shared upgrades. See the [play guide](docs/play.md) for current match options and [the roster](ROSTER.md) for unit roles.
 
 The following sections describe targets. Do not assume every proposed system is active in the game.
 

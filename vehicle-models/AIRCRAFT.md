@@ -1,11 +1,6 @@
 # Aircraft addendum to BRIEF.md (read BRIEF.md first, then this; where they differ, this wins)
 
-## Paths in this environment
-- Kit folder: `/home/user/kit` (BRIEF.md's `/home/claude/russia` means this folder).
-- Viewer + helper kit: `/home/user/kit/index.html` (read its KIT and makeHelpers sections; do not edit it).
-- Style reference: `/home/user/kit/reference-bradley.html` (for markings, detail density and finish; see style changes below).
-- Your output: `/home/user/kit/vehicles/<file>.js`. Never open, list the contents of, or copy from any other file in `vehicles/` or `_original-ground-vehicles/`: each aircraft is built from scratch.
-- Render + check: `node /home/user/tools/render.js <id>` (this replaces `python3 render.py <id>`, which needs a browser this machine cannot run; it uses the same kit code and the exact same floating-part check from index.html). It writes `/home/user/kit/renders/<id>_{hero,front,rear,top,low}.png` and prints `{parts, floating, size, minY, errors}`. Look at every PNG with the Read tool.
+See [the vehicle kit](README.md) for repository paths and rendering instructions.
 
 ## Style changes from the owner (these override BRIEF.md)
 - The owner dropped the "blocky, chamfered, flat-shaded" rule for aircraft. You may use smooth shading (pass `{flatShading:false}` to `paint()`, `camo()` or `M()`), curved geometry (LatheGeometry fuselages, smooth extruded profiles, custom BufferGeometry, tapered wings) wherever it suits the aircraft. Keep it clean and stylised, and keep the real aircraft's silhouette and real proportions (metres).

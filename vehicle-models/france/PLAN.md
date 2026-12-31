@@ -1,8 +1,6 @@
-# French civilization: references and plan
+# French civilization artwork references
 
-France is nation 0 in `engine/roster.mjs` and has drawn the shared set until now. Same method as `russia/PLAN.md`. References are what the game draws today: `tools/kit.mjs` for units, `building-standard/buildings/` for buildings. Roles and files are in `roster.json`.
-
-**Status, Dec 25, 2026:** every row below is built. `nation.mjs` lists which file plays which role; `node tools/bake_nation.mjs france` bakes it.
+This table records the original December 2026 design choices. Use [nation.mjs](nation.mjs) for current assignments and [the baked catalog](../../data/atlas-france.json) for runtime art. The work column describes how the set was made. See [TODO](../../TODO.md) for open work.
 
 The shared ground vehicles are Russian machines, so France needs its own for every ground role.
 

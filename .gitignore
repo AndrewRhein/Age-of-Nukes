@@ -10,16 +10,21 @@ engine/node.exe
 *.log
 .DS_Store
 node_modules/
-node_modules
+# Local editor backups and patch leftovers
+*~
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+Thumbs.db
 
 art/shared.png
 art/tops.png
 art/shared-*.png
 art/tops-*.png
 art/marine.png
-
 art/operator.png
-
 art/infantry_*.png
 art/construction.png
 

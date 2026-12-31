@@ -8,8 +8,6 @@ uniform sampler2D sheet:filter_linear_mipmap;
 uniform sampler2D sight:filter_linear_mipmap,repeat_disable;
 uniform vec4 rect;
 uniform float anchor;
-uniform vec4 upper_rect;
-uniform vec2 shift;
 uniform vec3 team;
 uniform bool is_ground=false;
 uniform bool projected_ground=false;
@@ -63,14 +61,6 @@ float owner_key(vec3 c){
 }
 void fragment(){
  vec4 texel=texture(sheet,rect.xy+UV*rect.zw);
- if(upper_rect.z>0.){
-  vec2 c=UV-shift;
-  if(min(c.x,c.y)>0. && max(c.x,c.y)<1.){
-   vec4 mount=texture(sheet,upper_rect.xy+c*upper_rect.zw);
-   texel.rgb=mix(texel.rgb,mount.rgb,mount.a);
-   texel.a=max(texel.a,mount.a);
-  }
- }
  if(texel.a<.32)discard;
  vec3 c=texel.rgb;
  // Alpha 254 marks blue paint that is not the player's colour (tools/stages.mjs).

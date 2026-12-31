@@ -255,7 +255,6 @@ func artillery_scene():
  at_time(20.08)
  await snap("artillery-fire")
  at_time(20.55)
- print("DBG shell ",vis.fx.where(shell)[0]," node ",shell.node.visible if shell.node else null," tip ",tip, " pos ", shell.node.global_position if shell.node else null)
  await snap("artillery-arc")
  vis.fx.blast(Vector3(109.,0,104.),"arty",21.2)
  at_time(21.35)
