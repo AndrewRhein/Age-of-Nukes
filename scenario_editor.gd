@@ -736,6 +736,7 @@ func refresh_object_panel():
  if model.v4():
   context.facilities_current=is_valid()
   context.facilities=facility_rows() if is_valid() else []
+ object_panel.configure_preview(g.vis,nation_keys())
  object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
 func facility_rows():
  var rows=[]
