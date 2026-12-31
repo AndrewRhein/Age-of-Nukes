@@ -1,7 +1,7 @@
-name: Windows game update
+name: Dec 31 calibrated next batch full Windows verification (no publish)
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-dec31-next-batch-civ-rebase-final-full]
   workflow_dispatch:
     inputs:
       fresh:
@@ -22,11 +22,53 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 90cc349834aac782707ceeda91f5c3ed71efe727
           persist-credentials: false
+      - name: Verify exact tokened source and corrected gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '90cc349834aac782707ceeda91f5c3ed71efe727'
+          test "$(git rev-parse HEAD^{tree})" = 'a270889c65f7899af85bf0e7224fcbaee1837d20'
+          test "$(git hash-object tools/check.mjs)" = '1093c238aeb2653e246e360ff15949eda3c5ed8e'
+          test "$(git hash-object tools/frontier_test.mjs)" = '55bab0d8bc1c6a26741735b388d55605ec0d2ddc'
+          test "$(git hash-object tools/orders_test.mjs)" = '21ea274f4bcda406d13f445670160c9c65790b60'
+          test "$(git hash-object tools/desktop.sh)" = 'dc95110c8950d6a6d8505353c586f5232d8d4dbf'
+          test "$(git hash-object tools/results_test.mjs)" = 'd7eeccdc13903252c70fa326d205b7342b83747a'
+          test "$(git hash-object tools/results_fractional_fixture.mjs)" = '977dc4496af20481f4379057c0b35367ad51e604'
+          test "$(git hash-object 'tools/scenario_data_test.mjs')" = 'ca65348023c458bf422790644fb1114c483b8a5a'
+          test "$(git hash-object 'tools/scenario_multiplayer_qa.mjs')" = '56ddb58eb3427f5844ab727c271f62e13b68de7d'
+          test "$(git hash-object 'command.gd')" = '13bb73d45c637cc680b830e97c706e2880f1225b'
+          test "$(git hash-object 'tools/crew_test.gd')" = '884aee12ce76ea95abcdee40891075ab78dac104'
+          test "$(git hash-object 'tools/districts_panel_test.gd')" = '7ea25c33ede54ac46a889bac5c026fe65ced746f'
+          test "$(git hash-object 'engine/bridge.mjs')" = '2b37077593bbe987a1646ff6b61a5d88382e043b'
+          test "$(git hash-object 'SCENARIO_FORMAT_V2.md')" = '0d4ab40c824822c4318a2e52d17a05893e9bd5cd'
+          test "$(git hash-object 'SCENARIO_FORMAT_V3.md')" = '0c31f0c310bd599b3578e4eff37d5c2651363122'
+          test "$(git hash-object 'SCENARIO_FORMAT_V4.md')" = '4a6dfe70ae48e99412d740efe530a435f139ad60'
+          test "$(git hash-object 'SCENARIO_FORMAT_V5.md')" = '307180babb7b205913c0447d5616024d5c2ed108'
+          test "$(git hash-object 'SCENARIO_MULTIPLAYER_QA.md')" = '360469bd98b78a21177987c24ce9f472726d1006'
+          test "$(git hash-object 'docs/match-options.md')" = '30d6c11dc4f5befa1cc0859bf5e49ac07b57d2a9'
+          test "$(git hash-object 'tools/shared_rules_test.mjs')" = '19f015d40dca827f6b88f3722f180b32f8797220'
+          test "$(git hash-object 'tools/shared_rules_peer_test.mjs')" = '7b5011e6f5f2fafd09248133f75771d4983757a9'
+          test "$(git hash-object 'tools/match_options_test.mjs')" = '8eebbed966ff6138c69a89b6cb535000f0ee1304'
+          test "$(git hash-object 'tools/match_options_peer_test.mjs')" = 'fb8faf7bb4d7efdf91554bd9f9fd338b244aec51'
+          grep -Fqx "const protocol='AoN2027010110'" engine/bridge.mjs
+          grep -Fqx "const scenarioProtocol='AoN2027010112'" engine/bridge.mjs
+          for v in 2 3 4 5; do grep -Fqx "const scenarioProtocolV${v}='AoN202701011$((v+1))'" engine/bridge.mjs; done
+          git grep -n -I -E 'AoN202701011[023456]' HEAD
+          test "$(git grep -l -I -E 'AoN202701011[023456]' HEAD | wc -l)" = 13
+          git grep -n -I 'AoN202701010' HEAD
+          test "$(git grep -l -I 'AoN202701010' HEAD | sort)" = "$(printf '%s\n' HEAD:CIV_ECONOMY_BALANCE.md HEAD:SCENARIO_MULTIPLAYER_QA.md HEAD:tools/match_options_test.mjs HEAD:tools/scenario_data_test.mjs HEAD:tools/scenario_multiplayer_qa.mjs HEAD:tools/shared_rules_test.mjs | sort)"
+          test "$(git hash-object CIV_ECONOMY_BALANCE.md)" = 'ca115c5a1c32fec6cbf30ee4b219064afe3316c0'
+          test "$(git hash-object engine/civs.mjs)" = '482c0d2215d5df5f65c9bb66d7d49a951f39ab9a'
+          test "$(git hash-object engine/doctrine.mjs)" = '338381106e3d2f4bcce31b183ffd9d62d3b03ae3'
+          test "$(git hash-object data/atlas.json)" = '4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git hash-object ROSTER.md)" = 'ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          git diff --exit-code
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -60,7 +102,42 @@ jobs:
       - name: Bake, test and export the Windows game content
         env:
           BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
+        run: |
+          set -euo pipefail
+          bash tools/desktop.sh 2>&1 | tee "$RUNNER_TEMP/full-checks.log"
+          grep -F 'All 443 checks passed' "$RUNNER_TEMP/full-checks.log"
+      - name: Record tested package SHA, CRC and regenerated catalog inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, os, subprocess, zipfile, zlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          package=root/'Age-of-Nukes-Update.zip'
+          def fingerprint(path):
+              h=hashlib.sha256(); crc=0; size=0
+              with open(path,'rb') as f:
+                  for chunk in iter(lambda:f.read(1024*1024),b''):
+                      h.update(chunk); crc=zlib.crc32(chunk,crc); size+=len(chunk)
+              return {'bytes':size,'sha256':h.hexdigest(),'crc32':f'{crc & 0xffffffff:08x}'}
+          with zipfile.ZipFile(package) as z:
+              assert z.testzip() is None, 'package CRC verification failed'
+              files=[{'path':i.filename,'bytes':i.file_size,'compressed':i.compress_size,'crc32':f'{i.CRC:08x}'} for i in z.infolist()]
+          catalog=[pathlib.Path('data/models.json'),*sorted(pathlib.Path('data').glob('atlas*.json')),pathlib.Path('ROSTER.md'),pathlib.Path('engine/mounts.mjs')]
+          inventory={str(p):{**fingerprint(p),'gitBlob':subprocess.check_output(['git','hash-object',str(p)],text=True).strip()} for p in catalog}
+          filehash=hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+          report={'source':'90cc349834aac782707ceeda91f5c3ed71efe727','tree':'a270889c65f7899af85bf0e7224fcbaee1837d20','package':fingerprint(package),'zipEntries':files,'zipInventorySha256':filehash,'generatedCatalog':inventory}
+          (root/'companion-package-inventory.json').write_text(json.dumps(report,indent=2)+'\n')
+          print('PACKAGE_VERIFIED',json.dumps(report['package'],sort_keys=True))
+          print('ZIP_INVENTORY',len(files),filehash,'all CRCs verified')
+          for entry in files:
+              if entry['path'] in ('Age of Nukes.pck','ROSTER.md','engine/bridge.mjs'):
+                  print('PACKAGE_ENTRY',json.dumps(entry,sort_keys=True))
+          for path,meta in inventory.items():
+              print('GENERATED_CATALOG',path,json.dumps(meta,sort_keys=True))
+          PY
+          git diff --name-only -- data/models.json 'data/atlas*.json' ROSTER.md engine/mounts.mjs
+          git diff --exit-code -- data/models.json 'data/atlas*.json' ROSTER.md engine/mounts.mjs
       # Also after a failed test or a build that a newer push replaced: the art is
       # finished either way.
       - name: Is there new finished art to keep
@@ -83,17 +160,78 @@ jobs:
             .godot/imported
             .godot/kept-imports.json
           key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Keep regenerated inventory for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generated-catalog
+          path: |
+            data/models.json
+            data/atlas*.json
+            ROSTER.md
+            engine/mounts.mjs
+            ${{ runner.temp }}/companion-package-inventory.json
+          if-no-files-found: error
+          retention-days: 1
+  version-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 90cc349834aac782707ceeda91f5c3ed71efe727
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6ef540a88d2d1b908057daf25d4deb8527355222
+          path: calibration
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 076d1c496f8982141b6301084449fa6b3fb798bd
+          path: PC212
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2
+          path: PC207
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact calibrated and prior desktop builds both directions
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          test "$(git -C current rev-parse HEAD)" = '90cc349834aac782707ceeda91f5c3ed71efe727'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'a270889c65f7899af85bf0e7224fcbaee1837d20'
+          test "$(git -C calibration rev-parse HEAD)" = '6ef540a88d2d1b908057daf25d4deb8527355222'
+          test "$(git -C PC212 rev-parse HEAD)" = '076d1c496f8982141b6301084449fa6b3fb798bd'
+          test "$(git -C PC207 rev-parse HEAD)" = '503ba9347c7bb34a5fc8b5c03e9312c50cc31ce2'
+          test "$(node --version)" = 'v22.17.0'
+          cd current
+          node tools/scenario_data_test.mjs
+          node tools/match_options_test.mjs
+          node tools/shared_rules_test.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/calibration" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC212" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=civilization-previous-build AON_PREVIOUS_DESKTOP_BACKEND="$GITHUB_WORKSPACE/PC207" timeout 180s node tools/scenario_multiplayer_qa.mjs
+          git diff --exit-code
