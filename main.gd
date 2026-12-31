@@ -87,6 +87,7 @@ var hotkey_draft={}
 var hotkey_capture=""
 var hotkey_tab=0
 var hotkey_feedback:Label
+var hotkey_save_error=""
 const HealthDisplay=preload("res://health_display.gd")
 const WildlifeInfo=preload("res://wildlife_info.gd")
 const ScoreDisplay=preload("res://score_display.gd")
@@ -516,6 +517,13 @@ func receive(p):
   if auto_rejoin:rejoin()
   elif page=="home":home()
   return
+ if p.get("roomMembershipLost",false):
+  # A definitive rejection is scoped to the current displayed membership.
+  # Ordinary transport failure keeps the previous accepted setup instead.
+  if not in_room() or str(lobby.room.code)!=str(p.get("roomCode","")) or int(lobby.seat)!=int(p.get("seat",-1)):return
+  lobby={};pending=[];opening=false;busy=false;reset_shared_hero();status=p.error;lobby_ui()
+  request("list")
+  return
  if p.get("sharedRoomError",false):
   lobby={};pending=[];opening=false;busy=false;reset_shared_hero();status=p.error;page="lobby";lobby_ui();return
  if p.has("error"):
@@ -536,13 +544,15 @@ func receive(p):
    # Everyone gathers here from now on.
    opening=false
    preview_key=""
-  var old=JSON.stringify(lobby)
+  var previous_lobby=lobby
+  var old=JSON.stringify(previous_lobby)
   lobby=p.lobby
+  remember_accepted_host_table(previous_lobby)
   if not in_room() or shared_hero_draft.get("roomCode",str(lobby.room.code))!=str(lobby.room.code) or int(shared_hero_draft.get("seat",int(lobby.seat)))!=int(lobby.seat) or shared_hero_pending and (shared_hero_pending_scope.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_pending_scope.get("seat",-1))!=int(lobby.seat)):reset_shared_hero()
   # While a change of this player's own waits its turn, it stays on screen.
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
-  if old!=JSON.stringify(lobby) or not status.is_empty() or p.has("readyInvalidated"):
-   status=str(p.get("readyInvalidated",""))
+  if old!=JSON.stringify(lobby) or not status.is_empty() or p.has("readyInvalidated") or p.has("membershipNotice"):
+   status=str(p.get("readyInvalidated",p.get("membershipNotice","")))
    if in_room() and p.has("readyInvalidated"):shared_ready_notice={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"text":status}
    refresh_lobby()
   send_pending()
@@ -1060,6 +1070,7 @@ func resize():
  elif page=="presets":presets_ui()
  elif page=="preset_details":preset_details_ui()
  elif page=="share_setup":share_setup_ui()
+ elif page=="share_archive":share_archive_ui()
  elif page=="handicaps":handicaps_ui()
  elif page=="options":options_ui()
  elif page=="hotkeys":hotkeys_ui()
@@ -1592,7 +1603,7 @@ func load_profile():
  if deck:deck.scores_open=player_scores_visible
  vis.load_models(cfg)
 func save_profile():
- if test!="":return
+ if test!="":return OK
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
@@ -1606,7 +1617,7 @@ func save_profile():
  ScoreDisplay.write(cfg,player_scores_visible)
  cfg.set_value("options","pops",POPS.size())
  vis.save_models(cfg)
- cfg.save("user://setup.cfg")
+ return cfg.save("user://setup.cfg")
 func preset_limits():
  return {"map":db.maps.size(),"count":MAX_SEATS,"civ":db.nations.size(),"mode":MODES.size(),"size":SIZES.size(),"level":LEVELS.size(),"resources":PLENTY.size(),"era":ERAS.size(),"pop":POPS.size(),"victory":VICTORY.size(),"minutes":MINUTES.size(),"reveal":REVEAL.size(),"speed":SPEEDS.size()}
 
@@ -1833,6 +1844,12 @@ var share_box:TextEdit
 var share_apply:Button
 var share_feedback:Label
 var share_detail:TextEdit
+var share_archive_button:Button
+var share_archive_code=""
+var share_archive_name=""
+var share_archive_slot=-1
+var share_archive_notice=""
+var share_archive_save:Button
 func open_setup_share():
  if page!="presets":return
  share_text=""
@@ -1854,6 +1871,7 @@ func refresh_share_summary():
   share_detail.text=setup_details_text(share_validated.settings,share_validated.missing) if valid else ""
   share_detail.scroll_vertical=0
  if is_instance_valid(share_apply):share_apply.disabled=not valid
+ if is_instance_valid(share_archive_button):share_archive_button.disabled=not valid
 
 func share_feedback_update(message):
  share_notice=message
@@ -1919,6 +1937,83 @@ func apply_setup_share():
  share_checked_text=""
  setup_ui()
 
+# Archive a validated portable setup without applying it to the live
+# profile. Retain original stable content references even when currently
+# unavailable; the ordinary preset Load will resolve and warn as before.
+func share_empty_slots()->Array:
+ var out=[]
+ for i in match_presets.size():
+  if match_presets[i]==null:out.append(i)
+ return out
+
+func open_share_archive():
+ if page!="share_setup" or not share_validated.get("ok",false) or share_checked_text!=share_box.text:return
+ var checked=SetupShare.decode(share_box.text,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_validated={};share_feedback_update(checked.error);return
+ share_archive_code=share_box.text
+ share_archive_name="";share_archive_notice=""
+ var slots=share_empty_slots()
+ share_archive_slot=slots[0] if not slots.is_empty() else -1
+ share_archive_ui()
+
+func share_archive_ready()->bool:
+ return page=="share_archive" and share_archive_slot>=0 and share_archive_slot<match_presets.size() and match_presets[share_archive_slot]==null and MatchPresets.clean_name(share_archive_name)!=""
+
+func refresh_archive_save():
+ if is_instance_valid(share_archive_save):share_archive_save.disabled=not share_archive_ready()
+
+func cancel_share_archive():
+ share_archive_code="";share_archive_name="";share_archive_slot=-1;share_archive_notice=""
+ if share_text!=share_checked_text:
+  share_validated={};share_checked_text="";share_notice="Select Validate code before applying or saving it."
+ share_setup_ui()
+
+func save_share_archive():
+ if not share_archive_ready():return
+ if share_archive_code!=share_text or share_archive_code!=share_checked_text:
+  share_archive_notice="Code changed. Cancel and validate it again."
+  share_archive_ui();return
+ var checked=SetupShare.decode(share_archive_code,DEFAULTS,preset_limits(),preset_nations(),db.maps)
+ if not checked.ok:
+  share_archive_notice=checked.error
+  share_archive_ui();return
+ var title=MatchPresets.clean_name(share_archive_name)
+ if not apply_preset_change(share_archive_slot,{"name":title,"setup":checked.portable.duplicate(true)}):
+  share_archive_notice=presets_notice+" Retry Save or Cancel."
+  share_archive_ui();return
+ presets_notice+=" • Current setup unchanged."
+ share_archive_code="";share_archive_name="";share_archive_slot=-1;share_archive_notice=""
+ presets_ui()
+
+func share_archive_ui():
+ page="share_archive"
+ clear()
+ var x=size.x*.5-338
+ var y=size.y*.5-172
+ heading("Save shared setup as preset",x+16,y+10,644,28,HORIZONTAL_ALIGNMENT_CENTER)
+ label("Keep this validated code without applying it to your current match.",x+16,y+60,644,28,15,LIGHT)
+ label("Only local preset storage changes. Your current setup and draft rules stay intact.",x+16,y+88,644,26,13,FADE)
+ var slots=share_empty_slots()
+ if slots.is_empty():
+  share_archive_slot=-1
+  label("All six preset slots are occupied. Free a slot in Match presets first.",x+16,y+132,644,30,16,GOLD)
+ else:
+  if not share_archive_slot in slots:share_archive_slot=slots[0]
+  label("Empty slot",x+16,y+124,140,36,15,FADE)
+  choice(slots.map(func(i):return "Slot %d — empty"%(i+1)),slots.find(share_archive_slot),x+174,y+124,484,func(i):
+   share_archive_slot=slots[i];refresh_archive_save(),36)
+  label("Preset name",x+16,y+170,140,36,15,FADE)
+  var name_box=edit(share_archive_name,x+174,y+170,484,MatchPresets.NAME_LIMIT,36)
+  name_box.placeholder_text="Name this setup"
+  name_box.text_changed.connect(func(t):share_archive_name=t;refresh_archive_save())
+ if not share_validated.get("missing",[]).is_empty():
+  label("Missing content references stay saved. Review warnings when loading.",x+16,y+218,644,28,14,GOLD)
+ label(share_archive_notice,x+16,y+250,644,28,14,GOLD)
+ button("Cancel",x+16,y+294,160,44,cancel_share_archive)
+ share_archive_save=button("Save preset",x+474,y+294,184,44,save_share_archive,true)
+ refresh_archive_save()
+
 func share_setup_ui():
  page="share_setup"
  clear()
@@ -1933,11 +2028,13 @@ func share_setup_ui():
  share_box.text=share_text
  share_box.placeholder_text="Paste an Age of Nukes setup code here."
  share_box.text_changed.connect(share_changed)
- button("Copy current",x+26,y+303,144,34,copy_current_setup)
- button("Paste code",x+178,y+303,136,34,paste_setup)
- button("Validate code",x+322,y+303,150,34,validate_setup_share)
- share_apply=button("Apply setup",x+480,y+303,144,34,apply_setup_share,true)
- button("Back",x+632,y+303,154,34,presets_ui)
+ button("Copy current",x+26,y+303,116,34,copy_current_setup)
+ button("Paste code",x+150,y+303,114,34,paste_setup)
+ button("Validate code",x+272,y+303,126,34,validate_setup_share)
+ share_apply=button("Apply setup",x+406,y+303,114,34,apply_setup_share,true)
+ share_archive_button=button("Save as preset…",x+528,y+303,144,34,open_share_archive)
+ share_archive_button.tooltip_text="Archive this validated code in an empty named preset without applying it."
+ button("Back",x+680,y+303,106,34,presets_ui)
  share_apply.disabled=not share_validated.get("ok",false)
  share_feedback=label("",x+26,y+345,760,46,14,GOLD)
  share_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -2145,6 +2242,7 @@ func hotkey_bindings()->Dictionary:
  return key_bindings
 
 func open_hotkeys():
+ hotkey_save_error=""
  hotkey_draft=Hotkeys.normalized(key_bindings)
  hotkey_capture="";hotkey_tab=0
  hotkeys_ui()
@@ -2176,7 +2274,7 @@ func hotkeys_ui():
  if hotkey_tab==1:
   label("Default finder: Ctrl+F / Meta+F. Default freight: Ctrl+T.",x+18,y+309,644,26,14,FADE)
   label("Economy needs starts unbound. All dashboard buttons remain available.",x+18,y+337,644,26,14,FADE)
- hotkey_feedback=label("HQ, idle and production keep modifiers; group and command keys are reserved." if hotkey_tab==0 else "Reserved groups, camera and command-grid keys remain protected.",x+18,y+400,644,28,14,GOLD)
+ hotkey_feedback=label(hotkey_save_error if hotkey_save_error!="" else "HQ, idle and production keep modifiers; group and command keys are reserved." if hotkey_tab==0 else "Reserved groups, camera and command-grid keys remain protected.",x+18,y+400,644,28,14,GOLD)
  button("Reset all",x+18,y+449,144,44,reset_hotkeys)
  button("Cancel",x+328,y+449,144,44,cancel_hotkeys)
  button("Save hotkeys",x+484,y+449,162,44,save_hotkeys,true)
@@ -2208,14 +2306,23 @@ func reset_hotkeys():
 
 func cancel_hotkeys():
  hotkey_capture=""
+ hotkey_save_error=""
  hotkey_draft={}
  options_ui()
 
 func save_hotkeys():
  hotkey_capture=""
+ # The candidate is visible to the synchronous profile writer only.
+ # Keep live shortcuts and the editable draft intact if the write fails.
+ var previous=key_bindings
  key_bindings=Hotkeys.normalized(hotkey_draft)
+ if save_profile()!=OK:
+  key_bindings=previous
+  hotkey_save_error="Could not save hotkeys. Previous shortcuts are active. Retry Save or Cancel."
+  hotkeys_ui()
+  return
+ hotkey_save_error=""
  hotkey_draft={}
- save_profile()
  options_ui()
 
 func capture_hotkey(e:InputEventKey):
@@ -2365,8 +2472,14 @@ func shared_hero_current_draft():
 # Only native enabled-room controls require an explicit acknowledged
 # opening choice. The existing bridge, Ready proof and Random fallback
 # remain unchanged; confirming the portrait never queues Ready/Start.
-func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int):
- if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
+func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int,scope:Dictionary={}):
+ if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat:return
+ if scope.is_empty():scope=room_action_context()
+ var positive=action=="start" or args.get("ready")==true
+ if not room_action_same_context(scope,positive):
+  if positive:room_action_reprompt(action)
+  return
+ if shared_hero_pending or shared_hero_starting:return
  var players=lobby.room.get("players",[])
  if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
  if action=="start":
@@ -2374,12 +2487,12 @@ func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,
  elif action=="ready":
   var ready=args.get("ready")
   if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
-  if not ready:request(action,args);return
+  if not ready:request(action,args,scope);return
  else:return
  if not shared_hero_confirmed_draft():
   if shared_hero_setup_allowed():open_hero_choice()
   return
- request(action,args)
+ request(action,args,scope)
 func reset_shared_hero():
  shared_hero_epoch+=1
  shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
@@ -3269,20 +3382,35 @@ func room_options(t):
  if int(t.get("sharedRules",0))!=0:result.sharedRules=int(t.sharedRules)
  return result
 # And back: the room's settings as its lobby service last had them.
+func table_from_options(o):
+ var result={"map":int(o.map),"size":int(o.size),"mode":int(o.mode),"level":int(o.level),"resources":int(o.resources),"era":int(o.era),
+  "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
+  "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
+ if int(o.get("sharedRules",0))!=0:result.sharedRules=int(o.sharedRules)
+ return result
 func read_table():
  var o=lobby.room.options
  table_base=o
- table={"map":int(o.map),"size":int(o.size),"mode":int(o.mode),"level":int(o.level),"resources":int(o.resources),"era":int(o.era),
-  "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
-  "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
- if int(o.get("sharedRules",0))!=0:table.sharedRules=int(o.sharedRules)
+ table=table_from_options(o)
 const TABLE_KEYS=["map","size","mode","level","resources","era","pop","victory","minutes","reveal","speed"]
-# Tell everyone what this player just changed. The host's next room opens with
-# the settings this one ended up with, cheats and seats aside.
+# The host remembers actual acknowledged changes within this same room.
+# Initial creation may normalize its mode, and seats/cheats/local options
+# are intentionally not remembered from shared rooms.
+func remember_accepted_host_table(previous):
+ if not in_room() or int(lobby.seat)!=0 or int(previous.get("seat",-1))!=0 or not previous.has("room"):return
+ if str(previous.room.code)!=str(lobby.room.code) or not previous.room.has("options") or not lobby.room.has("options"):return
+ if previous.room.options==lobby.room.options:return
+ var prior=table_from_options(previous.room.options)
+ var accepted=table_from_options(lobby.room.options)
+ var dirty=false
+ for k in TABLE_KEYS:
+  if prior[k]!=accepted[k] and profile[k]!=accepted[k]:
+   profile[k]=accepted[k]
+   dirty=true
+ if dirty:save_profile()
+# Tell everyone what this player just changed. Pending proposals stay in
+# the displayed table only; the authoritative reply remembers them.
 func share_table():
- if int(lobby.seat)==0:
-  for k in TABLE_KEYS:profile[k]=table[k]
-  save_profile()
  request("set",{"base":table_base,"options":room_options(table)})
 # Host: the room is open to friends right away, with the settings of the last
 # match. All of it can still change there.
@@ -3618,15 +3746,60 @@ func open_lobby():
  ensure_seats()
  lobby_ui()
  request("list")
-func request(action,args={}):
- if action=="ready" and args.get("ready",false):shared_ready_notice={}
+# Room action acknowledgement is native-only. Bind a positive Ready/Start
+# to what the player actually saw, not a newer setup the bridge happens
+# to hold when a queued request finally leaves this UI.
+func room_action_context()->Dictionary:
+ if not in_room():return {}
+ var r=lobby.room
+ var id=int(lobby.seat)
+ if id<0 or id>=r.get("players",[]).size():return {}
+ return {"code":str(r.code),"seat":id,"epoch":shared_hero_epoch,"setup":str(r.get("setup","")),"title":str(r.get("wireTitle","")),"civ":int(profile.civ),"hero":shared_hero_current_draft() if shared_hero_confirmed_draft() else -2}
+
+func room_action_same_context(scope:Dictionary,positive:bool)->bool:
+ var now=room_action_context()
+ if scope.is_empty() or now.is_empty() or scope.get("code")!=now.code or int(scope.get("seat",-1))!=now.seat or int(scope.get("epoch",-1))!=now.epoch:return false
+ return not positive or (now.setup!="" and scope==now)
+
+func room_action_reprompt(action):
+ if not in_room():return
+ var text="Settings changed. Ready again to confirm." if action=="ready" else "Room changed. Review the room and click Start again."
+ status=text
+ shared_ready_notice={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"text":text}
+ refresh_lobby()
+
+func room_action_allowed(action,args,scope:Dictionary)->bool:
+ var positive=action=="start" or args.get("ready")==true
+ if not room_action_same_context(scope,positive):
+  if positive:room_action_reprompt(action)
+  return false
+ var id=int(lobby.seat);var players=lobby.room.get("players",[])
+ if id<0 or id>=players.size() or players[id].get("bot",false):return false
+ if action=="ready":
+  var ready=args.get("ready")
+  if id==0 or not ready is bool or ready==players[id].get("ready",false):return false
+  if ready and (shared_hero_pending or shared_hero_starting):room_action_reprompt(action);return false
+  return true
+ if action=="start":
+  if id!=0:return false
+  if not room_ready() or setup_problem()!="" or shared_hero_pending or shared_hero_starting:
+   room_action_reprompt(action);return false
+  return true
+ return false
+
+func request(action,args={},scope:Dictionary={}):
+ var scoped=action in ["ready","start"]
+ if scoped:
+  if scope.is_empty():scope=room_action_context()
+  if not room_action_allowed(action,args,scope):return
  if busy:
   # Polls repeat on their own. Anything else waits its turn; a newer press of
   # the same button replaces an older one, and every message is kept.
   if action in ["poll","list"]:return
   pending=pending.filter(func(q):return q[0]=="chat" or q[0]!=action)
-  pending.append([action,args])
+  pending.append([action,args,scope] if scoped else [action,args])
   return
+ if scoped and (action=="start" or args.get("ready",false)):shared_ready_notice={}
  poll=1.6
  busy=true
  asked=action
@@ -3657,9 +3830,9 @@ func room_ready():
  return r.players.size()>=2 and r.players.all(func(m):return m.ready)
 
 func send_pending():
- if busy or pending.is_empty() or page!="lobby":return
- var q=pending.pop_front()
- request(q[0],q[1])
+ while not busy and not pending.is_empty() and page=="lobby":
+  var q=pending.pop_front()
+  request(q[0],q[1],q[2] if q.size()>2 else {})
 # Rebuild the lobby for news from the lobby service while keeping what the
 # player is typing, where the cursor is and an open list of nations.
 func refresh_lobby():
@@ -3747,19 +3920,20 @@ func room_ui():
  var problem=setup_problem()
  var shared_opening=shared_hero_room()
  var needs_opening=shared_opening and not shared_hero_confirmed_draft()
+ var action_scope=room_action_context()
  if id==0:
-  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("start")
+  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch,action_scope) if shared_opening else request.bind("start",{},action_scope)
   var start_hint="Choose a hero or Random first; then click Start Game after your choice is accepted." if needs_opening else "Starts for everyone, with the settings shown here."
   menu_button("Start Game",size.x-286,by,270,52,start_action,start_hint).disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
   var ready_args={"ready":not rdy}
-  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("ready",ready_args)
+  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch,action_scope) if shared_opening else request.bind("ready",ready_args,action_scope)
   var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
   menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
- var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
+ var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and (id==0 or not r.players[id].get("ready",false)) else ""
  var hint=status if status!="" else reconfirm if reconfirm!="" else "Your room is open. Friends can join from the list or with the room code." if r.players.size()<2 else problem if problem!="" else "Waiting for everyone to be ready." if not room_ready() else "Everyone is ready." if id==0 else "Waiting for the host to start."
  label(hint,26,by+12,size.x-646,28,15,GOLD)
 # One line of the room's conversation. A change of settings says who made it.
@@ -5020,6 +5194,9 @@ func _unhandled_input(e):
   return
  if page=="share_setup":
   if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:presets_ui()
+  return
+ if page=="share_archive":
+  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:cancel_share_archive()
   return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.keycode==KEY_F11:

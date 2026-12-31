@@ -3,7 +3,7 @@
 // quarter turn about the centre. Any other seat count (three, or five to
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
-import {islandMap,islandStarts,islandHeight,TEAM_ISLANDS} from './islands.mjs'
+import {islandMap,islandStarts,islandHeight,islandHomeRadius,TEAM_ISLANDS} from './islands.mjs'
 export const RIVER_VALLEY=12, ALPINE_PASS=13, WILLOW_MARSH=14
 export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
@@ -320,7 +320,14 @@ export function desertPlan(room,bases,mid){
 // Height field in tiles above sea level. Negative values are water.
 // Oasis ponds stay shallow so no starting boat spawns in one.
 // Large maps use exactly the original formulas; other sizes scale them.
-export function terrainAt(room,x,y,mid,bases,plan){
+// One immutable terrain-pass context for ring Islands. Standalone
+// terrainAt calls and all other maps keep their existing path.
+export function prepareIslandTerrain(room,mid,bases){
+ if(!islandMap(room.map)||room.map===TEAM_ISLANDS||!ringLayout(room))return null
+ const homes=Object.freeze(bases.map(([a,b])=>Object.freeze([a-mid,b-mid])))
+ return Object.freeze({homes,radius:islandHomeRadius(homes,scaleOf(room))})
+}
+export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
  const s=scaleOf(room),u=x-mid,v=y-mid
  let d
  if(desert(room.map)){
@@ -334,7 +341,10 @@ export function terrainAt(room,x,y,mid,bases,plan){
    const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin)
    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
   }
- }else if(islandMap(room.map))d=islandHeight(room.map,u,v,ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null,s)
+ }else if(islandMap(room.map)){
+  const homes=islandTerrain?.homes??(ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null)
+  d=islandHeight(room.map,u,v,homes,s,islandTerrain?.radius)
+ }
  else if(room.map===WILLOW_MARSH){
   // Four coastal estuaries wind toward, but never divide, a dry central
   // meadow. The same bounded rotation, curve and widening profile apply

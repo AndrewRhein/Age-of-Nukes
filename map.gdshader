@@ -3,6 +3,8 @@ render_mode unshaded;
 #include "res://atmosphere.gdshaderinc"
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
+// Private editor map size without a match-global write.
+uniform float editor_map_edge=0.;
 uniform sampler2D land:filter_linear,repeat_disable;
 uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
@@ -87,7 +89,7 @@ vec3 ocean(vec2 p,float depth,float bed,float grain,float rough,float clock,floa
 }
 
 void fragment(){
- vec2 p=UV*map_edge;
+ vec2 p=UV*(editor_map_edge>0.?editor_map_edge:map_edge);
 
  float noise=texture(ground,p/5.).g-.48;
  float height=texture(land,UV).r;

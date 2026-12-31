@@ -572,7 +572,7 @@ function snapshot(){
 async function api(op,extra={},timeout=8000){
  const r=await fetch('https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
- const v=await r.json();if(v.error)throw Error(v.error);return v
+ const v=await r.json();if(v.error){const e=Error(v.error);e.relayRejected=true;throw e}return v
 }
 // Milliseconds of real time per simulation step in an online match.
 const pace=()=>room.speed===2?50:100
@@ -693,7 +693,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
  const value=canonicalScenario(input),prior=N
  try{
   const world=new World(scenarioRoom(value.scenario,{watch:true}))
-  return {...value,...preview?{preview:scenarioPreview(world)}:{},...lint?{report:scenarioLint(world)}:{},...comparison?{comparison:scenarioRevisionSnapshot(world)}:{}}
+  return {...value,...preview?{preview:scenarioPreview(world,true)}:{},...lint?{report:scenarioLint(world)}:{},...comparison?{comparison:scenarioRevisionSnapshot(world)}:{}}
  }finally{useSize(prior)}
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
@@ -731,9 +731,41 @@ function scenarioStart(r,id,resume=false){
  start(actual,id,false,false,resume)
 }
 let scenarioBusy=false
+// One ordinary room admission per installation until the relay reply and
+// any canceled-membership compensation finish. A newer admission cannot
+// accidentally be removed by the older request's exact leave.
+let ordinaryAdmission=null,ordinaryAdmissionNotice=''
+const admissionWaiting='Previous room request is still finishing. Wait, then try again.'
+const admissionCode=code=>typeof code==='string'&&code.length>0&&code.length<=128
+function ordinaryAdmissionReply(a,v){
+ const r=v?.room,id=v?.seat
+ return !!r&&!r.start&&admissionCode(r.code)&&r.name===a.title&&Number.isInteger(id)&&id>=0&&id<(r.players?.length||0)&&
+  (a.action==='create'?id===0:id>0&&r.code===a.code)
+}
+async function finishOrdinaryAdmission(a){
+ if(a.generation===generation||!a.sent)return
+ let v=a.ack
+ // A join with a timed-out HTTP response has a known requested code, but
+ // must first prove this installation's actual guest membership again.
+ // An unknown create code cannot safely be guessed from public listings.
+ if(!v&&a.action==='join'&&a.timedOut&&admissionCode(a.code)){
+  try{v=await api('poll',{code:a.code})}catch{}
+ }
+ if(!ordinaryAdmissionReply(a,v)){
+  if(a.timedOut&&a.action==='create')ordinaryAdmissionNotice='A canceled host request timed out before returning its room code. The room may still be listed; check before hosting again.'
+  else if(v?.room||a.timedOut)ordinaryAdmissionNotice='The canceled room membership could not be confirmed left. Check the room before trying again.'
+  return
+ }
+ const code=v.room.code
+ // An active match or current accepted room is never compensation.
+ if(room?.code===code||online&&session?.code===code)return
+ try{await api('leave',{code})}
+ catch{ordinaryAdmissionNotice='Could not confirm leaving canceled room '+code+'. Check the room before trying again.'}
+}
 async function handleScenarioRoom(m){
  const action=m.action,reply=data=>scenarioResult(m,'room_'+action,data)
  if(scenarioBusy){reply({ok:false,error:'A scenario lobby request is already in progress.'});return}
+ if(ordinaryAdmission&&['create','join'].includes(action)){reply({ok:false,error:admissionWaiting});return}
  scenarioBusy=true
  const gen=generation
  const stale=()=>gen!==generation
@@ -985,6 +1017,7 @@ async function handle(m){
    ...expandedRoom({...m,code:null,mode,watch:viewer})?{expandedPowerbook:true}:{},...aiEconomy.length?{aiEconomy}:{},...handicaps.length?{handicaps}:{},...aiTargets.length?{aiTargets}:{},...seatWorkers.length?{seatWorkers}:{},...gatherPace!==100?{gatherPace}:{},...abundance!==100?{depositAbundance:abundance}:{},...seatEras.length?{seatEras}:{},...secondary?{secondaryDeadline:secondary}:{},...custom?{size:m.size,resources:m.resources,era:m.era,pop:m.pop,victory:m.victory,minutes:m.minutes,reveal:m.reveal,speed:m.speed,god:!!m.god&&!viewer}:{}},0,m.stress,true)
  }else if(m.op==='rejoin'){
   // Back into the online match this installation was playing.
+  if(ordinaryAdmission)return send({error:admissionWaiting,resume:session})
   if(!session)return send({error:'No match to rejoin.'})
   let gen=++generation
   nick=session.nick||m.name||nick;civ=session.civ??civ
@@ -1023,7 +1056,16 @@ async function handle(m){
   send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:{}})
  }else if(m.op==='room'){
   if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})
-  let gen=generation,heroLock=0,readyAttempt=null,readyNotice=''
+  let gen=generation,heroLock=0,readyAttempt=null,readyNotice='',admission=null
+  // Only the exact accepted ordinary setup can be invalidated by its own
+  // authenticated poll. A newer successful room reply or reset wins.
+  const pollScope=m.action==='poll'&&room?.code&&!online&&!w&&Number.isInteger(seat)&&room.players?.[seat]?{room,code:room.code,seat,generation:gen}:null
+  if(['create','join'].includes(m.action)){
+   if(ordinaryAdmission||scenarioBusy)return send({error:admissionWaiting})
+   if(room?.code||w||online)return send({error:'Leave the current room or match before joining another.'})
+   ordinaryAdmission=admission={action:m.action,generation:gen,code:null,title:null,sent:false,ack:null,timedOut:false}
+   ordinaryAdmissionNotice=''
+  }
   nick=m.name;civ=m.civ
   try{
    let opts={...m.args},action=m.action,peekTitle=null
@@ -1032,6 +1074,7 @@ async function handle(m){
     // It only knows its own three maps and a member limit.
     // Preserve the entire setup within the service's 48-character title.
     opts={title:lobby.roomTitle(protocol,civMark,opts),map:0,cap:CAPS[0]}
+    admission.title=opts.title
    }
    if(action==='set'){
     // Someone changed settings: what they saw, and what they made of it.
@@ -1055,15 +1098,27 @@ async function handle(m){
    }
    if(m.action==='join'){
     const peek=await api('peek',{code:opts.code})
-    if(!peek.room)throw Error('Room unavailable.')
+    if(gen!==generation)return
+    if(!peek.room||peek.room.code!==opts.code||!admissionCode(opts.code))throw Error('Room unavailable.')
     if(!compatible(peek.room))throw Error(mismatch)
-    peekTitle=peek.room.name
+    peekTitle=peek.room.name;admission.code=opts.code;admission.title=peekTitle
    }
    let v
    for(const cap of action==='create'?CAPS:[0]){
-    try{v=await api(action,cap?{...opts,cap}:opts);break}
-    catch(e){if(!cap||cap===CAPS.at(-1)||/Could not reach/.test(e.message))throw e}
+    if(gen!==generation)return
+    if(admission)admission.sent=true
+    try{
+     v=await api(action,cap?{...opts,cap}:opts)
+     if(admission)admission.ack=v?.room?{room:{...v.room},seat:v.seat}:null
+     break
+    }catch(e){
+     if(admission&&/Could not reach/.test(e.message))admission.timedOut=true
+     if(gen!==generation||!cap||cap===CAPS.at(-1)||/Could not reach/.test(e.message))throw e
+    }
    }
+   // A canceled admission can return a genuine authenticated membership.
+   // Compensate in finally, before any newer admission begins.
+   if(gen!==generation)return
    // An answer that leaves the room out says nothing about it.
    if(!v.room&&room?.code&&!online&&['ready','chat','start'].includes(action))v=await api('poll')
    if(v.rooms)v.rooms=v.rooms.filter(compatible).map(r=>decode(r))
@@ -1102,11 +1157,29 @@ async function handle(m){
     room.players=lobby.roster(room,room.players,nations)
     start(room,seat);return
    }}
-   send({lobby:v,...readyNotice?{readyInvalidated:readyNotice}:{}})
+   send({lobby:v,...readyNotice?{readyInvalidated:readyNotice}:{},...action==='list'&&ordinaryAdmissionNotice?{membershipNotice:ordinaryAdmissionNotice}:{}})
    // The host keeps the current settings within the end of the conversation.
    if(v.room?.sync&&seat===0&&Date.now()-repeated>3000){repeated=Date.now();api('chat',{msg:v.room.sync}).catch(()=>{})}
-  }catch(e){if(gen===generation)send({error:e.message})}
-  finally{if(heroLock&&sharedHeroLock?.serial===heroLock)sharedHeroLock=null}
+  }catch(e){
+   if(gen===generation){
+    if(pollScope&&pollScope.generation===generation&&room===pollScope.room&&room.code===pollScope.code&&seat===pollScope.seat&&!online&&!w&&e.relayRejected===true&&e.message==='Room unavailable.'){
+     // The relay explicitly rejected this current room, unlike a
+     // transport failure. There is no room to leave or setup to Ready.
+     room=null;generation++;sharedHeroDraft=sharedHeroLock=null;clearSharedReady()
+     ordinaryAdmissionNotice='Room is no longer available. Choose another room.'
+     send({roomMembershipLost:true,roomCode:pollScope.code,seat:pollScope.seat,error:ordinaryAdmissionNotice})
+     return
+    }
+    if(admission?.timedOut&&admission.action==='create')ordinaryAdmissionNotice='Host request timed out before returning its room code. The room may still be listed; check before hosting again.'
+    send({error:ordinaryAdmissionNotice&&admission?.timedOut&&admission.action==='create'?ordinaryAdmissionNotice:e.message})
+   }
+  }finally{
+   if(heroLock&&sharedHeroLock?.serial===heroLock)sharedHeroLock=null
+   if(admission){
+    await finishOrdinaryAdmission(admission)
+    if(ordinaryAdmission===admission)ordinaryAdmission=null
+   }
+  }
  }else if(w){
   // Input feedback must refer to the same world the player can see.
   const view=replay?.view??w
