@@ -2,12 +2,12 @@
   "worlds": [
     {
       "seats": 2,
-      "sha256": "d051788f0bb30265dc7905458f3f56bb91f2a24a64b6b9bc0a790e4d283764a1",
-      "canonicalBytes": 122538,
-      "runs": 3611,
+      "sha256": "7839dd4a7744b14a56ee30d2d5a8d0b23965fc398ad80e3e3b1965ddef054fae",
+      "canonicalBytes": 122390,
+      "runs": 3601,
       "resources": 1880,
-      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
-      "loadMs": 66,
+      "landHash": "e7d2539e3d516fc1e9870f1baec9ccc5993f523d9e54b116fcc51de75e54c377",
+      "loadMs": 56,
       "fairness": {
         "rows": [
           {
@@ -43,54 +43,67 @@
         ],
         "warnings": []
       },
-      "waterTiles": 43132,
+      "waterTiles": 46705,
       "waterLabels": {
         "Mediterranean": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Black Sea": {
-          "id": 48,
-          "tiles": 3210
+          "id": 1,
+          "tiles": 46705
         },
         "Red Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Gulf": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
+        },
+        "Upper Gulf": {
+          "id": 1,
+          "tiles": 46705
         },
         "Arabian Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Caspian Sea": {
           "id": 44,
           "tiles": 3037
         }
       },
+      "waterInterior": {
+        "Mediterranean": 49,
+        "Black Sea": 49,
+        "Red Sea": 119,
+        "Gulf": 119,
+        "Upper Gulf": 119,
+        "Arabian Sea": 119,
+        "Caspian Sea": 45
+      },
       "landStarts": [
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         }
       ],
-      "state": "9a839edfb89c959f336112c3e4e8a2d35fcc3f6366803216f3e369a7c86e291b",
-      "afterEight": "a17a046100e43b2dc174145c5df814da4f107dcd167a01ba885150f9b6c82b67"
+      "state": "7fe5e95a1aecda5477aa6b4b1cee9d83b379831ac6b57e314cd1886c7e585d6c",
+      "afterEight": "a2406d2daea4a6afb4c0cb3a1969982b4700c84c787dca8d7f6003c8ca5b71a9"
     },
     {
       "seats": 4,
-      "sha256": "c496df97fee839b970573ad38429794de1817c0819b6fa04042737577a551dce",
-      "canonicalBytes": 122742,
-      "runs": 3611,
+      "sha256": "ea42c84d41ddc869c6c3d93cd886d4a7e9ca4d3eca76eb2b5f609ad316fa6606",
+      "canonicalBytes": 122594,
+      "runs": 3601,
       "resources": 1880,
-      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
-      "loadMs": 52,
+      "landHash": "e7d2539e3d516fc1e9870f1baec9ccc5993f523d9e54b116fcc51de75e54c377",
+      "loadMs": 41,
       "fairness": {
         "rows": [
           {
@@ -156,62 +169,75 @@
         ],
         "warnings": []
       },
-      "waterTiles": 43132,
+      "waterTiles": 46705,
       "waterLabels": {
         "Mediterranean": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Black Sea": {
-          "id": 48,
-          "tiles": 3210
+          "id": 1,
+          "tiles": 46705
         },
         "Red Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Gulf": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
+        },
+        "Upper Gulf": {
+          "id": 1,
+          "tiles": 46705
         },
         "Arabian Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Caspian Sea": {
           "id": 44,
           "tiles": 3037
         }
       },
+      "waterInterior": {
+        "Mediterranean": 49,
+        "Black Sea": 49,
+        "Red Sea": 119,
+        "Gulf": 119,
+        "Upper Gulf": 119,
+        "Arabian Sea": 119,
+        "Caspian Sea": 45
+      },
       "landStarts": [
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         }
       ],
-      "state": "1ad51153f4650112df71154af725803b06034fbff7fb8db031d28a2d1c0aa355",
-      "afterEight": "96ebc1308a0940d04038520538bb1d1c75ec5233c1ac1bda44b7d1843ee5c4c2"
+      "state": "48acc6f0d846230d47e26b19500f0ba64f370063f3012c15bf1943f34551214b",
+      "afterEight": "a43b4f9c00bc924430042f83c6e9c1b9b9d079f81273fd33a7d1a13669be0d2b"
     },
     {
       "seats": 12,
-      "sha256": "c8fda91bf54ea3135a1ff4653fd7caa510b82320274c40f466bbdc25e6799088",
-      "canonicalBytes": 123536,
-      "runs": 3611,
+      "sha256": "f9a8c7846ae5726a1a30d433b3a2fcc883a7a26039650082b2dfcd4ced3d5f7d",
+      "canonicalBytes": 123388,
+      "runs": 3601,
       "resources": 1880,
-      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
-      "loadMs": 52,
+      "landHash": "e7d2539e3d516fc1e9870f1baec9ccc5993f523d9e54b116fcc51de75e54c377",
+      "loadMs": 40,
       "fairness": {
         "rows": [
           {
@@ -397,85 +423,98 @@
         ],
         "warnings": []
       },
-      "waterTiles": 43132,
+      "waterTiles": 46705,
       "waterLabels": {
         "Mediterranean": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Black Sea": {
-          "id": 48,
-          "tiles": 3210
+          "id": 1,
+          "tiles": 46705
         },
         "Red Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Gulf": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
+        },
+        "Upper Gulf": {
+          "id": 1,
+          "tiles": 46705
         },
         "Arabian Sea": {
           "id": 1,
-          "tiles": 43132
+          "tiles": 46705
         },
         "Caspian Sea": {
           "id": 44,
           "tiles": 3037
         }
       },
+      "waterInterior": {
+        "Mediterranean": 49,
+        "Black Sea": 49,
+        "Red Sea": 119,
+        "Gulf": 119,
+        "Upper Gulf": 119,
+        "Arabian Sea": 119,
+        "Caspian Sea": 45
+      },
       "landStarts": [
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         },
         {
           "id": 2,
-          "tiles": 146297
+          "tiles": 146253
         }
       ],
-      "state": "e9f2f86cd8567a00ea9ab5473fee1661b130eceaabdc3ac0f1dfdafc22b7220b",
-      "afterEight": "4771bfda09b157fd27acc52a2ad24fdd8f714bb5e7fc45d1eccfe1e74568487c"
+      "state": "9927ad6c1876124cfaeccbddfa3cfd556f125e1f6411f7c6539a1692cdf188b2",
+      "afterEight": "293cb6aa1aa615b1cd188022b98c6b79fb153ef34c70148562a8951b6cb1c4d6"
     }
   ],
   "expansion": [
@@ -500,9 +539,9 @@
         "home"
       ],
       "reachableStock": [
-        880,
-        2100,
-        1350
+        2440,
+        1800,
+        3590
       ],
       "workerExit": true,
       "fishingExit": true,
@@ -529,7 +568,7 @@
         "home"
       ],
       "reachableStock": [
-        1370,
+        880,
         2100,
         1350
       ],
@@ -568,7 +607,7 @@
     },
     {
       "name": "Bahrain",
-      "tiles": 572,
+      "tiles": 325,
       "townCenter": 1,
       "port": 1,
       "variedBuildings": 12,
@@ -589,7 +628,7 @@
       "reachableStock": [
         880,
         2100,
-        1350
+        3650
       ],
       "workerExit": true,
       "fishingExit": true,

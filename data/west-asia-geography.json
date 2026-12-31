@@ -33,6 +33,10 @@
       256,
       239
     ],
+    "Upper Gulf": [
+      222,
+      221
+    ],
     "Arabian Sea": [
       336,
       368
@@ -43,7 +47,7 @@
     ]
   },
   "sourceLandTiles": 146657,
-  "playableLandTiles": 148229,
+  "playableLandTiles": 147938,
   "resources": {
     "food": 420,
     "timber": 1110,
@@ -329,20 +333,20 @@
     {
       "name": "Bahrain",
       "center": [
-        244,
-        245
+        232,
+        235
       ],
       "sourceTiles": 7,
-      "adaptedTiles": 571,
-      "growthTiles": 23,
-      "dryRadius": 7.0,
-      "componentTiles": 572,
+      "adaptedTiles": 324,
+      "growthTiles": 16,
+      "dryRadius": 6.08,
+      "componentTiles": 325,
       "launchWater": [
-        253,
-        249
+        229,
+        224
       ],
       "localResources": 14
     }
   ],
-  "limits": "One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Selected significant islands intentionally enlarged; actual peninsulas and major waterways retained; small decorative islands not guaranteed buildable. Fictional game resource clumps, not actual locations."
+  "limits": "One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Selected significant islands intentionally enlarged; coarse Aegean-Black Sea gameplay connection preserves sea continuity; major peninsulas and waterways retained; small decorative islands not guaranteed buildable. Fictional game resource clumps, not actual locations."
 }
