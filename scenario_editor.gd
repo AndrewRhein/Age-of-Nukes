@@ -142,6 +142,11 @@ var preview_due=.1
 var latest_preview=0
 var pending={}
 var room_pending=0
+# Existing native reset cancels a membership request; a bounded ordinary
+# room-list check waits for the bridge's prior handler to drain.
+var room_canceling=false
+var room_cancel_due=0.
+var room_cancel_until=0
 var import_pending=0
 var launch_pending=0
 # Explicit local Playtest/Watch intent survives an early acknowledgement
@@ -264,13 +269,25 @@ func _process(dt):
   room_poll-=dt
   if room_poll<=0. and not room_pending:room_poll=1.6;room_request("poll")
  var now=Time.get_ticks_msec()
+ if room_canceling:
+  if now>=room_cancel_until:
+   if room_pending and pending.get(room_pending,{}).get("kind","")=="room_cancel_check":pending.erase(room_pending);room_pending=0
+   room_canceling=false
+   set_notice("Room cancellation requested; lobby cleanup could not be confirmed. Draft unchanged. Refresh rooms before joining again.",WARN)
+  elif not room_pending:
+   room_cancel_due-=dt
+   if room_cancel_due<=0.:
+    room_pending=send_packet("scenario_room","room_cancel_check",{"action":"list","name":g.profile.name},model.revision)
  for id in pending.keys():
   var req=pending[id]
   if now-int(req.at)>20000:
    pending.erase(id)
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
-   if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
+   if id==room_pending:
+    if req.kind=="room_cancel_check":room_pending=0;room_cancel_due=.6
+    elif membership_request(req) and not in_room():cancel_room_membership(id,req,true)
+    else:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
    if id==catalog_request:catalog_request=0;catalog_notice="Catalog timed out. Retry the object palette.";refresh_object_panel()
    if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
    if req.kind=="region_preview" and region_active() and region_panel.get_instance_id()==int(req.get("panel_id",-1)):region_panel.reject(int(req.local_revision),"Region preview timed out. Draft unchanged.")
@@ -950,7 +967,7 @@ func set_rule(value,key):var c=model.config.duplicate(true);c.rules[key]=value;c
 func geometry():
  var t=model.config.template.duplicate(true);t.erase("fairStarts")
  return [t,model.config.seats.map(func(s):return [int(s.team),s.get("start")])]
-func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
+func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or room_canceling or playtest_hash!=""
 func draft_locked():return setup_locked() or authoring_open()
 func change_config(c,_geometry=false):
  if draft_locked() or authoring_open():
@@ -1219,6 +1236,15 @@ func receive(p):
    if not p.get("ok",false) or p.get("hash")!=validated.get("hash") or int(req.rev)!=model.revision:
     set_notice(p.get("error","Exact scenario import did not match the current validated file."),WARN)
    else:room_request("join",{"code":req.code})
+  "room_cancel_check":
+   if id!=room_pending or not room_canceling:return
+   room_pending=0
+   var report=p.get("lobby",{})
+   if p.get("ok",false) and report is Dictionary and report.has("rooms") and not report.has("room"):
+    lobby=report;room_canceling=false
+    set_notice("Room request canceled. Your draft and history are unchanged.",GOOD)
+    if tab==3:build_rooms()
+   else:room_cancel_due=.6
   "room":
    if id!=room_pending:return
    room_pending=0
@@ -1233,20 +1259,50 @@ func receive(p):
     if in_room() and tab!=3:select_tab(3,false)
  refresh_controls()
 func is_dirty():return not is_valid() or validated.hash!=saved_hash
+func membership_request(req):
+ return req.get("kind","")=="cache_join" or req.get("kind","")=="room" and req.get("room_action","") in ["create","join"]
+func cancel_room_membership(id,req={},timed_out=false):
+ # A delayed confirmation must never leave an already known room or cancel
+ # a different request. Only the original pending membership is eligible.
+ if id!=room_pending or in_room():
+  set_notice("Room request already finished. Use Leave if the room opened. Your draft stays here.",WARN)
+  return
+ var current=req if timed_out else pending.get(id,{})
+ if not membership_request(current):return
+ pending.erase(id);room_pending=0
+ if current.kind=="cache_join":
+  set_notice("Join preparation timed out. Draft unchanged." if timed_out else "Join preparation canceled. Draft unchanged.",WARN)
+ else:
+  # The existing bridge reset invalidates the generation and leaves a
+  # known or late-created/joined lobby. Do not reset any known active room.
+  g.send({"op":"reset"})
+  room_canceling=true;room_cancel_due=.25;room_cancel_until=Time.get_ticks_msec()+20000
+  set_notice("Room request timed out; canceling… Draft unchanged." if timed_out else "Canceling room request… Draft unchanged.",WARN)
+ refresh_controls()
 func request_back():
  if authoring_open():return
+ if room_canceling:set_notice("Waiting for room cancellation. Your draft stays here.",WARN);return
+ if room_pending and not in_room() and membership_request(pending.get(room_pending,{})):
+  var id=room_pending
+  ask("Cancel the pending scenario room request? The editor and unsaved draft stay open.",func():cancel_room_membership(id))
+  return
  if playtest_hash!="":set_notice("Playtest starting; return to this editor from the match menu.",WARN);return
  if launch_pending:set_notice("Playtest is starting. Wait for the match service.",WARN);return
  if in_room():set_notice("Leave the scenario room before closing the editor.",WARN);select_tab(3);return
  if is_dirty() and (model.revision>1 or not model.terrain.is_empty() or not model.resources.is_empty()):ask("Leave without saving this scenario draft?",close)
  else:close()
-func close():stopped=true;g.close_scenario_editor()
+func close():
+ # An ordinary unsaved-draft confirmation must not close a room that
+ # became known or a cancellation that began while the dialog was open.
+ if in_room() or room_canceling or room_pending and membership_request(pending.get(room_pending,{})):request_back();return
+ stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
  back.disabled=authoring_open()
+ back.tooltip_text="Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
@@ -1379,16 +1435,17 @@ func host_room():
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
 func room_request(action,args={}):
- if room_pending or stopped:return
+ if room_pending or stopped or room_canceling:return
  var raw={"action":action,"name":g.profile.name,"args":args.duplicate(true)}
  for k in args:raw[k]=args[k]
  room_pending=send_packet("scenario_room","room",raw,model.revision)
+ pending[room_pending].room_action=action
  room_poll=1.6
  if action!="poll":set_notice("Scenario room: "+action+"…",MUTED)
  refresh_controls()
 func join_code(code):
  code=str(code).strip_edges().to_upper()
- if code=="" or room_pending:return
+ if code=="" or room_pending or room_canceling:return
  if not is_valid():set_notice("Import and validate the exact matching scenario JSON before joining a scenario room.",WARN);return
  for listed in lobby.get("rooms",[]):
   if str(listed.get("code",""))!=code:continue
