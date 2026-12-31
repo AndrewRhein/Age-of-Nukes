@@ -20,6 +20,9 @@ var panning=false
 var start=Vector2i.ZERO
 var hover=Vector2i(-1,-1)
 var locked=false
+# Workbench overview can remain navigable without allowing implicit edits.
+# Existing standalone region tools retain rectangle picking by default.
+var pick_enabled=true
 var source_key=""
 var last_message=""
 func _ready():
@@ -52,6 +55,11 @@ func set_other_regions(rows:Array):
 func set_locked(value:bool):
  locked=value
  if locked:dragging=false;panning=false
+ queue_redraw()
+func set_pick_enabled(value:bool):
+ if value==pick_enabled:return
+ pick_enabled=value;dragging=false;panning=false;last_message=""
+ mouse_default_cursor_shape=Control.CURSOR_CROSS if value else Control.CURSOR_ARROW
  queue_redraw()
 func fit():
  zoom=1.;pan=Vector2.ZERO;queue_redraw()
@@ -122,7 +130,7 @@ func _draw():
  region_outline(rect,r,GOLD if valid_rect(rect) else WARN,"%d × %d"%[rect.size.x,rect.size.y],true)
  if in_bounds(hover) and not dragging:
   var point=point_at(hover);draw_rect(Rect2(point-Vector2.ONE*pitch*.5,Vector2.ONE*pitch).intersection(view),Color(1.,.95,.7,.8),false,1.)
- var text="Wheel zoom · right drag pan · left drag rectangle"
+ var text="Wheel zoom · right drag pan · left drag rectangle" if pick_enabled else "Wheel zoom · right drag pan · Set area to draw"
  if in_bounds(hover):text="Tile %d,%d · %d%% zoom"%[hover.x,hover.y,roundi(zoom*100.)]
  if not last_message.is_empty():text=last_message
  draw_rect(Rect2(0,size.y-22,size.x,22),Color("0a151ddc"));draw_string(FACE,Vector2(8,size.y-6),text.left(90),HORIZONTAL_ALIGNMENT_LEFT,-1,12,WARN if not last_message.is_empty() else FADE)
@@ -138,7 +146,7 @@ func _gui_input(e):
   zoom_by(1.25 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .8,e.position)
  elif e.button_index in [MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
   panning=e.pressed;dragging=false
- elif e.button_index==MOUSE_BUTTON_LEFT:
+ elif e.button_index==MOUSE_BUTTON_LEFT and pick_enabled:
   if e.pressed and in_bounds(hover):
    dragging=true;start=hover;last_message=""
   elif not e.pressed and dragging:

@@ -101,8 +101,26 @@ const lengths={
  "ship":[108,138,180,138,108],"boat":[57,65,79,65,57],"cruiser":[114,148,192,148,114],
  "jet":[72,76,87,76,72],"bomber":[102,108,111,108,102]}
 
-func _init(parent):
+var editor_only=false
+var editor_source
+func _init(parent,source=null):
  scene=parent
+ if source:
+  editor_only=true;editor_source=source
+  db=source.db.duplicate(true);unit_defs=db.types
+  textures=source.textures.duplicate();meshes=source.meshes.duplicate()
+  nation_art=source.nation_art.duplicate(true)
+  nature_mask=source.nature_mask;nature_frame=source.nature_frame;nature=source.nature
+  palette=source.base_palette.duplicate();base_palette=palette.duplicate()
+  team_mats=source.base_mats.duplicate();base_mats=team_mats.duplicate()
+  shades=source.shades.duplicate();burnt=source.burnt
+  assignments=source.assignments;unit_models=source.unit_models.duplicate()
+  detailed_nature=source.detailed_nature
+  fine_quad.subdivide_width=47;fine_quad.subdivide_depth=47
+  shadow_plane.size=Vector2.ONE
+  fog=ImageTexture.create_from_image(clear_sky())
+  return
+
  plume.shader=preload("res://exhaust.gdshader")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  preload("res://civs.gd").join(db)
@@ -192,6 +210,13 @@ func load_meshes(path):
 var nation_art={}
 func art_of(civ):
  if nation_art.has(civ):return nation_art[civ]
+ if editor_only and editor_source:
+  # Share immutable already-imported model resources, not match state.
+  var art=editor_source.art_of(civ)
+  meshes=editor_source.meshes.duplicate()
+  textures.merge(editor_source.textures,false)
+  nation_art[civ]=art.duplicate(true)
+  return nation_art[civ]
  nation_art[civ]={}
  if civ<0 or civ>=db.nations.size():return {}
  var key=art_key(civ)
@@ -398,7 +423,7 @@ func nation_paint(base,model,tag):
 var mapn=208
 func resize_map(n):
  mapn=n
- RenderingServer.global_shader_parameter_set("map_edge",float(n))
+ if not editor_only:RenderingServer.global_shader_parameter_set("map_edge",float(n))
  shade=null
  fog.set_image(clear_sky())
 func clear_sky():
@@ -534,7 +559,7 @@ func reset():
  surge_reactions.clear()
  surge_tick=0.
 
- Atmosphere.apply("daylight")
+ if not editor_only:Atmosphere.apply("daylight")
  animals.clear()
  falling.clear()
  studying=false
@@ -544,7 +569,7 @@ func reset():
  spare_plants.clear()
  scouted_wells=null
  for child in scene.get_children():child.queue_free()
- fx.clear()
+ if fx:fx.clear()
  palette=base_palette.duplicate()
  # Projectiles keep a reference to this array across matches.
  team_mats.assign(base_mats)
@@ -584,9 +609,10 @@ func sync_discoveries(deposits):
 func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  discovered_wells.clear()
  reset()
- Atmosphere.apply(local_atmosphere)
- outlines=preload("res://outlines.gd").new()
- scene.add_child(outlines)
+ if not editor_only:
+  Atmosphere.apply(local_atmosphere)
+  outlines=preload("res://outlines.gd").new()
+  scene.add_child(outlines)
  benchmark_art=info.get("stress",false) and not info.get("online",false)
  # Matches draw in batches. Scenes that pose single units themselves do not.
  if info.get("init",false):
@@ -600,28 +626,24 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   var c=int(roster[i].get("color",i))%base_palette.size()
   palette[i]=base_palette[c]
   team_mats[i]=base_mats[c]
-  art_of(int(roster[i].civ))
+  if not editor_only:art_of(int(roster[i].civ))
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
- var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
- terrain=height
  var paint=Terrain.style(info,local_surface)
- var mat=ShaderMaterial.new()
- mat.shader=preload("res://map.gdshader")
- mat.set_shader_parameter("ground",textures.grass)
- if not textures.has("ground_atlas"):textures.ground_atlas=Terrain.load_ground()
- mat.set_shader_parameter("materials",textures.ground_atlas)
- mat.set_shader_parameter("climate",paint[0])
- mat.set_shader_parameter("land",ImageTexture.create_from_image(height))
- mat.set_shader_parameter("visibility_map",fog)
- var t0=Time.get_ticks_usec()
- var relief=PackedByteArray()
- mat.set_shader_parameter("hills",hills(raw,relief))
- hills_usec=Time.get_ticks_usec()-t0
- var mi=Terrain.minimap(raw,mapn,paint,relief)
- Terrain.cliff_marks(mi,info.get("cliffs",[]))
- forest=Forest.new(mi,info.nodes,desert)
- mini=forest.texture
+ var mat
+ if editor_only:mat=editor_terrain_material(raw,paint)
+ else:
+  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
+  terrain=height
+  var t0=Time.get_ticks_usec()
+  var relief=PackedByteArray()
+  var hill_tex=hills(raw,relief)
+  hills_usec=Time.get_ticks_usec()-t0
+  mat=ground_material(ImageTexture.create_from_image(height),hill_tex,paint)
+  var mi=Terrain.minimap(raw,mapn,paint,relief)
+  Terrain.cliff_marks(mi,info.get("cliffs",[]))
+  forest=Forest.new(mi,info.nodes,desert)
+  mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
  surface=piece(scene,plane,mat)
@@ -635,6 +657,53 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
    spot.position=Vector3(a[0],.004,a[1])
    spot.scale=Vector3.ONE*oilfield.span
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
+
+# Exactly the same native game material; editor owns its map dimensions.
+func ground_material(height_tex,hill_tex,paint):
+ var mat=ShaderMaterial.new()
+ mat.shader=preload("res://map.gdshader")
+ if editor_only:mat.set_shader_parameter("editor_map_edge",float(mapn))
+ mat.set_shader_parameter("ground",textures.grass)
+ if not textures.has("ground_atlas"):
+  if editor_only and editor_source:
+   if not editor_source.textures.has("ground_atlas"):editor_source.textures.ground_atlas=Terrain.load_ground()
+   textures.ground_atlas=editor_source.textures.ground_atlas
+  else:textures.ground_atlas=Terrain.load_ground()
+ mat.set_shader_parameter("materials",textures.ground_atlas)
+ mat.set_shader_parameter("climate",paint[0])
+ mat.set_shader_parameter("land",height_tex)
+ mat.set_shader_parameter("visibility_map",fog)
+ mat.set_shader_parameter("hills",hill_tex)
+ return mat
+
+# Bounded exact accepted terrain cache; no relighting while painting.
+var editor_terrain_cache={}
+var editor_terrain_order=[]
+var editor_terrain_rebuilds=0
+func editor_terrain_material(raw,paint,existing=null):
+ var sha=HashingContext.new();sha.start(HashingContext.HASH_SHA256);sha.update(raw)
+ var key=str(mapn)+":"+str(paint[0])+":"+sha.finish().hex_encode()
+ var entry=editor_terrain_cache.get(key)
+ if entry==null:
+  var t0=Time.get_ticks_usec()
+  var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
+  entry={"image":height,"land":ImageTexture.create_from_image(height),"hills":hills(raw)}
+  editor_terrain_cache[key]=entry;editor_terrain_rebuilds+=1
+  hills_usec=Time.get_ticks_usec()-t0
+ else:hills_usec=0
+ editor_terrain_order.erase(key);editor_terrain_order.append(key)
+ while editor_terrain_order.size()>3:editor_terrain_cache.erase(editor_terrain_order.pop_front())
+ terrain=entry.image
+ if existing:
+  existing.set_shader_parameter("climate",paint[0])
+  existing.set_shader_parameter("land",entry.land)
+  existing.set_shader_parameter("hills",entry.hills)
+  return existing
+ return ground_material(entry.land,entry.hills,paint)
+func editor_refresh_terrain(info,raw,local_surface):
+ if not editor_only or not is_instance_valid(surface) or raw.size()!=mapn*mapn:return false
+ editor_terrain_material(raw,Terrain.style(info,local_surface),surface.material_override)
+ return true
 
 # Rolling ground for the shader to shade: gentle hills and hollows, the same
 # on every PC for the same map, fading to flat at the shore so beaches and
@@ -712,7 +781,9 @@ func update_wells(deposits,god=false):
 
 # Building-standard sheets load on first use: one per building or city style.
 func picture(key):
- if not textures.has(key) and key.begins_with("b:"):textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
+ if not textures.has(key) and key.begins_with("b:"):
+  if editor_only and editor_source:textures[key]=editor_source.picture(key)
+  else:textures[key]=load("res://art/buildings/"+key.substr(2)+".png")
  return textures[key]
 
 func sheet(key,i,cols,rows,team,anchor,flat=false,ground=false,plan=false,solid=Vector2.ZERO):
@@ -966,6 +1037,7 @@ func draw_plot(rig,u,tile):
 func remove(id):
  if objs.has(id):
   var rig=objs[id]
+  if editor_only and is_instance_valid(rig.root):rig.root.hide()
   if rig.has("plot"):remove_plot(rig)
   if objs[id].has("deck") and decks.get(objs[id].deck,-1)==objs[id].deck_frame:change_deck(objs[id].deck,-1)
   if objs[id].has("spots"):

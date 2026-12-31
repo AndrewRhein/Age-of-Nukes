@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -12,6 +12,7 @@ import {SQUAD_LEASH} from './sim.mjs'
 import {commission as commissionAircraft,capacity as berthCapacity,fixed as fixedAircraft} from './airfields.mjs'
 import {reserve} from './oil.mjs'
 import {access} from './economy.mjs'
+import {tileFrame} from './barriers.mjs'
 
 const near=(bases,x,y,r)=>bases.some(([a,b])=>(x-a)**2+(y-b)**2<r*r)
 function occupied(w){
@@ -260,7 +261,7 @@ export function applyScenarioWorld(w,s){
   w.scenarioLayout={...assets,fairness:balance}
  }
 }
-export function scenarioPreview(w){
+export function scenarioPreview(w,editorVisual=false){
  const n=w.n,units=occupied(w),edit=new Uint8Array(n*n),resources=new Uint8Array(n*n),apron=new Uint8Array(n*n)
  // This is a preview-local geometry raster, not cached World state. Bound
  // each exact opening circle to its interior tile window; keep strict radii.
@@ -291,6 +292,18 @@ export function scenarioPreview(w){
    if(removable(x,y)&&!w.players.some(p=>p.pad===pad))removal[x+y*n]=4
   }
   Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version===VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
+ }
+ // Local editor presentation only, from the actual validated opening.
+ if(editorVisual){
+  const round=v=>Math.round(v*1000)/1000
+  const civil=new Set(['hq',...CIVILIAN_SITES,...CIVILIAN_UNITS])
+  result.editorVisual={
+   players:w.players.map(({civ,color},i)=>({civ,color:Number.isInteger(color)?color:i})),
+   nodes:w.objs.filter(o=>o.i===-1&&o.r!==undefined&&o.hp>0).map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
+   oilFields:[...w.reserves.values()].map(a=>[a.x,a.y]),
+   cliffs:w.cliffs||[],
+   objects:w.owned.filter(o=>civil.has(o.k)&&o.hp>0&&!o.inside).map(o=>[o.id,o.k,o.i,round(o.x),round(o.y),round(o.angle||0),Math.ceil(o.hp),o.max,o.b?tileFrame(w,o,Math.floor(o.x)+Math.floor(o.y)*n,n):0])
+  }
  }
  return result
 }

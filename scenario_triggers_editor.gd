@@ -14,6 +14,7 @@ const DIM=Color("a9c1c9")
 const GREEN=Color("91dac0")
 const RED=Color("ffab8f")
 const HISTORY_MAX=32
+const ENTRY_TITLES={"start":"Match starts","timer":"Timer","stock":"Resource stock","completedSite":"Completed site","objectiveComplete":"Objective completed","civilianRegion":"Civilian area dwell","message":"Show message","complete":"Complete objective","grant":"Grant supplies","victory":"Scenario victory"}
 
 signal changed(data:Dictionary)
 signal validation_changed(errors:Array)
@@ -27,6 +28,25 @@ var map_context={}
 var regional_button:Button
 var region_picker:Control
 var region_fields={}
+# All selection state is editor-only; no row IDs are added to the document.
+var entry_section=""
+var entry_index=-1
+var entry_panel:VBoxContainer
+var entry_list:ItemList
+var add_condition_button:Button
+var add_effect_button:Button
+var duplicate_button:Button
+var entry_delete_button:Button
+var entry_up_button:Button
+var entry_down_button:Button
+var workspace:VBoxContainer
+var map_state:Label
+var area_set:Button
+var area_go:Button
+var area_cancel:Button
+var area_arm={}
+var area_notice=""
+var map_identity=""
 var document=Form.blank()
 var blocked_source={}
 var category=0 # Objective / Trigger
@@ -97,9 +117,10 @@ func setup(data:Dictionary={},seats:int=2,scenario_version:int=2,geometry:Dictio
    # new empty document or allow applying from this read-only fallback.
    blocked_source=data.duplicate(true)
    backend_notice="Existing objectives and triggers retained read-only. Restore the previous scenario settings or undo the change before editing."
- category=0;selected=0 if not document.objectives.is_empty() else -1
+ category=0;selected=0 if not document.objectives.is_empty() else -1;entry_section="";entry_index=-1
  undo_stack.clear();redo_stack.clear();revision+=1;validated_hash="";pending_request=0;json_mode=not blocked_source.is_empty();_json_dirty=false
  _ensure_ui()
+ _setup_map()
  if json_mode:_reset_json()
  _refresh_all()
 
@@ -110,11 +131,13 @@ func is_locally_valid()->bool:return local_errors.is_empty()
 func get_validated_hash()->String:return validated_hash
 
 func set_validator_available(on:bool):
- validator_available=on;pending_request=0
+ validator_available=on and blocked_source.is_empty();pending_request=0
  if built:_refresh_status();_refresh_json_controls()
 
 func request_validation()->int:
- if not blocked_source.is_empty() or not validator_available or not json_mode or not is_instance_valid(json_edit):return 0
+ if not blocked_source.is_empty():return 0
+ _cancel_area()
+ if not validator_available or not json_mode or not is_instance_valid(json_edit):return 0
  var raw=json_edit.text
  if raw.to_utf8_buffer().size()>Form.MAX_BYTES:
   backend_notice="JSON exceeds the 64 KiB engine limit.";_refresh_status();return 0
@@ -128,10 +151,11 @@ func request_validation()->int:
 # A request token guards asynchronous stale replies; this component cannot
 # verify the hash or install a scenario by itself.
 func apply_validated_document(data:Dictionary,request:int,hash_value:String)->bool:
+ if not blocked_source.is_empty():return false
  if not validator_available or not is_visible_in_tree() or request<=0 or request!=pending_request or pending_revision!=revision or not json_mode or json_edit.text!=pending_text:return false
  if RegEx.create_from_string("^[0-9a-f]{64}\\z").search(hash_value)==null or not Form.validate(data,seat_count,outer_version>=5,map_edge).is_empty():
   reject_validation(request,"The host returned an invalid canonical response.");return false
- var before=_snapshot();document=data.duplicate(true);category=0;selected=0 if not document.objectives.is_empty() else -1
+ var before=_snapshot();document=data.duplicate(true);category=0;selected=0 if not document.objectives.is_empty() else -1;entry_section="";entry_index=-1
  json_mode=false;_json_dirty=false
  if before.data==document:_refresh_all()
  else:_commit(before,true)
@@ -139,6 +163,7 @@ func apply_validated_document(data:Dictionary,request:int,hash_value:String)->bo
  return true
 
 func reject_validation(request:int,message:String):
+ if not blocked_source.is_empty():return
  if request!=pending_request or request<=0:return
  pending_request=0;backend_notice="Engine rejected trigger JSON: "+message.substr(0,300);_refresh_status();_refresh_json_controls()
 
@@ -183,64 +208,191 @@ func _ensure_ui():
  _frame=PanelContainer.new();_frame.name="TriggerEditorFrame";_frame.theme=_theme();add_child(_frame);_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var margin=MarginContainer.new();for side in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+side,10)
  _frame.add_child(margin)
- var root=_v(margin,8)
- var head=_h(root)
- var title=_label(head,"Scenario Objectives & Triggers",GOLD,24);title.add_theme_font_override("font",TITLE)
- undo_button=_button(head,"Undo",undo,"UndoDraft",68);redo_button=_button(head,"Redo",redo,"RedoDraft",68)
- regional_button=_button(head,"Enable named regions",enable_regions,"EnableRegions",150);regional_button.visible=false
- json_button=_button(head,"JSON",toggle_json,"JsonToggle",76);_button(head,"Close",func():close_requested.emit(),"CloseEditor",76)
- _label(root,"OBJECTIVES & TRIGGERS  •  One-shot conditions and effects. Rooms require the exact same file and compatible clients.",DIM,13)
- var body=_h(root,12);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
- var left=PanelContainer.new();left.custom_minimum_size=Vector2(245,0);left.add_theme_stylebox_override("panel",_style(Color("122731")));body.add_child(left)
- var column=_v(left,7)
+ var root=_v(margin,5)
+ var head=_h(root,5)
+ var title=_label(head,"Scenario Objectives & Triggers",GOLD,23);title.add_theme_font_override("font",TITLE)
+ undo_button=_button(head,"Undo",undo,"UndoDraft",60);redo_button=_button(head,"Redo",redo,"RedoDraft",60)
+ regional_button=_button(head,"Enable named regions",enable_regions,"EnableRegions",144);regional_button.visible=false
+ json_button=_button(head,"JSON",toggle_json,"JsonToggle",68);_button(head,"Close",_close_workbench,"CloseEditor",68)
+ _label(root,"TRIGGER WORKBENCH   •   One-shot conditions and ordered effects   •   Exact shared scenario file",DIM,12)
+ var body=_h(root,8);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ var left=PanelContainer.new();left.name="TriggerWorkbenchLists";left.custom_minimum_size=Vector2(276,0);left.add_theme_stylebox_override("panel",_style(Color("122731")));body.add_child(left)
+ var column=_v(left,4)
  tabs=TabBar.new();tabs.name="TriggerTabs";tabs.add_tab("Objectives");tabs.add_tab("Triggers");tabs.tab_changed.connect(_tab_changed);column.add_child(tabs)
- list=ItemList.new();list.name="AuthoringList";list.size_flags_vertical=Control.SIZE_EXPAND_FILL;list.item_selected.connect(_selection_changed);list.auto_height=false;list.auto_width=false;column.add_child(list)
- var actions=_h(column,4)
- add_button=_button(actions,"Add",add_item,"AddItem",56);remove_button=_button(actions,"Delete",delete_item,"DeleteItem",64)
- up_button=_button(actions,"↑",func():move_item(-1),"MoveItemUp",34);down_button=_button(actions,"↓",func():move_item(1),"MoveItemDown",34)
- _label(column,"ID references stay stable. Reorder triggers to change effect ordering.",DIM,12)
+ list=ItemList.new();list.name="AuthoringList";list.size_flags_vertical=Control.SIZE_EXPAND_FILL;list.custom_minimum_size.y=56;list.item_selected.connect(_selection_changed);list.auto_height=false;list.auto_width=false;column.add_child(list)
+ var actions=_h(column,3)
+ add_button=_button(actions,"New",add_item,"AddItem",52);remove_button=_button(actions,"Delete",delete_item,"DeleteItem",57)
+ up_button=_button(actions,"↑",func():move_item(-1),"MoveItemUp",30);down_button=_button(actions,"↓",func():move_item(1),"MoveItemDown",30)
+ entry_panel=_v(column,4);entry_panel.visible=false;entry_panel.size_flags_stretch_ratio=2.
+ _label(entry_panel,"CONDITIONS & EFFECTS",GOLD,13)
+ entry_list=ItemList.new();entry_list.name="ConditionsEffectsList";entry_list.auto_width=false;entry_list.auto_height=false;entry_list.custom_minimum_size.y=82;entry_list.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ entry_list.item_selected.connect(_entry_selection_changed);entry_panel.add_child(entry_list)
+ var new_row=_h(entry_panel,3)
+ add_condition_button=_button(new_row,"New condition",func():add_entry("when"),"AddCondition",0);add_condition_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ add_effect_button=_button(new_row,"New effect",func():add_entry("effects"),"AddEffect",0);add_effect_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ var edit_row=_h(entry_panel,3)
+ duplicate_button=_button(edit_row,"Copy",duplicate_entry,"DuplicateEntry",50);entry_delete_button=_button(edit_row,"Delete",_delete_selected_entry,"RemoveEntry",57)
+ entry_up_button=_button(edit_row,"↑",func():_move_selected_entry(-1),"EntryUp",30);entry_down_button=_button(edit_row,"↓",func():_move_selected_entry(1),"EntryDown",30)
+ _label(column,"Stable references · ordered effects",DIM,11)
  var right=_v(body,4)
- detail_scroll=ScrollContainer.new();detail_scroll.name="TriggerDetailsScroll";detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.add_child(detail_scroll)
- detail=_v(detail_scroll,9);detail.name="TriggerDetails";detail.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
- json_pane=_v(right,6);json_pane.name="TriggerJsonPane"
+ workspace=_v(right,4);workspace.name="TriggerWorkbench"
+ var map_shell=PanelContainer.new();map_shell.name="TriggerMapShell";map_shell.add_theme_stylebox_override("panel",_style(Color("122731")));map_shell.size_flags_vertical=Control.SIZE_EXPAND_FILL;map_shell.size_flags_stretch_ratio=1.5;workspace.add_child(map_shell)
+ var map_box=_v(map_shell,3);var map_head=_h(map_box,4)
+ _label(map_head,"MAP PREVIEW",GOLD,13)
+ _button(map_head,"Fit",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",45)
+ area_go=_button(map_head,"Go to area",go_to_area,"RegionFocus",92)
+ area_set=_button(map_head,"Set area",arm_area,"SetArea",79)
+ area_cancel=_button(map_head,"Cancel",func():_cancel_area("Area selection canceled."),"CancelArea",70)
+ map_state=_label(map_box,"",DIM,12);map_state.clip_text=true;map_state.autowrap_mode=TextServer.AUTOWRAP_OFF
+ region_picker=RegionPicker.new();region_picker.name="TriggerAreaMap";map_box.add_child(region_picker)
+ region_picker.size_flags_vertical=Control.SIZE_EXPAND_FILL;region_picker.custom_minimum_size=Vector2(200,136);region_picker.set_pick_enabled(false)
+ region_picker.selection_changed.connect(_area_selected);region_picker.selection_rejected.connect(_area_rejected)
+ var inspector=PanelContainer.new();inspector.name="TriggerInspector";inspector.add_theme_stylebox_override("panel",_style(Color("122731")));inspector.size_flags_vertical=Control.SIZE_EXPAND_FILL;inspector.size_flags_stretch_ratio=1.;workspace.add_child(inspector)
+ var inspect_box=_v(inspector,3);_label(inspect_box,"SELECTED PROPERTIES",GOLD,12)
+ detail_scroll=ScrollContainer.new();detail_scroll.name="TriggerDetailsScroll";detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_scroll.custom_minimum_size.y=126;inspect_box.add_child(detail_scroll)
+ detail=_v(detail_scroll,5);detail.name="TriggerDetails";detail.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+ json_pane=_v(right,5);json_pane.name="TriggerJsonPane"
  json_notice=_label(json_pane,"",DIM,13)
  json_edit=TextEdit.new();json_edit.name="TriggerJsonText";json_edit.size_flags_vertical=Control.SIZE_EXPAND_FILL;json_edit.wrap_mode=TextEdit.LINE_WRAPPING_NONE;json_edit.text_changed.connect(_json_changed);json_pane.add_child(json_edit)
  var json_actions=_h(json_pane)
  _button(json_actions,"Copy JSON",func():DisplayServer.clipboard_set(json_edit.text),"CopyTriggerJson",100)
  _button(json_actions,"Refresh from forms",_reset_json,"ResetTriggerJson",150)
  json_send=_button(json_actions,"Validate & import",request_validation,"ValidateTriggerJson",160)
- status=RichTextLabel.new();status.name="TriggerDiagnostics";status.custom_minimum_size=Vector2(0,66);status.fit_content=false;status.scroll_active=true;status.bbcode_enabled=false;status.add_theme_font_override("normal_font",FONT);status.add_theme_font_size_override("normal_font_size",13);root.add_child(status)
+ status=RichTextLabel.new();status.name="TriggerDiagnostics";status.custom_minimum_size=Vector2(0,54);status.fit_content=false;status.scroll_active=true;status.bbcode_enabled=false;status.add_theme_font_override("normal_font",FONT);status.add_theme_font_size_override("normal_font_size",12);root.add_child(status)
+
+func _close_workbench():
+ _cancel_area();close_requested.emit()
+
+func _setup_map():
+ area_arm={};area_notice=""
+ map_identity=str(map_context.get("hash",""))
+ var raw=map_context.get("raw",PackedByteArray())
+ # Host supplies a validated geometry snapshot, or no raster at all. This
+ # component does not guess a terrain image or infer validation from size.
+ if not raw is PackedByteArray or RegEx.create_from_string("^[0-9a-f]{64}\\z").search(map_identity)==null or raw.size()!=map_edge*map_edge:raw=PackedByteArray();map_identity=""
+ # Actual terrain/objects are immutable in this local trigger edit session.
+ # Draw named rectangles only from the current local document; otherwise
+ # a changed rectangle would leave its older snapshot outline painted in.
+ var packet=map_context.get("packet",{}).duplicate(true);packet.erase("authoredRegions")
+ region_picker.setup(raw,map_edge,Rect2i(),packet,map_context.get("document",{}),map_context.get("palette",[]),map_identity)
+ region_picker.set_pick_enabled(false)
+ region_picker.set_locked(not blocked_source.is_empty())
+
+func _map_ready()->bool:
+ return blocked_source.is_empty() and not map_identity.is_empty() and is_instance_valid(region_picker) and region_picker.texture!=null and map_edge>0 and region_picker.edge==map_edge
+
+func _region_by_id(key:String)->Dictionary:
+ if key.is_empty() or not regional():return {}
+ for row in document.get("regions",[]):
+  if row.get("id")==key:return row
+ return {}
+
+func _focused_region_id()->String:
+ if not regional():return ""
+ if category==2 and selected>=0 and selected<_rows().size():return str(_rows()[selected].id)
+ var tr=_trigger()
+ if entry_section=="when" and not tr.is_empty() and entry_index>=0 and entry_index<tr.when.size() and tr.when[entry_index].kind=="civilianRegion":
+  return str(tr.when[entry_index].region)
+ return ""
+
+func _region_rect(row:Dictionary)->Rect2i:
+ if row.is_empty():return Rect2i()
+ return Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))
+
+func _area_scope()->Array:
+ return [category,selected,str(_rows()[selected].id) if selected>=0 and selected<_rows().size() else "",entry_section,entry_index,_focused_region_id(),revision,map_identity]
+
+func _refresh_map():
+ if not built or not is_instance_valid(region_picker):return
+ var key=_focused_region_id();var row=_region_by_id(key);var rect=_region_rect(row)
+ if not area_arm.is_empty() and (not blocked_source.is_empty() or area_arm.get("scope")!=_area_scope()):area_arm={}
+ var other=[]
+ if regional():
+  for o in document.regions:
+   if o.id!=key:other.append({"name":o.name,"rect":_region_rect(o)})
+ region_picker.set_other_regions(other)
+ region_picker.set_selection(rect)
+ var can_draw=_map_ready() and not row.is_empty() and not json_mode
+ var can_go=can_draw and region_picker.valid_rect(rect)
+ area_set.disabled=not can_draw or not area_arm.is_empty()
+ area_go.disabled=not can_go
+ area_cancel.disabled=area_arm.is_empty()
+ region_picker.set_pick_enabled(can_draw and not area_arm.is_empty())
+ var info="Validated map snapshot · "+map_identity.left(12) if _map_ready() else "No current validated map preview. Validate the scenario first; numeric fields are still available."
+ if can_draw:info+=" · "+str(row.name)+" ["+key+"] · "+str(rect.position.x)+","+str(rect.position.y)+" · "+str(rect.size.x)+" × "+str(rect.size.y)
+ if can_draw and not can_go:info+=" · Original area outside this map; draw a replacement."
+ if not area_arm.is_empty():info="DRAW AREA · Drag a rectangle for "+str(row.name)+" · Esc cancels."
+ elif not area_notice.is_empty():info=area_notice+" · "+info
+ map_state.text=info;map_state.tooltip_text=info
+ area_set.tooltip_text="Draw a rectangle for the selected named region." if can_draw else "Select a named region (V5), with a current validated map snapshot."
+ area_go.tooltip_text="Center the preview on the selected named region." if can_go else "The original area must be within the verified map before focusing."
+
+func go_to_area():
+ if not _map_ready() or json_mode:return
+ var row=_region_by_id(_focused_region_id());var rect=_region_rect(row)
+ if row.is_empty() or not region_picker.valid_rect(rect):return
+ _cancel_area();region_picker.focus_rect(rect)
+
+func arm_area():
+ if not _map_ready() or json_mode or not area_arm.is_empty():return
+ var key=_focused_region_id();var row=_region_by_id(key)
+ if row.is_empty():return
+ area_notice="";area_arm={"scope":_area_scope(),"id":key};_refresh_map()
+
+func _cancel_area(message:String=""):
+ area_arm={};area_notice=message
+ if is_instance_valid(region_picker):region_picker.set_pick_enabled(false)
+ if built:_refresh_map()
+
+func _area_selected(rect:Rect2i):
+ if not blocked_source.is_empty():return
+ var pending=area_arm.duplicate(true)
+ if pending.is_empty():_refresh_map();return
+ if pending.get("scope")!=_area_scope() or not _map_ready() or not region_picker.valid_rect(rect):
+  _cancel_area("Area selection no longer applies.");return
+ var key=str(pending.id);area_arm={};region_picker.set_pick_enabled(false)
+ if _set_region_rect(key,rect):area_notice="Named region updated."
+ else:area_notice="Area unchanged."
+ _refresh_map();refresh_region_fields()
+
+func _area_rejected(message:String):
+ if not blocked_source.is_empty():return
+ _cancel_area(message)
 
 func regional()->bool:return outer_version>=5 and document.get("version")==Form.REGIONAL_VERSION
 func enable_regions():
  if not blocked_source.is_empty() or outer_version<5 or regional():return
  if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling named regions.";_refresh_status();return
- var before=_snapshot();document.version=Form.REGIONAL_VERSION;document.regions=[];category=2;selected=-1;json_mode=false;_json_dirty=false;_commit(before,true)
+ var before=_snapshot();document.version=Form.REGIONAL_VERSION;document.regions=[];category=2;selected=-1;entry_section="";entry_index=-1;json_mode=false;_json_dirty=false;_commit(before,true)
 func _rows()->Array:return document.objectives if category==0 else document.triggers if category==1 else document.get("regions",[])
 func _first_region()->String:return "" if not regional() or document.regions.is_empty() else str(document.regions[0].id)
 func row_limit():return Form.MAX_OBJECTIVES if category==0 else Form.MAX_TRIGGERS if category==1 else Form.MAX_REGIONS
 func _first_objective()->String:return "" if document.objectives.is_empty() else str(document.objectives[0].id)
-func _snapshot()->Dictionary:return {"data":document.duplicate(true),"category":category,"selected":selected}
+func _snapshot()->Dictionary:return {"data":document.duplicate(true),"category":category,"selected":selected,"entry_section":entry_section,"entry_index":entry_index}
 
 func _invalidate():
- revision+=1;validated_hash="";pending_request=0;backend_notice=""
+ revision+=1;validated_hash="";pending_request=0;backend_notice="";area_arm={};area_notice="";if is_instance_valid(region_picker):region_picker.set_pick_enabled(false)
 
 func _commit(before:Dictionary,rebuild=false):
+ if not blocked_source.is_empty():return
  if before.data==document:return
  undo_stack.append(before);if undo_stack.size()>HISTORY_MAX:undo_stack.pop_front()
  redo_stack.clear();_invalidate()
  if rebuild:_refresh_all()
- else:_update_list_text();_refresh_summaries();_refresh_status();_refresh_buttons()
+ else:_update_list_text();_refresh_summaries();_refresh_entry_list();_refresh_map();_refresh_status();_refresh_buttons()
  changed.emit(get_document())
 
 func _restore(s:Dictionary):
- document=s.data.duplicate(true);category=s.category;selected=s.selected;json_mode=false;_invalidate();_refresh_all();changed.emit(get_document())
+ if not blocked_source.is_empty():return
+ document=s.data.duplicate(true);category=s.category;selected=s.selected;entry_section=s.get("entry_section","");entry_index=s.get("entry_index",-1);json_mode=false;_invalidate();_refresh_all();changed.emit(get_document())
 
 func undo():
+ if not blocked_source.is_empty():return
  if undo_stack.is_empty():return
  redo_stack.append(_snapshot());_restore(undo_stack.pop_back())
 
 func redo():
+ if not blocked_source.is_empty():return
  if redo_stack.is_empty():return
  undo_stack.append(_snapshot());_restore(redo_stack.pop_back())
 
@@ -254,16 +406,18 @@ func _unhandled_key_input(event):
  elif event.ctrl_pressed and event.keycode==KEY_Y:
   redo();get_viewport().set_input_as_handled()
  elif event.keycode==KEY_ESCAPE:
-  if json_mode and blocked_source.is_empty():toggle_json()
-  else:close_requested.emit()
+  if not area_arm.is_empty():_cancel_area("Area selection canceled.")
+  elif json_mode and blocked_source.is_empty():toggle_json()
+  else:_close_workbench()
   get_viewport().set_input_as_handled()
 
 func _tab_changed(index:int):
  if not blocked_source.is_empty() or index==category:return
- category=index;selected=0 if not _rows().is_empty() else -1;json_mode=false;pending_request=0;_refresh_all()
+ _cancel_area();category=index;selected=0 if not _rows().is_empty() else -1;entry_section="";entry_index=-1;json_mode=false;pending_request=0;_refresh_all()
 
 func _selection_changed(index:int):
- selected=index;json_mode=false;pending_request=0;_refresh_details();_refresh_buttons();_update_panes()
+ if not blocked_source.is_empty():return
+ _cancel_area();selected=index;entry_section="";entry_index=-1;json_mode=false;pending_request=0;_refresh_entry_list();_refresh_details();_refresh_buttons();_refresh_map();_update_panes()
 
 func add_item():
  if not blocked_source.is_empty():return
@@ -275,7 +429,7 @@ func add_item():
   var k=Form.next_id(rows,"trigger");rows.append({"id":k,"name":"New trigger","when":[Form.condition("start")],"effects":[Form.effect("message")]})
  else:
   var k=Form.next_id(rows,"region");rows.append({"id":k,"name":"New region","x":0,"y":0,"width":mini(8,map_edge),"height":mini(8,map_edge)})
- selected=rows.size()-1;json_mode=false;_commit(before,true)
+ selected=rows.size()-1;entry_section="when" if category==1 else "";entry_index=0 if category==1 else -1;json_mode=false;_commit(before,true)
 
 func region_referenced(key:String)->bool:
  for tr in document.triggers:
@@ -283,18 +437,21 @@ func region_referenced(key:String)->bool:
    if entry.get("kind")=="civilianRegion" and entry.get("region")==key:return true
  return false
 func delete_item():
+ if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
  if category==2 and region_referenced(str(rows[selected].id)):
   backend_notice="Remove or change every condition referencing this region before deleting it.";_refresh_status();return
- var before=_snapshot();rows.remove_at(selected);selected=mini(selected,rows.size()-1);_commit(before,true)
+ var before=_snapshot();rows.remove_at(selected);selected=mini(selected,rows.size()-1);entry_section="";entry_index=-1;_commit(before,true)
 
 func move_item(delta:int):
+ if not blocked_source.is_empty():return
  if category==2:return # canonical named regions are sorted by stable ID
  var rows=_rows();var to=selected+delta
  if selected<0 or to<0 or to>=rows.size():return
  var before=_snapshot();var row=rows.pop_at(selected);rows.insert(to,row);selected=to;_commit(before,true)
 
 func edit_item(field:String,value):
+ if not blocked_source.is_empty():return
  var rows=_rows();if selected<0 or selected>=rows.size():return
  var allowed=["id","title","description","audience"] if category==0 else ["id","name"]
  if not field in allowed:return
@@ -325,28 +482,42 @@ func edit_item(field:String,value):
  _commit(before,field=="id")
 
 func edit_region_rect(rect:Rect2i):
- if category!=2 or selected<0 or selected>=document.get("regions",[]).size() or rect.size.x<=0 or rect.size.y<=0 or not Rect2i(0,0,map_edge,map_edge).encloses(rect):return
- var before=_snapshot();var row=document.regions[selected]
- var was_invalid=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
+ if not blocked_source.is_empty() or category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
+ _set_region_rect(str(document.regions[selected].id),rect);refresh_region_fields()
+
+func _set_region_rect(key:String,rect:Rect2i)->bool:
+ if not blocked_source.is_empty():return false
+ var row=_region_by_id(key)
+ if row.is_empty() or rect.size.x<=0 or rect.size.y<=0 or not Rect2i(0,0,map_edge,map_edge).encloses(rect) or rect==_region_rect(row):return false
+ var before=_snapshot()
+ var was_invalid=not Rect2i(0,0,map_edge,map_edge).encloses(_region_rect(row))
  row.x=rect.position.x;row.y=rect.position.y;row.width=rect.size.x;row.height=rect.size.y
  _commit(before,was_invalid)
- refresh_region_fields()
+ return true
+
 func edit_region_value(field,value):
+ if not blocked_source.is_empty():return
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
- var row=document.regions[selected].duplicate(true);row[field]=int(value)
+ var row=document.regions[selected].duplicate(true)
+ if not Rect2i(0,0,map_edge,map_edge).encloses(_region_rect(row)):return
+ row[field]=int(value)
  edit_region_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
 func refresh_region_fields():
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
  var row=document.regions[selected]
+ var outside=not Rect2i(0,0,map_edge,map_edge).encloses(_region_rect(row))
  for key in region_fields:
   var box=region_fields[key]
   if is_instance_valid(box):
    box.set_block_signals(true)
-   box.max_value=map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y)
+   var hi=maxi(int(box.min_value),map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y))
+   box.max_value=maxi(hi,int(row[key])) if outside else hi
+   box.editable=not outside
    box.set_value_no_signal(row[key]);box.set_block_signals(false)
- if is_instance_valid(region_picker):region_picker.set_selection(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
+ _refresh_map()
 
 func _trigger()->Dictionary:
+ if not blocked_source.is_empty():return {}
  return document.triggers[selected] if category==1 and selected>=0 and selected<document.triggers.size() else {}
 
 func _effect_total()->int:
@@ -354,25 +525,100 @@ func _effect_total()->int:
  for tr in document.triggers:count+=tr.effects.size()
  return count
 
+func _can_add_entry(section:String)->bool:
+ if not blocked_source.is_empty():return false
+ var tr=_trigger()
+ if json_mode or tr.is_empty() or not section in ["when","effects"]:return false
+ var rows=tr[section]
+ return rows.size()<Form.MAX_ROWS and not (section=="when" and rows.any(func(r):return r.kind=="start")) and not (section=="effects" and _effect_total()>=Form.MAX_EFFECTS)
+
 func add_entry(section:String):
- var tr=_trigger();if tr.is_empty() or not section in ["when","effects"]:return
- var rows=tr[section];if rows.size()>=Form.MAX_ROWS:return
- if section=="when" and rows.any(func(r):return r.kind=="start"):return
- if section=="effects" and _effect_total()>=Form.MAX_EFFECTS:return
- var before=_snapshot();rows.append(Form.condition("timer") if section=="when" else Form.effect("message"));_commit(before,true)
+ if not blocked_source.is_empty():return
+ if not _can_add_entry(section):return
+ var tr=_trigger();var before=_snapshot()
+ tr[section].append(Form.condition("timer") if section=="when" else Form.effect("message"))
+ entry_section=section;entry_index=tr[section].size()-1;_commit(before,true)
 
 func remove_entry(section:String,index:int):
- var tr=_trigger();if tr.is_empty() or not section in ["when","effects"] or index<0 or index>=tr[section].size():return
- var before=_snapshot();tr[section].remove_at(index);_commit(before,true)
+ if not blocked_source.is_empty():return
+ var tr=_trigger();if json_mode or tr.is_empty() or not section in ["when","effects"] or index<0 or index>=tr[section].size():return
+ var before=_snapshot();tr[section].remove_at(index)
+ if entry_section==section:
+  if entry_index==index:entry_index=mini(index,tr[section].size()-1)
+  elif entry_index>index:entry_index-=1
+  if entry_index<0:entry_section=""
+ _commit(before,true)
 
 func move_entry(section:String,index:int,delta:int):
- var tr=_trigger();if tr.is_empty() or not section in ["when","effects"]:return
+ if not blocked_source.is_empty():return
+ var tr=_trigger();if json_mode or tr.is_empty() or not section in ["when","effects"]:return
  var rows=tr[section];var to=index+delta
- if index<0 or index>=rows.size() or to<0 or to>=rows.size():return
- var before=_snapshot();var entry=rows.pop_at(index);rows.insert(to,entry);_commit(before,true)
+ if index<0 or index>=rows.size() or to<0 or to>=rows.size() or absi(delta)!=1:return
+ var before=_snapshot();var entry=rows.pop_at(index);rows.insert(to,entry)
+ if entry_section==section:
+  if entry_index==index:entry_index=to
+  elif entry_index==to:entry_index=index
+ _commit(before,true)
+
+func _selected_entry()->Dictionary:
+ var tr=_trigger()
+ if tr.is_empty() or not entry_section in ["when","effects"] or entry_index<0 or entry_index>=tr[entry_section].size():return {}
+ return tr[entry_section][entry_index]
+
+func _can_duplicate_entry()->bool:
+ if not blocked_source.is_empty():return false
+ var e=_selected_entry()
+ if e.is_empty() or not _can_add_entry(entry_section):return false
+ if e.kind=="grant":
+  var total=0
+  for tr in document.triggers:
+   for candidate in tr.effects:
+    if candidate.kind=="grant" and candidate.seat==e.seat:total+=int(candidate.amount)
+  if total+int(e.amount)>Form.MAX_SEAT_GRANTS:return false
+ var trial=document.duplicate(true);trial.triggers[selected][entry_section].insert(entry_index+1,e.duplicate(true))
+ return JSON.stringify(trial).to_utf8_buffer().size()<=Form.MAX_BYTES
+
+func duplicate_entry():
+ if not blocked_source.is_empty():return
+ if not _can_duplicate_entry():return
+ var before=_snapshot();var row=_selected_entry().duplicate(true)
+ _trigger()[entry_section].insert(entry_index+1,row);entry_index+=1;_commit(before,true)
+
+func _delete_selected_entry():
+ if not _selected_entry().is_empty():remove_entry(entry_section,entry_index)
+
+func _move_selected_entry(delta:int):
+ if not _selected_entry().is_empty():move_entry(entry_section,entry_index,delta)
+
+func _entry_selection_changed(index:int):
+ if not blocked_source.is_empty():return
+ if category!=1 or json_mode or index<0 or index>=entry_list.item_count:return
+ var meta=entry_list.get_item_metadata(index)
+ if not meta is Dictionary:return
+ _cancel_area();entry_section=str(meta.get("section",""));entry_index=int(meta.get("index",-1))
+ _refresh_details();_refresh_buttons();_refresh_map()
+
+func _refresh_entry_list():
+ if not built:return
+ entry_panel.visible=category==1 and not _trigger().is_empty() and not json_mode
+ entry_list.set_block_signals(true);entry_list.clear()
+ var tr=_trigger()
+ if not tr.is_empty():
+  if _selected_entry().is_empty():entry_section="";entry_index=-1
+  entry_list.add_item("Trigger properties");entry_list.set_item_metadata(0,{"section":"","index":-1})
+  var selected_row=0
+  for section in ["when","effects"]:
+   for i in tr[section].size():
+    var row=tr[section][i];var summary=Form.summary(row,document);var label=("C%d" if section=="when" else "E%d")%(i+1)+"  ·  "+str(ENTRY_TITLES.get(row.kind,"Unknown entry"))
+    var pos=entry_list.add_item(label);entry_list.set_item_metadata(pos,{"section":section,"index":i});entry_list.set_item_tooltip(pos,label+"\n"+summary)
+    entry_list.set_item_custom_fg_color(pos,Color("b6d8d9") if section=="when" else Color("f0ca84"))
+    if entry_section==section and entry_index==i:selected_row=pos
+  entry_list.select(selected_row)
+ entry_list.set_block_signals(false)
 
 func edit_entry(section:String,index:int,field:String,value):
- var tr=_trigger();if tr.is_empty() or not section in ["when","effects"] or index<0 or index>=tr[section].size():return
+ if not blocked_source.is_empty():return
+ var tr=_trigger();if json_mode or tr.is_empty() or not section in ["when","effects"] or index<0 or index>=tr[section].size():return
  var entry=tr[section][index];var before=_snapshot()
  if field=="kind":
   if entry.kind==value:return
@@ -396,7 +642,7 @@ func _refresh_all():
  for row in rows:list.add_item("")
  _update_list_text()
  if selected>=0:list.select(selected)
- _refresh_details();_refresh_buttons();_refresh_status();_update_panes()
+ _refresh_entry_list();_refresh_details();_refresh_buttons();_refresh_map();_refresh_status();_update_panes()
 
 func _update_list_text():
  var rows=_rows()
@@ -405,15 +651,20 @@ func _update_list_text():
   if label.is_empty():label="(Untitled)"
   list.set_item_text(i,label+"  ["+str(item.id)+"]")
   list.set_item_tooltip(i,label+" — ID: "+str(item.id))
-  if i==selected and is_instance_valid(detail_heading):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  ")+label
+  if i==selected and is_instance_valid(detail_heading) and (category!=1 or entry_section.is_empty()):detail_heading.text=("Objective  /  " if category==0 else "Trigger  /  " if category==1 else "Region  /  ")+label
 
 func _refresh_buttons():
- var rows=_rows();var exists=selected>=0 and selected<rows.size()
+ var rows=_rows();var exists=blocked_source.is_empty() and selected>=0 and selected<rows.size()
  add_button.disabled=not blocked_source.is_empty() or rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1)
  var used=exists and category==2 and region_referenced(str(rows[selected].id))
  remove_button.disabled=not exists or used;remove_button.tooltip_text="Remove dependent conditions first" if used else ""
  up_button.disabled=category==2 or not exists or selected==0;down_button.disabled=category==2 or not exists or selected==rows.size()-1
- undo_button.disabled=undo_stack.is_empty();redo_button.disabled=redo_stack.is_empty()
+ undo_button.disabled=not blocked_source.is_empty() or undo_stack.is_empty();redo_button.disabled=not blocked_source.is_empty() or redo_stack.is_empty()
+ var e=_selected_entry();var tr=_trigger()
+ add_condition_button.disabled=not _can_add_entry("when");add_effect_button.disabled=not _can_add_entry("effects")
+ add_condition_button.tooltip_text="Match starts must stand alone." if not tr.is_empty() and tr.when.any(func(r):return r.kind=="start") else "Add a typed condition."
+ duplicate_button.disabled=not _can_duplicate_entry();duplicate_button.tooltip_text="Copies only a selected row within current document limits."
+ entry_delete_button.disabled=e.is_empty();entry_up_button.disabled=e.is_empty() or entry_index==0;entry_down_button.disabled=e.is_empty() or entry_index>=tr.get(entry_section,[]).size()-1
 
 func _refresh_status():
  local_errors=Form.validate(document if blocked_source.is_empty() else blocked_source,seat_count,outer_version>=5,map_edge)
@@ -428,11 +679,11 @@ func _refresh_status():
  validation_changed.emit(get_validation_errors())
 
 func _update_panes():
- detail_scroll.visible=not json_mode;json_pane.visible=json_mode;json_button.text="Forms" if json_mode else "JSON";_refresh_json_controls()
+ workspace.visible=blocked_source.is_empty() and not json_mode;detail_scroll.visible=blocked_source.is_empty() and not json_mode;json_pane.visible=json_mode;json_button.text="Forms" if json_mode else "JSON";_refresh_entry_list();_refresh_buttons();_refresh_map();_refresh_json_controls()
 
 func toggle_json():
  if not blocked_source.is_empty():return
- json_mode=not json_mode;pending_request=0
+ _cancel_area();json_mode=not json_mode;pending_request=0
  if json_mode and not _json_dirty:_reset_json()
  _update_panes()
 
@@ -452,17 +703,19 @@ func _refresh_json_controls():
  json_notice.text=("Scratch has unsent edits. " if _json_dirty else "")+("Edit JSON in this scratchpad; forms change only after trusted V2 engine validation." if validator_available else "Editable JSON scratchpad only. V2 canonical import adapter is not connected; forms remain unchanged.")
 
 func _clear_detail():
- region_picker=null;region_fields={}
+ region_fields={}
  detail_generation+=1
  detail_heading=null
  for child in detail.get_children():detail.remove_child(child);child.queue_free()
  summaries.clear()
 
-func _grid(parent:Control)->GridContainer:
- var grid=GridContainer.new();grid.columns=2;grid.add_theme_constant_override("h_separation",10);grid.add_theme_constant_override("v_separation",6);grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL;parent.add_child(grid);return grid
+func _grid(parent:Control,paired=false)->GridContainer:
+ var grid=GridContainer.new();grid.columns=4 if paired else 2;grid.add_theme_constant_override("h_separation",10);grid.add_theme_constant_override("v_separation",6);grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL;parent.add_child(grid);return grid
 
 func _field_label(grid:GridContainer,text:String):
- var l=Label.new();l.text=text;l.custom_minimum_size.x=145;l.add_theme_color_override("font_color",DIM);grid.add_child(l)
+ var l=Label.new();l.text=text;l.custom_minimum_size.x=114 if grid.columns==4 else 145;l.add_theme_color_override("font_color",DIM)
+ if grid.columns==4:l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ grid.add_child(l)
 
 func _line(grid:GridContainer,label:String,value:String,max_len:int,callback:Callable,key:String)->LineEdit:
  _field_label(grid,label)
@@ -526,7 +779,7 @@ func _refresh_details():
   var row=document.regions[selected];detail_heading=_label(detail,"Region  /  "+str(row.name),GOLD,22)
   _label(detail,"A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
   var outside=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
-  if outside:_label(detail,"Original rectangle: (%d, %d), %d × %d tiles. Outside verified %d × %d map. Draw a replacement rectangle on the map below; fields stay unchanged until then."%[int(row.x),int(row.y),int(row.width),int(row.height),map_edge,map_edge],RED,13)
+  if outside:_label(detail,"Original rectangle: (%d, %d), %d × %d tiles. Outside verified %d × %d map. Draw a replacement rectangle on the map above; fields stay unchanged until then."%[int(row.x),int(row.y),int(row.width),int(row.height),map_edge,map_edge],RED,13)
   var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"RegionId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"RegionName")
   region_fields={}
   var labels={"x":"Left tile X","y":"Top tile Y","width":"Width (tiles)","height":"Height (tiles)"}
@@ -538,28 +791,17 @@ func _refresh_details():
    if outside:hi=maxi(hi,int(row[key]))
    region_fields[key]=_number(g,labels[key],int(row[key]),lo,hi,func(v):edit_region_value(key,v),"Region"+key.capitalize())
    region_fields[key].editable=not outside
-  var controls=_h(detail)
-  _button(controls,"Fit map",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",100)
-  var focus_button=_button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
-  focus_button.disabled=outside
-  region_picker=RegionPicker.new();detail.add_child(region_picker)
-  var raw=map_context.get("raw",PackedByteArray())
-  region_picker.setup(raw,map_edge,Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)),map_context.get("packet",{}),map_context.get("document",{}),map_context.get("palette",[]),map_context.get("hash",""))
-  var other=[]
-  for o in document.regions:
-   if o.id!=row.id:other.append({"name":o.name,"rect":Rect2i(int(o.x),int(o.y),int(o.width),int(o.height))})
-  region_picker.set_other_regions(other);region_picker.selection_changed.connect(edit_region_rect)
+  _label(detail,"Set area arms a map rectangle; Go to area centers the preview. "+("Repair the original rectangle using the validated map." if outside else "Exact tile fields remain editable."),DIM,12)
   return
- var tr=_trigger();detail_heading=_label(detail,"Trigger  /  "+str(tr.name),GOLD,22)
- _label(detail,"ONE SHOT  •  Every condition must be true. All ready triggers are evaluated before effects; dependent objectives wait until the next game tick.",DIM,13)
- var g=_grid(detail);_line(g,"Stable ID",tr.id,32,func(v):edit_item("id",v),"TriggerId");_line(g,"Name",tr.name,80,func(v):edit_item("name",v),"TriggerName")
- for section in ["when","effects"]:
-  var rows=tr[section];var head=_h(detail)
-  _label(head,("Conditions — all must be true" if section=="when" else "Effects — applied in this order")+"  %d / 4"%rows.size(),GOLD,17)
-  var add=_button(head,"Add condition" if section=="when" else "Add effect",func():add_entry(section),"AddCondition" if section=="when" else "AddEffect",118)
-  add.disabled=rows.size()>=Form.MAX_ROWS or (section=="when" and rows.any(func(r):return r.kind=="start")) or (section=="effects" and _effect_total()>=Form.MAX_EFFECTS)
-  if section=="when" and rows.any(func(r):return r.kind=="start"):add.tooltip_text="Match starts must stand alone. Change its type to combine conditions."
-  for i in rows.size():_entry_card(section,i,rows[i],rows.size())
+ var tr=_trigger();var selected_row=_selected_entry()
+ if selected_row.is_empty():
+  detail_heading=_label(detail,"Trigger  /  "+str(tr.name),GOLD,19)
+  _label(detail,"ONE SHOT  •  Every condition must be true. All ready triggers are evaluated before effects; dependent objectives wait until the next game tick.",DIM,12)
+  var g=_grid(detail);_line(g,"Stable ID",tr.id,32,func(v):edit_item("id",v),"TriggerId");_line(g,"Name",tr.name,80,func(v):edit_item("name",v),"TriggerName")
+  _label(detail,"%d / 4 conditions · %d / 4 ordered effects. Select a row on the left to edit its properties."%[tr.when.size(),tr.effects.size()],DIM,12)
+ else:
+  detail_heading=_label(detail,("Condition %d" if entry_section=="when" else "Effect %d")%(entry_index+1)+"  /  "+str(tr.name),GOLD,19)
+  _entry_card(entry_section,entry_index,selected_row,tr[entry_section].size())
 
 func _entry_card(section:String,index:int,entry:Dictionary,count:int):
  var card=PanelContainer.new();card.name=("Condition" if section=="when" else "Effect")+str(index);card.add_theme_stylebox_override("panel",_style(CARD));card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail.add_child(card)
@@ -568,12 +810,11 @@ func _entry_card(section:String,index:int,entry:Dictionary,count:int):
  if section=="when" and regional():kinds.append("civilianRegion");labels.append("Civilian arrival / dwell in region")
  var pick=OptionButton.new();pick.name="EntryKind";pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  for i in kinds.size():pick.add_item(labels[i]);pick.set_item_metadata(i,kinds[i])
- pick.select(kinds.find(entry.kind));head.add_child(pick);pick.item_selected.connect(func(i):edit_entry(section,index,"kind",pick.get_item_metadata(i)))
- var up=_button(head,"↑",func():move_entry(section,index,-1),"EntryUp",32);up.disabled=index==0
- var down=_button(head,"↓",func():move_entry(section,index,1),"EntryDown",32);down.disabled=index==count-1
- _button(head,"Remove",func():remove_entry(section,index),"RemoveEntry",76)
+ pick.select(kinds.find(entry.kind));head.add_child(pick)
+ var generation=detail_generation
+ pick.item_selected.connect(func(i):if generation==detail_generation:edit_entry(section,index,"kind",pick.get_item_metadata(i)))
  var summary_label=_label(content,Form.summary(entry,document),GREEN,13);summaries[section+":"+str(index)]=summary_label
- var grid=_grid(content)
+ var grid=_grid(content,true)
  match entry.kind:
   "timer":_number(grid,"Game ticks (10/sec)",entry.ticks,1,Form.MAX_TICKS,func(v):edit_entry(section,index,"ticks",v),"TimerTicks")
   "stock":

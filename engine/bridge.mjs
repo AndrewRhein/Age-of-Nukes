@@ -693,7 +693,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
  const value=canonicalScenario(input),prior=N
  try{
   const world=new World(scenarioRoom(value.scenario,{watch:true}))
-  return {...value,...preview?{preview:scenarioPreview(world)}:{},...lint?{report:scenarioLint(world)}:{},...comparison?{comparison:scenarioRevisionSnapshot(world)}:{}}
+  return {...value,...preview?{preview:scenarioPreview(world,true)}:{},...lint?{report:scenarioLint(world)}:{},...comparison?{comparison:scenarioRevisionSnapshot(world)}:{}}
  }finally{useSize(prior)}
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
