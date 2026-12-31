@@ -1,0 +1,105 @@
+name: Exact formation gesture white symbols and guide integration QA
+on:
+  push:
+    branches: ['dot/qa-dec31-formation-white-guide-20261231']
+permissions:
+  contents: read
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 643625d40148f88e503759e6327744f5436ffbb7
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact game source and ordinary formation/save regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '643625d40148f88e503759e6327744f5436ffbb7'
+          test "$(git rev-parse HEAD^{tree})" = '9e055138f1e576ea7c0828ba7836a3762cef9a35'
+          test "$(node --version)" = 'v22.17.0'
+          node tools/formation_envelope_test.mjs
+          node tools/formation_test.mjs
+          node tools/squad_commands_test.mjs
+          node tools/friendly_formation_yield_test.mjs
+          node tools/save_test.mjs
+          node tools/clone_test.mjs
+      - name: Actual independent private authored formation peers and rejoin
+        run: |
+          set -euo pipefail
+          node tools/formation_envelope_peer_gate.mjs
+          node tools/scenario_multiplayer_qa.mjs
+          node tools/shared_rules_peer_test.mjs
+          git diff --exit-code
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 643625d40148f88e503759e6327744f5436ffbb7
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact stage and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '643625d40148f88e503759e6327744f5436ffbb7'
+          test "$(git rev-parse HEAD^{tree})" = '9e055138f1e576ea7c0828ba7836a3762cef9a35'
+          test "$(node --version)" = 'v22.17.0'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          "$RUNNER_TEMP/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import exact existing tracked resources only
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native gesture, white symbols, F1 and existing guide/bulk gates
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in formation_gesture_native_test destination_emblems_test squad_selection_test field_manual_test command_card_test game_matchup_guide_ui_test carrier_guide_ui_test guide_inspector_test guide_ui_test research_guide_test carrier_bulk_compat_test bulk_recruitment_native_test market_policy_selection_native_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
