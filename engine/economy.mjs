@@ -236,17 +236,20 @@ const claimBuckets=new WeakMap()
 // ordinary small arrays and the first eight requests on the proven scan;
 // build the index only for sustained, larger same-tick work bursts.
 const MIN_CLAIM_ROWS=512,SCAN_FIRST=8
-function putClaimRow(index,row,source,count){
- if(!source)return
- let bucket=index.buckets.get(source)
- if(!bucket)index.buckets.set(source,bucket=new Map())
- bucket.set(row,count)
+// Reuse each row's membership record in the source Set. A live tally
+// can then visit it directly without creating a [row, count] pair per
+// entry. Appending the same row updates its multiplicity in place.
+function putClaimRow(index,rec){
+ if(!rec.source)return
+ let bucket=index.buckets.get(rec.source)
+ if(!bucket)index.buckets.set(rec.source,bucket=new Set())
+ bucket.add(rec)
 }
-function removeClaimRow(index,row,source){
- const bucket=index.buckets.get(source)
+function removeClaimRow(index,rec){
+ const bucket=index.buckets.get(rec.source)
  if(!bucket)return
- bucket.delete(row)
- if(!bucket.size)index.buckets.delete(source)
+ bucket.delete(rec)
+ if(!bucket.size)index.buckets.delete(rec.source)
 }
 function currentClaimIndex(w){
  const owned=w.owned
@@ -260,12 +263,12 @@ function currentClaimIndex(w){
   // World rows are unique; count even duplicate references in a staged
   // list exactly as the original full scan would have counted them.
   if(prior){
-   if(prior.source!==row.source)removeClaimRow(index,row,prior.source)
+   if(prior.source!==row.source)removeClaimRow(index,prior)
    prior.source=row.source;prior.count++
-   putClaimRow(index,row,prior.source,prior.count)
+   putClaimRow(index,prior)
   }else{
-   const rec={source:row.source,count:1}
-   index.rows.set(row,rec);putClaimRow(index,row,rec.source,rec.count)
+   const rec={row,source:row.source,count:1}
+   index.rows.set(row,rec);putClaimRow(index,rec)
   }
  }
  index.length=owned.length
@@ -280,9 +283,9 @@ export function setGatherSource(w,u,source){
  if(!index||!index.rows||index.tick!==w.tick||index.length>w.owned.length)return
  const rec=index.rows.get(u)
  if(!rec||rec.source===source)return
- removeClaimRow(index,u,rec.source)
+ removeClaimRow(index,rec)
  rec.source=source
- putClaimRow(index,u,source,rec.count)
+ putClaimRow(index,rec)
 }
 function patchClaims(w,u){
  const owned=w.owned
@@ -297,7 +300,7 @@ function patchClaims(w,u){
  return {get(id){
   let count=0
   const bucket=index.buckets.get(id)
-  if(bucket)for(const [v,n] of bucket){
+  if(bucket)for(const {row:v,count:n} of bucket){
    // Re-evaluate the original live tally predicates. Rows may have been
    // stopped, reassigned, returned, removed, transferred, or have a new
    // task since the index was built. Only source membership is cached.

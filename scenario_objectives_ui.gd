@@ -33,8 +33,8 @@ static func whole(v)->bool:
 static func read(packet,seat:int,seats:int,scenario_version:int=2)->Dictionary:
  if not packet is Dictionary or seat<0 or seat>=seats or not whole(packet.get("scenarioObjectiveSeat")) or int(packet.scenarioObjectiveSeat)!=seat or not whole(packet.get("tick")):return {}
  var report=packet.get("scenarioObjectives")
- if not report is Dictionary or report.get("format")!=FORMAT or (report.get("version")!=2 and not (scenario_version>=5 and report.get("version")==3)):return {}
- if not report.get("objectives") is Array or report.objectives.size()>16 or not report.get("messages") is Array or report.messages.size()>64 or not report.get("authoredGrants") is Array or report.authoredGrants.size()!=5 or not report.has("outcome"):return {}
+ if not report is Dictionary or report.get("format")!=FORMAT or (report.get("version")!=2 and not (scenario_version>=5 and report.get("version")==3) and not (scenario_version>=7 and report.get("version")==4)):return {}
+ if not report.get("objectives") is Array or report.objectives.size()>16 or not report.get("messages") is Array or report.messages.size()>(256 if report.get("version")==4 else 64) or not report.get("authoredGrants") is Array or report.authoredGrants.size()!=5 or not report.has("outcome"):return {}
  var seen={}
  var count=0
  for obj in report.objectives:
