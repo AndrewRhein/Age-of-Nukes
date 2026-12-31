@@ -1,0 +1,394 @@
+name: Exact scenario trigger workbench native and authority QA
+on:
+  push:
+    branches: ['dot/qa-scenario-trigger-workbench-dec31']
+permissions:
+  contents: read
+jobs:
+  native_forms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 15b916f80c7ddda941449d1ce0be1b81ad103053
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.svg
+            /art/*.svg.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact scoped workbench source and durable gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '15b916f80c7ddda941449d1ce0be1b81ad103053'
+          test "$(git rev-parse HEAD^{tree})" = '9db073d911089ab9dfe49d1928bd20705204e5b9'
+          test "$(git rev-parse HEAD^)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git rev-parse HEAD^1^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD:scenario_triggers_editor.gd)" = '8bb9abacc9df91d8919d06e98ea2029fcecfed8c'
+          test "$(git rev-parse HEAD:scenario_region_picker.gd)" = '4c9d4c70b9c616ac8cfb4dbe581c6ee9b3eae525'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_editor_test.gd)" = '10e0f02db98e33f0e25da2c29a1b6510e62bbc05'
+          test "$(git rev-parse HEAD:tools/scenario_v5_trigger_editor_test.gd)" = '667d11f12fbc3d7e000fb54031e55c2077aceac4'
+          test "$(git rev-parse HEAD:tools/scenario_native_v5_tcp_qa.gd)" = '6e2b91f5d869034b6e7324ef8d1cdeb71c37671f'
+          test "$(git rev-parse HEAD:tools/scenario_region_picker_test.gd)" = '526a3cedb214c7ad4aa635a5ff91cbea650cb7f6'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_workbench_native_tcp_qa.gd)" = '745086509b1ed5cf53b11a0d9acf645f7dcbb064'
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = '78ecaa8a4a99ebef82c6030d1bea14fe99729cd0'
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '1\t0')"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- engine/ data/ scenario_editor.gd scenario_canvas.gd scenario_trigger_form.gd scenario_draft.gd
+          test "$(node --version)" = 'v22.17.0'
+      - name: Pinned native engine and tracked imports
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot-bin/godot" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then cat "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Actual existing native typed controls, layout, ID and rectangle regressions
+        run: |
+          set -euo pipefail
+          for f in scenario_trigger_editor_test scenario_v5_trigger_editor_test scenario_region_picker_test scenario_v2_editor_test scenario_editor_test; do
+            timeout 350s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error|NATIVE SCENARIO QA:|SKIP:)' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+  actual_workbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 15b916f80c7ddda941449d1ce0be1b81ad103053
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.svg
+            /art/*.svg.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact scoped workbench source and durable gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '15b916f80c7ddda941449d1ce0be1b81ad103053'
+          test "$(git rev-parse HEAD^{tree})" = '9db073d911089ab9dfe49d1928bd20705204e5b9'
+          test "$(git rev-parse HEAD^)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git rev-parse HEAD^1^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD:scenario_triggers_editor.gd)" = '8bb9abacc9df91d8919d06e98ea2029fcecfed8c'
+          test "$(git rev-parse HEAD:scenario_region_picker.gd)" = '4c9d4c70b9c616ac8cfb4dbe581c6ee9b3eae525'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_editor_test.gd)" = '10e0f02db98e33f0e25da2c29a1b6510e62bbc05'
+          test "$(git rev-parse HEAD:tools/scenario_v5_trigger_editor_test.gd)" = '667d11f12fbc3d7e000fb54031e55c2077aceac4'
+          test "$(git rev-parse HEAD:tools/scenario_native_v5_tcp_qa.gd)" = '6e2b91f5d869034b6e7324ef8d1cdeb71c37671f'
+          test "$(git rev-parse HEAD:tools/scenario_region_picker_test.gd)" = '526a3cedb214c7ad4aa635a5ff91cbea650cb7f6'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_workbench_native_tcp_qa.gd)" = '745086509b1ed5cf53b11a0d9acf645f7dcbb064'
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = '78ecaa8a4a99ebef82c6030d1bea14fe99729cd0'
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '1\t0')"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- engine/ data/ scenario_editor.gd scenario_canvas.gd scenario_trigger_form.gd scenario_draft.gd
+          test "$(node --version)" = 'v22.17.0'
+      - name: Pinned native engine and tracked imports
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot-bin/godot" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then cat "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Actual new workbench with real canonical validator, all three sizes, exact export/import and loopback peers
+        run: |
+          set -euo pipefail
+          for f in scenario_trigger_workbench_native_tcp_qa; do
+            timeout 350s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error|NATIVE SCENARIO QA:|SKIP:)' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+  actual_adjacent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 15b916f80c7ddda941449d1ce0be1b81ad103053
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.svg
+            /art/*.svg.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact scoped workbench source and durable gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '15b916f80c7ddda941449d1ce0be1b81ad103053'
+          test "$(git rev-parse HEAD^{tree})" = '9db073d911089ab9dfe49d1928bd20705204e5b9'
+          test "$(git rev-parse HEAD^)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git rev-parse HEAD^1^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD:scenario_triggers_editor.gd)" = '8bb9abacc9df91d8919d06e98ea2029fcecfed8c'
+          test "$(git rev-parse HEAD:scenario_region_picker.gd)" = '4c9d4c70b9c616ac8cfb4dbe581c6ee9b3eae525'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_editor_test.gd)" = '10e0f02db98e33f0e25da2c29a1b6510e62bbc05'
+          test "$(git rev-parse HEAD:tools/scenario_v5_trigger_editor_test.gd)" = '667d11f12fbc3d7e000fb54031e55c2077aceac4'
+          test "$(git rev-parse HEAD:tools/scenario_native_v5_tcp_qa.gd)" = '6e2b91f5d869034b6e7324ef8d1cdeb71c37671f'
+          test "$(git rev-parse HEAD:tools/scenario_region_picker_test.gd)" = '526a3cedb214c7ad4aa635a5ff91cbea650cb7f6'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_workbench_native_tcp_qa.gd)" = '745086509b1ed5cf53b11a0d9acf645f7dcbb064'
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = '78ecaa8a4a99ebef82c6030d1bea14fe99729cd0'
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '1\t0')"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- engine/ data/ scenario_editor.gd scenario_canvas.gd scenario_trigger_form.gd scenario_draft.gd
+          test "$(node --version)" = 'v22.17.0'
+      - name: Pinned native engine and tracked imports
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot-bin/godot" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then cat "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Existing actual V2/V5 native authoring, exact region and private audience/rejoin
+        run: |
+          set -euo pipefail
+          for f in scenario_native_v2_tcp_qa scenario_native_v5_tcp_qa scenario_trigger_reference_native_tcp_qa scenario_playtest_return_test; do
+            timeout 350s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error|NATIVE SCENARIO QA:|SKIP:)' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+  model_and_peers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 15b916f80c7ddda941449d1ce0be1b81ad103053
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.svg
+            /art/*.svg.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact scoped workbench source and durable gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '15b916f80c7ddda941449d1ce0be1b81ad103053'
+          test "$(git rev-parse HEAD^{tree})" = '9db073d911089ab9dfe49d1928bd20705204e5b9'
+          test "$(git rev-parse HEAD^)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git rev-parse HEAD^1^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD:scenario_triggers_editor.gd)" = '8bb9abacc9df91d8919d06e98ea2029fcecfed8c'
+          test "$(git rev-parse HEAD:scenario_region_picker.gd)" = '4c9d4c70b9c616ac8cfb4dbe581c6ee9b3eae525'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_editor_test.gd)" = '10e0f02db98e33f0e25da2c29a1b6510e62bbc05'
+          test "$(git rev-parse HEAD:tools/scenario_v5_trigger_editor_test.gd)" = '667d11f12fbc3d7e000fb54031e55c2077aceac4'
+          test "$(git rev-parse HEAD:tools/scenario_native_v5_tcp_qa.gd)" = '6e2b91f5d869034b6e7324ef8d1cdeb71c37671f'
+          test "$(git rev-parse HEAD:tools/scenario_region_picker_test.gd)" = '526a3cedb214c7ad4aa635a5ff91cbea650cb7f6'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_workbench_native_tcp_qa.gd)" = '745086509b1ed5cf53b11a0d9acf645f7dcbb064'
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = '78ecaa8a4a99ebef82c6030d1bea14fe99729cd0'
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '1\t0')"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- engine/ data/ scenario_editor.gd scenario_canvas.gd scenario_trigger_form.gd scenario_draft.gd
+          test "$(node --version)" = 'v22.17.0'
+      - name: Actual unchanged canonical trigger, region, model/bridge and private relay-double gates
+        run: |
+          set -euo pipefail
+          run(){ echo "START $*"; timeout 300s node "$@" 2>&1 | tee -a /tmp/scenario-model.log; echo "DONE $*"; }
+          run tools/scenario_triggers_test.mjs
+          run tools/scenario_v2_test.mjs
+          run tools/scenario_v2_local_bridge_test.mjs
+          run tools/scenario_v2_peer_gate.mjs
+          run tools/scenario_v3_test.mjs
+          run tools/scenario_v3_local_bridge_test.mjs
+          run tools/scenario_v3_peer_gate.mjs
+          run tools/scenario_v4_test.mjs
+          run tools/scenario_v4_local_bridge_test.mjs
+          run tools/scenario_v4_peer_gate.mjs
+          run tools/scenario_v5_regions_test.mjs
+          run tools/scenario_v5_local_bridge_test.mjs
+          run tools/scenario_v5_peer_gate.mjs
+          if grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/scenario-model.log; then exit 1; fi
+  actual_graphical_workbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 15b916f80c7ddda941449d1ce0be1b81ad103053
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.svg
+            /art/*.svg.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact scoped workbench source and durable gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '15b916f80c7ddda941449d1ce0be1b81ad103053'
+          test "$(git rev-parse HEAD^{tree})" = '9db073d911089ab9dfe49d1928bd20705204e5b9'
+          test "$(git rev-parse HEAD^)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git rev-parse HEAD^1^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD:scenario_triggers_editor.gd)" = '8bb9abacc9df91d8919d06e98ea2029fcecfed8c'
+          test "$(git rev-parse HEAD:scenario_region_picker.gd)" = '4c9d4c70b9c616ac8cfb4dbe581c6ee9b3eae525'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_editor_test.gd)" = '10e0f02db98e33f0e25da2c29a1b6510e62bbc05'
+          test "$(git rev-parse HEAD:tools/scenario_v5_trigger_editor_test.gd)" = '667d11f12fbc3d7e000fb54031e55c2077aceac4'
+          test "$(git rev-parse HEAD:tools/scenario_native_v5_tcp_qa.gd)" = '6e2b91f5d869034b6e7324ef8d1cdeb71c37671f'
+          test "$(git rev-parse HEAD:tools/scenario_region_picker_test.gd)" = '526a3cedb214c7ad4aa635a5ff91cbea650cb7f6'
+          test "$(git rev-parse HEAD:tools/scenario_trigger_workbench_native_tcp_qa.gd)" = '745086509b1ed5cf53b11a0d9acf645f7dcbb064'
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = '78ecaa8a4a99ebef82c6030d1bea14fe99729cd0'
+          test "$(git diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '1\t0')"
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- engine/ data/ scenario_editor.gd scenario_canvas.gd scenario_trigger_form.gd scenario_draft.gd
+          test "$(node --version)" = 'v22.17.0'
+      - name: Pinned native engine and tracked imports
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/godot-bin/godot" --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then cat "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Real native workbench screenshots during authoritative preview test
+        run: |
+          set -euo pipefail
+          export AON_QA_WORKBENCH_MEDIA="$RUNNER_TEMP/workbench-pixels"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$AON_QA_WORKBENCH_MEDIA"
+          timeout 350s xvfb-run -a -s "-screen 0 2560x1440x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/scenario_trigger_workbench_native_tcp_qa.gd 2>&1 | tee "$AON_QA_WORKBENCH_MEDIA/native.log"
+          grep -q '^Pass: actual native trigger workbench' "$AON_QA_WORKBENCH_MEDIA/native.log"
+          if grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error|NATIVE SCENARIO QA:)' "$AON_QA_WORKBENCH_MEDIA/native.log"; then exit 1; fi
+          for w in 1024 1600 1920; do test -s "$AON_QA_WORKBENCH_MEDIA/trigger-workbench-$w.png"; done
+      - name: Preserve genuine native workbench images (validated raster, not 3D)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actual-native-trigger-workbench
+          path: ${{ runner.temp }}/workbench-pixels/
+          if-no-files-found: error
+          retention-days: 3
