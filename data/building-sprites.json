@@ -1186,10 +1186,10 @@
   "game": "fort",
   "skin": false,
   "texture": "fort",
-  "side": 400,
-  "cols": 16,
-  "rows": 2,
-  "scale": 0.102586,
+  "side": 384,
+  "cols": 6,
+  "rows": 1,
+  "scale": 0.100848,
   "states": [
    "build1",
    "build2",
@@ -1200,15 +1200,15 @@
   ],
   "footprint": [
    5,
-   4.9294
+   5
   ],
-  "name": "Military base",
+  "name": "Fortress",
   "variants": [
    {
     "id": "fort",
     "turn": 0,
-    "span": 7.25926,
-    "anchor": 0.60235,
+    "span": 6.85258,
+    "anchor": 0.71258,
     "frames": {
      "build1": 0,
      "build2": 1,
@@ -1219,21 +1219,16 @@
     },
     "fire": [
      [
-      -0.3746,
-      1.98229,
-      -0.23344
+      0.01715,
+      3.30849,
+      0.2569
      ],
      [
-      2.22881,
-      1.46755,
-      -2.24979
+      1.80828,
+      2.50429,
+      -1.68705
      ]
-    ],
-    "anim": {
-     "start": 16,
-     "count": 16,
-     "fps": 6
-    }
+    ]
    }
   ]
  },
@@ -2858,24 +2853,24 @@
   "game": "oilfield",
   "skin": false,
   "texture": "oilfield",
-  "side": 192,
+  "side": 176,
   "cols": 1,
   "rows": 1,
-  "scale": 0.208542,
+  "scale": 0.235121,
   "states": [
    "build"
   ],
   "footprint": [
-   3,
-   2.9879
+   2.8424,
+   3
   ],
-  "name": "Oil Field",
+  "name": "Oil Seep",
   "variants": [
    {
     "id": "oilfield",
     "turn": 0,
-    "span": 3.32352,
-    "anchor": 0.55293,
+    "span": 3.09308,
+    "anchor": 0.54168,
     "frames": {
      "build": 0
     }

@@ -519,7 +519,7 @@ return {
     root.updateMatrixWorld(true);
     CH.attach(prop);
   }
-  if(style.finish)style.finish({THREE,root,J,A,M,cloth,curve,lathe,C,ell,rbox,V,uni,lapel,shadow,skin,shirt,bootM,base,deep,lit,lock});
+  if(style.finish)style.finish({THREE,root,J,A,M,cloth,team,curve,lathe,C,ell,rbox,V,uni,lapel,shadow,skin,shirt,bootM,base,deep,lit,lock});
   else root.userData.skeleton = describe(THREE, J);
   }
 };

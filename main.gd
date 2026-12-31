@@ -269,7 +269,7 @@ func _ready():
  db=vis.db
  for k in db.catalog:
   var model=db.catalog[k]
-  if model.get("kit",false) and not model.get("flat",false) and not k in inspect_keys:
+  if model.get("kit",false) and not model.get("flat",false) and not model.get("neutral",false) and not k in inspect_keys:
    inspect_keys.append(k)
  deck=preload("res://command.gd").new(self)
  library=preload("res://library.gd").new()
@@ -467,6 +467,7 @@ func observe_prophet_events(events):
   if int(e.seat)!=int(session.get("seat",-1)):continue
   if vis.fx.play_fantasy(str(e.kind),Vector3(e.fromX,1.1,e.fromY),Vector3(e.x,0.,e.y),float(e.start)*.1):
    prophet_seen[key]=true
+   vis.prophet_cast(Vector3(e.fromX,0.,e.fromY))
  for key in prophet_seen.keys():
   if not present.has(key):prophet_seen.erase(key)
 
@@ -4594,8 +4595,8 @@ func neutral_position(row):
  var animals=vis.get("animals")
  if animals!=null and animals.has(WildlifeInfo.identity(row)):
   var actor=animals[WildlifeInfo.identity(row)]
-  if actor is Array and not actor.is_empty() and is_instance_valid(actor[0]):
-   var rendered=Vector2(actor[0].position.x,actor[0].position.z)
+  if is_instance_valid(actor.node):
+   var rendered=Vector2(actor.node.position.x,actor.node.position.z)
    if WildlifeInfo.visible_cell(rendered,vis.visibility):point=rendered
  return point
 

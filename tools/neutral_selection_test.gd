@@ -192,7 +192,7 @@ func run():
   await select(g,horse)
   # Move actual rendered horse slightly within current sight; marker tracks
   # the interpolated native node, not a static copied tile.
-  var rendered=g.vis.animals[int(horse.id)][0]
+  var rendered=g.vis.animals[int(horse.id)].node
   var previous=rendered.position
   rendered.position+=Vector3(.3,0.,.2)
   check(g.neutral_position(horse).distance_to(Vector2(rendered.position.x,rendered.position.z))<.001,"Marker did not follow visible rendered animal")

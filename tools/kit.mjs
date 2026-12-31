@@ -3,6 +3,8 @@
 import {photo} from './photo.mjs'
 import {raster} from './raster.mjs'
 import {drawSheet} from './sheets.mjs'
+import {poseFigure} from './figure_pose.mjs'
+import {wildlife,poseWild,wildClips,wildScale,wildStride} from './wildlife.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -501,6 +503,66 @@ function bakePresidents(catalog){
  }
  const skins=presidents.map(id=>models.get(id))
  catalog.president={...skins[1],skins}
+}
+// The Prophet and the Invoker, and one figure per type of dress for leaders who
+// only have a portrait. Same 24-way sheet as the hero models, drawn with the
+// realistic light. The aim and fire rows are a raised-arm cast.
+const figures={prophet:[10],invoker:[11],commander:[12,13,14,15,16,17]}
+function characters(catalog){
+ for(const [k,files] of Object.entries(figures)){
+  const skins=files.map(id=>{
+   const base=load(special,id),n=112,dirs=24,poses=clips.fall+clips.fallFrames,scale=.49,texture='infantry_'+base.spec.id,frames=[]
+   for(let i=0;i<poses;i++){
+    const root=base.root.clone(true)
+    poseFigure(THREE,root,i,root.userData)
+    root.updateMatrixWorld(true)
+    const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
+    batches.body=simplify(batches.body,.009)
+    frames.push(batches)
+   }
+   const frame=frameOf(frames,.94,1.08,.77),portrait=next++,look={meters:1/scale,grime:.4,gain:1.2}
+   if(id===files[0])retainStudy(k,frames[0].body)
+   photo(atlas,portrait,side,frames[clips.idle],{},0,null,look)
+   fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look}))
+   console.log('Baked',k,base.spec.id,dirs*poses)
+   return {kit:true,marine:true,source:base.spec.id,name:base.spec.name,texture,tip:null,turret:false,tips:{},clips,footprint:[.68,.51],portrait,...frame,dirs,poses}
+  })
+  // `neutral` keeps an entry that isn't a unit of its own out of the 3D viewer's list.
+  catalog[k]=skins.length>1?{...skins[0],neutral:true,skins}:skins[0]
+ }
+}
+// One ground origin and span that holds every frame with a clear border.
+function frameOf(frames,radius,top,bottom){
+ for(const {body:{vertices:v}} of frames)for(let j=0;j<v.length;j+=3){
+  const r=Math.sqrt(v[j]**2+v[j+1]**2)
+  radius=Math.max(radius,r)
+  top=Math.max(top,r*.5+.866026*v[j+2])
+  bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+ }
+ const span=Math.max(2*radius,top+bottom)*1.055
+ return {span,anchor:.5+(top-bottom)/(2*span)}
+}
+// Neutral animals (tools/wildlife.mjs): 16-way sheets, one per coat, and the den
+// as a single picture per shape. They belong to no seat and have no portrait.
+function neutrals(catalog){
+ const herd=wildlife(THREE)
+ for(const [k,count] of Object.entries(herd.variants)){
+  const den=k==='cave',n=den?256:88,dirs=den?1:16,poses=den?1:wildClips.poses,scale=den?1:wildScale[k]
+  const look={meters:1.8,grime:den?.3:.25,gain:den?1.05:.98},skins=[]
+  for(let v=0;v<count;v++){
+   const frames=[]
+   for(let i=0;i<poses;i++){
+    const root=den?herd.den(v):herd[k](v)
+    if(!den)poseWild(THREE,root,k,i)
+    frames.push(collect({root,team:{},real:true,tinted:true},scale,new V(),{},()=>'body',.004))
+   }
+   const frame=frameOf(frames,.3,.3,.2),texture='infantry_'+k+'_'+v
+   fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look}))
+   skins.push({kit:true,neutral:true,source:'tools/wildlife.mjs '+k+' '+v,name:k,texture,...frame,dirs,poses})
+   console.log('Baked wild',k,v,dirs*poses)
+  }
+  catalog[k]={...skins[0],skins,...den?{}:{clips:{...wildClips,stride:wildStride[k].map(m=>m*scale)}}}
+ }
 }
 function infantry(catalog,k,portraitId,geometryOnly=false){
  const hero=k==='president'
@@ -1063,14 +1125,14 @@ function buildingCast(name,e,variant,tile,footprint,center,fit){
 // The standard guard and keep merge the tubes, sight, breech and turret
 // into one mesh. Separate whole faces in the artist's local coordinates
 // before fitting the sweep. The guard ring also extends past the breech.
-function splitTubes(k,batches,scale){
+function splitTubes(k,batches,scale,tall){
  const {vertices,indices,paint}=batches.turret
  const batch=()=>({vertices,indices:[],paint:[]})
  const gun=batch(),housing=batch()
  const onTube=i=>{
   const x=vertices[i*3]/scale,z=vertices[i*3+1]/scale,h=vertices[i*3+2]/scale
   return k==='guard'?x>1.54&&Math.abs(z)<.23&&Math.abs(h-1.1)<.3:
-   x>1.69&&Math.abs(z)<.56&&Math.abs(h/1.62-1.2)<.21
+   x>1.69&&Math.abs(z)<.56&&Math.abs(h/tall-1.2)<.21
  }
  for(let i=0;i<indices.length;i+=3){
   const face=indices.slice(i,i+3)
@@ -1093,7 +1155,10 @@ function gunSite(k,e,tile,encode){
  const bounds=new THREE.Box3()
  m.root.traverseVisible(o=>{if(o.isMesh)bounds.union(new THREE.Box3().setFromObject(o))})
  const center=bounds.getCenter(new V()).setY(bounds.min.y)
- if(k==='fort')m.root.scale.y*=1.62
+ // The nations' forts are still drawn taller than they were modelled. The shared
+ // fortress is modelled at its true height, so its building stages match it.
+ const tall=k==='fort'&&own?1.62:1
+ m.root.scale.y*=tall
  gun.rotation.y=0
  gun.userData.part='turret'
  m.root.updateMatrixWorld(true)
@@ -1106,7 +1171,7 @@ function gunSite(k,e,tile,encode){
  const batches=collect(m,e.scale,center,{turret:pivot,barrel:pivot},(_,names)=>
   tube&&names.includes('barrel')?'barrel':names.includes('turret')?'turret':'body',.009)
  const scale=e.scale*gun.scale.x
- if(!own&&k!=='coastal')splitTubes(k,batches,scale)
+ if(!own&&k!=='coastal')splitTubes(k,batches,scale,tall)
  const v=(batches.barrel||batches.turret).vertices
  // Keep the complete traverse (including the breech) over the lot.
  // Merged source meshes share one vertex array after the face split.
@@ -1134,7 +1199,7 @@ function gunSite(k,e,tile,encode){
  const frame=raster(atlas,tile.portrait,side,batches,offsets,0,null,1,Infinity,true)
  const cast=machine(sunKey(k+'-mounted'),{body:batches.body},{},1)
  const frames=[keys.map(key=>[encode(simplify(batches[key],.008)),...offsets[key]||[0,0,0]])]
- if(k==='fort'&&tile.fire)tile.fire=tile.fire.map(([x,y,z])=>[x,y*1.62,z])
+ if(k==='fort'&&tile.fire)tile.fire=tile.fire.map(([x,y,z])=>[x,y*tall,z])
  delete tile.texture
  delete tile.cols
  delete tile.rows
@@ -1211,6 +1276,8 @@ export function bakeKit(types,catalog,encode){
  workerSprite(catalog)
  dogSprite(types,catalog)
  bakePresidents(catalog)
+ characters(catalog)
+ neutrals(catalog)
  for(const [k,body] of studies)if(catalog[k])catalog[k].studyMesh=encode(body)
  if(catalog.townCenter)catalog.townCenter.studyMesh=catalog.hq.studyMesh
  for(const skin of catalog.president.skins)skin.studyMesh=catalog.president.studyMesh
@@ -1493,3 +1560,6 @@ export function bakeCiv(plan,types,catalog,encode,shared){
  fs.writeFileSync('art/shared-'+own.key+'.png',PNG.sync.write(atlas))
  fs.writeFileSync('art/tops-'+own.key+'.png',PNG.sync.write(tops))
 }
+
+// For tools/figure_preview.mjs.
+export {load as loadModel,collect as collectModel,simplify as simplifyModel}

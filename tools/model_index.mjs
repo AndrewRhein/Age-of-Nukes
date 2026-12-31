@@ -43,6 +43,11 @@ const FOLDERS=[
 
 // Models built in code. Keep these numbers when adding to the list.
 const PROCEDURAL=[
+ // Neutral animals and their den, with several coats or shapes each.
+ ['P-025','horse','Wild horse','tools/wildlife.mjs'],
+ ['P-026','cow','Wild cow','tools/wildlife.mjs'],
+ ['P-027','wolf','Gray wolf','tools/wildlife.mjs'],
+ ['P-028','cave','Wolf den','tools/wildlife.mjs'],
  ['P-001','ship','Arleigh Burke-class destroyer','tools/models.js'],
  ['P-002','worker','Civilian worker','tools/models.js'],
  ['P-003','fpv','FPV one-way drone','tools/kit.mjs'],
@@ -158,7 +163,7 @@ export function buildModelIndex(atlas,root=''){
   let found=false
   if(entry.skins){
    entry.skins.forEach((s,i)=>{
-    const m=byName.get(s.source)
+    const m=s.neutral?procedural.get(k):byName.get(s.source)
     if(m){use(m,k,'style '+(i+1)+' of '+entry.skins.length,i,s.portrait??-1);found=true}
     else unmatched.push(k+': '+s.source)
    })

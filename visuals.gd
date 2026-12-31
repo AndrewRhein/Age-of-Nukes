@@ -319,6 +319,21 @@ func seat_hero(seat):
    if int(model.get("heroModel",-2))==number:return model
  return db.catalog.president
 
+# The type of dress each portrait leader wears in the field: a suit, a general's
+# or a party leader's uniform. These are shared figures, never a likeness.
+const WOMEN=[5,7,10,14,42,47]
+const DARK=[0,1,2,13,15,19,25,40,41,46]
+const OFFICERS=[16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,43]
+const TUNICS=[38,39,44,45]
+func commander(id):
+ var set=db.catalog.get("commander",{}).get("skins",[])
+ if set.size()<6:return db.catalog.special
+ var i=id-LeaderProfiles.FIRST
+ if i in WOMEN:return set[2]
+ if i in TUNICS:return set[5]
+ if i in OFFICERS:return set[4 if i in DARK else 3]
+ return set[1 if i in DARK else 0]
+
 func model_for(k,civ,seat=-1):
  # Both benchmark render paths use the identical shared visual assets, even
  # when the player selected an alternative or a custom civilization.
@@ -327,7 +342,7 @@ func model_for(k,civ,seat=-1):
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
   var hero=seat_hero(seat)
   # The portrait is a commander. Its field representative is the existing security unit.
-  if LeaderProfiles.has_id(int(hero.get("heroModel",-1))):hero=db.catalog.special
+  if LeaderProfiles.has_id(int(hero.get("heroModel",-1))):hero=commander(int(hero.heroModel))
   if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
   return hero
  if not studying and assignments and assignments.resolved.has(k) and int(civ)>=0 and int(civ)<assignments.keys.size():
@@ -426,57 +441,83 @@ func set_fog(b64,mask):
  fog.update(img)
 
 const Figures=preload("res://figures.gd")
+# Animals and dens are pictures baked from sculpted models (tools/wildlife.mjs),
+# drawn like the infantry. Each entry of `animals` is a Dictionary:
+#  node, sprite, look (catalog entry), yaw, pose, travel (tiles walked), at, bite
 var animals={}
-func walk_figure(actor,moving,time):
- for index in actor[1].size():
-  var signum=1 if index==0 or index==3 else -1
-  actor[1][index].rotation.z=sin(time*12.)*.59*signum if moving else 0.
+func wild_look(k,id):
+ var set=db.catalog[k].skins
+ var look=set[posmod(id*7+int(id/3.),set.size())]
+ if not textures.has(look.texture):textures[look.texture]=load("res://art/"+look.texture+".png")
+ return look
 
 func wildlife(rows,dt,time):
  var stale=animals.duplicate()
  for v in rows:
   var id=int(v.id)
   stale.erase(id)
+  var at=Vector3(v.x,0,v.y)
   if not animals.has(id):
    var node=Node3D.new()
    scene.add_child(node)
-   var actor=Figures.new().figure(node,v.k)
-   animals[id]=[node,actor]
-   node.position=Vector3(v.x,0,v.y)
-   add_shadow(node,1.9 if v.k=="cave" else 1.15,1.65 if v.k=="cave" else .44)
-  var animal=animals[id]
+   node.position=at
+   var look=wild_look(v.k,id)
+   var shadow=add_shadow(node,2.5 if v.k=="cave" else 1.15,2.1 if v.k=="cave" else .44)
+   var sprite=piece(node,quad,sheet(look.texture,0,int(look.dirs),int(look.poses),0,look.anchor))
+   sprite.scale=Vector3.ONE*look.span
+   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
+  var a=animals[id]
+  if v.k=="cave":
+   a.node.position=at
+   continue
   var blend=1.-exp(-dt*18.)
-  animal[0].position=animal[0].position.lerp(Vector3(v.x,0,v.y),blend)
-  animal[1][0].rotation.y=lerp_angle(animal[1][0].rotation.y,-v.angle,blend)
+  var before=a.node.position
+  a.node.position=before.lerp(at,blend)
+  a.yaw=lerp_angle(a.yaw,-float(v.angle),1.-exp(-dt*9.))
   var dead=float(v.get("food",0))>0
-  if dead:
-   # Freeze the existing gait after setting neutral legs. Future model
-   # animation controllers must also stay paused on a fallen body.
-   if not animal[1][0].has_meta("carcass_pose"):walk_figure(animal[1],false,time+id)
-   pose_carcass(animal[1][0],true)
-  else:
-   pose_carcass(animal[1][0],false)
-   walk_figure(animal[1],v.move,time+id)
+  var step=before.distance_to(a.node.position)
+  if step<2.:a.travel+=step
+  if dt>0.:a.speed=lerpf(a.speed,minf(step/dt,9.),1.-exp(-dt*6.))
+  a.bite+=dt
+  # A wolf that has stopped against something it can reach is biting it.
+  if v.k=="wolf" and not dead and not v.move and a.bite>1.2 and prey_near(a.node.position):a.bite=0.
+  a.pose=wild_pose(v.k,id,a,dead,bool(v.move),time)
+  # A fallen animal keeps the heading it died with.
+  var look=a.look
+  var direction=posmod(roundi(a.yaw*look.dirs/TAU),int(look.dirs))
+  var frame=a.pose*int(look.dirs)+direction
+  a.shadow.rotation.y=a.yaw
+  if frame!=a.frame:
+   a.frame=frame
+   a.sprite.material_override=sheet(look.texture,frame,int(look.dirs),int(look.poses),0,look.anchor)
  for id in stale:
-  stale[id][0].queue_free()
+  stale[id].node.queue_free()
   animals.erase(id)
 
-# Repose the existing animal material and geometry when it dies; no new
-# model or placeholder resource art. Use the mesh bounds to rest it on
-# its side above the map, including when first sighted under fog.
-func pose_carcass(body,dead):
- if dead==body.has_meta("carcass_pose"):return
- if not dead:
-  body.rotation.x=0.
-  body.position.y=float(body.get_meta("carcass_pose"))
-  body.remove_meta("carcass_pose")
-  return
- body.set_meta("carcass_pose",body.position.y)
- body.rotation.x=PI*.5
- var bottom=INF
- for mesh in body.find_children("*","MeshInstance3D",true,false):
-  if mesh.mesh:bottom=minf(bottom,(mesh.global_transform*mesh.get_aabb()).position.y)
- if is_finite(bottom):body.position.y+=.025-bottom
+# The Prophet throws his arms up as his spell leaves him.
+func prophet_cast(at):
+ for rig in objs.values():
+  if rig.get("model") and rig.model.get("source","")=="prophet" and is_instance_valid(rig.root) and rig.root.position.distance_squared_to(at)<2.3:rig.fire=0.
+
+func prey_near(at):
+ for rig in objs.values():
+  if rig.has("yaw") and is_instance_valid(rig.root) and rig.root.position.distance_squared_to(at)<1.3:return true
+ return false
+
+# Clip row for an animal: lying, biting, walking or running by how fast it is
+# really moving, otherwise standing and grazing in turns.
+func wild_pose(k,id,a,dead,moving,time):
+ var c=db.catalog[k].clips
+ if dead:return int(c.rest)
+ if a.bite<.44:return int(c.bite)+mini(int(c.biteFrames)-1,int(a.bite/.11))
+ if moving and a.speed>.05:
+  var fast=a.speed>1.7
+  var stride=float(c.stride[1 if fast else 0])
+  var count=int(c.runFrames if fast else c.walkFrames)
+  return int(c.run if fast else c.walk)+posmod(int(a.travel/stride*count),count)
+ if moving:return a.pose if a.pose>=int(c.walk) and a.pose<int(c.bite) else int(c.walk)
+ if posmod(int(time*.22+id*1.7),3)>0:return int(c.graze)+posmod(int(time*2.4)+id,int(c.grazeFrames))
+ return int(c.idle)
 
 var surge_reactions={}
 var surge_tick=0.
@@ -1486,6 +1527,10 @@ func update_soldier(rig,u,seat,time,action):
  elif brace:pose=minf(c.low,c.kneel+floor(low/.065))
  elif rig.fire<.64:pose=c.aim
  if rig.fire<.105:pose=c.lowFire if low>.16 else c.fire
+ # The Invoker keeps his staff raised while he concentrates.
+ if action==0 and u[1]=="invoker" and u.size()>34 and u[34] is Dictionary:
+  var rite=u[34].get("invocation")
+  if rite is Dictionary and rite.get("cast"):pose=c.fire if posmod(int(time*1.6),2) else c.aim
  infantry_frame(rig,seat,int(pose))
 
 # Extra directions share the hull shader and keep the original sheet for
@@ -2169,7 +2214,9 @@ func muzzle(f):
   var m=rig.model
   var t=m.tip
   if m.get("marine",false):
-   t=m.tips.get(str(rig.pose),m.tip)
+   # Leaders, the Prophet and the Invoker carry no weapon: use chest height.
+   t=m.tips.get(str(rig.pose),m.tip) if m.tips else m.tip
+   if t==null:t=[0.,.6,0.]
    var yaw=roundf(rig.yaw*m.dirs/TAU)*TAU/m.dirs
    return rig.root.position+Vector3(t[0],t[1],t[2]).rotated(Vector3.UP,-yaw)
   if m.get("emplacement",false) and f.has("tx") and f.has("ty"):

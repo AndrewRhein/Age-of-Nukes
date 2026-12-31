@@ -167,46 +167,78 @@ func plate(center:Vector3,size:Vector3,color:Color,yaw=0.):
    face(p-u-v,p+u-v,p+u+v,color)
    face(p-u-v,p+u+v,p-u+v,color)
 
+# A turned part: rings of [distance along the axis, radius] with smooth sides, so
+# pipes and flanges read as machined steel. Repeat a distance for a sharp step.
+func lathe(base:Vector3,axis:Vector3,rings:Array,color:Color,sides=10,gloss=.5):
+ axis=axis.normalized()
+ var u=axis.cross(Vector3.RIGHT if absf(axis.x)<.9 else Vector3.UP).normalized()
+ var v=axis.cross(u)
+ for k in rings.size()-1:
+  var a=rings[k]
+  var b=rings[k+1]
+  var rise=b[0]-a[0]
+  var tilt=Vector2(rise,a[1]-b[1]).normalized()
+  for i in sides:
+   var p=u*cos(i*TAU/sides)+v*sin(i*TAU/sides)
+   var q=u*cos((i+1)*TAU/sides)+v*sin((i+1)*TAU/sides)
+   var quad=[base+axis*a[0]+p*a[1],base+axis*b[0]+p*b[1],base+axis*b[0]+q*b[1],base+axis*a[0]+q*a[1]]
+   var lean=[p*tilt.x+axis*tilt.y,q*tilt.x+axis*tilt.y]
+   for n in ([0,2,1] if b[1]<.004 else [0,3,2] if a[1]<.004 else [0,2,1,0,3,2]):
+    points.push_back(quad[n])
+    normals.push_back(lean[0 if n<2 else 1].normalized())
+    colors.push_back(Color(color,0.))
+    surfaces.push_back(Vector2(PLAIN,gloss))
+
+# A spoked handwheel facing along `axis`.
+func handwheel(center:Vector3,axis:Vector3,r:float,color:Color):
+ lathe(center,axis,[[-.018,r],[.018,r],[.012,r*.76]],color,7,.4)
+ axis=axis.normalized()
+ var u=axis.cross(Vector3.RIGHT if absf(axis.x)<.9 else Vector3.UP).normalized()
+ for turn in 3:
+  var d=u.rotated(axis,turn*PI/3.)*r*.85
+  var w=axis.cross(d).normalized()*r*.09
+  face(center-d-w,center+d-w,center+d+w,color*.86,0.,PLAIN,.3)
+  face(center-d-w,center+d+w,center-d+w,color*.86,0.,PLAIN,.3)
+
+# The capped well over an oil reserve. Two lamps go out as it empties; a dry well
+# keeps only a blind plate on its cracked cellar pad. The soaked ground around it
+# is building-standard/buildings/oilfield.js.
 func wellhead(level:int):
- var iron=Color("343c40")
- var steel=Color("949ea1")
- var red=Color("d13922")
- var gold=Color("ffb832")
- plate(Vector3(0,.021,0),Vector3(.85,.122,.85),Color("a29c8b"))
- column(Vector3.UP*.082,.32,.08,iron)
- for i in 8:
-  column(radial(i*TAU/8.,.268,.162),.032,.044,steel,4)
- if level==0:
-  column(Vector3.UP*.162,.23,.075,steel)
-  plate(Vector3.UP*.245,Vector3(.38,.02,.07),red)
-  plate(Vector3.UP*.246,Vector3(.07,.02,.38),red)
+ var iron=Color("2f373a")
+ var steel=Color("8b9496")
+ var green=Color("3f5a4c")
+ var red=Color("b8321f")
+ var dry=level==0
+ # Cellar pad with chipped edges, casing flange.
+ lathe(Vector3.ZERO,Vector3.UP,[[0.,.60],[.085,.56],[.105,.50],[.105,.2]],Color("8d887a") if dry else Color("a39d8d"),8,.05)
+ lathe(Vector3.UP*.06,Vector3.UP,[[.0,.27],[.055,.27],[.055,0.]],iron,8,.3)
+ if dry:
+  # Sawn off, plated over and left to rust.
+  var rust=Color("6e4a35")
+  lathe(Vector3.UP*.1,Vector3.UP,[[0.,.15],[.075,.15],[.075,.215],[.115,.215],[.13,.19],[.13,0.]],rust,12,.1)
+  for i in 8:lathe(radial(i*TAU/8.,.175,.215),Vector3.UP,[[0.,.02],[.035,.018],[.035,0.]],iron,5,.2)
+  plate(Vector3(0,.255,0),Vector3(.2,.02,.05),rust*1.25,.6)
+  plate(Vector3(.36,.115,.22),Vector3(.2,.05,.13),Color("6f6a5f"),.7)
   return
- column(Vector3.UP*.162,.143,.53,steel,10)
- for y in [.23,.47,.67]:
-  column(Vector3.UP*y,.195,.058,iron,10)
-  column(Vector3.UP*(y+.058),.177,.012,steel,10)
- # Red handwheel with a hollow rim, four spokes and a steel hub.
- column(Vector3.UP*.728,.064,.13,steel,8)
- for i in 12:
-  var a=radial(i*TAU/12.,.25)
-  var b=radial((i+1)*TAU/12.,.25)
-  var top=Vector3.UP*.866
-  var low=Vector3.UP*.818
-  face(a+low,a+top,b+low,red)
-  face(b+low,a+top,b+top,red)
-  face(a+top,a*.8+top,b+top,red)
-  face(b+top,a*.8+top,b*.8+top,red)
-  face(a*.8+top,a*.8+low,b*.8+top,red*.72)
-  face(b*.8+top,a*.8+low,b*.8+low,red*.72)
- plate(Vector3.UP*.84,Vector3(.43,.028,.029),red)
- plate(Vector3.UP*.841,Vector3(.029,.028,.43),red)
- column(Vector3.UP*.855,.045,.03,iron,6)
- var post=Vector3(.61,0.,-.43)
- column(post,.049,.54,steel,8)
- plate(post+Vector3.UP*.59,Vector3(.25,.58,.125),iron,PI/4.)
+ # Christmas tree: casing, flanges, master valve, cross and cap.
+ lathe(Vector3.UP*.1,Vector3.UP,[[0.,.125],[.10,.125],[.10,.19],[.15,.19],[.15,.11],[.24,.155],[.33,.11],[.33,.18],[.38,.18],[.38,.10],[.60,.10],[.60,.165],[.64,.165],[.66,.085],[.80,0.]],green,8,.55)
+ # Wing valves either side with their wheels toward the camera.
+ for side in [-1.,1.]:
+  lathe(Vector3.UP*.60,Vector3(side,0.,0.),[[.08,.055],[.17,.055],[.18,.10],[.29,.085],[.38,.095],[.39,0.]],green,6,.5)
+  var stem=Vector3(side*.29,.60,0.)
+  lathe(stem,Vector3.BACK,[[.06,.03],[.19,.02]],steel,4,.7)
+  handwheel(stem+Vector3(0.,0.,.19),Vector3.BACK,.115,red)
+ lathe(Vector3.UP*.345,Vector3.BACK,[[.12,.035],[.27,.022]],steel,4,.7)
+ handwheel(Vector3(0.,.345,.27),Vector3.BACK,.15,red)
+ # The flow line dives into the ground beside it.
+ lathe(Vector3(.39,.60,0.),Vector3(.55,-1.,0.),[[0.,.045],[.50,.045]],steel,6,.6)
+ # Reserve lamps on their own post: three full, two and one as it runs down.
+ var post=Vector3(.50,0.,-.44)
+ lathe(post,Vector3.UP,[[0.,.034],[.52,.03]],steel,5,.5)
+ plate(post+Vector3.UP*.62,Vector3(.21,.56,.10),iron,PI/4.)
  for i in 3:
-  var light=post+Vector3(.049,.43+i*.16,.049)
-  plate(light,Vector3(.175,.103,.022),gold if i<level else Color("58595a"),PI/4.)
+  var glass=Color("ffb52e") if i<level else Color("4a4c4c")
+  plate(post+Vector3(.045,.465+i*.155,.045),Vector3(.15,.10,.03),glass,PI/4.)
 
 func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.,surface:int=PLAIN,gloss:float=0.):
  var n=(b-a).cross(c-a).normalized()
