@@ -160,7 +160,9 @@ func show_selection(source,role:String,civ:int,color:int,icon:Texture2D,title:St
 func _sync_rendering():
  if not is_instance_valid(stage):return
  if expanded and not is_visible_in_tree():close_expanded(false)
- var running=is_visible_in_tree() and stage.is_visible_in_tree() and stage.active
+ # Parent visibility may signal before a reparented child receives its
+ # own visibility update. The turntable itself also checks visibility.
+ var running=is_visible_in_tree() and stage.active
  stage.set_process(running)
  stage.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE if running else SubViewport.UPDATE_DISABLED
 
