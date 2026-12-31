@@ -79,40 +79,41 @@ static func hole(x:float,y:float,r:float)->String:
 static func group(body:String,transform:String)->String:
  return "<g transform='"+transform+"'>"+body+"</g>"
 
-static func track(left:float=4.,right:float=60.,top:float=41.,height:float=15.,wheels:int=4)->String:
- var r=height*.5
- var d="M %.2f %.2f H %.2f A %.2f %.2f 0 0 1 %.2f %.2f H %.2f A %.2f %.2f 0 0 1 %.2f %.2fZ"%[left+r,top,right-r,r,r,right-r,top+height,left+r,r,r,left+r,top]
+static func track(left:float=4.,right:float=60.,top:float=39.,height:float=18.,wheels:int=4)->String:
+ # A deliberate continuous low track silhouette: long flat edges, rounded
+ # shoulders and cut-away lower ends, with broad transparent wheel holes.
+ # This is only an abstract icon grid, not a physical vehicle design.
+ var d="M5 0 H51 Q56 0 56 5 V9 L49 15 Q48 16 45 16 H11 Q8 16 7 15 L0 9 V5 Q0 0 5 0Z"
  for j in wheels:
-  var center=lerpf(left+r+1.,right-r-1.,float(j)/maxf(1.,wheels-1))
-  d+=hole(center,top+r,height*.265)
- return cut(d)
+  var center=lerpf(10.,46.,float(j)/maxf(1.,wheels-1))
+  d+=hole(center,8.2,4.1 if wheels==4 else 3.45)
+ return group(cut(d),"translate(%.2f %.2f) scale(%.4f %.4f)"%[left,top,(right-left)/56.,height/16.])
 
 static func tank_sign(kind:String)->String:
  match kind:
   "lightTank":
-   return track(7,57,42,13,4)+path("M8 39 Q9 31 17 30 H42 Q49 30 54 35 L56 39Z")+path("M20 27 V21 Q20 16 26 16 H37 Q43 16 44 22 V27Z")+round_box(41,19,20,5,2.5)
+   return track(7,57,41,15,4)+path("M9 39 Q9 30 18 28 H33 L38 25 H44 L52 30 Q56 33 56 39Z")+path("M19 27 V21 Q19 15 25 15 H37 Q44 15 45 22 V26Z")+round_box(42,19,19,5,2.5)
   "heavyTank":
-   return track(3,61,40,16,4)+path("M5 37 Q7 27 17 26 H48 L56 31 Q59 33 59 37Z")+path("M15 24 V18 Q15 10 24 10 H38 Q48 10 49 18 V24Z")+round_box(46,14,16,6,3)
+   return track(3,61,39,18,4)+path("M5 37 Q6 26 17 25 H32 L38 22 H48 L57 28 Q60 31 60 37Z")+path("M13 24 V18 Q13 10 23 10 H39 Q49 10 50 19 V24Z")+round_box(47,14,15,6,3)
   "destroyer":
-   return track(4,60,42,14,4)+path("M6 39 L12 28 Q15 25 20 25 H44 Q51 25 55 32 L58 39Z")+round_box(42,27,20,5.5,2.75)
+   return track(4,60,41,16,4)+path("M5 39 L11 28 Q14 24 21 24 H45 Q52 24 56 32 L59 39Z")+round_box(43,27,19,5.5,2.75)
   "flameTank":
-   return track(4,60,42,14,4)+path("M6 39 Q7 30 16 29 H46 L54 33 Q58 35 58 39Z")+path("M18 26 V21 Q18 15 25 15 H35 Q42 15 43 22 V26Z")+round_box(40,19,15,5,2.5)+path("M52 7 Q61 13 59 19 Q57 23 53 21 Q49 18 52 14 Q54 11 52 7Z")
+   return track(4,60,40,17,4)+path("M6 38 Q6 29 16 27 H33 L38 24 H47 L56 30 Q59 33 59 38Z")+path("M17 26 V21 Q17 15 25 15 H35 Q43 15 44 22 V25Z")+round_box(41,19,14,5,2.5)+path("M53 7 Q61 13 59 19 Q57 23 53 21 Q49 18 52 14 Q54 11 53 7Z")
   "superTank":
-   return track(2,62,39,17,5)+path("M4 36 Q6 25 17 24 H47 Q58 25 60 36Z")+path("M12 22 V17 Q12 8 22 8 H40 Q50 8 51 17 V22Z")+round_box(48,13,15,6,3)
+   return track(2,62,38,19,5)+path("M4 36 Q5 24 17 23 H32 L38 21 H47 Q58 24 60 36Z")+path("M12 23 V16 Q12 8 22 8 H40 Q51 8 52 17 V23Z")+round_box(49,13,14,6,3)
   "arty":
-   return track(7,57,43,13,4)+path("M9 40 Q12 34 20 34 H43 Q50 34 55 40Z")+round_box(22,27,15,10,4.5)+line("M30 31 L52 11",7.5)
+   return track(7,57,43,13,4)+path("M9 41 Q11 33 20 32 H42 Q51 32 55 41Z")+path("M20 33 L44 10 Q47 7 50 10 L53 13 Q55 16 52 19 L34 34Z")
   "superArty":
-   return track(3,61,42,14,4)+path("M6 39 Q9 30 19 30 H44 Q54 30 58 39Z")+round_box(19,24,19,12,5)+line("M29 29 L57 9",8.5)
+   return track(3,61,42,14,4)+path("M6 40 Q8 30 19 29 H44 Q54 29 58 40Z")+path("M19 31 L50 8 Q53 5 56 8 L59 12 Q61 15 58 18 L36 33Z")
   _:
-   return track(4,60,42,14,4)+path("M6 39 Q7 30 16 29 H44 L54 33 Q58 35 58 39Z")+path("M17 26 V21 Q17 13 25 13 H38 Q45 13 46 21 V26Z")+round_box(43,17,19,5.5,2.75)
+   return track(4,60,39,18,4)+path("M4 37 Q5 28 14 26 H31 L37 23 H47 L56 28 Q61 31 61 37Z")+path("M15 25 V20 Q15 12 24 12 H39 Q47 12 48 20 V25Z")+round_box(44,16.5,19,5.5,2.75)
 
 static func human(helmet=true)->String:
  var head=path("M23 17 Q23 7 32 7 Q41 7 41 17 V20 H23Z")+round_box(21,18,22,3.6,1.8) if helmet else dot(32,15,8)
  return head+path("M23 25 Q15 27 14 36 V43 Q14 47 18 47 Q22 47 22 43 V36 H24 V55 Q24 59 28 59 Q32 59 32 55 V44 H34 V55 Q34 59 38 59 Q42 59 42 55 V36 H44 V43 Q44 47 48 47 Q52 47 52 43 V36 Q51 27 43 25 Q32 30 23 25Z")
 static func worker_sign()->String:
- var person=group(human(false),"translate(-1 8) scale(0.76)")
- var tool=path("M46 8 Q54 5 59 10 L52 17 L48 15 L45 9 Q43 11 43 16 Q43 21 47 24 L33 40 Q30 44 33 47 Q36 50 40 46 L54 29 Q62 28 62 20 Q62 17 60 15 L54 21 L50 19 L49 15Z")
- return person+tool
+ # Human mass remains primary; the tool is a small secondary role cue.
+ return group(human(false),"translate(-5 3) scale(.90)")+group(wrench_sign(),"translate(31 12) scale(.48)")
 static func cross_sign()->String:
  return path("M26 7 H38 Q41 7 41 10 V23 H54 Q57 23 57 26 V38 Q57 41 54 41 H41 V54 Q41 57 38 57 H26 Q23 57 23 54 V41 H10 Q7 41 7 38 V26 Q7 23 10 23 H23 V10 Q23 7 26 7Z")
 static func wrench_sign()->String:
@@ -201,8 +202,8 @@ static func glyph(kind:String)->String:
  match kind:
   "worker":return worker_sign()
   "rifle":return human()
-  "mg":return round_box(7,19,38,10,5)+round_box(41,22,19,4.5,2.25)+round_box(24,27,12,8,4)+line("M30 33 L15 55 M30 33 L45 55",6)
-  "mortar":return line("M22 40 L43 10",10)+line("M29 34 L39 46",5.5)+path("M9 50 Q10 44 18 44 H46 Q54 44 55 50 V54 H9Z")
+  "mg":return path("M5 22 Q5 18 9 18 H19 L23 15 H40 Q45 15 45 20 V28 H34 L31 34 H24 L22 28 H9 Q5 28 5 24Z")+round_box(42,20,19,5,2.5)+path("M26 29 H33 L34 35 Q34 39 30 39 H27 L25 33Z")+line("M30 34 L17 54 M30 34 L44 54",6)
+  "mortar":return line("M25 46 L39 10",11)+path("M10 50 Q10 43 32 43 Q54 43 54 50 Q54 56 32 56 Q10 56 10 50Z")
   "rocket":return group(human(),"translate(-4 7) scale(.72)")+path("M38 18 L59 30 Q62 32 59 34 L38 46 V37 H30 V27 H38Z")
   "manpad":return group(human(),"translate(-4 7) scale(.72)")+path("M42 5 L58 25 H49 V44 H36 V25 H27Z")
   "sniper":return group(human(),"translate(-3 8) scale(.72)")+path("M48 7 L61 22 L48 37 L35 22Z")

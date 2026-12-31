@@ -59,7 +59,7 @@ func run():
   check(white_pixels>5,"Vector symbol unexpectedly empty "+k)
  var tank=Emblems.glyph_image("tank")
  if tank:
-  check(tank.get_pixel(27,110).a<.05 and tank.get_pixel(72,78).a>.95,"Tank negative-space wheels/solid silhouette missing")
+  check(tank.get_pixel(32,109).a<.05 and tank.get_pixel(72,78).a>.95,"Tank negative-space track wheels/solid hull missing")
  check(classes.size()>=55,"Stock catalogue coverage unexpectedly small")
  var catalogue=[]
  for i in classes.size():catalogue.append(item(8000+i,classes[i],25+i%10*35,25+floori(i/10.)*35))
