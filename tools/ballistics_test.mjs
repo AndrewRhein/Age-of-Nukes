@@ -60,7 +60,7 @@ assert.deepEqual(fight(),fight())
 console.log('Pass: attack ground, timed hits, evasion, destroyed launcher, three-rocket salvo, stop, deterministic Frontline')
 
 
-for(const [kind,multiplier] of [['tank',.3],['heavyTank',.3],['rifle',1.8]]){
+for(const [kind,multiplier] of [['tank',.3*.18],['heavyTank',.3*.18],['rifle',1.8]]){
  const w=setup(),sniper=w.add(0,'sniper',89,95),target=w.add(1,kind,95,95)
  sniper.stance=target.stance='passive'
  w.recount()
@@ -71,7 +71,7 @@ for(const [kind,multiplier] of [['tank',.3],['heavyTank',.3],['rifle',1.8]]){
  assert(Math.abs(target.max-target.hp-expected)<1e-6)
  assert(Math.abs(dps('sniper',kind)-expected*10/types.sniper.delay)<1e-6)
 }
-console.log('Pass: snipers keep their infantry bonus and deal reduced damage to armor')
+console.log('Pass: snipers keep their infantry bonus and the new vehicle resilience stacks with their armor weakness')
 
 // A tank shell can catch nearby foot soldiers. Squad members take
 // reduced blast damage, and vehicles and buildings take no extra hits.

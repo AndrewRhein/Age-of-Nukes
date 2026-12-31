@@ -61,8 +61,37 @@ for(const manual of [false,true]){
 for(const stance of ['stand','passive']){
  const w=arena(),u=w.add(0,'rifle',90,90),t=w.add(1,'tank',96,90)
  u.stance=stance;t.stance='passive'
- w.fire(t,u);run(w,5)
- assert.equal(u.x,90);assert.equal(t.hp,t.max)
+ const originalFire=u.fired
+ w.fire(t,u)
+ const due=w.hits.find(h=>h.target===u).due
+ run(w,due-1)
+ assert.equal(u.x,90);assert.equal(u.y,90);assert.equal(u.hp,u.max)
+ assert(!u.surgeReaction,'No displacement before the confirmed game hit')
+ const unchanged=()=>{
+  assert.equal(u.stance,stance)
+  assert.equal(u.job,'idle')
+  assert(!u.target&&!u.foe&&!u.dest&&!u.route.length&&!u.move,'Stand/passive must not pursue or accept an order')
+  assert.equal(u.fired,originalFire,'Stand/passive must not voluntarily retaliate against this distant attacker')
+  assert.equal(t.hp,t.max)
+ }
+ // A confirmed game hit may displace an otherwise stationary unit:
+ // four authored 0.45-tile steps away from the attacker, then recovery.
+ for(let j=1;j<=4;j++){
+  w.step()
+  assert(Math.abs(u.x-(90-j*.45))<1e-9)
+  assert.equal(u.y,90)
+  assert(u.hp>0&&u.hp<u.max,'The ordinary game hit is nonlethal in this fixture')
+  assert.deepEqual(u.surgeReaction,{start:due,end:due+16,dx:-1,dy:0,steps:4-j,stride:.45})
+  unchanged()
+ }
+ const settled=u.x
+ while(w.tick<due+16+12){
+  w.step()
+  assert.equal(u.x,settled);assert.equal(u.y,90)
+  if(w.tick<due+16)assert(u.surgeReaction)
+  else assert(!u.surgeReaction,'Recovery must complete at its original tick')
+  unchanged()
+ }
 }
 // A direct attack outlives a temporarily illegal shot and resumes
 // without allowing an intervening attacker to steal the order.

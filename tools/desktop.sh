@@ -30,6 +30,9 @@ node tools/civilians_test.mjs
 node tools/idle_assignment_test.mjs
 node tools/ai_civilian_assignment_test.mjs
 90 node tools/shared_rules_test.mjs | ^Pass: | no errors
+120 node tools/match_options_test.mjs | ^Pass: | no errors
+120 node tools/match_options_bridge_test.mjs | ^Pass: | no errors
+300 node tools/match_options_peer_test.mjs | ^Pass: | no errors
 90 node tools/shared_opening_hero_test.mjs | ^Pass: | no errors
 240 node tools/shared_opening_hero_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
@@ -106,6 +109,8 @@ node tools/civs_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs
+120 node tools/vehicle_squad_balance_test.mjs | ^Pass: | no errors
+180 node tools/vehicle_balance_peer_gate.mjs | ^Pass: | no errors
 node tools/airfields_test.mjs
 node tools/naval_test.mjs
 node tools/transport_test.mjs

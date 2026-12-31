@@ -200,32 +200,32 @@ The visual column identifies the shared model, fallback sprite family or paving.
 | Building Care | University | Modern Day | Site Planning | Workers repair damaged completed eligible civilian sites at 5 HP per labor tick instead of 4. Does not advance plans, restore demolished sites or affect armed facilities. |
 | Road Freight Standards | Market | 2000s | — | New successful pickups by civilian trade trucks add 15% of the base route value, rounded to whole Steel. National trade bonus is additive, not multiplied. Already loaded cargo is unchanged; only a completed return delivers Steel. No movement, market price or fishing change. |
 | Ocean Manifests | Naval yard | Modern Day | — | New successful pickups by civilian container vessels add 15% of the base route value, rounded to whole Steel. National trade bonus is additive, not multiplied. Already loaded cargo is unchanged; only a completed return delivers Steel. No movement, market price or fishing change. |
-| Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 13 HP and 1.5 attack. |
-| Rifleman · Modern Day | Barracks | Modern Day | Armory, Rifleman · 2000s | All rifleman units gain 13 HP and 1.5 attack. |
-| Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 15 HP and 1.2000000000000002 attack. |
-| Machine gunner · Modern Day | Barracks | Modern Day | Armory, Machine gunner · 2000s | All machine gunner units gain 15 HP and 1.2000000000000002 attack. |
-| Scout · 2000s | Barracks | 2000s | — | All scout units gain 9 HP and 0.8999999999999995 attack. |
-| Scout · Modern Day | Barracks | Modern Day | Armory, Scout · 2000s | All scout units gain 9 HP and 0.9000000000000004 attack. |
-| Anti-tank infantry · 2000s | Barracks | 2000s | — | All anti-tank infantry units gain 11 HP and 5.799999999999997 attack. |
-| Anti-tank infantry · Modern Day | Barracks | Modern Day | Armory, Anti-tank infantry · 2000s | All anti-tank infantry units gain 11 HP and 5.800000000000004 attack. |
-| Mortar team · 2000s | Barracks | 2000s | — | All mortar team units gain 12 HP and 5.699999999999999 attack. |
-| Mortar team · Modern Day | Barracks | Modern Day | Armory, Mortar team · 2000s | All mortar team units gain 12 HP and 5.700000000000003 attack. |
-| Anti-air infantry · Modern Day | Barracks | Modern Day | Armory | All anti-air infantry units gain 11 HP and 6.100000000000001 attack. |
-| Sniper · Modern Day | Military academy | Modern Day | Armory | All sniper units gain 10 HP and 8.100000000000001 attack. |
-| Light tank · 2000s | Tank factory | 2000s | — | All light tank units gain 42 HP and 6.800000000000001 attack. |
-| Light tank · Modern Day | Tank factory | Modern Day | Armory, Light tank · 2000s | All light tank units gain 42 HP and 6.799999999999997 attack. |
-| Main battle tank · 2000s | Tank factory | 2000s | — | All main battle tank units gain 67 HP and 9.5 attack. |
-| Main battle tank · Modern Day | Tank factory | Modern Day | Armory, Main battle tank · 2000s | All main battle tank units gain 67 HP and 9.5 attack. |
-| Heavy tank · Modern Day | Tank factory | Modern Day | Armory | All heavy tank units gain 102 HP and 13.900000000000006 attack. |
-| Tank destroyer · Modern Day | Tank factory | Modern Day | Armory | All tank destroyer units gain 44 HP and 10.299999999999997 attack. |
-| Self-propelled artillery · 2000s | Artillery factory | 2000s | — | All self-propelled artillery units gain 44 HP and 5.899999999999999 attack. |
-| Self-propelled artillery · Modern Day | Artillery factory | Modern Day | Armory, Self-propelled artillery · 2000s | All self-propelled artillery units gain 44 HP and 5.899999999999999 attack. |
-| Rocket artillery · Modern Day | Artillery factory | Modern Day | Armory | All rocket artillery units gain 37 HP and 5.399999999999999 attack. |
-| Mobile anti-aircraft gun · 2000s | Artillery factory | 2000s | — | All mobile anti-aircraft gun units gain 35 HP and 3.1999999999999993 attack. |
-| Mobile anti-aircraft gun · Modern Day | Artillery factory | Modern Day | Armory, Mobile anti-aircraft gun · 2000s | All mobile anti-aircraft gun units gain 35 HP and 3.1999999999999993 attack. |
-| Recon vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All recon vehicle units gain 22 HP and 2.1999999999999993 attack. |
-| Light armored vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All light armored vehicle units gain 35 HP and 2.6999999999999993 attack. |
-| Armored personnel carrier · Modern Day | Vehicle factory | Modern Day | Armory | All armored personnel carrier units gain 46 HP and 1.8000000000000007 attack. |
+| Rifleman · 2000s | Barracks | 2000s | — | All rifleman units gain 13 HP and 1.0999999999999996 attack. |
+| Rifleman · Modern Day | Barracks | Modern Day | Armory, Rifleman · 2000s | All rifleman units gain 13 HP and 1.1000000000000005 attack. |
+| Machine gunner · 2000s | Barracks | 2000s | — | All machine gunner units gain 15 HP and 0.6999999999999997 attack. |
+| Machine gunner · Modern Day | Barracks | Modern Day | Armory, Machine gunner · 2000s | All machine gunner units gain 15 HP and 0.7000000000000002 attack. |
+| Scout · 2000s | Barracks | 2000s | — | All scout units gain 9 HP and 0.6000000000000001 attack. |
+| Scout · Modern Day | Barracks | Modern Day | Armory, Scout · 2000s | All scout units gain 9 HP and 0.6000000000000001 attack. |
+| Anti-tank infantry · 2000s | Barracks | 2000s | — | All anti-tank infantry units gain 11 HP and 4.199999999999999 attack. |
+| Anti-tank infantry · Modern Day | Barracks | Modern Day | Armory, Anti-tank infantry · 2000s | All anti-tank infantry units gain 11 HP and 4.199999999999999 attack. |
+| Mortar team · 2000s | Barracks | 2000s | — | All mortar team units gain 12 HP and 4.099999999999998 attack. |
+| Mortar team · Modern Day | Barracks | Modern Day | Armory, Mortar team · 2000s | All mortar team units gain 12 HP and 4.100000000000001 attack. |
+| Anti-air infantry · Modern Day | Barracks | Modern Day | Armory | All anti-air infantry units gain 11 HP and 5.5 attack. |
+| Sniper · Modern Day | Military academy | Modern Day | Armory | All sniper units gain 10 HP and 4.899999999999999 attack. |
+| Light tank · 2000s | Tank factory | 2000s | — | All light tank units gain 42 HP and 9.600000000000001 attack. |
+| Light tank · Modern Day | Tank factory | Modern Day | Armory, Light tank · 2000s | All light tank units gain 42 HP and 9.599999999999994 attack. |
+| Main battle tank · 2000s | Tank factory | 2000s | — | All main battle tank units gain 67 HP and 13.400000000000006 attack. |
+| Main battle tank · Modern Day | Tank factory | Modern Day | Armory, Main battle tank · 2000s | All main battle tank units gain 67 HP and 13.399999999999991 attack. |
+| Heavy tank · Modern Day | Tank factory | Modern Day | Armory | All heavy tank units gain 102 HP and 19.400000000000006 attack. |
+| Tank destroyer · Modern Day | Tank factory | Modern Day | Armory | All tank destroyer units gain 44 HP and 14.400000000000006 attack. |
+| Self-propelled artillery · 2000s | Artillery factory | 2000s | — | All self-propelled artillery units gain 44 HP and 8.300000000000004 attack. |
+| Self-propelled artillery · Modern Day | Artillery factory | Modern Day | Armory, Self-propelled artillery · 2000s | All self-propelled artillery units gain 44 HP and 8.299999999999997 attack. |
+| Rocket artillery · Modern Day | Artillery factory | Modern Day | Armory | All rocket artillery units gain 37 HP and 7.600000000000001 attack. |
+| Mobile anti-aircraft gun · 2000s | Artillery factory | 2000s | — | All mobile anti-aircraft gun units gain 35 HP and 4.5 attack. |
+| Mobile anti-aircraft gun · Modern Day | Artillery factory | Modern Day | Armory, Mobile anti-aircraft gun · 2000s | All mobile anti-aircraft gun units gain 35 HP and 4.5 attack. |
+| Recon vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All recon vehicle units gain 22 HP and 3 attack. |
+| Light armored vehicle · Modern Day | Vehicle factory | Modern Day | Armory | All light armored vehicle units gain 35 HP and 3.8000000000000007 attack. |
+| Armored personnel carrier · Modern Day | Vehicle factory | Modern Day | Armory | All armored personnel carrier units gain 46 HP and 2.5 attack. |
 | Patrol boat · 2000s | Naval yard | 2000s | — | All patrol boat units gain 39 HP and 3.1999999999999993 attack. |
 | Patrol boat · Modern Day | Naval yard | Modern Day | Armory, Patrol boat · 2000s | All patrol boat units gain 39 HP and 3.1999999999999993 attack. |
 | Corvette · Modern Day | Naval yard | Modern Day | Armory | All corvette units gain 63 HP and 6.700000000000003 attack. |

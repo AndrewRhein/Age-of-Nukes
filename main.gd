@@ -1,7 +1,6 @@
 extends Node3D
 const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
-const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
@@ -205,7 +204,6 @@ var inspect_firing=0
 var demo_windup=0.
 var sampled=-1
 var sound=true
-var experimental_fireball=true
 var desk=preload("res://field_desk.gd").new(self)
 var panel_y=176
 var deck
@@ -281,7 +279,6 @@ func _ready():
  if test=="":
   load_profile()
   load_match_presets()
- vis.fx.fireball_enabled=experimental_fireball if test=="" else false
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -1547,7 +1544,6 @@ func load_profile():
  profile.seatEras=SeatEras.normalized(profile.seatEras)
  profile.depositAbundance=DepositAbundance.normalized(profile.depositAbundance)
  sound=bool(cfg.get_value("options","sound",sound))
- experimental_fireball=FireballPreview.read_preference(cfg)
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
  city_views_open=CityViews.read(cfg)
@@ -1564,7 +1560,6 @@ func save_profile():
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
- FireballPreview.write_preference(cfg,experimental_fireball)
  cfg.set_value("options","group_strip_open",group_strip_open)
  CityViews.write(cfg,city_views_open)
  EconomyNeeds.write(cfg,economy_needs_on)
@@ -2081,13 +2076,6 @@ func options_ui():
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
  y+=38
- label("Artillery visuals",x+40,y,220,38,17,LIGHT)
- var fireball_choice=choice(["Fireball test","Normal projectiles"],0 if experimental_fireball else 1,x+280,y,220,func(i):
-  experimental_fireball=i==0
-  vis.fx.fireball_enabled=experimental_fireball
-  save_profile())
- fireball_choice.tooltip_text="Local experimental fireball appearance for standard artillery only. Normal projectiles restores the original visuals. No rules, impact timing, damage, or multiplayer state change."
- y+=38
  label("Economy alerts",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
  y+=38
@@ -2255,6 +2243,7 @@ var shared_rules_entry:Button
 # Match-local draft only. Never merged into profile, presets, room codes or
 # authored scenario files.
 var local_playtest_rules={}
+var local_match_options={}
 const LOCAL_STANDARD_DEFAULTS={"heroChoice":true,"finiteFarms":true,"unifiedRoads":true}
 # Seed once per eligible setup, not on redraw. An explicit Legacy choice
 # (including preset/share Apply) is a valid empty draft, not uninitialized.
@@ -2263,15 +2252,19 @@ var local_playtest_draft_initialized=false
 func local_playtest_setup_allowed():
  return page=="setup" and not watching and match_mode()==0
 
-func reset_local_playtest_rules(legacy=false):
+func local_match_setup_allowed():
+ return page=="setup" and not watching and match_mode() in [0,1,REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
+
+func reset_local_playtest_rules(legacy=false,keep_match_options=false):
  close_local_playtest_panel()
  local_playtest_rules={}
+ if not keep_match_options:local_match_options={}
  local_playtest_draft_initialized=legacy
  starting_hero_choice=-1
  starting_hero_confirmed=false
 
 func open_local_playtest_panel():
- if not local_playtest_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
+ if not local_match_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
  local_playtest_panel=LocalPlaytestPanel.new(self)
  add_child(local_playtest_panel)
 
@@ -2288,8 +2281,15 @@ func close_local_playtest_panel():
  if page=="setup" and is_instance_valid(local_playtest_entry) and local_playtest_entry.is_inside_tree():local_playtest_entry.grab_focus()
  if page=="lobby" and is_instance_valid(shared_rules_entry) and shared_rules_entry.is_visible_in_tree() and shared_rules_entry.focus_mode!=Control.FOCUS_NONE and not shared_rules_entry.disabled:shared_rules_entry.grab_focus()
 
-func apply_local_playtest_rules(draft:Dictionary):
- if not local_playtest_setup_allowed():return
+func apply_local_playtest_rules(draft:Dictionary,match_draft=null):
+ if not local_match_setup_allowed():return
+ if match_draft is Dictionary:
+  local_match_options={}
+  for key in ["disableMagic","disableWildlife"]:
+   if match_draft.get(key,false)==true:local_match_options[key]=true
+ if not local_playtest_setup_allowed():
+  setup_ui()
+  return
  if status.begins_with("Playtest rules reset • "):status=status.trim_prefix("Playtest rules reset • ")
  local_playtest_draft_initialized=true
  local_playtest_rules={}
@@ -2312,7 +2312,7 @@ func local_playtest_packet():
 func shared_hero_room():
  if not in_room():return false
  var version=lobby.room.get("sharedRulesVersion",0);var mask=lobby.room.options.get("sharedRules",0)
- return (version is int or version is float) and float(version)==2. and (mask is int or mask is float) and float(mask)==float(int(mask)) and int(mask)>=8 and int(mask)<=15 and int(lobby.room.options.get("mode",-1))==0
+ return (version is int or version is float) and (float(version)==2. or float(version)==3.) and (mask is int or mask is float) and float(mask)==float(int(mask)) and bool(int(mask)&8) and (int(mask)<=15 if float(version)==2. else int(mask)>=16 and int(mask)<=63) and int(lobby.room.options.get("mode",-1))==0
 func shared_hero_setup_allowed():
  if not shared_hero_room() or shared_hero_pending or shared_hero_starting:return false
  var id=int(lobby.seat);var players=lobby.room.get("players",[])
@@ -2346,7 +2346,7 @@ func shared_rule_active(bit:int):
  var init_flag=session.get("init",false)
  if not init_flag is bool or not init_flag or not report is Dictionary:return false
  var version=report.get("version",0);var mask=report.get("mask",0);var seat_number=session.get("seat",-1)
- if not (version is int or version is float) or float(version) not in [1.,2.] or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>(7 if float(version)==1. else 15):return false
+ if not (version is int or version is float) or float(version) not in [1.,2.,3.] or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>(7 if float(version)==1. else 15 if float(version)==2. else 63) or float(version)==3. and int(mask)<16:return false
  var players=session.get("players",[])
  if not players is Array:return false
  if not (seat_number is int or seat_number is float) or float(seat_number)!=float(int(seat_number)) or int(seat_number)<0 or int(seat_number)>=players.size():return false
@@ -2447,7 +2447,7 @@ func setup_ui():
   note.tooltip_text="Standard Solo begins with hero choice, finite farms and unified roads. Rules apply to this match only."
   local_playtest_entry=button("Playtest rules"+(" (%d)"%local_playtest_rules.size() if not local_playtest_rules.is_empty() else ""),size.x-188,14,166,36,open_local_playtest_panel)
   local_playtest_entry.focus_mode=Control.FOCUS_ALL
-  local_playtest_entry.tooltip_text="Review local match rules, or select Legacy defaults to disable all five."
+  local_playtest_entry.tooltip_text="Review local match rules, including disabling non-hero magic or wild animals."
   if hero_choice_setup_allowed():
    var selected_model=hero_choice_model(starting_hero_choice)
    hero_choice_entry=button("Choose hero",size.x-354,14,156,36,open_hero_choice)
@@ -2457,9 +2457,13 @@ func setup_ui():
    note.tooltip_text+=" "+hero_choice_entry.tooltip_text
   else:hero_choice_entry=null
  else:
-  reset_local_playtest_rules()
+  reset_local_playtest_rules(false,true)
   local_playtest_entry=null
   hero_choice_entry=null
+  if local_match_setup_allowed():
+   note.size.x=maxf(60,note.size.x-184)
+   local_playtest_entry=button("Match rules",size.x-188,14,166,36,open_local_playtest_panel)
+   local_playtest_entry.tooltip_text="Disable non-hero magic powers or wild animals for this match."
  seat_table()
  settings_panel()
  request_preview()
@@ -2491,7 +2495,7 @@ func changed():
   lobby_ui()
  else:setup_ui()
 func set_rule(key,value):
- if key=="mode" and in_room() and int(table.get("sharedRules",0))!=0:return
+ if key=="mode" and in_room() and bool(int(table.get("sharedRules",0))&15):return
  rules()[key]=value
  changed()
 
@@ -2780,7 +2784,7 @@ func settings_panel():
  # Conquest always opens in the 2000s; a later start is still possible.
  var floor_era=1 if mode==1 else 0
  var now=rules()
- var shared= in_room() and int(now.get("sharedRules",0))!=0
+ var shared= in_room() and bool(int(now.get("sharedRules",0))&15)
  var modes=[0,1,3] if viewer() else [0,1] if in_room() else [0,1,2,3,4]
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
@@ -2835,8 +2839,8 @@ func settings_panel():
  heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(228 if shared_hero_room() else 106 if handicap_available or in_room() else 0),20)
  if in_room():
   var mask=int(now.get("sharedRules",0))
-  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))
-  shared_rules_entry=button("Rules %d/4"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
+  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))+int(bool(mask&16))+int(bool(mask&32))
+  shared_rules_entry=button("Rules %d/6"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
   shared_rules_entry.focus_mode=Control.FOCUS_ALL
   shared_rules_entry.tooltip_text="Read the room-wide optional rules. Fixed at hosting."
   if shared_hero_room():
@@ -3228,7 +3232,8 @@ func host_room(shared_mask:int=0):
  var t={"cheats":false,"seats":profile.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":0,"bot":false})}
  for k in TABLE_KEYS:t[k]=int(profile[k])
  if not t.mode in SPECIAL_MODES:t.mode=clampi(t.mode,0,1)
- if shared_mask>0:t.mode=0;t.sharedRules=shared_mask
+ if bool(shared_mask&15):t.mode=0
+ if shared_mask>0:t.sharedRules=shared_mask
  var o=room_options(t)
  o.title=profile.name
  request("create",o)
@@ -3343,6 +3348,7 @@ func draw_home():
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
  var playtest=local_playtest_packet() if not city and not stress and not conquest and not front and mode==0 and not viewing else {}
+ var match_options=local_match_options.duplicate() if local_match_setup_allowed() and not city and not stress and not front and not viewing else {}
  var local_count=seat_count()
  var seed=local_map_seed() if page=="setup" else -1
  clear()
@@ -3356,6 +3362,9 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
  if not playtest.is_empty():options.localPlaytestRules=playtest
+ if not match_options.is_empty():
+  match_options.version=1
+  options.matchOptions=match_options
  if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
   options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.

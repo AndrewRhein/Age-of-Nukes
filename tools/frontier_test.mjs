@@ -160,26 +160,53 @@ for(const map of [8,9,10]){
  assert(w.fx.some(f=>f.from===guard.id&&f.to===target.id))
  for(const k of ['horse','cow','cave','wolf'])assert(w.wild.some(v=>v.k===k))
 }
-const world=match(10),den=world.wild.find(v=>v.k==='cave')
-const pack=()=>world.wild.filter(v=>v.home===den.id)
-const victim=world.add(0,'worker',pack()[0].x,pack()[0].y)
-world.recount();world.step()
-assert(victim.hp<victim.max)
-pack().forEach(v=>v.hp=0)
-world.tick=300
-wildlife(world)
-assert.equal(pack().length,1)
-const tank=world.add(0,'superTank',den.x,den.y+3)
-world.recount()
-world.command(0,{kind:'up',what:'hunt',ids:[tank.id],target:den.id})
-assert.equal(tank.job,'hunt')
-run(world,160)
-assert(den.hp<=0)
-assert(world.players[0].stock[4]>=475)
-world.tick=620
-wildlife(world)
-assert.equal(pack().length,1)
-console.log('Cliffs block tanks and foundations, preserve fire. Wolves attack, replenish and stop spawning once the cave is cleared.')
+// Keep both ordinary automatic defense and an explicitly passive
+// cave-clearing unit. The rebalanced game vehicle can clear the den
+// sooner and subsequently dispatch the already-replenished wolf.
+for(const passive of [false,true]){
+ const world=match(10),den=world.wild.find(v=>v.k==='cave')
+ const pack=()=>world.wild.filter(v=>v.home===den.id)
+ const victim=world.add(0,'worker',pack()[0].x,pack()[0].y)
+ world.recount();world.step()
+ assert(victim.hp<victim.max)
+ pack().forEach(v=>v.hp=0)
+ world.tick=300
+ wildlife(world)
+ assert.equal(pack().length,1)
+ const wolf=pack()[0],next=den.next
+ const tank=world.add(0,'superTank',den.x,den.y+3)
+ if(passive)tank.stance='passive'
+ world.recount()
+ world.command(0,{kind:'up',what:'hunt',ids:[tank.id],target:den.id})
+ assert.equal(tank.job,'hunt')
+ run(world,160)
+ const cleared=()=>{
+  assert(den.hp<=0)
+  assert(!world.wild.some(v=>v.id===den.id),'Destroyed den must be removed')
+  assert.equal(world.block[Math.floor(den.y)*world.n+Math.floor(den.x)],0)
+  assert.equal(den.next,next,'Destroyed den must never schedule another spawn')
+  assert(world.players[0].stock[4]>=475)
+ }
+ cleared()
+ const remaining=()=>{
+  assert.deepEqual(pack().map(v=>v.id),passive?[wolf.id]:[],'Only the original replenished wolf may remain')
+  const food=(world.carcasses||[]).filter(v=>v.id===wolf.id)
+  if(passive){
+   assert(wolf.hp>0)
+   assert.equal(food.length,0)
+  }else{
+   assert(wolf.hp<=0)
+   assert.equal(food.length,1)
+   assert.equal(food[0].food,45,'Ordinary defense leaves the existing wolf as finite food, not a new spawn')
+  }
+ }
+ remaining()
+ world.tick=620
+ wildlife(world)
+ cleared()
+ remaining()
+}
+console.log('Cliffs block tanks and foundations, preserve fire. Wolves attack, replenish and stop spawning once the cave is cleared; original survivors or their carcasses remain identifiable.')
 
 // Reuse a real cave with its original block and ID. Isolate it from the
 // rest of the pack so we can check both sides of the contact rule.

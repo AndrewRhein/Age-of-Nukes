@@ -1,5 +1,6 @@
 // Neutral life is independent of player seats and of the resource generator's RNG.
 import {types,sight} from './roster.mjs'
+import {wildlifeEnabled} from './match_options.mjs'
 import {attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
@@ -20,8 +21,9 @@ const exits=[[1,0],[0,1],[-1,0],[0,-1]]
 // A killed animal provides a limited ordinary Food reserve, never a cash
 // reward or instant supplies. Caves are structures, not food.
 export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140})
-export const carcass=(w,id)=>w.carcasses?.find(v=>v.id===id&&v.food>0)
+export const carcass=(w,id)=>wildlifeEnabled(w.room)?w.carcasses?.find(v=>v.id===id&&v.food>0):undefined
 export function visibleWildlife(w,vis){
+ if(!wildlifeEnabled(w.room))return []
  const visible=v=>vis[Math.floor(v.y)*w.n+Math.floor(v.x)]===255
  return [...(w.wild||[]).filter(v=>v.hp>0&&visible(v)),...(w.carcasses||[]).filter(v=>v.food>0&&visible(v))]
 }
@@ -115,6 +117,7 @@ export function populate(w,alpine=null){
   }
   w.layoutChanged()
  }
+ if(!wildlifeEnabled(w.room))return
  for(let j=0;j<Math.ceil(w.n/30);j++){
   for(let a=0;a<120;a++){
    const x=sample(),y=sample()
@@ -132,7 +135,7 @@ export function populate(w,alpine=null){
  }
 }
 export function wildlife(w){
- if(!w.wild?.length)return
+ if(!wildlifeEnabled(w.room)||!w.wild?.length)return
  const living=w.wild=w.wild.filter(v=>v.hp>0)
  for(const v of living){
   if(v.k==='cave'){

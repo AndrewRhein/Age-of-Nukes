@@ -1,6 +1,7 @@
 import {damage} from './dispatch.mjs'
 import {types,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
+import {beginReaction} from './dome_surge.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -9,7 +10,7 @@ export const BLAST=.6
 // A squad stands tighter than loose soldiers, so more of it is in each
 // blast. Each squad soldier takes less, which keeps a tank's toll on a
 // whole squad where it was when squads stood wider.
-export const SQUAD_BLAST=.75
+export const SQUAD_BLAST=.9
 export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:3,flak:4}
 export function advantage(k,against){
  const d=types[k],v=types[against]
@@ -26,6 +27,9 @@ export function advantage(k,against){
  if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55
  if(k==='sniper'&&v.armor)f*=.3
+ // Ground vehicle resilience is an explicit fictional class relationship.
+ // Dedicated counter/support squads keep their existing role multipliers.
+ if(v.category==='Vehicles'&&d.category==='Infantry'&&!['rocket','manpad','mortar','operator','flamer'].includes(k))f*=.18
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
  // Distinct abstract RTS counter profile for dedicated static infantry defense.
  // Preserve all other target classes and existing game attack mechanics.
@@ -87,9 +91,16 @@ const layer=u=>u.depth==='submerged'?-1:types[u.k].air&&!u.landed?1:0
 // the spot. A round already on its way survives the loss of its gun.
 export function land(w,h){
  const {u,target:t,power}=h,d=spec(w.players[h.i],h.k)
+ // Reuse the authored game fall/recover sequence for infantry surviving a
+ // hit by the existing armored breakthrough classes. Already recovering
+ // members finish that sequence before another hit can trigger it.
+ const knock=['lightTank','tank','heavyTank','superTank','destroyer'].includes(h.k)
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
+  const before=v.hp
   damage(w,v,amount,h.i,u.id)
+  if(knock&&v.hp>0&&v.hp<before&&types[v.k].squad>1&&w.hostile(h.i,v.i))
+   beginReaction(w,v,v===t?u.x:t.x,v===t?u.y:t.y,{duration:16,steps:4,stride:.45})
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
   if(v===t||v.hp<=0||Math.hypot(t.x-v.x,t.y-v.y)>=d.splash||!w.can(u,v))continue
@@ -98,7 +109,7 @@ export function land(w,h){
  }
  // A tank's high-explosive round throws soldiers around it off their feet:
  // full blast at the burst, half at the edge. Vehicles and buildings shrug it off.
- if(d.blast)for(const v of w.nearby(t,d.blast)){
+ if(d.blast&&layer(t)===0)for(const v of w.nearby(t,d.blast)){
   if(v===t||v.hp<=0||v.inside||!foot(v))continue
   const r=Math.hypot(t.x-v.x,t.y-v.y)
   if(r<d.blast&&w.can(u,v))hurt(v,power*BLAST*(v.sq?SQUAD_BLAST:1)*(1-.5*r/d.blast))

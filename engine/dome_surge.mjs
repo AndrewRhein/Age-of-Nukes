@@ -46,7 +46,7 @@ export function visibleReactions(w,rows){
  const out=[]
  for(const row of rows){
   const u=w.ids[row[0]],r=u?.surgeReaction
-  if(r&&r.end>w.tick&&u.k==='rifle')out.push([u.id,r.start,r.end])
+  if(r&&r.end>w.tick&&types[u.k]?.squad>1)out.push([u.id,r.start,r.end])
  }
  return out
 }
@@ -54,10 +54,16 @@ function hit(w,e,u,damage){
  if(u.hp<=0||u.inside||u.b||u.i<0||!w.hostile(e.seat,u.i)||types[u.k].air||types[u.k].sea||types[u.k].transient)return
  damage(w,u,DAMAGE,e.seat,e.caster,e.god)
  if(u.hp<=0)return
- const dx=u.x-e.x,dy=u.y-e.y,d=Math.hypot(dx,dy)
+ beginReaction(w,u,e.x,e.y,{restart:true})
+}
+// Shared abstract game reaction: existing authored fall, rest and recover.
+// Only one active game reaction at a time, except the original ability
+// which retains its former behavior. No physical model is used.
+export function beginReaction(w,u,x,y,{duration=REACTION,steps=PUSH_TICKS,stride=PUSH/PUSH_TICKS,restart=false}={}){
+ if(u.hp<=0||u.inside||!restart&&u.surgeReaction?.end>w.tick)return false
+ const dx=u.x-x,dy=u.y-y,d=Math.hypot(dx,dy)
  const angle=((u.id*2.399963)%(Math.PI*2))
- // A coincident test unit gets a deterministic decorative direction.
- u.surgeReaction={start:w.tick,end:w.tick+REACTION,dx:d>0.0001?dx/d:Math.cos(angle),dy:d>0.0001?dy/d:Math.sin(angle),steps:PUSH_TICKS}
+ u.surgeReaction={start:w.tick,end:w.tick+duration,dx:d>0.0001?dx/d:Math.cos(angle),dy:d>0.0001?dy/d:Math.sin(angle),steps,...stride!==PUSH/PUSH_TICKS?{stride}:{}}
  // Temporary interruption does not remove the ordered destination,
  // target, queued waypoints or squad ID. Recompute the path after recovery.
  u.path=null
@@ -66,6 +72,7 @@ function hit(w,e,u,damage){
  if(u.sq){u.halt=null;u.rankStep=null;u.laneCheck=null;u.arrival=null}
  u.move=false
  u.busy=0
+ return true
 }
 export function advance(w,damage){
  if(!w.surgeEvents)return
@@ -105,9 +112,9 @@ function allowed(w,u,x,y){
 export function react(w,u){
  const r=u.surgeReaction
  if(!r)return false
- if(w.tick>=r.end){delete u.surgeReaction;u.path=null;return false}
+ if(w.tick>=r.end||u.inside){delete u.surgeReaction;u.path=null;return false}
  if(r.steps>0){
-  const x=u.x+r.dx*(PUSH/PUSH_TICKS),y=u.y+r.dy*(PUSH/PUSH_TICKS)
+  const step=r.stride??PUSH/PUSH_TICKS,x=u.x+r.dx*step,y=u.y+r.dy*step
   if(allowed(w,u,x,y)){u.x=x;u.y=y;r.steps--}
   else r.steps=0
  }
