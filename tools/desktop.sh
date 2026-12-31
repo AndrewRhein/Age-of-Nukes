@@ -284,6 +284,7 @@ node tools/check.mjs
 180 node tools/paid_research_tooltip_gate.mjs | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/bulk_recruitment_native_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civilian_production_native_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/mixed_research_queue_test.gd | ^Pass: | no errors
 180 node tools/production_population_scope_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/defense_role_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
