@@ -1,0 +1,133 @@
+name: Exact isolated cross-chat fog and civilian QA
+on:
+  push:
+    branches: ['dot/qa-dec31-cross-chat-fog-pixels-retry']
+permissions:
+  contents: read
+jobs:
+  actual_graphical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          path: current
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5b37fba0d64cc76ea1ae225469ee9b853215b46d
+          path: baseline
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_crosschat_nature_shadow_pixels.gd
+      - name: Verify exact candidate tree and only five reviewed source changes
+        working-directory: current
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Pinned native Godot 4.8
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Actual baseline versus candidate rendered ordinary nature pixels
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$RUNNER_TEMP/fog-baseline" "$RUNNER_TEMP/fog-candidate"
+          for item in baseline current; do
+            cp qa/tools/qa_crosschat_nature_shadow_pixels.gd "$item/tools/"
+            (cd "$item"; godot --headless --editor --import --quit > "$RUNNER_TEMP/import-$item.log" 2>&1)
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import-$item.log"; then cat "$RUNNER_TEMP/import-$item.log"; exit 1; fi
+          done
+          set +e
+          (cd baseline; AON_FOG_FIXED=0 AON_FOG_CAPTURE="$RUNNER_TEMP/fog-baseline" timeout 120s xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/qa_crosschat_nature_shadow_pixels.gd) 2>&1 | tee "$RUNNER_TEMP/fog-baseline/render.log"
+          baseline_status=${PIPESTATUS[0]}
+          (cd current; AON_FOG_FIXED=1 AON_FOG_CAPTURE="$RUNNER_TEMP/fog-candidate" timeout 120s xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/qa_crosschat_nature_shadow_pixels.gd) 2>&1 | tee "$RUNNER_TEMP/fog-candidate/render.log"
+          current_status=${PIPESTATUS[0]}
+          set -e
+          echo "graphical exit codes baseline=$baseline_status candidate=$current_status"
+          test "$baseline_status" = 0 && test "$current_status" = 0
+          for d in "$RUNNER_TEMP/fog-baseline" "$RUNNER_TEMP/fog-candidate"; do
+            grep -q '^Pass: actual rendered ordinary nature shadow pixels' "$d/render.log"
+            if grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' "$d/render.log"; then exit 1; fi
+            test -s "$d/visible.png" && test -s "$d/fogged.png" && test -s "$d/split.png"
+          done
+      - name: Preserve actual render comparison for inspection
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actual-fog-ordinary-nature-shadow-pixels
+          path: |
+            ${{ runner.temp }}/fog-baseline/
+            ${{ runner.temp }}/fog-candidate/
+          if-no-files-found: error
+          retention-days: 3
