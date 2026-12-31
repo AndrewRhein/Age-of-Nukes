@@ -129,9 +129,19 @@ function dropBuildings(owned){
  return index.buildings
 }
 function haul(w,u,exclude){
- const sites=[]
+ const sites=[],worker=u.k==='worker'
+ // The ordered live scan below does not move the worker or change the
+ // layout. Only the same worker's region lookup is shared within it.
+ let labels,component
  for(const o of dropBuildings(w.owned)){
-  if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
+  if(!o.b||o===exclude||!dropFor(u,o))continue
+  if(worker){
+   if(!labels){
+    labels=regions(w,u,N,false).labels
+    component=labels[cell(u.x,u.y)]
+   }
+   if(!touches(labels,component,o))continue
+  }else if(!access(w,u,o))continue
   if(w.gap(u,o)<=REACH)return {o}
   sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
  }

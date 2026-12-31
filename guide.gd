@@ -147,7 +147,11 @@ func arrange_inspector():
  rect(stage,13,65,w-26,model_height)
  var top=85. if selected_key=="" else stage.position.y+stage.size.y+9.
  rect(detail_scroll,14,top,w-28,maxf(24.,h-top-65.))
- for field in detail_fields.values():field.add_theme_font_size_override("font_size",13 if small else 15)
+ # Avoid re-queuing label/container layout when repeated native hover and
+ # live-status changes retain the same effective text size.
+ var field_size=13 if small else 15
+ for field in detail_fields.values():
+  if field.get_theme_font_size("font_size")!=field_size:field.add_theme_font_size_override("font_size",field_size)
  rect(detail_footer,13,h-22,w-26,19)
  rect(locate,14,sidebar.position.y+h-59,w-28,30)
 
@@ -838,14 +842,32 @@ func refresh_details():
  locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
+ var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
+ if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ var context_status=status
+ var funding=""
+ var funding_blocked=false
+ # Tree availability is an unlock state, not a claim that a new paid
+ # study is affordable. Preserve tags and report only current known costs.
+ if live() and d.get("tech",false) and status=="Available":
+  context_status="Unlocked"
+  var god=host.state.get("god",false)
+  var stock=host.state.get("stock",[])
+  if god is bool and god:funding="God active · No new payment required"
+  elif stock is Array and stock.size()>=cost.size():
+   var missing=[]
+   for i in cost.size():
+    var need=ceili(float(cost[i])-float(stock[i]))
+    if need>0:missing.append("%d %s"%[need,db.res[i]])
+   funding_blocked=not missing.is_empty()
+   funding="Need supplies · "+", ".join(missing) if funding_blocked else "Current quote affordable"
  var availability=title(site) if site and site!=k else d.get("category","Building")
- if status:availability+=" · "+status
+ if context_status:availability+=" · "+context_status
  else:availability+=" · Catalogue reference"
  if not live() and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
  if state[1]:availability+="\n"+str(state[1])
- field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
- var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
- if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ if funding:availability+="\n"+funding
+ field("context",availability,GOLD if funding_blocked or status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var base=spec(d.get("line",k))
  var age=int(d.get("tier",d.get("age",0)))
  if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
@@ -862,13 +884,17 @@ func refresh_details():
   cost_text="Squad order · "+str(squad)+" members\n"+cost_text
   if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
  field("cost",cost_text)
- var stats=[("Time (order)" if squad>1 else "Time")+"  ·  "+str(d.get("time",0))+" game s"]
+ var port_work=k in ["fishing","cargo"]
+ var time_label="Queue work (before throughput)" if port_work else ("Time (order)" if squad>1 else "Time")
+ var stats=[time_label+"  ·  "+str(d.get("time",0))+" game s"]
+ if k in ["home","flats"]:stats.append("Housing capacity  ·  "+str(int(d.capacity)))
  if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
  if squad>1:stats.append("Squad members  ·  "+str(squad))
  for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"]]:
   if base.get(item[0],0)>0:
    var label=item[1]+(" (per member)" if squad>1 else "")
    stats.append(label+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ if port_work:stats.append("Actual production time may change with national production-speed bonuses.")
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
@@ -881,6 +907,8 @@ func refresh_details():
   if req and db.types.has(req):needs.append("Requires · "+title(req))
  field("requires","\n".join(needs) if needs else "")
  var desc=str(d.get("desc",""))
+ if k in ["home","flats"]:
+  desc="Base Money/min before bonuses · %d\nActual city income also depends on national modifiers and commercial support."%(30 if k=="home" else 90)
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)

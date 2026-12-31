@@ -100,6 +100,8 @@ var units={}
 # Local, derived HUD membership; never used for orders, visibility or simulation.
 const HudOwnedRows=preload("res://hud_owned_rows.gd")
 var hud_owned_index=HudOwnedRows.new()
+const ViewportRows=preload("res://viewport_rows.gd")
+var viewport_index=ViewportRows.new()
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
@@ -616,6 +618,7 @@ func receive(p):
   state={}
   visible_squads=null
   hud_owned_index.invalidate()
+  viewport_index.invalidate()
   units.clear()
   units_in_view.clear()
   others=[]
@@ -739,8 +742,10 @@ func receive(p):
    if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
+  if deck.has_method("advance_marker_source"):deck.advance_marker_source(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
   if hud_owned_index.valid or units.size()>=HudOwnedRows.MIN_VISIBLE:
    hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
+  if viewport_index.valid or viewport_index.blocked:viewport_index.advance(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
   visible_squads=null
   view_dirty=true
   lap("  scenery")
@@ -770,8 +775,10 @@ func refresh_deck_data():
  if units.size()>=HudOwnedRows.MIN_VISIBLE:
   var owner=session.get("seat")
   var rows=hud_owned_index.rows(units,owner)
-  deck.update_data(rows)
+  if deck.has_method("update_snapshot_data"):deck.update_snapshot_data(rows)
+  else:deck.update_data(rows)
   if rows==null and hud_owned_index.can_seed:hud_owned_index.seed(units,owner,deck.own)
+ elif deck.has_method("update_snapshot_data"):deck.update_snapshot_data()
  else:deck.update_data()
  chart_dirty=true
 
@@ -811,7 +818,9 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ if deck and deck.has_method("invalidate_marker_source"):deck.invalidate_marker_source()
  hud_owned_index.invalidate()
+ viewport_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
  clear_neutral_selection()
  if correction.restored:
@@ -972,6 +981,7 @@ func jubilant_seats()->Dictionary:
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
+ viewport_index.invalidate()
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+VIEW_OFFSET*190
@@ -1003,6 +1013,9 @@ func on_field(p):
 # Match visibility uses the snapshot position and the viewport. Neither
 # changes between packets while the camera is still.
 func update_units_in_view():
+ if viewport_index.valid and viewport_index.try_update(units,units_in_view,vis.objs,focus,size,zoom,session.get("seat",-1)):
+  view_dirty=false
+  return
  units_in_view.clear()
  # The view is a box in these two screen directions (see screen()).
  var wide:float=(size.x*.5+170*zoom)/(20.*zoom)
@@ -1022,6 +1035,8 @@ func update_units_in_view():
   if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
   if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
+ if units.size()>=ViewportRows.MIN_ROWS:viewport_index.seed(units,units_in_view,known,focus,size,zoom,session.get("seat",-1))
+ elif viewport_index.valid:viewport_index.invalidate()
  view_dirty=false
 
 func adjust_view():
@@ -1405,7 +1420,9 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
- if page!="game":clear_neutral_selection()
+ if page!="game":
+  viewport_index.invalidate()
+  clear_neutral_selection()
  if is_instance_valid(local_playtest_panel) and (page not in ["setup","lobby"] or page=="setup" and local_playtest_panel.shared_mode!=0 or page=="lobby" and (local_playtest_panel.shared_mode==0 or local_playtest_panel.shared_mode==1 and in_room() or local_playtest_panel.shared_mode==2 and not in_room())):close_local_playtest_panel()
  if is_instance_valid(hero_choice_modal) and page not in ["setup","game"] and not shared_hero_setup_allowed():close_hero_choice()
  benchmark_controls.clear()
@@ -3799,6 +3816,16 @@ func command_ids(ids):
    tokens.append(token)
  return tokens
 
+# Only the local selection page marker needs the first emitted token.
+# Actual commands still use the complete ordered command_ids stream.
+func display_command_prefix(ids):
+ for id in ids:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var sq=squad_of(u)
+  return [-sq if sq else int(id)]
+ return []
+
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
  # A read-only neutral inspection cannot create an empty order packet.
  if not neutral_selection.is_empty() and selected.is_empty():return
@@ -5262,6 +5289,20 @@ func pipeline_caption(preview):
  elif result.linked:status="Refinery linked   ·   No extra oil"
  return status if preview.valid else "Need supplies   ·   "+status
 
+# Ordinary civilian quotes report geometry, not affordability. Keep the
+# server result intact and use the current visible stock only for this hint.
+func ordinary_placement_shortage(site:Vector2):
+ if pipe_start or not db.types.has(place) or db.types[place].get("category","")!="Economy" or state.get("god",false):return ""
+ if check.get("check","")!=place or not check.get("valid",false) or Vector2(check.x,check.y)!=site:return ""
+ var stock=state.get("stock",[])
+ var price=deck.prices(db.types[place])
+ if stock.size()<price.size():return ""
+ var missing=[]
+ for i in price.size():
+  var need=ceili(float(price[i])-float(stock[i]))
+  if need>0:missing.append("%d %s"%[need,db.res[i]])
+ return ", ".join(missing)
+
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -5768,13 +5809,16 @@ func paint():
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
+ var placement_shortage=""
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   if place=="road" and unified_roads() and not RoadCorridorView.matches(check,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
-  var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
+  placement_shortage=ordinary_placement_shortage(s)
+  var caution=estimate or not placement_shortage.is_empty()
+  var tint=Color("c4d2dc") if ok==null else (GOLD if caution else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
    var spots=housing_centers(s)
    var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
@@ -5793,7 +5837,7 @@ func paint():
     var wide=int(d.size)
     var lift=.5 if wide==1 else 0.
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
-  else:deck.ghost(s,ok,estimate)
+  else:deck.ghost(s,ok,caution)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
   var prophet=ProphetPaint.selected(self)
@@ -5821,6 +5865,8 @@ func paint():
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
+  elif placement_shortage:
+   note=("Estimate in fog · " if check.get("uncertain",false) else "")+"Need "+placement_shortage+" · "+deck.name_for(place)
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
@@ -5839,6 +5885,7 @@ func paint():
   # A mixed quote has three resource prices instead of the old two. Keep
   # the full actual line readable at the ordinary native viewports.
   var note_width=minf(size.x-24.,maxf(470.,ThemeDB.fallback_font.get_string_size(forecast,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+30.)) if mixed_note else 470.
+  if placement_shortage and not mixed_note:note_width=minf(size.x-24.,maxf(note_width,ThemeDB.fallback_font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30.))
   box(12,42,note_width,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,note_width-20.)
   if forecast:caption(forecast,Vector2(23,86),14,LIGHT,note_width-20.)
@@ -6469,6 +6516,7 @@ func qa():
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
   if test_stage==0:
    hud_owned_index.invalidate()
+   deck.invalidate_marker_source()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -6612,6 +6660,7 @@ func qa():
   var id=50000+test_stage
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
   hud_owned_index.invalidate()
+  deck.invalidate_marker_source()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)
