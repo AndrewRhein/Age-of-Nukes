@@ -1,0 +1,475 @@
+{
+  "edge": 448,
+  "bounds": [
+    -89.4,
+    17.0,
+    -70.6,
+    34.0
+  ],
+  "source": "Natural Earth 1:10m v5.1.2",
+  "sourceSHA256": {
+    "land": "1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416",
+    "minor_islands": "8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f",
+    "lakes": "2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9",
+    "rivers_lake_centerlines": "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+    "populated_places_simple": "fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f",
+    "bathymetry_K_200": "5c6c182da8608153ea2dce22dfb32c987e5390e0bd4a122266143ba181a7b636"
+  },
+  "projection": "local equirectangular, standard parallel approximately 25.5°N",
+  "sourceLandTiles": 41717,
+  "playableLandTiles": 52335,
+  "resources": {
+    "food": 420,
+    "timber": 1110,
+    "steel": 330,
+    "oil": 20
+  },
+  "starts": [
+    [
+      167,
+      113
+    ],
+    [
+      221,
+      306
+    ],
+    [
+      283,
+      417
+    ],
+    [
+      427,
+      390
+    ],
+    [
+      86,
+      42
+    ],
+    [
+      167,
+      40
+    ],
+    [
+      129,
+      85
+    ],
+    [
+      198,
+      23
+    ],
+    [
+      299,
+      347
+    ],
+    [
+      183,
+      297
+    ],
+    [
+      48,
+      63
+    ],
+    [
+      31,
+      350
+    ]
+  ],
+  "cities": {
+    "Fort Lauderdale": [
+      220.62,
+      207.24
+    ],
+    "Albany": [
+      124.97,
+      63.81
+    ],
+    "Macon": [
+      137.5,
+      30.3
+    ],
+    "Columbus": [
+      105.33,
+      40.31
+    ],
+    "Cienfuegos": [
+      213.51,
+      312.43
+    ],
+    "Manzanillo": [
+      292.71,
+      359.88
+    ],
+    "Matanzas": [
+      186.41,
+      288.79
+    ],
+    "George Town": [
+      191.32,
+      387.53
+    ],
+    "Pensacola": [
+      52.02,
+      94.31
+    ],
+    "Pinar del Río": [
+      135.88,
+      305.23
+    ],
+    "Camagüey": [
+      273.64,
+      332.55
+    ],
+    "Guantánamo": [
+      338.24,
+      365.11
+    ],
+    "Holguín": [
+      313.05,
+      345.56
+    ],
+    "Montego Bay": [
+      273.65,
+      409.35
+    ],
+    "Santa Clara": [
+      224.79,
+      305.69
+    ],
+    "Key West": [
+      181.52,
+      248.9
+    ],
+    "Charleston": [
+      224.19,
+      31.82
+    ],
+    "Montgomery": [
+      74.37,
+      43.18
+    ],
+    "Tallahassee": [
+      122.01,
+      93.55
+    ],
+    "Orlando": [
+      191.07,
+      144.63
+    ],
+    "Jacksonville": [
+      184.16,
+      96.66
+    ],
+    "Savannah": [
+      197.55,
+      52.15
+    ],
+    "Santiago de Cuba": [
+      323.58,
+      368.28
+    ],
+    "Freeport": [
+      254.98,
+      196.77
+    ],
+    "Port-au-Prince": [
+      406.58,
+      407.34
+    ],
+    "Cancún": [
+      61.24,
+      338.11
+    ],
+    "Kingston": [
+      301.03,
+      422.25
+    ],
+    "Nassau": [
+      287.15,
+      234.98
+    ],
+    "Tampa": [
+      165.37,
+      159.46
+    ],
+    "Havana": [
+      167.62,
+      286.35
+    ],
+    "Miami": [
+      218.61,
+      216.37
+    ]
+  },
+  "islands": [
+    {
+      "name": "Cuba",
+      "center": [
+        306,
+        352
+      ],
+      "sourceTiles": 5965,
+      "adaptedTiles": 10007,
+      "growthTiles": 6,
+      "dryRadius": 22.56,
+      "componentTiles": 10030,
+      "launchWater": [
+        318,
+        329
+      ]
+    },
+    {
+      "name": "Hispaniola",
+      "center": [
+        427,
+        390
+      ],
+      "sourceTiles": 2657,
+      "adaptedTiles": 2962,
+      "growthTiles": 1,
+      "dryRadius": 18.0,
+      "componentTiles": 2975,
+      "launchWater": [
+        415,
+        372
+      ]
+    },
+    {
+      "name": "Jamaica",
+      "center": [
+        283,
+        417
+      ],
+      "sourceTiles": 614,
+      "adaptedTiles": 1934,
+      "growthTiles": 9,
+      "dryRadius": 18.0,
+      "componentTiles": 1934,
+      "launchWater": [
+        284,
+        397
+      ]
+    },
+    {
+      "name": "Andros",
+      "center": [
+        263,
+        241
+      ],
+      "sourceTiles": 223,
+      "adaptedTiles": 1029,
+      "growthTiles": 15,
+      "dryRadius": 13.15,
+      "componentTiles": 1029,
+      "launchWater": [
+        266,
+        257
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Grand Bahama",
+      "center": [
+        258,
+        193
+      ],
+      "sourceTiles": 73,
+      "adaptedTiles": 579,
+      "growthTiles": 7,
+      "dryRadius": 9.49,
+      "componentTiles": 583,
+      "launchWater": [
+        263,
+        204
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Abaco",
+      "center": [
+        291,
+        200
+      ],
+      "sourceTiles": 61,
+      "adaptedTiles": 496,
+      "growthTiles": 7,
+      "dryRadius": 9.43,
+      "componentTiles": 502,
+      "launchWater": [
+        304,
+        200
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "New Providence",
+      "center": [
+        291,
+        235
+      ],
+      "sourceTiles": 13,
+      "adaptedTiles": 333,
+      "growthTiles": 15,
+      "dryRadius": 8.54,
+      "componentTiles": 333,
+      "launchWater": [
+        291,
+        224
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Eleuthera",
+      "center": [
+        316,
+        234
+      ],
+      "sourceTiles": 5,
+      "adaptedTiles": 320,
+      "growthTiles": 9,
+      "dryRadius": 9.22,
+      "componentTiles": 321,
+      "launchWater": [
+        327,
+        230
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Cat Island",
+      "center": [
+        333,
+        257
+      ],
+      "sourceTiles": 21,
+      "adaptedTiles": 373,
+      "growthTiles": 8,
+      "dryRadius": 9.85,
+      "componentTiles": 375,
+      "launchWater": [
+        345,
+        254
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Great Exuma",
+      "center": [
+        322,
+        277
+      ],
+      "sourceTiles": 7,
+      "adaptedTiles": 311,
+      "growthTiles": 10,
+      "dryRadius": 9.22,
+      "componentTiles": 311,
+      "launchWater": [
+        328,
+        289
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Long Island",
+      "center": [
+        343,
+        287
+      ],
+      "sourceTiles": 22,
+      "adaptedTiles": 475,
+      "growthTiles": 9,
+      "dryRadius": 9.9,
+      "componentTiles": 475,
+      "launchWater": [
+        352,
+        278
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Acklins",
+      "center": [
+        366,
+        306
+      ],
+      "sourceTiles": 12,
+      "adaptedTiles": 382,
+      "growthTiles": 9,
+      "dryRadius": 9.9,
+      "componentTiles": 395,
+      "launchWater": [
+        375,
+        315
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Grand Cayman",
+      "center": [
+        194,
+        387
+      ],
+      "sourceTiles": 13,
+      "adaptedTiles": 469,
+      "growthTiles": 10,
+      "dryRadius": 10.77,
+      "componentTiles": 469,
+      "launchWater": [
+        194,
+        400
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Key West",
+      "center": [
+        182,
+        248
+      ],
+      "sourceTiles": 2,
+      "adaptedTiles": 321,
+      "growthTiles": 10,
+      "dryRadius": 9.22,
+      "componentTiles": 323,
+      "launchWater": [
+        179,
+        260
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Turks and Caicos",
+      "center": [
+        421,
+        321
+      ],
+      "sourceTiles": 12,
+      "adaptedTiles": 375,
+      "growthTiles": 9,
+      "dryRadius": 9.85,
+      "componentTiles": 380,
+      "launchWater": [
+        419,
+        333
+      ],
+      "localResources": 14
+    },
+    {
+      "name": "Isla de la Juventud",
+      "center": [
+        155,
+        325
+      ],
+      "sourceTiles": 136,
+      "adaptedTiles": 361,
+      "growthTiles": 4,
+      "dryRadius": 9.43,
+      "componentTiles": 361,
+      "launchWater": [
+        155,
+        337
+      ],
+      "localResources": 14
+    }
+  ],
+  "limits": "One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Major islands intentionally enlarged; tiny cays decorative. Fictional game resource clumps, not actual locations."
+}
