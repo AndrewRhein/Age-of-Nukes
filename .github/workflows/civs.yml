@@ -1,26 +1,26 @@
-name: Publish custom civs
+name: QA custom civ calibration (no publish)
 # Draws every civ in civs/ and puts the finished files where the game looks for
 # them (civs.gd): the release named "civs". It is a pre-release, so the launcher
 # never takes it for a game update.
 on:
   push:
-    branches: [custom-civs]
+    branches: [dot/qa-civ503-custom-packs-dec31]
     paths: ['civs/**', 'tools/**', 'engine/**', 'vehicle-models/tools/**', '.github/workflows/civs.yml']
   workflow_dispatch:
 
 concurrency:
-  group: age-of-nukes-civs
+  group: age-of-nukes-civs-calibration-qa-503
   cancel-in-progress: false
 permissions:
   contents: read
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/custom-civs'
+  verify:
+    if: github.ref == 'refs/heads/dot/qa-civ503-custom-packs-dec31'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -52,23 +52,51 @@ jobs:
       - name: Check, draw and pack the civs
         shell: bash
         run: bash tools/publish_civs.sh "$RUNNER_TEMP/civs"
-      - name: Keep the finished art
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: .bake
-          key: civs-${{ github.run_id }}-${{ github.run_attempt }}
-      # The list goes last: until it names a file, no game asks for it. If a step
-      # above fails, the civs that are out stay as they are.
-      - name: Publish
+      - name: Validate full index, checksums, CRC, size cap and unchanged pack art
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/civs"
-          gh release view civs >/dev/null 2>&1 || gh release create civs --prerelease --latest=false --target "$GITHUB_SHA" --title "Custom civs" --notes "The game fetches these by itself. Made from civs/ on the custom-civs branch; how to add one: civs/README.md there."
-          gh release view civs --json assets --jq '.assets[].name' | sort > ../there.txt
-          for f in *.zip; do grep -qxF "$f" ../there.txt || gh release upload civs "$f"; done
-          gh release upload civs index.json --clobber
-          while read -r f; do case "$f" in *.zip) [ -e "$f" ] || gh release delete-asset civs "$f" --yes;; esac; done < ../there.txt
+          mkdir -p "$RUNNER_TEMP/old-civs"
+          cd "$RUNNER_TEMP/old-civs"
+          curl -fsSL --retry 3 -o index.json https://github.com/AndrewRhein/Age-of-Nukes/releases/download/civs/index.json
+          echo '94547c6f859423a098f6a21ac1bd02f266aa541e578a9559e2da23b53bbc9731  index.json' | sha256sum -c
+          python - <<'PY'
+          import json, pathlib, subprocess, os, hashlib, zipfile, concurrent.futures, copy
+          old=pathlib.Path(os.environ["RUNNER_TEMP"])/"old-civs"
+          new=pathlib.Path(os.environ["RUNNER_TEMP"])/"civs"
+          def index(root):
+              data=json.loads((root/"index.json").read_text())
+              assert len(data)==24
+              return {row["file"].split(".")[0]:row for row in data}
+          before,after=index(old),index(new)
+          assert before.keys()==after.keys()
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def check(root,row):
+              path=root/row["file"]
+              assert path.stat().st_size<=60000000, str(path)+" exceeds actual client cap"
+              assert digest(path.read_bytes())==row["sha256"]
+              assert path.name.split(".")[1]==row["sha256"][:12]
+              with zipfile.ZipFile(path) as z:
+                  assert z.testzip() is None, str(path)+" CRC"
+                  assert len(set(z.namelist()))==len(z.namelist()), "duplicate pack path"
+              return path
+          def compare(key):
+              row=before[key]
+              subprocess.check_call(["curl","-fsSL","--retry","3","-o",str(old/row["file"]),"https://github.com/AndrewRhein/Age-of-Nukes/releases/download/civs/"+row["file"]])
+              a,b=check(old,row),check(new,after[key])
+              path=f"civs/{key}/civ.json"
+              with zipfile.ZipFile(a) as oldzip,zipfile.ZipFile(b) as newzip:
+                  assert set(oldzip.namelist())==set(newzip.namelist()),key+" file set changed"
+                  changed=[n for n in oldzip.namelist() if oldzip.read(n)!=newzip.read(n)]
+                  x,y=json.loads(oldzip.read(path)),json.loads(newzip.read(path))
+                  expected=copy.deepcopy(x)
+                  if key=="cordero-cartel": expected["perks"]["moneyPerBuilding"]=4
+                  if key=="poland": expected["bonuses"][0]["cost"]=-8
+                  assert y==expected,key+" unexpected gameplay/metadata changes"
+                  assert changed==([path] if key in ("cordero-cartel","poland") else []),key+" unexpected changed assets: "+str(changed)
+              if key not in ("cordero-cartel","poland"):assert row["sha256"]==after[key]["sha256"],key+" unexpected zip bytes changed"
+              print(key,after[key]["file"],after[key]["sha256"],b.stat().st_size,"changed members:",changed,flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as e:
+              list(e.map(compare, sorted(before)))
+          print("Pass: full 24-pack index, SHA and CRC, 60 MB cap, exact two gameplay-only member changes and byte-identical other pack files.")
+          PY
