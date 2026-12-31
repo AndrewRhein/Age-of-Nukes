@@ -66,7 +66,8 @@ func run():
  g.state=evidence.packet;g.deck=Deck.new(g)
  g.units={int(farmer[0]):farmer,int(evidence.rival[0]):evidence.rival}
  var id=int(farmer[0])
- var route=farmer.duplicate(true);route[0]=id+100000;route[31]="Route blocked"
+ var route=evidence.route
+ check(route is Array and route[15]=="blocked" and route[31]=="Route blocked" and int(route[2])==0,"actual independent disconnected route row missing")
  var other=farmer.duplicate(true);other[0]=id+100001;other[2]=1
  var exhausted=farmer.duplicate(true);exhausted[0]=id+100002;exhausted[7]=0
  var repeat=farmer.duplicate(true);repeat[0]=id+100003;repeat[1]="hq";repeat[9]=0;repeat[18]=[];repeat[34]={"repeat":{"status":"Waiting for resources","target":10,"workers":4,"queued":0}}

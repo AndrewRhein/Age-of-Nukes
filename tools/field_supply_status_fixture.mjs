@@ -21,5 +21,14 @@ const farmer=row(u,FARM_SUPPLIES_WAIT),rival=row(w.owned.find(a=>a.i===1&&a.k===
 const init={seat:0,watch:false,online:false,popLimit:w.pop,finiteFarmRules:1,players:w.players.map(q=>({name:'Player '+q.id,civ:q.civ}))},packet={win:-1,dead:false,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tick:w.tick,pause:false,god:false}
 w.command(0,{ids:[u.id],kind:'stop'});assert(!fieldOwner(w,f));const afterStop=row(u)
 assert.equal(afterStop[15],'idle');assert.equal(afterStop[31],'')
-writeFileSync(process.env.AON_FIELD_SUPPLY_FIXTURE||'field-wait-status.json',JSON.stringify({init,packet,farmer,field,rival,afterStop}))
+// Separate actual route failure: a civilian on a genuinely disconnected
+// islet is ordered to the same exhausted plot, with no supplies wait.
+const x=Math.floor(f.x)+(f.x<w.n/2?19:-19),y=Math.floor(f.y)
+for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=x+dx+(y+dy)*w.n;w.land[j]=0;w.terrain[j]=-5}
+w.land[x+y*w.n]=1;w.terrain[x+y*w.n]=1
+w.layoutChanged();const blocked=w.add(0,'worker',x+.5,y+.5);w.recount()
+w.order(blocked,f.x,f.y,f)
+assert.equal(blocked.job,'blocked');assert(!blocked.fieldReplantWait);assert(blocked.retryAt>w.tick&&blocked.retryLayout===w.layout)
+const route=row(blocked,'Route blocked')
+writeFileSync(process.env.AON_FIELD_SUPPLY_FIXTURE||'field-wait-status.json',JSON.stringify({init,packet,farmer,field,rival,afterStop,route}))
 console.log('Actual direct full crop',delivered,'Food; ordinary waiting and Stop; row projection for native status UI')
