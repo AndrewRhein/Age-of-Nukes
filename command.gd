@@ -491,7 +491,7 @@ func name_for(k,civ=-1):
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
-func update_data():
+func update_data(owned_rows=null):
  # Unit markers can change on every snapshot. Resource geometry is
  # invalidated by the actual source changes, not a worker-only update.
  # Other callers without a source revision retain the legacy behavior.
@@ -510,8 +510,10 @@ func update_data():
  held=[[],[],[]]
  var needs_collect=g.has_method("economy_needs_collecting") and g.economy_needs_collecting()
  var needs_summary=EconomyNeeds.summary() if needs_collect else {}
- for u in g.units.values():
-  if not g.own(u):continue
+ # The packet receiver may provide precisely ordered live owned rows.
+ # Direct callers and invalid/unknown sources retain the original scan.
+ for u in owned_rows if owned_rows!=null else g.units.values():
+  if owned_rows==null and not g.own(u):continue
   own.append(u)
   if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
   if u[9]>0:construction.append(u)
