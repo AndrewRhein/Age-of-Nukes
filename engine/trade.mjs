@@ -86,6 +86,16 @@ export function freightReport(u,seat,watch=false){
  return {load,value,phase,...(!watch&&partner?{home,partner:{id:partner.id,i:partner.i}}:{})}
 }
 
+// A plain repeat of an existing ordinary assignment is not a new route.
+// Only compare the explicitly clicked terminal and the owner's live home;
+// do not reset cargo, route leg, path, or the existing retry state.
+export function sameTradeAssignment(w,u,end){
+ const t=u.trade,partner=t?.partner,home=w.ids[t?.home]
+ return u.job==='trade'&&['trade','cargo'].includes(u.k)&&['home','out','back'].includes(t?.phase)&&!u.route?.length&&
+  terminal(u.k,end)&&partner?.id===end.id&&partner.i===end.i&&partner.k===end.k&&partner.x===end.x&&partner.y===end.y&&
+  home!==end&&home?.i===u.i&&terminal(u.k,home)
+}
+
 export function startTrade(w,u,end){
  if(!terminal(u.k,end))return false
  const valid=a=>a?.i===u.i&&a!==end&&terminal(u.k,a)
@@ -298,7 +308,14 @@ export function tradeStep(w,u){
  const road=u.k==='trade'?directions(w,dest):null
  if(road&&(t.join||!paved(w,j))){
   if(paved(w,j)&&road.has(j)){t.join=0;u.path=null}
-  else{rejoin(w,u,road);return}
+  else if(t.phase==='home'){rejoin(w,u,road);return}
+  else{
+   // Only an explicit new assignment's initial homeward leg can
+   // rejoin pavement over open ground. An established freight trip
+   // waits on a lost plate, including old saved active rejoin state.
+   if(t.join)t.join=0
+   wait(w,u);return
+  }
  }
  if(road ? !paved(w,j)||!road.has(j) : !w.walkable(u,j)){wait(w,u);return}
  if(road ? road.get(j)===0&&!t.entry : w.gap(u,dest)<=.95){

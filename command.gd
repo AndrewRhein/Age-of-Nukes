@@ -144,6 +144,11 @@ var marker_batches=[]
 var marker_center=null
 var marker_mode=-1
 var marker_edge=0
+# Exact accepted source of the cached ordered dots, never simulation state.
+var marker_source:Dictionary={}
+var marker_seat=-1
+var marker_palette=[]
+var marker_reusable=false
 var supply_center=null
 var supply_edge=0
 var supply_revision=-1
@@ -207,6 +212,7 @@ func reset():
  map_shape.clear()
  marker_batches.clear()
  marker_center=null
+ invalidate_marker_source()
  supply_center=null
  supply_revision=-1
  supply_sight_id=0
@@ -491,11 +497,39 @@ func name_for(k,civ=-1):
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
-func update_data(owned_rows=null):
- # Unit markers can change on every snapshot. Resource geometry is
- # invalidated by the actual source changes, not a worker-only update.
- # Other callers without a source revision retain the legacy behavior.
- marker_center=null
+# Manual locate-idle intentionally includes a stopped worker holding cargo.
+# Explicit Assign Idle has its own stricter no-cargo/task/route eligibility.
+static func locator_alive(u)->bool:
+ return u is Array and u.size()>=32 and (u[7] is int or u[7] is float) and is_finite(float(u[7])) and u[7]>0
+
+static func locator_idle(u)->bool:
+ return u is Array and u.size()>=32 and u[1]=="worker" and u[15]=="idle" and not u[31] and not u[30] and locator_alive(u)
+
+# Field supplies have their own Workforce/Needs warning, not a route.
+static func locator_stalled(u)->bool:
+ return u is Array and u.size()>=32 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked")) and locator_alive(u)
+
+# Re-read the actual current rows at action time. The rendered deck cache
+# can be a packet behind while Main coalesces summary rebuilds.
+func live_worker_locators(k)->Array:
+ var subset=g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
+ var result=[]
+ for u in subset if subset!=null else g.units.values():
+  if (locator_idle(u) if k=="idle" else locator_stalled(u)) and g.own(u):result.append(u)
+ return result
+
+# Only the accepted snapshot path can opt into reuse. Direct/legacy callers
+# still invalidate the original cache, even if their dictionary is unchanged.
+func update_snapshot_data(owned_rows=null):
+ var reuse=marker_reusable and marker_source_matches()
+ marker_reusable=false
+ update_data(owned_rows,reuse)
+
+func update_data(owned_rows=null,reuse_markers=false):
+ # Resource geometry has its own source revision.
+ if not reuse_markers:
+  marker_center=null
+  invalidate_marker_source()
  if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
@@ -519,10 +553,10 @@ func update_data(owned_rows=null):
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
   if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
-  if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
+  if locator_stalled(u):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
-   if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
+   if locator_idle(u):idle.append(u)
    var r=crew_resource(u)
    if r>=0:
     if u[15]=="blocked":held[r].append(u)
@@ -808,7 +842,7 @@ func selection_rows():
 func draw_panel():
  layout()
  selection_rows()
- var picked=g.command_ids(g.selected)
+ var picked=g.display_command_prefix(g.selected) if g.has_method("display_command_prefix") else g.command_ids(g.selected)
  var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
  var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
@@ -1537,8 +1571,13 @@ func market_panel(u,x,y,w,compact=false):
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
    var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
-   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
-   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
+   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one full %d-unit lot every 5s, only if the reserve remains intact. Replaces auto buy."%int(m.lot) if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
+   var caption="Automatic surplus sale"
+   if buying and reserve>0:
+    if g.state.get("god",false):caption+=" · Paused in God mode"
+    elif g.state.get("stock",[0,0,0,0,0])[r]<reserve+int(m.lot):caption+=" · Waiting for full lot"
+    else:caption+=" · Full lot available"
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info",caption,hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
   if buying:
@@ -1645,7 +1684,13 @@ func queue_panel(u,x,y,w,market_mode=false):
  elif q and q[0][1]<=0 and u[1]=="market":info="Clear a finished road beside the market."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","farm","lumber","mine","refinery"]:info="Research applies across your nation."
- elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
+ elif not g.session.stress:
+  var rally="Rally set" if u[19] else "No rally"
+  var reserved=int(g.state.pending)
+  var available=w-117. if market_mode else w
+  info="%s · %d pop reserved nationwide"%[rally,reserved]
+  if TEXT.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>available:
+   info="%s · %d reserved nationwide"%[rally,reserved]
  var wing=site_district(u)
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
@@ -1941,7 +1986,7 @@ func tooltip(fields):
   right("+%s delivered   /   last 60s"%resource_amount(s.delivered[r]),x+180,y+26,212,14,Color("a3edae"))
   rect(x+15,y+39,378,1,BRASS)
   txt("%d working     ·     %s in transit     ·     %d blocked"%[totals[r],resource_amount(hauling[r]),held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
-  txt("%.1fs base labor     ·     %s per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
+  txt("%.1fs current labor · %s/load · F2 Tech tree"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
   txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
   return
  if fields[0]=="flight":
@@ -1967,6 +2012,10 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if k=="field":
+  var flag=g.session.get("finiteFarmRules",0)
+  var finite=(flag is int or flag is float) and float(flag)==1. and ((g.has_method("local_rule_active") and g.local_rule_active("finiteFarms")) or (g.has_method("shared_rule_active") and g.shared_rule_active(1)))
+  message="One farmer per plot. The assigned worker automatically replants at the current Field cost, or waits if you lack supplies." if finite else "One farmer per plot. Begins farming automatically; no paid replanting."
  if k=="road" and g.has_method("unified_roads") and g.unified_roads():message="Drag a road. Water needs expensive, slower bridge sections. Turn on dry land."
  if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Moves into range before casting if needed. Shared 15-second recharge; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
@@ -2014,7 +2063,11 @@ func tooltip(fields):
  # Attach exact quote and current selection context, not example costs.
  # Keep the existing authoritative blocker string and existing action routing.
  var sections=[]
- if detailed:
+ var queued_research=detailed and db.types[k].get("tech",false) and note=="Already researching"
+ if queued_research:
+  sections.append({"text":"Research queued. No further payment required.","tone":"quote","bold":true})
+  sections.append({"text":"Cancel from the production queue to refund the original payment.","tone":"body"})
+ elif detailed:
   var d=db.types[k]
   var amounts=[]
   var short=[]
@@ -2049,7 +2102,7 @@ func tooltip(fields):
   sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
   sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
  elif message:sections.append({"text":message,"tone":"body"})
- if k!="info":
+ if k!="info" and not queued_research:
   var gesture=card_gesture(k,str(fields[2]))
   if gesture:sections.append({"text":gesture,"tone":"gesture","size":13,"bold":true})
  var card=CommandCard.layout(g.size,top,g.mouse,title,sections,TITLE,TEXT,BOLD)
@@ -2207,10 +2260,51 @@ func draw_supplies():
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
+# Retain the ordered batches only across exact accepted source transitions.
+# A small set of existing civilian workers may change their non-marker
+# attributes or move within the same displayed pixel. Everything else uses
+# the original rebuild, including any unknown, new, or dense changed row.
+# A direct/legacy command deck can draw markers without a match session.
+# Only a known numeric seat may authorize accepted-snapshot reuse.
+func marker_session_seat():
+ var session=g.get("session")
+ var seat=session.get("seat",null) if session is Dictionary else null
+ return int(seat) if (seat is int or seat is float) and is_finite(float(seat)) else null
+
+func marker_basis_matches()->bool:
+ var seat=marker_session_seat()
+ return seat!=null and marker_center!=null and marker_center==map_center and marker_mode==mode and marker_edge==g.vis.mapn and marker_seat==seat and marker_palette==g.vis.palette
+
+func marker_source_matches()->bool:
+ return is_same(marker_source,g.units) and marker_basis_matches()
+
+func invalidate_marker_source():
+ marker_source={}
+ marker_palette=[]
+ marker_reusable=false
+
+func advance_marker_source(previous:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool):
+ if reset or not is_same(marker_source,previous) or not marker_basis_matches() or not gone.is_empty() or changed.size()>16 or fresh.size()!=previous.size():
+  invalidate_marker_source()
+  return
+ for id in changed:
+  var old=previous.get(id)
+  var row=changed[id]
+  if old==null or not is_same(fresh.get(id),row) or int(row[0])!=int(id) or old[1]!="worker" or row[1]!="worker" or old[2]!=row[2] or map_point(Vector2(old[3],old[4])).round()!=map_point(Vector2(row[3],row[4])).round():
+   invalidate_marker_source()
+   return
+ marker_source=fresh
+ marker_reusable=true
+
 func rebuild_unit_markers():
  marker_center=map_center
  marker_mode=mode
  marker_edge=g.vis.mapn
+ marker_source=g.units
+ marker_reusable=false
+ var seat=marker_session_seat()
+ marker_seat=seat if seat!=null else -1
+ marker_palette=g.vis.palette.duplicate()
  var scale=marker_scale()
  marker_batches.clear()
  var batch=null
@@ -2922,7 +3016,7 @@ func activate(k,batch,bulk=false):
   "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
-   var matches=idle if k=="idle" else stalled
+   var matches=live_worker_locators(k)
    if not matches:
     flash("No idle workers" if k=="idle" else "No blocked routes")
     return
@@ -2932,10 +3026,10 @@ func activate(k,batch,bulk=false):
     g.refresh()
     return
    if k=="idle":
-    last_idle=choose_next(idle,last_idle)
+    last_idle=choose_next(matches,last_idle)
     focus_id(last_idle)
    else:
-    last_stalled=choose_next(stalled,last_stalled)
+    last_stalled=choose_next(matches,last_stalled)
     focus_id(last_stalled)
   "production":locate_production("waiting" if batch else "active")
   "homebase":g.headquarters()

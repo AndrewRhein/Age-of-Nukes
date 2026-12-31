@@ -9,8 +9,9 @@ const HOUSING=8
 const EXIT=16
 const SUPPLIES=32
 const POPULATION=64
+const FIELD_SUPPLIES=128
 const CONFIRM_TICKS=12
-const KEYS=["capacity","idle","blocked","exit","supplies"]
+const KEYS=["capacity","idle","blocked","exit","supplies","field_supplies"]
 var first_seen={}
 var current={}
 var badge=0
@@ -35,13 +36,13 @@ static func number(value)->bool:
  return (value is int or value is float) and is_finite(value)
 
 static func summary()->Dictionary:
- return {"workers":0,"idle":0,"blocked":0,"housing":0,"exit":0,"supplies":0,"population":0}
+ return {"workers":0,"idle":0,"blocked":0,"housing":0,"exit":0,"supplies":0,"population":0,"field_supplies":0}
 
 static func mask(u)->int:
  if not u is Array or u.size()<32 or not number(u[7]) or u[7]<=0:return 0
  if u[1]=="worker":
   var category=Board.category(u)
-  return WORKER|(IDLE if category==7 else BLOCKED if category==6 else 0)
+  return WORKER|(IDLE if category==7 else BLOCKED if category==6 else FIELD_SUPPLIES if category==Board.FIELD_SUPPLIES else 0)
  var kind=u[1]
  if not number(u[9]):return 0
  if kind in ["home","flats"] and u[9]>0:return HOUSING
@@ -74,6 +75,7 @@ static func add(out:Dictionary,u,owner:int):
  if bits&EXIT:out.exit+=1
  if bits&SUPPLIES:out.supplies+=1
  if bits&POPULATION:out.population+=1
+ if bits&FIELD_SUPPLIES:out.field_supplies+=1
 
 static func collect(units,owner:int)->Dictionary:
  var out=summary()
@@ -102,7 +104,8 @@ static func describe(data:Dictionary,state:Dictionary,limit:int,price:Array)->Di
   out.match_cap=out.full and limit>0 and out.cap>=limit
  if not out.full:out.population=0
  out.missing=[]
- # Only active reported recruitment shortages may trigger a supplies row.
+ # Only active reported recruitment shortages may trigger a repeat-worker supplies row.
+ # Field waits are independent authoritative own-row notices, not worker-price estimates.
  # When the normal price is available, discard a report that is already
  # stale after a deposit. Otherwise do not guess a threshold or resource.
  var stock=state.get("stock",[])

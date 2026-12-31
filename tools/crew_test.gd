@@ -44,6 +44,7 @@ func add_unit(id,k,state,notice="",seat=0):
  u[0]=id
  u[1]=k
  u[2]=seat
+ u[7]=100
  u[9]=0
  u[15]=state
  u[18]=[]
@@ -108,7 +109,18 @@ func _init():
   quit(21)
   return
  units[3][31]="Route blocked"
+ # Invalid or dead snapshot HP must never become a current locator, and
+ # reading those legacy/malformed rows must not emit a script error.
+ var invalid_ids=[]
+ for hp in [null,"not health",0,-1,false,INF,NAN]:
+  for status in ["idle","blocked"]:
+   var id=8+invalid_ids.size()
+   add_unit(id,"worker",status)
+   units[id][7]=hp
+   invalid_ids.append(id)
  deck.update_data()
+ if deck.idle.any(func(u):return u[0] in invalid_ids) or deck.stalled.any(func(u):return u[0] in invalid_ids):
+  printerr("Malformed or dead row became a locator");quit(47);return
  var key=InputEventKey.new()
  key.keycode=KEY_I
  key.pressed=true
@@ -125,6 +137,7 @@ func _init():
   if not deck.hotkey(key) or selected!=[id] or focus!=id:
    quit(3)
    return
+ for id in invalid_ids:units.erase(id)
  units[2][15]="return"
  units[2][26]=1
  units[3][31]=""
@@ -365,6 +378,9 @@ func check_markers(deck):
  deck.map_layout()
  deck.update_data()
  deck.draw_unit_markers()
+ # SceneTree direct deck has no match session: still draw, but never
+ # authorize accepted-snapshot marker reuse from an unknown seat.
+ if deck.marker_source_matches():return false
  var pt=deck.map_point(Vector2(12,20)).round()
  # Stacked dots keep their order, including the border between batches.
  if ink.calls.size()!=5 or ink.calls[0][1]!=PackedColorArray([own_color,enemy_color]):return false

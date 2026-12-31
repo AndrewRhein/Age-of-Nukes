@@ -62,6 +62,7 @@ var fairness_report={}
 var preview_raster_key=[]
 var map_setup_panel:Control
 var trigger_panel:Control
+var trigger_scope={}
 var batch_panel:Control
 var template_panel:Control
 var compare_panel:Control
@@ -298,6 +299,7 @@ func _process(dt):
    if req.kind=="revision_compare" and is_instance_valid(compare_panel) and compare_panel.get_instance_id()==int(req.get("panel_id",-1)):compare_panel.reject(int(req.local_revision),"Comparison timed out. Current draft unchanged.")
    if req.kind=="template_options" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject_options(str(req.template_id),int(req.local_revision),"Settings request timed out. Current draft unchanged.")
    if req.kind in ["template_preview","template_configure"] and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
+   if req.kind=="trigger_geometry" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_geometry_notice("Current map verification timed out. Original objectives and regions are retained read-only; close and reopen to retry.")
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
   clear_playtest_request()
@@ -914,20 +916,56 @@ func adopt_authoritative(packet,result,message):
  map_canvas.load_preview(packet,result.raw)
  build_sidebar();refresh_v2_panels();refresh_controls()
  set_notice(message+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
+func trigger_scope_current():
+ return is_instance_valid(trigger_panel) and not setup_locked() and trigger_scope.get("panel_id",-1)==trigger_panel.get_instance_id() and trigger_scope.get("rev",-1)==model.revision and trigger_scope.get("geometry",[])==geometry() and trigger_scope.get("raster",[])==raster_key()
+func trigger_geometry_notice(message):
+ if not is_instance_valid(trigger_panel):return
+ trigger_panel.set_validator_available(false)
+ trigger_panel.backend_notice=message
+ trigger_panel._refresh_status()
 func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ trigger_scope={"panel_id":trigger_panel.get_instance_id(),"rev":model.revision,"geometry":geometry().duplicate(true),"raster":raster_key().duplicate(true)}
  var current=model.config.get("triggers")
- var region_geometry={"edge":model.n}
+ # A rejected map/seat change can leave model.n and the raster from the
+ # last successful draft. Never validate an existing regional document
+ # against those stale dimensions; establish the exact current edge.
+ var needs_geometry=model.v5() and current is Dictionary and current.get("version")==3 and not is_valid()
+ var region_geometry={"edge":0 if needs_geometry else model.n}
  if is_valid():
   var snapshot=batch_preview_snapshot()
   region_geometry.merge({"raw":snapshot.raw,"packet":snapshot.packet,"document":snapshot.document,"palette":g.db.get("colors",[]),"hash":validated.hash},true)
  trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size(),int(model.config.version),region_geometry)
- trigger_panel.set_validator_available(true)
+ trigger_panel.set_validator_available(not needs_geometry)
  trigger_panel.validate_requested.connect(func(raw,seats,local_id):
-  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":model.n},model.revision)
+  if not trigger_scope_current():
+   trigger_panel.reject_validation(int(local_id),"Scenario changed; close and reopen Objectives & triggers.");return
+  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":trigger_panel.map_edge},model.revision)
   pending[id].trigger_local=int(local_id);pending[id].panel_id=trigger_panel.get_instance_id())
  trigger_panel.close_requested.connect(close_triggers)
+ if needs_geometry:
+  # This is a local authoring preview only, not a candidate to adopt.
+  # Removing triggers breaks the circular validation dependency and keeps
+  # every other authored object/settings/rule exactly as supplied.
+  var detached=model.serialized();detached.triggers=null
+  var id=send_packet("scenario_preview","trigger_geometry",{"scenario":detached},model.revision)
+  pending[id].panel_id=trigger_panel.get_instance_id()
+  pending[id].scope=trigger_scope.duplicate(true)
+  trigger_geometry_notice("Checking current map dimensions… Original objectives and regions are retained read-only.")
+func receive_trigger_geometry(p,req):
+ if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+ if req.get("scope",{})!=trigger_scope or not trigger_scope_current():
+  trigger_geometry_notice("Current scenario changed. Original objectives and regions are retained; close and reopen to verify dimensions.");return
+ var result=validated_packet(p);var edge=int(p.get("n",0))
+ if result.is_empty() or edge<184 or edge>448 or edge%8!=0 or float(edge)!=float(p.get("n",0)) or result.scenario.get("triggers","missing")!=null or result.scenario.template.map!=model.config.template.map or result.scenario.template.size!=model.config.template.size or result.scenario.seats.size()!=model.config.seats.size():
+  trigger_geometry_notice("Current map dimensions could not be verified. Original objectives and regions are retained read-only; restore valid map settings and reopen. "+str(p.get("error","")).left(180));return
+ var raster={}
+ for key in ["bases","nodes","oilFields","authoredSites","authoredUnits","authoredBerths","authoredRegions"]:raster[key]=p.get(key,[])
+ # The verified dimensions/raster belong only to this panel. The original
+ # model, history, validation digest and canvas are not adopted/modified.
+ trigger_panel.setup(model.config.triggers.duplicate(true),model.config.seats.size(),int(model.config.version),{"edge":edge,"raw":result.raw,"packet":raster,"document":result.scenario,"palette":g.db.get("colors",[]),"hash":p.hash})
+ trigger_panel.set_validator_available(true)
 func close_triggers():
  if not is_instance_valid(trigger_panel):return
  if not trigger_panel.is_locally_valid():ask("Objectives/triggers still have errors. Discard these unsaved changes?",func():finish_triggers(false));return
@@ -935,11 +973,13 @@ func close_triggers():
  finish_triggers(true)
 func finish_triggers(apply):
  if not is_instance_valid(trigger_panel):return
+ if apply and (not trigger_scope_current() or not trigger_panel.is_locally_valid()):
+  set_notice("Current scenario changed or objectives need repair. Original draft retained.",WARN);apply=false
  if apply:
   var doc=trigger_panel.get_document();var c=model.config.duplicate(true)
   c.triggers=null if doc.get("objectives",[]).is_empty() and doc.get("triggers",[]).is_empty() else doc
   change_config(c,false)
- trigger_panel.hide();trigger_panel.queue_free();trigger_panel=null
+ trigger_panel.hide();trigger_panel.queue_free();trigger_panel=null;trigger_scope.clear()
 func nation_names():return g.db.nations.map(func(item):return str(item[0]))
 func nation_keys():
  var ids=[];var custom=g.db.get("civ_keys",{})
@@ -1111,8 +1151,7 @@ func validated_packet(p):
   if not value is String or value.length()>ceili(edge*edge*4./3.)+4:return {}
   var mask=Marshalls.base64_to_raw(value)
   if mask.size()!=edge*edge:return {}
-  for byte in mask:
-   if byte>1:return {}
+  if mask.count(0)+mask.count(1)!=mask.size():return {}
   masks.append(mask)
  var removal=PackedByteArray()
  if int(parsed.scenario.version)>=Draft.VERSION2:
@@ -1120,8 +1159,7 @@ func validated_packet(p):
   if not encoded_removal is String or encoded_removal.length()>ceili(edge*edge*4./3.)+4:return {}
   removal=Marshalls.base64_to_raw(encoded_removal)
   if removal.size()!=edge*edge:return {}
-  for byte in removal:
-   if byte>4:return {}
+  if removal.count(0)+removal.count(1)+removal.count(2)+removal.count(3)+removal.count(4)!=removal.size():return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
  if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
@@ -1218,8 +1256,11 @@ func receive(p):
    if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{}),p,g.db.get("colors",[])):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "revision_compare":receive_compare(p,req)
+  "trigger_geometry":receive_trigger_geometry(p,req)
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   if not trigger_scope_current() or int(req.rev)!=model.revision:
+    trigger_panel.reject_validation(int(req.trigger_local),"Scenario changed; close and reopen Objectives & triggers.");return
    var local_id=int(req.trigger_local)
    if p.get("ok",false) and p.get("document") is Dictionary and p.get("canonical") is String and good_hash(p.get("hash")) and p.canonical.sha256_text()==p.hash:trigger_panel.apply_validated_document(p.document,local_id,p.hash)
    else:trigger_panel.reject_validation(local_id,str(p.get("error","Invalid trigger validation reply")))

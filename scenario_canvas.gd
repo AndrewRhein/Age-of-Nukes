@@ -143,9 +143,15 @@ func load_preview(packet,bytes):
 func mask_texture(mask,edge,removable=false):
  if mask.size()!=edge*edge:return null
  var pixels=PackedByteArray();pixels.resize(edge*edge*4)
- for j in mask.size():
-  if removable and mask[j]>0:pixels[j*4]=83;pixels[j*4+1]=233;pixels[j*4+2]=213;pixels[j*4+3]=215
-  elif not removable and mask[j]==0:pixels[j*4]=201;pixels[j*4+1]=76;pixels[j*4+2]=54;pixels[j*4+3]=75
+ # Decode and encode the same four RGBA bytes rather than assuming an
+ # integer packing order; untouched pixels remain transparent zero.
+ var active=PackedByteArray([83,233,213,215] if removable else [201,76,54,75]).decode_u32(0)
+ if removable:
+  for j in mask.size():
+   if mask[j]>0:pixels.encode_u32(j*4,active)
+ else:
+  for j in mask.size():
+   if mask[j]==0:pixels.encode_u32(j*4,active)
  return ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGBA8,pixels))
 func update_overlay():
  if model.n<=0:return

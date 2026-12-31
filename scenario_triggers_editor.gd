@@ -28,6 +28,7 @@ var regional_button:Button
 var region_picker:Control
 var region_fields={}
 var document=Form.blank()
+var blocked_source={}
 var category=0 # Objective / Trigger
 var selected=-1
 var undo_stack=[]
@@ -74,18 +75,36 @@ func setup(data:Dictionary={},seats:int=2,scenario_version:int=2,geometry:Dictio
  seat_count=clampi(seats,2,12)
  outer_version=scenario_version;map_context=geometry.duplicate(true);map_edge=int(map_context.get("edge",0))
  document=Form.blank(outer_version>=5)
+ blocked_source={}
  backend_notice=""
  if not data.is_empty():
   var errors=Form.validate(data,seat_count,outer_version>=5,map_edge)
   if errors.is_empty() or data==Form.blank() or outer_version>=5 and data==Form.blank(true):document=data.duplicate(true)
-  else:backend_notice="Initial trigger document was not structurally valid. Started an empty draft."
+  # A previously canonical scenario can become invalid when a last player
+  # slot is removed. Keep the existing bounded form rows, including the
+  # now-missing seat values, so authors can explicitly repair references.
+  elif Form.validate(data,12,outer_version>=5,map_edge).is_empty():
+   document=data.duplicate(true)
+   backend_notice="Existing objectives and triggers retained. Repair missing player references before applying, or restore the removed player slots."
+  # A verified current map may be smaller than a previously canonical
+  # rectangle. 448 is the format ceiling, not an estimate of current n.
+  elif outer_version>=5 and map_edge>=184 and map_edge<=448 and map_edge%8==0 and Form.validate(data,12,true,448).is_empty():
+   document=data.duplicate(true)
+   backend_notice="Existing objectives and regions retained. Repair out-of-bounds rectangles on the verified current map, and any missing player references, before applying."
+  else:
+   # Unknown structural damage cannot safely populate the typed form.
+   # Keep the actual source available to copy; never replace it with a
+   # new empty document or allow applying from this read-only fallback.
+   blocked_source=data.duplicate(true)
+   backend_notice="Existing objectives and triggers retained read-only. Restore the previous scenario settings or undo the change before editing."
  category=0;selected=0 if not document.objectives.is_empty() else -1
- undo_stack.clear();redo_stack.clear();revision+=1;validated_hash="";pending_request=0;json_mode=false;_json_dirty=false
+ undo_stack.clear();redo_stack.clear();revision+=1;validated_hash="";pending_request=0;json_mode=not blocked_source.is_empty();_json_dirty=false
  _ensure_ui()
+ if json_mode:_reset_json()
  _refresh_all()
 
-func get_document()->Dictionary:return document.duplicate(true)
-func get_json()->String:return JSON.stringify(document,"\t",false)
+func get_document()->Dictionary:return (document if blocked_source.is_empty() else blocked_source).duplicate(true)
+func get_json()->String:return JSON.stringify(document if blocked_source.is_empty() else blocked_source,"\t",false)
 func get_validation_errors()->Array:return local_errors.duplicate()
 func is_locally_valid()->bool:return local_errors.is_empty()
 func get_validated_hash()->String:return validated_hash
@@ -95,7 +114,7 @@ func set_validator_available(on:bool):
  if built:_refresh_status();_refresh_json_controls()
 
 func request_validation()->int:
- if not validator_available or not json_mode or not is_instance_valid(json_edit):return 0
+ if not blocked_source.is_empty() or not validator_available or not json_mode or not is_instance_valid(json_edit):return 0
  var raw=json_edit.text
  if raw.to_utf8_buffer().size()>Form.MAX_BYTES:
   backend_notice="JSON exceeds the 64 KiB engine limit.";_refresh_status();return 0
@@ -194,7 +213,7 @@ func _ensure_ui():
 
 func regional()->bool:return outer_version>=5 and document.get("version")==Form.REGIONAL_VERSION
 func enable_regions():
- if outer_version<5 or regional():return
+ if not blocked_source.is_empty() or outer_version<5 or regional():return
  if _json_dirty or pending_request:backend_notice="Validate or discard the JSON scratchpad before enabling named regions.";_refresh_status();return
  var before=_snapshot();document.version=Form.REGIONAL_VERSION;document.regions=[];category=2;selected=-1;json_mode=false;_json_dirty=false;_commit(before,true)
 func _rows()->Array:return document.objectives if category==0 else document.triggers if category==1 else document.get("regions",[])
@@ -235,18 +254,19 @@ func _unhandled_key_input(event):
  elif event.ctrl_pressed and event.keycode==KEY_Y:
   redo();get_viewport().set_input_as_handled()
  elif event.keycode==KEY_ESCAPE:
-  if json_mode:toggle_json()
+  if json_mode and blocked_source.is_empty():toggle_json()
   else:close_requested.emit()
   get_viewport().set_input_as_handled()
 
 func _tab_changed(index:int):
- if index==category:return
+ if not blocked_source.is_empty() or index==category:return
  category=index;selected=0 if not _rows().is_empty() else -1;json_mode=false;pending_request=0;_refresh_all()
 
 func _selection_changed(index:int):
  selected=index;json_mode=false;pending_request=0;_refresh_details();_refresh_buttons();_update_panes()
 
 func add_item():
+ if not blocked_source.is_empty():return
  var rows=_rows();if rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1):return
  var before=_snapshot()
  if category==0:
@@ -307,8 +327,9 @@ func edit_item(field:String,value):
 func edit_region_rect(rect:Rect2i):
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size() or rect.size.x<=0 or rect.size.y<=0 or not Rect2i(0,0,map_edge,map_edge).encloses(rect):return
  var before=_snapshot();var row=document.regions[selected]
+ var was_invalid=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
  row.x=rect.position.x;row.y=rect.position.y;row.width=rect.size.x;row.height=rect.size.y
- _commit(before)
+ _commit(before,was_invalid)
  refresh_region_fields()
 func edit_region_value(field,value):
  if category!=2 or selected<0 or selected>=document.get("regions",[]).size():return
@@ -367,7 +388,8 @@ func _refresh_all():
  tabs.set_block_signals(true)
  if regional() and tabs.tab_count==2:tabs.add_tab("Regions")
  if not regional() and tabs.tab_count>2:tabs.remove_tab(2);category=mini(category,1)
- regional_button.visible=outer_version>=5 and not regional()
+ regional_button.visible=blocked_source.is_empty() and outer_version>=5 and not regional()
+ tabs.visible=blocked_source.is_empty();list.visible=blocked_source.is_empty();json_button.disabled=not blocked_source.is_empty()
  tabs.current_tab=category;tabs.set_block_signals(false)
  list.clear();var rows=_rows()
  if selected>=rows.size():selected=rows.size()-1
@@ -387,14 +409,15 @@ func _update_list_text():
 
 func _refresh_buttons():
  var rows=_rows();var exists=selected>=0 and selected<rows.size()
- add_button.disabled=rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1)
+ add_button.disabled=not blocked_source.is_empty() or rows.size()>=row_limit() or (category==1 and _effect_total()>=Form.MAX_EFFECTS) or (category==2 and map_edge<1)
  var used=exists and category==2 and region_referenced(str(rows[selected].id))
  remove_button.disabled=not exists or used;remove_button.tooltip_text="Remove dependent conditions first" if used else ""
  up_button.disabled=category==2 or not exists or selected==0;down_button.disabled=category==2 or not exists or selected==rows.size()-1
  undo_button.disabled=undo_stack.is_empty();redo_button.disabled=redo_stack.is_empty()
 
 func _refresh_status():
- local_errors=Form.validate(document,seat_count,outer_version>=5,map_edge)
+ local_errors=Form.validate(document if blocked_source.is_empty() else blocked_source,seat_count,outer_version>=5,map_edge)
+ if not blocked_source.is_empty():local_errors.append("Existing document cannot safely populate forms; close without applying.")
  var lines=[]
  if local_errors.is_empty():lines.append("STRUCTURE VALID  •  "+("Engine validated current draft." if not validated_hash.is_empty() else "Canonical engine validation required before use."))
  else:
@@ -408,6 +431,7 @@ func _update_panes():
  detail_scroll.visible=not json_mode;json_pane.visible=json_mode;json_button.text="Forms" if json_mode else "JSON";_refresh_json_controls()
 
 func toggle_json():
+ if not blocked_source.is_empty():return
  json_mode=not json_mode;pending_request=0
  if json_mode and not _json_dirty:_reset_json()
  _update_panes()
@@ -417,12 +441,14 @@ func _reset_json():
  _sync_json=true;json_edit.text=get_json();_sync_json=false;_json_dirty=false;pending_request=0;_refresh_json_controls()
 
 func _json_changed():
- if _sync_json:return
+ if _sync_json or not blocked_source.is_empty():return
  _json_dirty=true;pending_request=0;backend_notice="";_refresh_status();_refresh_json_controls()
 
 func _refresh_json_controls():
  if not built:return
- json_send.disabled=not validator_available or pending_request>0
+ json_send.disabled=not blocked_source.is_empty() or not validator_available or pending_request>0
+ json_edit.editable=blocked_source.is_empty()
+ if not blocked_source.is_empty():json_notice.text="Read-only original JSON. Close without applying, then undo or restore valid scenario settings.";return
  json_notice.text=("Scratch has unsent edits. " if _json_dirty else "")+("Edit JSON in this scratchpad; forms change only after trusted V2 engine validation." if validator_available else "Editable JSON scratchpad only. V2 canonical import adapter is not connected; forms remain unchanged.")
 
 func _clear_detail():
@@ -499,16 +525,23 @@ func _refresh_details():
  if category==2:
   var row=document.regions[selected];detail_heading=_label(detail,"Region  /  "+str(row.name),GOLD,22)
   _label(detail,"A named rectangular tile area used only by V5 civilian-arrival conditions. Overlap is allowed; coordinates must stay within the actual map.",DIM,13)
+  var outside=not Rect2i(0,0,map_edge,map_edge).encloses(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)))
+  if outside:_label(detail,"Original rectangle: (%d, %d), %d × %d tiles. Outside verified %d × %d map. Draw a replacement rectangle on the map below; fields stay unchanged until then."%[int(row.x),int(row.y),int(row.width),int(row.height),map_edge,map_edge],RED,13)
   var g=_grid(detail);_line(g,"Stable ID",row.id,32,func(v):edit_item("id",v),"RegionId");_line(g,"Name",row.name,80,func(v):edit_item("name",v),"RegionName")
   region_fields={}
   var labels={"x":"Left tile X","y":"Top tile Y","width":"Width (tiles)","height":"Height (tiles)"}
   for key in ["x","y","width","height"]:
    var lo=0 if key in ["x","y"] else 1
    var hi=maxi(lo,map_edge-int(row.width) if key=="x" else map_edge-int(row.height) if key=="y" else map_edge-int(row.x) if key=="width" else map_edge-int(row.y))
+   # Invalid old coordinates are displayed exactly, never visually
+   # clamped. A deliberate map drag replaces all four fields atomically.
+   if outside:hi=maxi(hi,int(row[key]))
    region_fields[key]=_number(g,labels[key],int(row[key]),lo,hi,func(v):edit_region_value(key,v),"Region"+key.capitalize())
+   region_fields[key].editable=not outside
   var controls=_h(detail)
   _button(controls,"Fit map",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",100)
-  _button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
+  var focus_button=_button(controls,"Focus rectangle",func():if is_instance_valid(region_picker):region_picker.focus_rect(Rect2i(int(row.x),int(row.y),int(row.width),int(row.height))),"RegionFocus",125)
+  focus_button.disabled=outside
   region_picker=RegionPicker.new();detail.add_child(region_picker)
   var raw=map_context.get("raw",PackedByteArray())
   region_picker.setup(raw,map_edge,Rect2i(int(row.x),int(row.y),int(row.width),int(row.height)),map_context.get("packet",{}),map_context.get("document",{}),map_context.get("palette",[]),map_context.get("hash",""))
