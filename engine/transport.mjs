@@ -20,9 +20,9 @@ const ROLL=2.5,TAKE=3.5
 export const SETTLE=26
 const copter=t=>!!types[t.k].air&&!air.fixed(t.k)&&!!types[t.k].carry
 
-export const slots=k=>WEIGHT[k]||1
+export const slots=k=>WEIGHT[k]||types[k].airmobile||1
 export const capacity=t=>types[t.k]?.carry||0
-export const vehicle=k=>Object.hasOwn(WEIGHT,k)
+export const vehicle=k=>Object.hasOwn(WEIGHT,k)||!!types[k].airmobile
 const size=w=>Math.sqrt(w.land.length)
 const tile=(w,x,y)=>Math.floor(x)+size(w)*Math.floor(y)
 // A soldier can be inside an APC in an airlift in a hangar. Follow
@@ -50,7 +50,7 @@ export function accepts(t,u){
  const d=types[t.k]
  if(!d?.carry||t===u||t.i!==u.i||t.build||t.hp<=0||u.b||u.inside||t.inside)return false
  if(u.k==='worker'&&t.hp<t.max)return false
- if(foot(u))return true
+ if(foot(u)||types[u.k].airmobile&&!d.sea)return true
  return !!d.vehicles&&vehicle(u.k)
 }
 export const fits=(w,t,u)=>accepts(t,u)&&load(w,t)+slots(u.k)<=capacity(t)

@@ -22,7 +22,7 @@ const createGL = require('gl');
 const ROOT = path.resolve(__dirname, '../../..'), KITDIR = path.resolve(__dirname, '..');
 const only = (process.argv.find(a => a.startsWith('only=')) || '').slice(5).split(',').filter(Boolean);
 const nation = (process.argv.find(a => a.startsWith('nation=')) || '').slice(7);
-const PREFIX = { russia: 'ru-', china: 'cn-', france: 'fr-', israel: 'il-', iran: 'ir-' }[nation] || (nation ? nation + '-' : '');
+const PREFIX = { russia: 'ru-', china: 'cn-', france: 'fr-', israel: 'il-', iran: 'ir-', japan: 'jp-', germany: 'de-', uk: 'gb-' }[nation] || (nation ? nation + '-' : '');
 const SHARED = ['field', 'road', 'bridge', 'runway', 'oilfield'];
 const STATES = ['build1', 'build2', 'build3', 'build', 'destroyed1', 'destroyed2'];
 const PX_PER_TILE = 56, MIN_SIDE = 128, MAX_SIDE = 544, SUPER = 2;
@@ -49,7 +49,7 @@ global.registerBuilding = b => {
   for (const g of ['grow1', 'grow2', 'grow3']) if (b[g]) register({ ...Object.fromEntries(Object.entries(b).filter(([k]) => !/^(build\d|destroyed\d|grow\d)$/.test(k))), id: b.id + '--' + g, build: b[g] });
 };
 // The French parts build on the Russian kit's roofs, walls and trim. Same list as `kits` in france/nation.mjs.
-const KITS = { france: ['russia', 'france'], israel: ['russia', 'france', 'israel'], iran: ['russia', 'france', 'israel', 'iran'] }[nation] || (nation ? [nation] : []);
+const KITS = { france: ['russia', 'france'], israel: ['russia', 'france', 'israel'], iran: ['russia', 'france', 'israel', 'iran'], japan: ['china', 'japan'], germany: ['russia', 'france', 'germany'], uk: ['russia', 'france', 'uk'] }[nation] || (nation ? [nation] : []);
 for (const k of KITS) vm.runInThisContext(fs.readFileSync(path.join(KITDIR, k + '-kit.js'), 'utf8'), { filename: k + '-kit.js' });
 for (const f of fs.readdirSync(path.join(KITDIR, nation || 'buildings')).filter(f => f.endsWith('.js')).sort())
   vm.runInThisContext(fs.readFileSync(path.join(KITDIR, nation || 'buildings', f), 'utf8'), { filename: f });
@@ -252,6 +252,9 @@ async function jobs() {
   fs.mkdirSync(outArt, { recursive: true });
   const data = fs.existsSync(dataFile) ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : {};
   for (const job of await jobs()) {
+    // A nation may draw only its finished buildings. The game then shows the shared
+    // construction and ruin pictures (spriteTile in tools/kit.mjs).
+    if (nation && !job.states && !job.variants.some(v => has((v.stages || v.id) + '--build1'))) job.states = ['build'];
     const t0 = Date.now(), states = (job.states || STATES).length;
     // Origin and scale come from the finished building of the first variant.
     const first = make(job.variants[0].id, null, 0), B = bounds(first.root), size = B.getSize(new THREE.Vector3());

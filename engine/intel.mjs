@@ -5,6 +5,7 @@ import {types} from './roster.mjs'
 import {scout} from './recon.mjs'
 import {regions} from './regions.mjs'
 import {detected} from './naval.mjs'
+import {hidden} from './specialties.mjs'
 import {force,merge} from './counters.mjs'
 
 export const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -28,7 +29,7 @@ export function observe(w,p,m){
  m.sighted=[]
  for(const a of w.active){
   if(a.i<0||w.allied(a.i,p.id)||a.plan||a.hp<=0||!lit(a)||types[a.k].transient)continue
-  if(a.depth==='submerged'&&!detected(w,a,p.id))continue
+  if(a.depth==='submerged'&&!detected(w,a,p.id)||hidden(w,a,p.id))continue
   let e=known.get(a.id)
   if(!e)known.set(a.id,e={id:a.id,k:a.k,i:a.i,b:a.b,first:w.tick})
   e.x=a.x;e.y=a.y;e.hp=a.hp;e.t=w.tick;e.lost=false;e.size=a.size

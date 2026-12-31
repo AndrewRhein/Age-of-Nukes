@@ -4,6 +4,7 @@
 // list in roster.mjs can change. A nation without an entry has no bonuses.
 import {nations,types} from './roster.mjs'
 import {civs,rules} from './civs.mjs'
+import {NATIONAL,NAMES} from './national_units.mjs'
 
 // Everything that builds machines. Barracks and headquarters train people.
 export const factories=new Set(['mill','works','garage','airport','heliport','port','shipyard'])
@@ -72,7 +73,17 @@ const DOCTRINES={
   units:['shahed','kamikaze','seaMine'],banned:['sub','missileSub'],
   drain:.8,defiant:true,warhead:{cost:2,time:3},
   change:d=>({cost:drones.has(d.k)?.7:d.k==='silo'?2:1,time:d.k==='silo'?3:1,...d.category==='Vehicles'?{hp:.8,damage:.8}:{}})
+ },
+ 'United Kingdom':{
+  title:'Special forces',
+  text:[],change:()=>({})
  }
+}
+// Every nation's own units (national_units.mjs), named in its list of bonuses.
+for(const [name,list] of Object.entries(NATIONAL)){
+ const d=DOCTRINES[name]
+ d.units=[...d.units||[],...list]
+ d.text.push('Own units: '+list.map(k=>NAMES[k]).join(', '))
 }
 const none={text:[]}
 const builtIn=Object.values(DOCTRINES),custom=new Map(civs.map(c=>[c.name,c]))

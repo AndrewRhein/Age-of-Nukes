@@ -11,6 +11,7 @@ import {expected,foes,armed} from './intel.mjs'
 import {affordable} from './city.mjs'
 import {governmentEraSite} from './government_centers.mjs'
 import {SCHOLAR,scholarCrew,localEconomicProfile} from './economic_personality.mjs'
+import {planned,trainSpecialists} from './national_ai.mjs'
 import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
 const guns=['arty','mlrs','mortar','superArty']
@@ -82,6 +83,7 @@ export function raiseForces(w,p,m,s){
  if(p.era&&n('medic')+types.medic.squad<=Math.min(4,Math.floor(foot/18)))train(academy,'medic')
  if(p.era&&n('recovery')<Math.min(3,Math.floor(armor/10)))train(garage,'recovery')
  if(p.era&&!w.room.peace&&n('lift')<(w.islands?m.keen?4:3:m.style.raids>1.2?2:1)&&s.army.length>24)train(pad,'lift')
+ trainSpecialists(w,p,m,s,ready,train,n)
  if(w.islands){navy(w,p,m,s,ready,train,n,foot)}
 
  // ---- Fighting troops
@@ -96,7 +98,7 @@ export function raiseForces(w,p,m,s){
  const options=new Map()
  for(const a of ready)for(const k of spec(p,a.k).train){
   const d=types[k]
-  if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
+  if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||planned(k)||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
   // Scouts and carriers with a gun are not line units.
   if(d.carry>=8||d.vision>=18&&d.damage<20)continue
   if((k==='bomber'||k==='heavyBomber')&&w.tick<(w.room.conquest?1200:4200))continue

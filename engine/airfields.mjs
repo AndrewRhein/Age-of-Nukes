@@ -12,9 +12,11 @@ const HOLD=18
 export const fixed=k=>types[k]?.air&&types[k].facility==='airport'&&!types[k].oneWay
 // One-way planes (the kamikaze jet and the Shahed) have wings too: they
 // fly forward and turn, and circle when they have nowhere to go.
-export const flies=k=>!!(types[k]?.air&&types[k].oneWay)
+export const flies=k=>!!(types[k]?.air&&(types[k].oneWay||types[k].loiter))
 // Bombing runs in one sortie.
 export const LOAD={bomber:3,heavyBomber:2}
+// Bombing runs or single missiles in one sortie.
+export const charges=k=>LOAD[k]||types[k]?.ammo||0
 export const capacity=k=>({airport:12,carrier:3,runway:1})[k]||0
 // Hangar doors take this many ticks to slide fully open or shut. A plane
 // only rolls out once they are open.
@@ -71,7 +73,7 @@ function arrival(w,b){
 // Fixed wings never stop or pivot. Each type has a sustained turn rate
 // and only throttles back to 72% of cruise in its tightest turn, so a
 // heavy aircraft swings wide and a fighter turns inside it.
-const AGILITY={fighter:.24,jet:.22,cas:.2,bomber:.12,heavyBomber:.13,airlift:.11,awacs:.1}
+const AGILITY={fighter:.24,jet:.22,cas:.2,bomber:.12,heavyBomber:.13,airlift:.11,awacs:.1,growler:.22,etendard:.21,gunship:.13}
 const MIN_THROTTLE=.72
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 // Speed in tiles per tick. Give the owner for that nation's own figure.
@@ -128,6 +130,11 @@ export function fly(w,u,target,straight=false){
 // for another run. Against aircraft they keep pursuing. Bombers line up
 // and release only once the target is just ahead of the nose. Returns
 // whether the weapon may fire this tick.
+// The next point ahead on a circle round the target, left side inward.
+function ring(u,t,r){
+ const a=Math.atan2(u.y-t.y,u.x-t.x)-.7
+ return {x:t.x+Math.cos(a)*r,y:t.y+Math.sin(a)*r}
+}
 export function attackRun(w,u,t,range){
  const dx=t.x-u.x,dy=t.y-u.y,length=Math.hypot(dx,dy)
  const error=wrap(Math.atan2(dy,dx)-u.angle)
@@ -136,8 +143,10 @@ export function attackRun(w,u,t,range){
   if(!u.move)fly(w,u,null,true)
   return false
  }
- if(!u.move)fly(w,u,t)
+ if(!u.move)fly(w,u,types[u.k].orbit?ring(u,t,range*.62):t)
  const air=!!(t.k&&types[t.k].air&&!t.landed)
+ // A gunship banks round its target and fires out of its side.
+ if(types[u.k].orbit)return length<=range+(t.b?(t.span||t.size)/2:0)
  if(LOAD[u.k]){
   const along=dx*Math.cos(u.angle)+dy*Math.sin(u.angle)
   const cross=Math.abs(-dx*Math.sin(u.angle)+dy*Math.cos(u.angle))
@@ -206,7 +215,7 @@ function taxi(w,b,u){
  b.strip=u.id
  u.inside=0;u.landed=true;u.flight='takeoff';u.angle=heading(b).angle
  u.fuel=MAX_FUEL
- if(LOAD[u.k])u.bombs=LOAD[u.k]
+ if(charges(u.k))u.bombs=charges(u.k)
  Object.assign(u,dock(b,false))
 }
 export function commission(w,b,k,readyOnly=false){
@@ -269,7 +278,7 @@ export function service(w,b){
   if(u.wait)continue
   // A field told to stand down parks its serviced planes until the next
   // sortie order.
-  if(b.standing&&!firstLaunch){w.clearRoute(u);w.idle(u);u.flight='ready';u.resumeFlight=null;u.fuel=MAX_FUEL;if(LOAD[u.k])u.bombs=LOAD[u.k];continue}
+  if(b.standing&&!firstLaunch){w.clearRoute(u);w.idle(u);u.flight='ready';u.resumeFlight=null;u.fuel=MAX_FUEL;if(charges(u.k))u.bombs=charges(u.k);continue}
   if(!free(w,b)||arrival(w,b))continue
   if(b.k==='airport'&&b.door<DOOR)continue
   const resume=u.resumeFlight;u.resumeFlight=null
@@ -410,7 +419,7 @@ export function report(w,u){
 // selected, send its own aircraft: those in the hangar take off in turn,
 // those returning to refuel go once serviced, and those in the air turn
 // for the point straight away. Every plane attack-moves.
-const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>!!LOAD[k]||k==='cas'}
+const GROUPS={sortie:()=>true,sortieFighters:k=>k==='fighter'||k==='jet',sortieBombers:k=>!!charges(k)||k==='cas'||k==='gunship'}
 export const sortieMode=mode=>Object.hasOwn(GROUPS,mode)
 function stageDeparture(u,plan){
  u.resumeFlight={...plan}
@@ -456,7 +465,7 @@ export function scramble(w,b,mode,x,y,target){
 // orbiting one field or holding for one runway never stacks up. Values are
 // the radius of each type's space in tiles. An aircraft lined up on final
 // keeps its line and the other one gives way.
-const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,heavyBomber:1.1,kamikaze:.6,shahed:.5,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45}
+const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,heavyBomber:1.1,kamikaze:.6,shahed:.5,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45,growler:.65,etendard:.65,gunship:1.05,seaplane:.95,harrier:.6,harop:.45}
 export const space=k=>SPACE[k]??.6
 const pinned=(w,u)=>u.flight==='approach'&&(!!u.lined||w.ids[u.home]?.final===u.id)
 export function separate(w){

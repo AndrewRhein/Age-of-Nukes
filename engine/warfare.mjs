@@ -6,6 +6,8 @@
 import {types} from './roster.mjs'
 import {idleAssemblyBatch,localIdleAssembly} from './idle_assembly.mjs'
 import {offered} from './doctrine.mjs'
+import {leadSpecialists} from './national_ai.mjs'
+import {indirect} from './ballistics.mjs'
 import {layer,reachable as mineReachable} from './mines.mjs'
 import {objective} from './recon.mjs'
 import {ferry} from './landings.mjs'
@@ -27,7 +29,7 @@ const live=(w,ids)=>ids.map(id=>w.ids[id]).filter(u=>u&&u.hp>0)
 const event=(w,m,type,n,extra)=>{m.events.push([w.tick,type,n,extra]);if(m.events.length>400)m.events.shift()}
 const edge=w=>Math.sqrt(w.land.length)
 const flyer=u=>types[u.k].air
-const strike=['jet','cas','bomber','heavyBomber']
+const strike=['jet','cas','bomber','heavyBomber','growler','gunship'],copters=['apache','harrier']
 
 // ---- Home ------------------------------------------------------------------
 // Open ground on the enemy's side of town where new troops assemble.
@@ -124,7 +126,7 @@ function defend(w,p,m,s,troops){
  // A ground column cannot intercept an airborne raid. Choose defenders
  // with a weapon that can engage at least one of the spotted attackers.
  const pool=troops.filter((u,i)=>{
-  if(u.job!=='idle'&&u.job!=='advance'||helping&&i%2===0||flyer(u)&&u.k!=='apache')return false
+  if(u.job!=='idle'&&u.job!=='advance'||helping&&i%2===0||flyer(u)&&!copters.includes(u.k))return false
   if(!canReply.has(u.k))canReply.set(u.k,targets.some(v=>w.can(u,v)))
   return canReply.get(u.k)
  }).sort((a,b)=>gap(a,heart)-gap(b,heart)||a.id-b.id)
@@ -312,7 +314,7 @@ function campaign(w,p,m,s,troops){
  }
  // Guns pick the strongpoints that are in sight.
  const post=close.filter(e=>e.b).sort((a,b)=>gap(a,at)-gap(b,at))[0]
- if(post)for(const u of army)if(['arty','mlrs','superArty'].includes(u.k)&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
+ if(post)for(const u of army)if(u.k!=='mortar'&&indirect(u.k)&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
  // Feed a fight that is being won with one more body of troops.
  const extra=troops.filter(u=>!flyer(u)&&!u.foe&&u.job==='idle'&&gap(u,m.stage)<34)
  if(chance>.85&&extra.length>=(m.keen?14:16)&&w.tick-(op.fed||op.t)>300){
@@ -324,7 +326,7 @@ function campaign(w,p,m,s,troops){
 }
 
 // ---- Missions --------------------------------------------------------------
-const PRIZE={refinery:9,oil:8,silo:20,power:6,market:5,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4}
+const PRIZE={refinery:9,oil:8,silo:20,power:6,market:5,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4,himars:6,iskander:9,tyulpan:5,carrierKiller:6,swarmTruck:5,krasukha:4,ironBeam:4,commandPost:6}
 // The richest thing the enemy has left badly guarded.
 function softSpot(w,p,m,from,team,far=1){
  let best=null,score=0
@@ -370,6 +372,7 @@ function minefield(w,p,m,s){
  }
 }
 function missions(w,p,m,s,troops){
+ leadSpecialists(w,p,m,s)
  oneWay(w,p,m,s)
  scouts(w,p,m,s)
  airWing(w,p,m,s)
@@ -553,7 +556,7 @@ function airWing(w,p,m,s){
  intercept(w,m,planes)
  if(w.tick<(m.strikeAt||0)||w.tick<m.raidAt-1500&&!m.op)return
  const flight=planes.filter(u=>strike.includes(u.k)&&availablePlane(u))
- const choppers=s.own.filter(u=>u.k==='apache'&&!u.foe&&u.job==='idle')
+ const choppers=s.own.filter(u=>copters.includes(u.k)&&!u.foe&&u.job==='idle')
  const minimum=m.op?.stage==='assault'?2:3
  if(flight.length+choppers.length<minimum)return
  const focus=m.op?.stage==='assault'?m.op.at:null

@@ -6,7 +6,7 @@ import {passing} from '../engine/traffic.mjs'
 import {CHARTER,CHARTER_TIME,sanctuary} from '../engine/invocation.mjs'
 
 const buildings=Object.values(types).filter(d=>d.b)
-const units=Object.values(types).filter(d=>!d.tech&&!d.b)
+const units=Object.values(types).filter(d=>!d.tech&&!d.b&&!d.national)
 // Local-only civilian visual test units: Invoker and Prophet.
 assert.equal(units.length,62)
 assert.equal(units.filter(d=>!['invoker','prophet'].includes(d.k)).length,60)

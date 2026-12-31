@@ -1,7 +1,7 @@
 // What beats what, worked out from the shared stats. Nothing here names a
 // nation: a new civilization or a rebalanced unit needs no change.
 import {types,foot,excludedFlyingPlane} from './roster.mjs'
-import {advantage,indirect,BLAST,SQUAD_BLAST} from './ballistics.mjs'
+import {advantage,versus,indirect,BLAST,SQUAD_BLAST} from './ballistics.mjs'
 import {STICK} from './airfields.mjs'
 
 const table=new Map()
@@ -15,8 +15,10 @@ export function dps(a,b){
  if(can){
   n=d.damage*10/d.delay
   if(a==='operator')n*=.7
+  else if(d.swarm)n*=d.swarm.n*.7
   else if(STICK[a]&&!v.air)n*=STICK[a].share*STICK[a].n*(v.b?1.45:.8)*(a==='jet'?.5:1)
   else if(indirect(a))n*=v.b?a==='arty'?1.45:1:v.category==='Infantry'?1.1:.6
+  if(indirect(a))n*=versus(d,v)
   else n*=advantage(a,b)
   // A blast catches the rest of a crowd. Foot soldiers bunch up the most.
   if(d.splash&&!v.b)n*=1+d.splash*(v.category==='Infantry'?.95:.2)

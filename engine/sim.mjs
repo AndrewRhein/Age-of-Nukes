@@ -36,6 +36,7 @@ import {reserve,connect,repair,refresh,pump,supplyBase} from './oil.mjs'
 import {fitSquad,prepareRanks,marchRank,dressRanks,SPACING as SQUAD_SPACING} from './ranks.mjs'
 import {placeSquad,squadPopulation} from './squad_production.mjs'
 import {selectCommand,queueCohorts,releaseQueued} from './squad_commands.mjs'
+import * as specialties from './specialties.mjs'
 import {passing,STRIDE,exits,crewTraffic,clearStep,indexTraffic,bucketIndex,resetBuckets,steer,sail,carryWay,detour,gateStep,hullRadius,hullLength,reach,face,convoy,pace,makeWay,stalled} from './traffic.mjs'
 import {barrier,buildLine,gateDoor,gateGap,gatePanel,GATE} from './barriers.mjs'
 import {commandBase} from './commander.mjs'
@@ -488,7 +489,7 @@ export class World{
  if(k==='airport')o.angle=(o.turn||0)*Math.PI/2
  if(unfinished)o.plan=true
  if(d.sub)naval.init(o)
- if(air.fixed(k)){o.flight='airborne';o.fuel=air.MAX_FUEL;if(air.LOAD[k])o.bombs=air.LOAD[k]}
+ if(air.fixed(k)){o.flight='airborne';o.fuel=air.MAX_FUEL;if(air.charges(k))o.bombs=air.charges(k)}
  if(p)applyTier(o,p,d)
  this.objs.push(o);if(i>=0)this.owned.push(o);this.ids[o.id]=o;if(k==='field'){
    this.footprint(o,j=>this.fields[j]=o.id);o.r=0;o.stock=Infinity;o.crop=0;initialField(this,o,p,unfinished)
@@ -1069,7 +1070,7 @@ export class World{
    if(k==='dispatch')return air.dispatch(this,a,c.target)
    if(k==='patch')return repair(this,p,units,cell(x,y),c.target,c.queue)
    if(k==='fish'){
-    for(const u of units)if(u.k==='fishing'&&!this.land[cell(u.x,u.y)]){
+    for(const u of units)if((u.k==='fishing'||types[u.k].fishes)&&!this.land[cell(u.x,u.y)]){
      this.clearRoute(u);this.idle(u);u.braced=false;u.job='fish';u.busy=0
     }
    }else if(['aggressive','defensive','stand','passive'].includes(k)){
@@ -1524,6 +1525,7 @@ export class World{
    if(u.k==='president')return u.hp>0&&!u.inside&&heroMeleeTarget(t.k)
    if(v.sub&&t.depth==='submerged'&&!d.sonar)return false
    if(v.buoy)return mines.spotted(u,t)
+   if(v.stealth&&specialties.hidden(this,t,u.i))return false
    if(excludedFlyingPlane(d,v,t.landed))return false
    if(v.air&&t.landed)return !d.only
    if(d.only)return !!v[d.only]
@@ -1639,7 +1641,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
+  const speed=specialties.drag(this,u)*(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
@@ -1693,7 +1695,7 @@ export class World{
  }
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
-   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   let budget=specialties.drag(this,u)*pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
    // A tank or truck turns its hull toward where it is going before it
@@ -1776,7 +1778,7 @@ export class World{
  }
  }
  let dx=target.x-u.x,dy=target.y-u.y,len=Math.hypot(dx,dy);
- let step=Math.min(len,d.speed/T);
+ let step=Math.min(len,d.speed*specialties.drag(this,u)/T);
  if(len>.001){u.x=round(u.x+dx/len*step);u.y=round(u.y+dy/len*step);u.angle=Math.atan2(dy,dx);u.walk+=step;u.move=true}
  return true
  }
@@ -2010,10 +2012,13 @@ export class World{
   if(d.sub&&!naval.engage(u,this))return
  if(attackCooldown(this,u)>0)return;
  if(u.k==='operator')return strategic.deploy(this,u,t)
+ if(d.swarm)return specialties.launchSwarm(this,u,t)
  // Fixed wings fire short bursts on each pass at a ground target.
  startAttackCooldown(this,u,u.blitzUntil>this.tick?Math.ceil(d.delay/1.5):air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay);
+ const tempo=specialties.reload(this,u)
+ if(tempo!==1)u.cd=Math.max(1,Math.round(u.cd*tempo))
  if(d.sub)naval.ping(this,u)
- let dmg=(u.attack??d.damage)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1);
+ let dmg=(u.attack??d.damage)*specialties.power(this,u,t)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(air.LOAD[u.k])return air.drop(this,u,t,dmg)
  // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.
@@ -2292,7 +2297,7 @@ export class World{
    u.cd=d.delay
    air.drop(this,u,target,(u.attack??d.damage)*(p.tech.guns?1.25:1))
   }else this.fire(u,target)
-  if(air.LOAD[u.k]&&u.fired===this.tick){
+  if(air.charges(u.k)&&u.fired===this.tick){
    u.bombs--
    if(u.route.length)this.idle(u)
    if(!u.bombs)air.recall(this,u)
@@ -2437,6 +2442,7 @@ export class World{
  if(civicReview())recruitment.tick(this)
  this.indexTargets()
  statusTick(this)
+ specialties.tick(this)
  resolve(this)
  arrive(this)
  scorpion.warn(this)

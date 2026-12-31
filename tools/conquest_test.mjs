@@ -213,7 +213,7 @@ for(const count of [120,250,500]){
  const small=new Set(['trade','truck','humvee','radar','fishing','drone','strikeDrone','shahed','kamikaze'])
  const vast=new Set(['heavyBomber','superTank','superArty'])
  for(const d of Object.values(types)){
-  if(d.b||d.tech||d.transient)continue
+  if(d.b||d.tech||d.transient||d.national)continue
   // A rifle order is a squad of 15 for 10 population; specialist squads
   // reserve one seat per member. The local-only
   // fictional Invoker takes three seats; the local visual-testing Prophet

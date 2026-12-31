@@ -31,6 +31,7 @@ import {unitAction} from './labor.mjs'
 import {oilRate,capacity,gatheringPace} from './gathering.mjs'
 import {Results,cityBuilding,marketSummary} from './results.mjs'
 import {credit,points,standings as investments} from './investment.mjs'
+import {hidden} from './specialties.mjs'
 import {visiblePatch,idleAssignmentAllowed,fieldOwner} from './economy.mjs'
 import {finances,requirement,nationLimits,unavailable} from './rules.mjs'
 import {report as civicReport} from './initiatives.mjs'
@@ -495,6 +496,7 @@ function snapshot(){
   if(u.plan&&u.i!==seat)continue
   // A mine is only on the map of those who laid it or have a ship close by.
   if(u.k==='seaMine'&&!stress&&!watch&&!p.god&&!seeMine(u))continue
+  if(!stress&&!watch&&!p.god&&w.win===-1&&hidden(w,u,seat))continue
   if(u.i!==seat&&!stress){
    if(!vis[cell(u.x,u.y)])continue
    if(types[u.k].sub)contacts.add(u.id)

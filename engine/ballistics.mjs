@@ -1,6 +1,7 @@
 import {damage} from './dispatch.mjs'
 import {types,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
+import {AIR_DEFENSE,DRONES,struck} from './specialties.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -11,6 +12,12 @@ export const BLAST=.6
 // whole squad where it was when squads stood wider.
 export const SQUAD_BLAST=.75
 export const PLANE_DEFENSE={sam:5,samSite:3.5,aa:3,flak:4}
+// Damage factor of a national unit against a class of target.
+export function versus(d,v){
+ const f=d.versus
+ if(!f)return 1
+ return (v.b?f.b??1:v.sea?f.sea??1:v.air?(DRONES.has(v.k)?f.drone:undefined)??f.air??1:foot(v)?f.foot??1:v.armor?f.armor??1:1)*(AIR_DEFENSE.has(v.k)?f.airDefense??1:1)
+}
 export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
@@ -31,19 +38,19 @@ export function advantage(k,against){
  // Preserve all other target classes and existing game attack mechanics.
  if(v.armor&&d.armoredTargetMultiplier!=null)f*=d.armoredTargetMultiplier
  if(d.flame)f*=v.b?2:v.armor?.4:1
- return f
+ return f*versus(d,v)
 }
 
 // Indirect fire commits to a point. Movement after launch matters and a
 // round already in flight survives the loss of its firing unit.
-export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'
+export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'||!!types[k]?.indirect
 export function launch(w,u,target,power,round=0){
  const rocket=u.k==='mlrs'
  const cross=round===0?0:round===1?-.76:.76
  const angle=u.turret??u.angle
  const x=target.x-Math.sin(angle)*cross,y=target.y+Math.cos(angle)*cross
  const range=Math.hypot(x-u.x,y-u.y)
- const flight=Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
+ const flight=types[u.k].ballistic?Math.min(26,Math.round(10+range*.35)):Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
  const k=u.k
  w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,splash:spec(w.players[u.i],k).splash,due:w.tick+flight})
  w.fx.push({from:u.id,k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle,seat:u.i,flight,round})
@@ -54,15 +61,18 @@ export function launch(w,u,target,power,round=0){
 // Direct fire. Speeds in tiles per second, one per kind of round. The client
 // draws the same rounds (LOOKS in projectiles.gd) and is told the travel time,
 // so the damage lands on the tick the round arrives.
-const SPEED={sabot:42,naval:40,autocannon:38,bullet:34,rpg:15,agm:21,aam:27,sam:20,torpedo:7,flame:8,flame_heavy:9}
+const SPEED={sabot:42,naval:40,autocannon:38,bullet:34,rpg:15,agm:21,aam:27,sam:20,torpedo:7,flame:8,flame_heavy:9,beam:1e4,rail:220}
 const GUNS={flamer:'flame',flameTank:'flame_heavy',sub:'torpedo',rocket:'rpg',strikeDrone:'agm'}
 for(const k of ['tank','lightTank','heavyTank','superTank','destroyer','atGun'])GUNS[k]='sabot'
 for(const k of ['sam','samSite','manpad'])GUNS[k]='sam'
 for(const k of ['bradley','lav','aa','flak','humvee','boat','fort'])GUNS[k]='autocannon'
 const SHIPS=new Set(['ship','frigate','cruiser','battleship','corvette','coastal'])
+for(const [k,r] of Object.entries({fiberMissile:'agm',shoreMissile:'agm',carrierKiller:'sam',etendard:'agm',rpgBike:'rpg',fuelCellSub:'torpedo',skyranger:'autocannon',
+ wiesel:'autocannon',jackal:'autocannon',swarmBoat:'rpg',flyingBoat:'rpg',gunship:'sabot',dragonfire:'beam',ironBeam:'beam',railgunShip:'rail',ekranoplan:'agm',mistral:'autocannon'}))GUNS[k]=r
 export function round(k,air,tick){
  if(SHIPS.has(k))return air?'aam':'naval'
- if(k==='fighter'||k==='jet')return air?'aam':'agm'
+ if(k==='daring')return air?'aam':'naval'
+ if(k==='fighter'||k==='jet'||k==='growler'||k==='harrier')return air?'aam':'agm'
  if(k==='apache')return air?'aam':tick%2===0?'agm':'autocannon'
  if(k==='cas')return tick%3?'autocannon':'agm'
  if(k==='carrier')return air&&tick%2===0?'aam':'autocannon'
@@ -88,8 +98,9 @@ const layer=u=>u.depth==='submerged'?-1:types[u.k].air&&!u.landed?1:0
 export function land(w,h){
  const {u,target:t,power}=h,d=spec(w.players[h.i],h.k)
  const hurt=(v,amount)=>{
-  if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
+  if(w.players[v.i].tech.armorTech&&types[v.k].armor&&!d.pierce)amount*=.8
   damage(w,v,amount,h.i,u.id)
+  if(d.slow)struck(w,v,h.k)
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
   if(v===t||v.hp<=0||Math.hypot(t.x-v.x,t.y-v.y)>=d.splash||!w.can(u,v))continue
@@ -137,6 +148,7 @@ export function resolve(w){
    if((s.k==='arty'||s.k==='superArty'||s.bomb)&&v.b)amount*=1.45
    // Artillery does 20% less to buildings than it did.
    if((s.k==='arty'||s.k==='mlrs'||s.k==='superArty')&&v.b)amount*=.8
+   if(types[s.k].versus)amount*=versus(types[s.k],types[v.k])
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    damage(w,v,amount,s.i,s.from,s.god)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){

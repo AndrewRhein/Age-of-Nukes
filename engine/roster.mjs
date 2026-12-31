@@ -5,6 +5,7 @@ import {configureRoster,epochs,resources} from './rules.mjs'
 import {mounts} from './mounts.mjs'
 import {spec,techPrice} from './doctrine.mjs'
 import {civs} from './civs.mjs'
+import {addNational} from './national_units.mjs'
 // Gameplay IDs are stable. "art" points at a replaceable visual family, never a nation.
 export const nations=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan',...civs.map(c=>c.name)].map(name=>[name,'Standard forces','Shared technology tree','star'])
 // How many of them are built in. Custom civs (engine/civs.mjs) follow.
@@ -220,6 +221,8 @@ for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,
  d.desc='Squad of '+count+'; listed combat statistics are per member. '+d.desc
 }
 for(const k of ['arty','mlrs','superArty'])types[k].range=Math.round(types[k].range*.8*10)/10
+// Final numbers: none of the passes above touch the units of single nations.
+addNational(types)
 addGathering(types)
 addMunicipal(types)
 addFreightResearch(types)
@@ -233,7 +236,8 @@ export const price=(p,k)=>{
  const cost=spec(p,k).cost.slice(),f=p&&types[k].tech?techPrice(p,k):1
  return f===1?cost:cost.map(v=>Math.ceil(v*f))
 }
-export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
+// A jammed radar (engine/specialties.mjs) sees half as far.
+export const sight=(o,p)=>o.build?3:(spec(p,o.k).vision+(p.tech.sensors?2:0))*(o.blind?.5:1)
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 // Fictional roster targeting: a parked plane is a surface target; only
 // dedicated anti-air infantry may target a fixed-wing unit in flight.
@@ -257,6 +261,7 @@ export const queueMembers=q=>q.members??(q.k==='rifle'?members(q.k):1)
 export const queuePopulation=q=>Math.ceil(share(q.k)*queueMembers(q))
 export const queueDuration=(p,q)=>types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleTime:spec(p,q.k).time
 export const queuePrice=(p,q)=>q.paid||(types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
+for(const d of Object.values(types))if(d.mount)mounts[d.k]=d.mount
 export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.

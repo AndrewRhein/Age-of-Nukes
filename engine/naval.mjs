@@ -33,8 +33,8 @@ function surface(u){
 export function tick(u,w){
  if(u.depth==='submerged'){
   // A nuclear boat makes its own air and stays down until it is told to surface.
-  if(w&&trait(w.players[u.i],'nuclear')){
-   if(shallow(w,u))surface(u)
+  if(types[u.k].quiet||w&&trait(w.players[u.i],'nuclear')){
+   if(w&&shallow(w,u))surface(u)
    return
   }
   if(--u.airLeft<=0||(!u.forced&&u.quiet>=30)||w&&shallow(w,u))surface(u)
@@ -58,9 +58,10 @@ export function ping(w,u){
 // contacts. A radar station or mobile radar can report the contact.
 export function detected(w,u,seat){
  if(w.allied(u.i,seat)||u.depth!=='submerged'||w.tick-(u.fired??-Infinity)<REVEAL)return true
+ const quiet=types[u.k].quiet
  for(const p of w.players)if(w.allied(p.id,seat))for(const a of w.detectors[p.id]){
   if(a.hp<=0||a.inside||a.build)continue
-  const range=sight(a,p)
+  const range=quiet?Math.min(quiet,sight(a,p)):sight(a,p)
   if((a.x-u.x)**2+(a.y-u.y)**2<=range*range)return true
  }
  return false
@@ -68,7 +69,7 @@ export function detected(w,u,seat){
 export function report(w,u,seat){
  const own=u.i===seat
  return {submerged:u.depth==='submerged',track:detected(w,u,seat),
-  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick),dive:diveBlock(w,u),nuclear:!!trait(w.players[u.i],'nuclear')}:{})}
+  ...(own?{air:u.airLeft,charge:u.charge,exposed:Math.max(0,(u.fired??-REVEAL)+REVEAL-w.tick),dive:diveBlock(w,u),nuclear:!!types[u.k].quiet||!!trait(w.players[u.i],'nuclear')}:{})}
 }
 export function echoes(w,seat,visible){
  const result=[]

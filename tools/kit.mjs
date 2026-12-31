@@ -1053,10 +1053,18 @@ function pipeline(catalog,encode){
 // with the standard's own WebGL light and committed, because CI has no GPU.
 // One sheet per building or city style in art/buildings/: a row per variant, a
 // column per state. Godot loads "b:<name>" sheets on first use.
-let sprites=JSON.parse(fs.readFileSync('data/building-sprites.json','utf8'))
+const sharedSprites=JSON.parse(fs.readFileSync('data/building-sprites.json','utf8'))
+let sprites=sharedSprites
 const spriteSheets={}
+// A nation that draws only its finished buildings borrows the shared
+// construction sites and ruins, which stand on the same lot and plan.
 function spriteFrame(e,v,state){
- const i=v.frames[state]
+ let i=v.frames[state]
+ if(i===undefined&&sprites!==sharedSprites){
+  const key=e.texture.split('/').pop(),shared=sharedSprites[key]
+  v=shared?.variants[e.variants.indexOf(v)]
+  e=shared;i=v?.frames[state]
+ }
  if(i===undefined)return undefined
  return {texture:'b:'+e.texture,slot:i,cols:e.cols,rows:e.rows,span:v.span,anchor:v.anchor}
 }
@@ -1086,7 +1094,8 @@ function spriteTile(e,row){
  if(v.anim)tile.anim=v.anim
  const work=['build1','build2','build3'].map(st=>spriteFrame(e,v,st))
  if(work.every(Boolean))tile.work=work
- if(v.frames.destroyed1!==undefined)Object.assign(tile,{ruin:spriteFrame(e,v,'destroyed1'),ruin2:spriteFrame(e,v,'destroyed2')})
+ const ruin=spriteFrame(e,v,'destroyed1')
+ if(ruin)Object.assign(tile,{ruin,ruin2:spriteFrame(e,v,'destroyed2')})
  return tile
 }
 // Live-mesh buildings keep their mesh, fire seats and sockets. Their HUD
