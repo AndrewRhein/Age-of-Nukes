@@ -76,6 +76,8 @@ func run():
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1)
  reply_packet=await validate(g,e)
  check(reply_packet.n==448 and c.is_rendered(),"Actual Colossal V6 preview")
+ await button_click(e.tabs[1]);await process_frame;await choose(e.player_panel.human_picker,1);reply_packet=await validate(g,e)
+ var before_host=g.sent.size();e.host_room();e.join_code("TEST");check(e.host_button.disabled and "not enabled" in e.host_button.tooltip_text and g.sent.size()==before_host,"Draft V6 native public host/join unavailable, no packets")
  await button_click(e.tabs[0]);await process_frame
  e.grid_button.button_pressed=false;e.mask_button.button_pressed=false
  c.world_view.scale=1.25;await locate(e,Vector2i(55,55))
@@ -175,13 +177,16 @@ func run():
  check(FileAccess.file_exists(library_path) and FileAccess.get_sha256(library_path)==all_hash,"Actual local Library V6 saved file")
  e.open_library();await process_frame;await process_frame
  check(is_instance_valid(e.library) and e.library.rows.any(func(row):return row.name==library_path.get_file()),"Actual Library lists V6 file")
+ var import_start=g.sent.size()
  if is_instance_valid(e.library):
   var index=e.library.rows.find_custom(func(row):return row.name==library_path.get_file())
   if index>=0:
    e.library.list.select(index);e.library.list.item_selected.emit(index);await process_frame
    check(not e.library.open_button.disabled,"Library actual V6 metadata preflight")
    await button_click(e.library.open_button);await process_frame
- var imported=await packet(g,e.import_pending)
+ var import_id=last_request(g,"scenario_preview",import_start)
+ check(import_id>0,"Actual Library Open emitted validation request")
+ var imported=await packet(g,import_id)
  check(imported.get("ok",false) and e.is_valid() and e.validated.hash==all_hash and e.model.surfaces.size()==484,"Actual V6 Library exact reopen")
  DirAccess.remove_absolute(ProjectSettings.globalize_path(library_path))
  DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
