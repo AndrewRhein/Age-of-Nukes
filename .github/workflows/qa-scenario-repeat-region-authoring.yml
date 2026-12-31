@@ -1,0 +1,85 @@
+name: Scenario repeat region authoring gate
+on:
+  push:
+    branches: ['dot/qa-scenario-repeat-region-authoring-dec31']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 376509fa11bc59d05e926a45a77d4718de72974b
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '376509fa11bc59d05e926a45a77d4718de72974b'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'be02f77dde17d3faf2f1e04a7d3bf5dd60b726d9'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native 448 map repeated region copy and exact undo/redo
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 150s godot --headless --audio-driver Dummy --script tools/scenario_repeat_region_test.gd 2>&1 | head -c 400000 | tee "$RUNNER_TEMP/locate.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/locate.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Message queue out of memory' "$RUNNER_TEMP/locate.log"; then exit 1; fi
+          timeout 180s godot --headless --audio-driver Dummy --script tools/scenario_region_ui_test.gd 2>&1 | tee "$RUNNER_TEMP/scenario_region_ui_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_region_ui_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_region_ui_test.log"; then exit 1; fi
+          timeout 180s godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd 2>&1 | tee "$RUNNER_TEMP/scenario_native_region_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_native_region_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_native_region_tcp_qa.log"; then exit 1; fi
+          timeout 180s godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd 2>&1 | tee "$RUNNER_TEMP/scenario_move_region_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_move_region_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_move_region_native_tcp_qa.log"; then exit 1; fi
+          timeout 180s godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd 2>&1 | tee "$RUNNER_TEMP/scenario_paste_region_native_tcp_qa.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_paste_region_native_tcp_qa.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_paste_region_native_tcp_qa.log"; then exit 1; fi
+          timeout 180s godot --headless --audio-driver Dummy --script tools/scenario_preview_error_status_test.gd 2>&1 | tee "$RUNNER_TEMP/scenario_preview_error_status_test.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/scenario_preview_error_status_test.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/scenario_preview_error_status_test.log"; then exit 1; fi
