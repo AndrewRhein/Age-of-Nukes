@@ -38,7 +38,7 @@ export async function registerV7Cases(h){
    assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,7),scenarioAnnouncement(expected.hash,7)])
    p.relay.advance(r,10)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
-   for(const init of [a,b]){assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.terrain,preview.preview);assert.equal(init.surfaceMask,preview.surfaceMask)}
+   for(const init of [a,b]){assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.terrain,preview.preview);assert.equal(init.surfaceMask,preview.surfaceMask);assert(!Object.hasOwn(init,'scenarioCueResume'))}
    p.relay.advance(r,320);await Promise.all([tickFor(p.host,310),tickFor(p.guest,310)])
    const [x,y]=await waitFor(()=>both(p,100),'actual mid-cooldown paired V7 checkpoint',30000)
    const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
@@ -77,7 +77,7 @@ export async function registerV7Cases(h){
    const expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual V7 multi-seat preview')
    await prepareMatch(p,expected.canonical);const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,195)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
-   for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.surfaceMask,preview.surfaceMask)}
+   for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,7);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.surfaceMask,preview.surfaceMask);assert(!Object.hasOwn(init,'scenarioCueResume'))}
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===180,'host digest'),first(p.guest,v=>v.digest&&v.at===180,'guest digest')]);assert.equal(da.digest,db.digest)
    const [host,guest]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=170&&v.scenarioObjectives,'actual multi-seat flow')))
    assert.deepEqual(host.scenarioObjectives.messages.filter(m=>m.title==='Private pulse').map(m=>m.tick),[5,125])
@@ -108,6 +108,7 @@ export async function registerV7Cases(h){
    no(await p.guest.room('join',{code}),/import|identical/i,'changed cue hash must fail closed');assert.equal(p.relay.count('join'),joins)
    await importFile(p.guest,expected.canonical);await joinFile(p,code);await ready(p);const r=await launchMatch(p);await awaitConfirmations(r)
    p.relay.advance(r,20)
+   const initial=await Promise.all([initFor(p.host),initFor(p.guest)]);for(const init of initial)assert.equal(init.scenarioCueResume,false)
    const [a,b]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives?.cues,'actual V7 cue reports')))
    const publicA=a.scenarioObjectives.cues.find(e=>e.title==='Public tutorial'),publicB=b.scenarioObjectives.cues.find(e=>e.title==='Public tutorial')
    assert(publicA&&publicB);assert.equal(publicA.id,publicB.id);assert.deepEqual(publicA.target,[40.5,40.5]);assert.equal(publicB.target,null)
@@ -118,7 +119,9 @@ export async function registerV7Cases(h){
    p.relay.advance(r,320);await Promise.all([tickFor(p.host,310),tickFor(p.guest,310)])
    const [x,y]=await waitFor(()=>both(p,100),'actual cue checkpoint',30000),left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
    assert(isDeepStrictEqual(left,right));assert(!Object.hasOwn(right.scenarioTriggers,'cues'))
-   const resumed=await restart(p.guest,r.code);assert.equal(resumed.init.from,y.meta.tick);assert.equal(resumed.init.scenarioHash,expected.hash)
+   const resumed=await restart(p.guest,r.code);assert.equal(resumed.init.from,y.meta.tick);assert.equal(resumed.init.scenarioHash,expected.hash);assert.equal(resumed.init.scenarioCueResume,true)
+   const full=await restart(p.guest,r.code,{mutate:c=>{const w=deserialize(Buffer.from(y.bytes));w.scenarioTriggers.flow[0].count=9;writeFileSync(join(c.home,'match.bin'),serialize(w));writeFileSync(join(c.home,'match.json'),JSON.stringify(y.meta))}})
+   assert(!full.init.from);assert.equal(full.init.scenarioCueResume,true);assert.equal(full.init.scenarioHash,expected.hash)
    p.relay.advance(r,670)
    const [h,g]=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=300&&v.scenarioObjectives?.cues,'actual later cue report')))
    assert.equal(h.scenarioObjectives.cues.find(e=>e.title==='Public tutorial').id,publicA.id)

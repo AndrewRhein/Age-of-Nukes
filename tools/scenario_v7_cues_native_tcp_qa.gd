@@ -87,6 +87,7 @@ func lifecycle(g,e,dims):
  var digest=e.validated.hash;var old=e.model.serialized().duplicate(true);var art=g.vis;g.vis=Art.new();var received_start=g.received.size()
  g.scenario_cue_banners=true;g.scenario_cue_links=true;e.playtest(false)
  if not await until(func():return g.page=="game" and g.session.get("scenarioHash","")==digest,"actual V7 tutorial Playtest"):return false
+ check(g.session.get("scenarioCueResume")==false,"Fresh V7 cue local init flag absent")
  var controller=g.desk.scenario_ui.cue_presenter
  if not await until(func():return not controller.active().is_empty(),"actual new tutorial cue on current packet"):return false
  var entry=controller.active()
@@ -131,8 +132,29 @@ func lifecycle(g,e,dims):
  var expected=Vector2(float(entry.target[0]),float(entry.target[1]))+g.watch.offset()
  check(g.focus.distance_to(expected)<.001 and g.zoom==initial_zoom and g.selected==initial_selection and g.sent.size()==sent,"Explicit local camera cue altered zoom/selection or sent command")
  check(g.vis.visibility.get_pixelv(cell).r>=.999,"Cue camera action altered authoritative fog")
+ # Actual Objectives desk navigation, same seat-scoped cue history and local preferences.
+ var ui=g.desk.scenario_ui;g.desk.toggle("scenario_objectives")
+ var key=InputEventKey.new();key.keycode=KEY_4;key.pressed=true;check(g.desk.key(key) and ui.tab==3,"Actual tutorial cue history tab unavailable")
+ ui._layout(Rect2(0,0,minf(884.,dims.x-68.),minf(310.,dims.y-226.)))
+ var history_rows=[]
+ for rows in ui.layout_pages:history_rows.append_array(rows)
+ check(history_rows.size()==2 and history_rows.all(func(row):return not row.cue_id.is_empty()),"Actual cue history omitted authorized rows")
+ if renderer_expected and DisplayServer.get_name()!="headless":
+  var history_painter=func():g.desk.regions.clear();ui.panel()
+  g.hud.draw.connect(history_painter);g.hud.queue_redraw();await process_frame;await RenderingServer.frame_post_draw
+  check(g.desk.regions.any(func(r):return r[1]==["scenario_cue_pref","banners"]) and g.desk.regions.any(func(r):return r[1]==["scenario_cue_pref","links"]),"Actual graphical cue-history preference controls missing")
+  g.hud.draw.disconnect(history_painter)
+ g.desk.toggle("scenario_objectives")
+ check(g.desk.page=="" and g.selected==initial_selection and g.sent.size()==sent,"Cue history navigation sent a field order or changed selection")
  # Actual received opening packets drive an independent presentation clock
  # for expiry, without reviving the dismissed live controller.
+ var early=CuePresentation.new(g);g.session.scenarioCueResume=true
+ for packet in g.received.slice(received_start):
+  if not packet.get("scenarioObjectives",{}).get("cues",[]).is_empty():early.receive(packet,{});break
+ check(early.active_id.is_empty(),"Resume metadata did not suppress first previously-fired cue")
+ early.receive(g.state,{})
+ check(early.active().is_empty(),"Resume metadata resurrected previous cue occurrence")
+ g.session.scenarioCueResume=false
  var expiry=CuePresentation.new(g)
  for packet in g.received.slice(received_start):
   if packet.has("scenarioObjectives"):expiry.receive(packet,{})

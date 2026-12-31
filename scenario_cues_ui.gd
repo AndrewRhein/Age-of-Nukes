@@ -69,7 +69,7 @@ func receive(packet,_previous):
  if first:
   # A fresh opening may arrive in the first few ticks. Resume/replay or
   # late first snapshots never resurrect old timed titles.
-  if int(g.session.get("from",0))>0 or tick>5:baseline=tick
+  if g.session.get("scenarioCueResume",false)==true or int(g.session.get("from",0))>0 or tick>5:baseline=tick
   else:baseline=0
  if tick>seen_tick:
   for e in records:
