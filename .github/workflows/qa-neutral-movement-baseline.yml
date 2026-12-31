@@ -1,0 +1,51 @@
+name: Exact PC237 generic civilian movement baseline
+on:
+  push:
+    branches: ['dot/qa-pc237-neutral-movement-baseline-jan01']
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        count: [500,2000,4000]
+        mode: [idle,move]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_neutral_movement_baseline.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact seeded actual neutral World and separate CPU profile
+        shell: bash
+        working-directory: current
+        env:
+          COUNT: ${{ matrix.count }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1e6015b5bd5d09bba84fcce0f24d1ff9107c5b7c
+          test "$(git rev-parse HEAD^{tree})" = 3a8e92e049aa5ce1ffe52f2fc6b612e8d2e7ffaf
+          test "$(node --version)" = v22.17.0
+          cp ../qa/tools/qa_neutral_movement_baseline.mjs tools/
+          timeout 1600s node --max-old-space-size=4096 tools/qa_neutral_movement_baseline.mjs "$COUNT" "$MODE"
