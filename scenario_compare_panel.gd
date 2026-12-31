@@ -140,7 +140,7 @@ func valid_report(result:Dictionary,before_hash:String,after_hash:String)->bool:
  if not hash_valid(before_hash) or after_hash!=current_hash or not viewer.whole(result.get("version"),1,1) or not result.get("before") is Dictionary or not result.get("after") is Dictionary or not result.get("summary") is Dictionary or not result.get("alignment") is Dictionary or not result.get("actual") is Dictionary or not result.get("fields") is Dictionary or not result.get("sameHash") is bool or not result.get("validation") is Dictionary:return false
  var b=result.before;var a=result.after
  for info in [b,a]:
-  if not viewer.whole(info.get("version"),1,5) or not viewer.whole(info.get("seatCount"),2,12) or not viewer.whole(info.get("humanCount"),1,int(info.seatCount)):return false
+  if not viewer.whole(info.get("version"),1,6) or not viewer.whole(info.get("seatCount"),2,12) or not viewer.whole(info.get("humanCount"),1,int(info.seatCount)):return false
  if b.get("hash")!=before_hash or a.get("hash")!=after_hash or not viewer.whole(b.get("edge"),184,448) or int(b.edge)%8!=0 or not viewer.whole(a.get("edge"),184,448) or int(a.edge)!=current_edge:return false
  if not viewer.whole(result.alignment.get("authoredEdge"),184,448) or int(result.alignment.authoredEdge)!=maxi(int(b.edge),current_edge) or not result.alignment.get("actualComparable") is bool or result.alignment.actualComparable!=(int(b.edge)==current_edge):return false
  if result.sameHash!=(before_hash==after_hash) or not viewer.whole(result.validation.get("worlds"),1 if result.sameHash else 2,1 if result.sameHash else 2):return false
@@ -152,7 +152,9 @@ func valid_report(result:Dictionary,before_hash:String,after_hash:String)->bool:
   if not viewer.whole(result.summary.get(k),0,1000000):return false
  for k in ["actualTerrainTiles","actualNeutralChanges"]:
   if result.alignment.actualComparable and not viewer.whole(result.summary.get(k),0,1000000) or not result.alignment.actualComparable and result.summary.get(k)!=null:return false
- if result.has("surfaces") and (not result.surfaces is Dictionary or not viewer.whole(result.summary.get("authoredSurfaceTiles"),0,1000000)):return false
+ var includes_surface=int(b.version)>=6 or int(a.version)>=6
+ if includes_surface!=result.has("surfaces"):return false
+ if includes_surface and (not result.surfaces is Dictionary or not viewer.whole(result.summary.get("authoredSurfaceTiles"),0,1000000)):return false
  if not result.get("seats") is Array or not result.actual.get("starts") is Array or not result.actual.get("terrain") is Dictionary or not result.actual.get("neutralResources") is Dictionary:return false
  return result.actual.terrain.get("comparable")==result.alignment.actualComparable and result.actual.neutralResources.get("comparable")==result.alignment.actualComparable
 func show_result(local_revision:int,before_hash:String,after_hash:String,result:Dictionary)->bool:
