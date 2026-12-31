@@ -1,0 +1,32 @@
+name: Read-only fictional game archetype budget audit
+on:
+  push:
+    branches: ['dot/qa-game-archetype-budget-20261231']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact unchanged game source ancestry and no product edits
+        run: |
+          test "$(git rev-parse HEAD^)" = 'a51301f2d0d191e8f24a0f05bb9d0b118164f343'
+          test "$(git rev-parse HEAD^^{tree})" = '23800f22b9d769f51e5ec8fe2a6f847bb9305979'
+          test "$(node --version)" = 'v22.17.0'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort | paste -sd, -)" = '.github/workflows/dot-game-archetype-audit.yml,tools/dot_game_role_allocation_audit.mjs'
+      - name: Controlled abstract game roles at equal population and budget
+        run: node tools/dot_game_role_allocation_audit.mjs
