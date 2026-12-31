@@ -294,7 +294,12 @@ try{
  assert.equal(game.era,1)
  assert(game.locks.rifleTier3)
  assert.equal(game.units.filter(u=>!u[2]&&u[1]==='camp').length,2)
- assert(game.units.some(u=>u[1]==='lightTank'&&u[32]===1&&u[33]===38))
+ const openingLightTank=game.units.find(u=>u[2]===0&&u[1]==='lightTank')
+ assert(openingLightTank,'Own opening vehicle must be present in the ordinary bridge unit rows')
+ assert.equal(openingLightTank[32],1)
+ // Era 1 is the base-game tier. Preserve an independent expectation
+ // for the rebalance of the former 38 attack points (+40%, one decimal).
+ assert.equal(openingLightTank[33],Math.round(38*1.4*10)/10)
  // Remove one section in the local Conquest fixture. The repair estimate
  // must recover exactly the interrupted flow and spend nothing on hover.
  const pipe=game.units.find(u=>u[1]==='pipe'&&u[2]===0&&u[34]?.linked)
