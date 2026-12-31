@@ -14,10 +14,9 @@ func reject_current(g,e):
  check(not p.get("ok",false) and not e.is_valid(),"Actual current trigger/placement validation rejects")
  return p
 func shrink(g,e):
- await button_click(e.tabs[2]);e.map_setup_panel.size_picker.select(0);e.map_setup_panel.size_picker.item_selected.emit(0);await reject_current(g,e)
+ await button_click(e.map_button);e.map_setup_panel.size_picker.select(0);e.map_setup_panel.size_picker.item_selected.emit(0);await reject_current(g,e)
 func open_control(g,e,hold=false):
- await button_click(e.tabs[2]);await process_frame
- var button=named(e,"Objectives & triggers…");e.sidebar.ensure_control_visible(button);await process_frame
+ var button=e.trigger_button
  var id=g.scenario_serial+1
  if hold:g.hold_ids[id]=true
  await button_click(button);await process_frame
@@ -90,13 +89,22 @@ func run():
  t.tabs.current_tab=2;t.tabs.tab_changed.emit(2);await process_frame
  var rx=t.region_fields.x;var ry=t.region_fields.y
  check(int(rx.value)==300 and int(ry.value)==300 and not rx.editable and not ry.editable and t.region_picker.edge==184 and t.region_picker.texture!=null,"Invalid original exact coordinates shown without silent clamp; actual map available")
- var old_picker=t.region_picker;t.detail_scroll.ensure_control_visible(old_picker);await process_frame
+ var old_picker=t.region_picker;var inner=t.undo_stack.size()
+ check(not t.area_set.disabled and t.area_go.disabled and not old_picker.pick_enabled,"Invalid old rectangle may explicitly Set Area but cannot Go To")
  await drag(old_picker,Vector2i(12,12),Vector2i(19,19));await process_frame
+ check(t.get_document()==original and t.undo_stack.size()==inner,"Unarmed invalid-region map drag does not modify original")
+ await button_click(t.area_set);await button_click(t.area_cancel)
+ check(t.get_document()==original and t.undo_stack.size()==inner and not old_picker.pick_enabled,"Canceled region repair has no mutation/history")
+ await button_click(t.area_set);await drag(old_picker,Vector2i(12,12),Vector2i(-1,12))
+ check(t.get_document()==original and t.undo_stack.size()==inner and int(t.region_fields.x.value)==300,"Rejected outside repair preserves exact invalid original")
+ await button_click(t.area_set)
+ await drag(old_picker,Vector2i(12,12),Vector2i(19,19));await process_frame
+ check(t.undo_stack.size()==inner+1,"Explicit map repair creates exactly one inner history edit")
  var expected=original.duplicate(true);expected.regions[0].x=12;expected.regions[0].y=12;expected.regions[0].width=8;expected.regions[0].height=8
  print("Actual map drag rect ",str(t.get_document().regions[0]),"; expected ",str(expected.regions[0]))
  check(t.get_document()==expected,"Actual map drag exact coordinates and IDs")
  check(t.is_locally_valid() and t.region_fields.x.editable and t.region_fields.y.editable,"Actual map drag repairs all four fields and unlocks numeric editing")
- t.undo();check(t.get_document()==original and not t.is_locally_valid() and not t.region_fields.x.editable and int(t.region_fields.x.value)==300,"Panel Undo restores exact invalid region and original value")
+ t.undo();check(t.get_document()==original and not t.is_locally_valid() and not t.region_fields.x.editable and int(t.region_fields.x.value)==300 and not t.area_set.disabled and t.area_go.disabled,"Panel Undo restores exact invalid region and original value")
  t.redo();check(t.get_document()==expected and t.is_locally_valid() and t.region_fields.x.editable,"Panel Redo restores exact valid repair")
  t.toggle_json();await process_frame;var json_id=g.scenario_serial+1;await button_click(t.json_send)
  var json_result=await packet(g,json_id)
@@ -145,7 +153,7 @@ func run():
  if not await open_verified(g,e,original,184):await cleanup();quit(1);return
  await close_invalid(e)
  for map_index in [6,7]:
-  await button_click(e.tabs[2]);e.map_setup_panel.map_picker.select(map_index);e.map_setup_panel.map_picker.item_selected.emit(map_index);await reject_current(g,e)
+  await button_click(e.map_button);e.map_setup_panel.map_picker.select(map_index);e.map_setup_panel.map_picker.item_selected.emit(map_index);await reject_current(g,e)
   if not await open_verified(g,e,original,208):await cleanup();quit(1);return
   await close_invalid(e)
  # Other invalid authoring must prevent edge proof without stripping data.

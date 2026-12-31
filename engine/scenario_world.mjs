@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,surfaceBytes,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -12,6 +12,7 @@ import {SQUAD_LEASH} from './sim.mjs'
 import {commission as commissionAircraft,capacity as berthCapacity,fixed as fixedAircraft} from './airfields.mjs'
 import {reserve} from './oil.mjs'
 import {access} from './economy.mjs'
+import {tileFrame} from './barriers.mjs'
 
 const near=(bases,x,y,r)=>bases.some(([a,b])=>(x-a)**2+(y-b)**2<r*r)
 function occupied(w){
@@ -260,11 +261,24 @@ export function applyScenarioWorld(w,s){
   w.scenarioLayout={...assets,fairness:balance}
  }
 }
-export function scenarioPreview(w){
- const n=w.n,units=occupied(w),edit=new Uint8Array(n*n),resources=new Uint8Array(n*n)
+export function scenarioPreview(w,editorVisual=false){
+ const n=w.n,units=occupied(w),edit=new Uint8Array(n*n),resources=new Uint8Array(n*n),apron=new Uint8Array(n*n)
+ // This is a preview-local geometry raster, not cached World state. Bound
+ // each exact opening circle to its interior tile window; keep strict radii.
+ for(const [a,b] of w.bases){
+  const minX=Math.max(1,Math.ceil(a-18)),maxX=Math.min(n-2,Math.floor(a+18))
+  const minY=Math.max(1,Math.ceil(b-18)),maxY=Math.min(n-2,Math.floor(b+18))
+  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+   const distance=(x-a)**2+(y-b)**2
+   if(distance<18*18)apron[x+y*n]|=distance<6*6?3:1
+  }
+ }
+ // Same live tile predicates as terrainSafe/resourceSafe above; the loop
+ // itself guarantees interior bounds and apron holds exact near-base flags.
  for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){
   const j=x+y*n
-  edit[j]=+terrainSafe(w,units,x,y);resources[j]=+resourceSafe(w,units,x,y)
+  edit[j]=+(!units[j]&&!w.block[j]&&!w.fields[j]&&!w.oilLand[j]&&!(apron[j]&1))
+  resources[j]=+(!units[j]&&!(apron[j]&2)&&w.free(x,y))
  }
  const preview=w.islands?islandShore(w.terrain,n):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))
  const result={n,preview:Buffer.from(preview).toString('base64'),editMask:Buffer.from(edit).toString('base64'),resourceMask:Buffer.from(resources).toString('base64'),
@@ -277,7 +291,21 @@ export function scenarioPreview(w){
    const x=Math.floor(pad.x),y=Math.floor(pad.y);oilFields.push([x,y,pad.stock])
    if(removable(x,y)&&!w.players.some(p=>p.pad===pad))removal[x+y*n]=4
   }
-  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version===VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
+  Object.assign(result,{removalMask:Buffer.from(removal).toString('base64'),oilFields,authoredSites:w.scenarioLayout.sites,authoredUnits:w.scenarioLayout.units,...w.room.scenario.version>=VERSION4?{authoredBerths:w.scenarioLayout.berths}:{},fairness:w.scenarioLayout.fairness,...w.room.scenario.version>=VERSION5?{authoredRegions:w.room.scenario.triggers?.regions??[]}:{} })
+ }
+ const surface=surfaceBytes(w.room.scenario,n)
+ if(surface)result.surfaceMask=Buffer.from(surface).toString('base64')
+ // Local editor presentation only, from the actual validated opening.
+ if(editorVisual){
+  const round=v=>Math.round(v*1000)/1000
+  const civil=new Set(['hq',...CIVILIAN_SITES,...CIVILIAN_UNITS])
+  result.editorVisual={
+   players:w.players.map(({civ,color},i)=>({civ,color:Number.isInteger(color)?color:i})),
+   nodes:w.objs.filter(o=>o.i===-1&&o.r!==undefined&&o.hp>0).map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
+   oilFields:[...w.reserves.values()].map(a=>[a.x,a.y]),
+   cliffs:w.cliffs||[],
+   objects:w.owned.filter(o=>civil.has(o.k)&&o.hp>0&&!o.inside).map(o=>[o.id,o.k,o.i,round(o.x),round(o.y),round(o.angle||0),Math.ceil(o.hp),o.max,o.b?tileFrame(w,o,Math.floor(o.x)+Math.floor(o.y)*n,n):0])
+  }
  }
  return result
 }

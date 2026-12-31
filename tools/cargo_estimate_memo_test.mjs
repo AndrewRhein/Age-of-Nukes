@@ -53,6 +53,29 @@ function dispatch(f,key='worker',r=2,exclude=null){
 const target=(f,key='worker')=>id(f,key).target
 function fresh(f){f.w=f.api.clone(f.w)}
 for(const [count,size] of [[2,0],[4,2],[12,5]]){
+ const edges=[arena(baseline,count,size),arena(candidate,count,size)]
+ for(const f of edges){
+  const {w}=f,u=id(f,'worker'),o=id(f,'west'),p=w.players[u.i]
+  for(const [dx,dy,immediate] of [
+   [.8-1e-8,0,true],[.8+1e-8,0,false],[0,.8-1e-8,true],[0,.8+1e-8,false],
+   [.55,.55,true],[.6,.6,false]
+  ]){
+   u.x=o.x+(dx?(o.span||o.size)/2+dx:0)
+   u.y=o.y+(dy?o.size/2+dy:0)
+   const stock=p.stock[2],serial=w.nav?.serial
+   assert(dispatch(f));assert.equal(u.target,o.id)
+   // A route can have zero steps when the current cell center is in
+   // range even though the worker's exact position is outside it.
+   assert.equal(w.nav?.serial===serial,immediate)
+   assert.equal(u.cargo,17.5);assert.equal(p.stock[2],stock)
+   if(immediate){
+    w.work(u)
+    assert.equal(u.cargo,0);assert.equal(p.stock[2],stock+17.5)
+   }
+  }
+ }
+ equal(...edges,count+' seats unload boundary and corner paths')
+
  const a=arena(baseline,count,size),b=arena(candidate,count,size)
  const both=[a,b]
  const tick=a.w.tick

@@ -47,6 +47,12 @@ func option_tooltip(root_node,prefix):
   if found:return found
  return null
 func tile(e,p):await click(e.map_canvas.global_position+e.map_canvas.point_at(p))
+func click_start_placement(e):
+ var node=e.player_panel.place_start
+ e.player_panel.scroll.ensure_control_visible(node);await process_frame
+ e.sidebar.ensure_control_visible(node);await process_frame;await process_frame
+ check(e.player_panel.scroll.get_global_rect().encloses(node.get_global_rect()) and e.sidebar.get_global_rect().encloses(node.get_global_rect()),"Actual Place on map control reachable through both scroll panels")
+ await button_click(node)
 func paint(e,kind,p,stock=1000):
  e.set_brush(kind);e.brush_size=1;e.stock=stock;await drag(e.map_canvas,p,p)
 func expect_invalid(g,e,reason):
@@ -108,7 +114,7 @@ func run():
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
  p=await validate(g,e);check(e.model.v2() and e.model.removals.is_empty(),"New V2 retained old generated removal")
  e.name_box.text="Native V2 civic workshop";e.name_box.text_changed.emit(e.name_box.text)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.map_button);await process_frame
  await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1)
  p=await validate(g,e);check(e.model.config.template.kind=="blank" and e.model.config.template.opening=="minimal" and p.nodes.is_empty(),"Actual blank minimal selection failed")
  var before=p.duplicate(true)
@@ -124,7 +130,7 @@ func run():
  for i in 2:
   await choose(e.player_panel.seat_picker,i)
   await process_frame
-  await button_click(e.player_panel.place_start)
+  await click_start_placement(e)
   check(not e.start_placing.is_empty(),"Place on map did not initiate native click")
   var at=Vector2i(40,40) if i==0 else Vector2i(140,140)
   await tile(e,at);p=await validate(g,e)
@@ -136,7 +142,7 @@ func run():
  for r in resources:
   await paint(e,r[2],Vector2i(r[0],r[1]),r[3]);p=await validate(g,e)
  check(p.oilFields.any(func(o):return int(o[0])==65 and int(o[1])==65 and int(o[2])==2000),"Actual authored oil reserve missing")
- await button_click(named_button(e.sidebar_items,"Civilian assets"));await process_frame
+ await button_click(e.objects_button);await process_frame
  p=await place(e,g,"site","home",0,Vector2i(34,36));p=await place(e,g,"site","farm",0,Vector2i(48,37));p=await place(e,g,"site","road",0,Vector2i(56,56));p=await place(e,g,"site","home",1,Vector2i(134,136))
  p=await place(e,g,"unit","worker",0,Vector2i(42,45));p=await place(e,g,"unit","worker",1,Vector2i(142,145));p=await place(e,g,"unit","fishing",0,Vector2i(75,73))
  check(p.authoredSites.size()==4 and p.authoredUnits.size()==3,"Actual native civilian assets preview missing")
@@ -145,11 +151,7 @@ func run():
  await tile(e,Vector2i(76,74));await expect_invalid(g,e,"cannot occupy");e.undo();p=await validate(g,e)
  # Real trigger JSON validation (strict duplicate handling and confirmed source
  # canonicalization) followed by attachment to the portable scenario document.
- await button_click(e.tabs[2]);await process_frame
- var trigger_btn=named_button(e.sidebar_items,"Objectives & triggers…")
- if not trigger_btn:trigger_btn=named_button(e.sidebar_items,"Objectives and triggers")
- if is_instance_valid(trigger_btn):await button_click(trigger_btn)
- else:e.open_triggers()
+ await button_click(e.trigger_button)
  await process_frame
  var panel=e.trigger_panel
  if not is_instance_valid(panel):check(false,"Trigger editor failed to mount");g.queue_free();quit(1);return

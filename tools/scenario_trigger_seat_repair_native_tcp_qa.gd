@@ -8,8 +8,7 @@ func reject_preview(g,e):
  check(not p.get("ok",false) and not e.is_valid(),"Actual bridge rejects stale references")
  return not p.get("ok",false)
 func open_control(e):
- await button_click(e.tabs[2]);await process_frame
- await button_click(named(e,"Objectives & triggers…"));await process_frame
+ await button_click(e.trigger_button);await process_frame
  return e.trigger_panel
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1280,800)
@@ -27,6 +26,7 @@ func run():
  doc.triggers={"format":"age-of-nukes-scenario-triggers","version":2,"objectives":[{"id":"keep","audience":"all","title":"Keep public","description":"Persist"},{"id":"seat_three","audience":2,"title":"Seat three","description":"Third seat"}],"triggers":[{"id":"keep_trigger","name":"Keep trigger","when":[{"kind":"start"}],"effects":[{"kind":"complete","objective":"keep"}]},{"id":"seat_three_trigger","name":"Third seat trigger","when":[{"kind":"stock","seat":2,"resource":"food","atLeast":100}],"effects":[{"kind":"complete","objective":"seat_three"}]}]}
  if not await import_doc(g,e,doc):await cleanup();quit(1);return
  var original=e.model.config.triggers.duplicate(true);var hash=e.validated.hash
+ var verified=e.batch_preview_snapshot();var verified_geometry={"edge":e.model.n,"raw":verified.raw,"packet":verified.packet,"document":verified.document,"palette":g.db.get("colors",[]),"hash":hash}
  await button_click(e.tabs[1])
  e.player_panel.count_picker.select(0);e.player_panel.count_picker.item_selected.emit(0)
  check(e.model.config.seats.size()==2 and e.model.config.triggers==original,"Actual native reduction leaves original objective IDs and refs")
@@ -38,8 +38,9 @@ func run():
  if not is_instance_valid(t):await cleanup();quit(1);return
  check(t.get_document()==original and not t.is_locally_valid() and "retained" in t.backend_notice,"Exact original rows retained with missing seat diagnostic")
  check(e.save_button.disabled and e.export_button.disabled and e.play_button.disabled and e.host_button.disabled,"Invalid parent cannot save/export/play/host")
- t.tabs.current_tab=1;t.tabs.tab_changed.emit(1)
- await button_click(t.add_button)
+ var tabrect=t.tabs.get_tab_rect(1)
+ await click(t.tabs.global_position+tabrect.get_center());await process_frame;await process_frame
+ await button_click(t.add_button);await process_frame
  check(t.get_document().triggers.size()==3 and not t.is_locally_valid(),"Adding another row does not clear missing seat errors")
  await button_click(t.find_child("CloseEditor",true,false))
  check(e.confirmation.visible and "still have errors" in e.confirmation.dialog_text,"Invalid Close must ask before discarding scratch")
@@ -53,6 +54,7 @@ func run():
  check(t.document.objectives[1].audience==1 and not t.is_locally_valid(),"Repair audience independently; other stale seat still diagnosed")
  t.tabs.current_tab=1;t.tabs.tab_changed.emit(1)
  t.list.select(1);t.list.item_selected.emit(1);await process_frame
+ t.entry_list.select(1);t.entry_list.item_selected.emit(1);await process_frame
  var condition=t.find_child("ConditionSeat",true,false)
  check(condition is OptionButton and "Missing" in condition.get_item_text(condition.selected) and int(condition.get_item_metadata(condition.selected))==2,"Removed condition seat remains explicit Missing option")
  condition.select(1);condition.item_selected.emit(1);await process_frame
@@ -104,10 +106,22 @@ func run():
  # data, block Apply and form changes; no unsupported document is installed.
  var panel=load("res://scenario_triggers_editor.gd").new();root.add_child(panel)
  var malformed={"format":"unsupported","objectives":[{"id":"retained"}]}
- panel.setup(malformed,2);panel.set_validator_available(true)
+ panel.setup(malformed,2,2,verified_geometry);panel.set_validator_available(true)
  check(panel.get_document()==malformed and not panel.is_locally_valid() and panel.json_mode and not panel.json_edit.editable and panel.json_button.disabled and panel.add_button.disabled and panel.json_send.disabled,"Unsafe structure retained in read-only original JSON, never editable empty replacement")
- panel.add_item();panel.toggle_json();panel.undo();panel.redo()
- check(panel.get_document()==malformed and panel.json_mode and panel.request_validation()==0,"Defensive no-op on blocked source")
+ var blocked_rev=panel.revision;var signals=[0,0,0];var exact_json=panel.get_json()
+ panel.changed.connect(func(_data):signals[0]+=1)
+ panel.validate_requested.connect(func(_raw,_seats,_request):signals[1]+=1)
+ panel.close_requested.connect(func():signals[2]+=1)
+ check(not panel.workspace.visible and panel.region_picker.locked and not panel.region_picker.pick_enabled and panel.area_set.disabled and panel.area_go.disabled and panel.area_cancel.disabled and panel.undo_button.disabled and panel.redo_button.disabled,"Blocked exact original cannot expose workspace, map or history actions")
+ panel.add_item();panel.delete_item();panel.move_item(1);panel.edit_item("id","mutated");panel.toggle_json();panel.undo();panel.redo()
+ panel._tab_changed(1);panel._selection_changed(0);panel._entry_selection_changed(0);panel.enable_regions();panel.add_entry("when");panel.remove_entry("when",0);panel.move_entry("effects",0,1);panel.edit_entry("when",0,"kind","timer");panel.duplicate_entry()
+ panel.arm_area();panel.go_to_area();panel._area_selected(Rect2i(2,2,3,3));panel._area_rejected("stale");panel.edit_region_rect(Rect2i(2,2,3,3));panel.edit_region_value("x",4)
+ panel.region_picker.selection_changed.emit(Rect2i(3,3,3,3));panel.add_button.pressed.emit();panel.area_set.pressed.emit();panel.json_send.pressed.emit()
+ check(not panel.apply_validated_document(original,1,hash),"Blocked source rejects stale canonical application")
+ panel.reject_validation(1,"stale");panel._json_changed();await process_frame
+ check(panel.get_document()==malformed and panel.get_json()==exact_json and panel.json_edit.text==exact_json and panel.json_mode and panel.request_validation()==0 and panel.revision==blocked_rev and panel.undo_stack.is_empty() and panel.redo_stack.is_empty() and signals==[0,0,0],"Defensive no-op on blocked source and stale row/map/JSON actions")
+ var escape=InputEventKey.new();escape.keycode=KEY_ESCAPE;escape.pressed=true;root.push_input(escape,true);await process_frame
+ check(signals==[0,0,1] and panel.json_mode and panel.get_document()==malformed,"Escape closes blocked source without enabling forms or mutating")
  panel.queue_free();await process_frame
  if not failures:print("Pass: actual repaired local playtest/return and two independent clients exact file Setup/Join/Ready, actual native 3→2 scenario seat reduction preserves exact original 2 objectives/2 triggers, missing references, invalid discard, independent explicit repairs, inner/outer Undo/Redo, authoritative validation and exact file export; read-only malformed source cannot overwrite.")
  await cleanup();quit(1 if failures else 0)
