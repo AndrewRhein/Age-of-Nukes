@@ -182,12 +182,13 @@ export function compareScenarioRevisions(prepared,left,right){
   resources:rowsDiff(a.resources,b.resources,tileKey,tile0,edge,detailLimit),
   removals:rowsDiff(a.removals??[],b.removals??[],tileKey,tile0,edge,detailLimit),
   sites:rowsDiff((a.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),(b.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),anchorKey,tile2,edge,detailLimit),
-  units:rowsDiff((a.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),(b.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),anchorKey,tile2,edge,detailLimit),
+  units:rowsDiff((a.units??[]).map(r=>[...r.slice(0,4),r[4]??null,...r.length===6?[r[5]]:[]]),(b.units??[]).map(r=>[...r.slice(0,4),r[4]??null,...r.length===6?[r[5]]:[]]),anchorKey,tile2,edge,detailLimit),
   berths:berthDiff(a.berths??[],b.berths??[],edge,detailLimit),
   triggerDocument:{beforeVersion:a.triggers?.version??null,afterVersion:b.triggers?.version??null,changed:(a.triggers?.version??null)!==(b.triggers?.version??null)},
   objectives:keyedDiff(oldObjectives,newObjectives,detailLimit),objectiveOrder:orderDiff(oldObjectives,newObjectives),
   triggers:keyedDiff(oldTriggers,newTriggers,detailLimit),triggerOrder:orderDiff(oldTriggers,newTriggers),
   regions:keyedDiff(a.triggers?.regions??[],b.triggers?.regions??[],detailLimit,edge),
+  ...a.triggers?.counters||b.triggers?.counters?{counters:keyedDiff(a.triggers?.counters??[],b.triggers?.counters??[],detailLimit)}:{},
   actual:{starts:indexedDiff(left.bases,right.bases),terrain:actualTerrain(left,right,detailLimit),neutralResources:actualResources(left,right,detailLimit)}
  }
  report.summary={versionChanged:a.version!==b.version,triggerVersionChanged:report.triggerDocument.changed,
@@ -198,12 +199,13 @@ export function compareScenarioRevisions(prepared,left,right){
   objectiveOrderChanged:report.objectiveOrder.changed,triggerOrderChanged:report.triggerOrder.changed,
   actualStartChanges:report.actual.starts.length,actualTerrainTiles:report.actual.terrain.mask?.changedTiles??null,actualNeutralChanges:report.actual.neutralResources.changeRecords??null}
  if(report.surfaces)report.summary.authoredSurfaceTiles=report.surfaces.mask.changedTiles
+ if(report.counters)report.summary.counterChanges=report.counters.changeRecords
  // Preserve all exact counts and bitsets even on a maximally verbose
  // trigger revision. Samples are optional; deterministically drop them
  // together if the complete report ever crosses its independent bound.
  if(Buffer.byteLength(json(report),'utf8')>MAX_COMPARE_REPORT_BYTES){
   report.detailsTruncatedForBudget=true
-  for(const section of [report.terrain,...report.surfaces?[report.surfaces]:[],report.resources,report.removals,report.sites,report.units,report.berths,report.objectives,report.triggers,report.regions,report.actual.terrain,report.actual.neutralResources])if(section.details){section.details=[];section.omitted=section.changeRecords}
+  for(const section of [report.terrain,...report.surfaces?[report.surfaces]:[],report.resources,report.removals,report.sites,report.units,report.berths,report.objectives,report.triggers,report.regions,...report.counters?[report.counters]:[],report.actual.terrain,report.actual.neutralResources])if(section.details){section.details=[];section.omitted=section.changeRecords}
  }
  if(Buffer.byteLength(json(report),'utf8')>MAX_COMPARE_REPORT_BYTES)throw new ScenarioComparisonError('compare','Comparison report exceeds its fixed byte limit.',before.hash,after.hash)
  return report

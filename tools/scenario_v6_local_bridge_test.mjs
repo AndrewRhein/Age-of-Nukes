@@ -9,7 +9,7 @@ import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 const server=createServer().listen(0,'127.0.0.1');await once(server,'listening')
 // This local-only fixture cannot reach a public relay even after V6 opens.
 const deny="globalThis.fetch=async()=>{throw Error('Remote fetch forbidden by local V6 QA')}"
-const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(deny),'engine/bridge.mjs',String(server.address().port),'v5-region-local'],{stdio:'inherit',env:{...process.env,AON_SCENARIO_V6_QA:'1',AON_SCENARIO_V6_QA_RELAY:'https://example.invalid/'}})
+const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(deny),'engine/bridge.mjs',String(server.address().port),'v5-region-local'],{stdio:'inherit',env:{...process.env,AON_SCENARIO_V6_QA:'1',AON_SCENARIO_V7_QA:'0',AON_SCENARIO_V6_QA_RELAY:'https://example.invalid/'}})
 const timer=setTimeout(()=>child.kill(),60000)
 try{
  const [socket]=await once(server,'connection'),it=createInterface({input:socket})[Symbol.asyncIterator]()
