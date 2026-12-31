@@ -102,11 +102,13 @@ const lengths={
  "jet":[72,76,87,76,72],"bomber":[102,108,111,108,102]}
 
 var editor_only=false
+var surface_edges="smooth"
 var editor_source
 func _init(parent,source=null):
  scene=parent
  if source:
   editor_only=true;editor_source=source
+  surface_edges=Terrain.edge_preference(source.surface_edges)
   db=source.db.duplicate(true);unit_defs=db.types
   textures=source.textures.duplicate();meshes=source.meshes.duplicate()
   nation_art=source.nation_art.duplicate(true)
@@ -680,9 +682,15 @@ func ground_material(height_tex,hill_tex,paint,appearance=PackedByteArray()):
 
 var editor_surface_bytes=PackedByteArray()
 var editor_surface_texture:ImageTexture
+func set_surface_edges(value):
+ surface_edges=Terrain.edge_preference(value)
+ if is_instance_valid(surface) and surface.material_override is ShaderMaterial:
+  var mat=surface.material_override
+  mat.set_shader_parameter("feather_authored_surface",surface_edges=="smooth" and editor_surface_bytes.size()==mapn*mapn)
 func apply_surface_material(mat,appearance):
  var active=appearance.size()==mapn*mapn
  mat.set_shader_parameter("has_authored_surface",active)
+ mat.set_shader_parameter("feather_authored_surface",active and surface_edges=="smooth")
  if active:
   if not editor_only or appearance!=editor_surface_bytes or not editor_surface_texture:
    editor_surface_texture=ImageTexture.create_from_image(Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,appearance))

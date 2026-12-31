@@ -13,6 +13,16 @@ uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
 uniform bool has_authored_surface=false;
+// Local authored-surface display option. One existing soil evaluator.
+uniform bool feather_authored_surface=false;
+vec3 edge_palette(int kind){
+ if(kind==0)return vec3(.43,.49,.22);
+ if(kind==1)return vec3(.65,.53,.30);
+ if(kind==2)return vec3(.79,.64,.44);
+ return vec3(.78,.82,.87);
+}
+vec3 edge_beach(int kind){return kind==3?vec3(.50,.511,.502):vec3(.836,.729,.501);}
+float edge_slope(int kind){return kind==3?.24:kind==2?.39:.47;}
 uniform sampler2D authored_surface:filter_nearest,repeat_disable;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
@@ -99,15 +109,57 @@ void fragment(){
  vec2 relief=texture(hills,UV).rg-.5;
  vec3 sand;
  int local_climate=climate;
+ int adjacent_climate=climate;
+ float edge_mix=0.;
+ bool adjacent_default=false;
  if(has_authored_surface&&height>=.5){
   int authored=int(round(texture(authored_surface,UV).r*255.));
-  if(authored>=1&&authored<=4)local_climate=authored-1;
+  if(authored>=1&&authored<=4){
+   local_climate=authored-1;
+   if(feather_authored_surface){
+    float edge=editor_map_edge>0.?editor_map_edge:map_edge;
+    vec2 cell=floor(p),fraction=fract(p),dist=min(fraction,1.-fraction);
+    float band=clamp(.27+noise*.15,.20,.34);
+    if(min(dist.x,dist.y)<band){
+     bool x_first=dist.x<=dist.y;
+     vec2 step_x=vec2(fraction.x<.5?-1.:1.,0.);
+     vec2 step_y=vec2(0.,fraction.y<.5?-1.:1.);
+     vec2 neighbor=clamp(cell+(x_first?step_x:step_y),vec2(0.),vec2(edge-1.));
+     int other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+     float distance=x_first?dist.x:dist.y;
+     if(other==authored&&max(dist.x,dist.y)<band){
+      neighbor=clamp(cell+(x_first?step_y:step_x),vec2(0.),vec2(edge-1.));
+      other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+      distance=x_first?dist.y:dist.x;
+     }
+     if(other>=0&&other<=4&&other!=authored){
+      adjacent_default=other==0;
+      adjacent_climate=adjacent_default?climate:other-1;
+      if(adjacent_climate!=local_climate)edge_mix=(adjacent_default?1.:.5)*(1.-smoothstep(0.,band,distance));
+     }
+    }
+   }
+  }
  }
- vec3 grass=soil(p,relief,noise,local_climate,sand);
+ // One actual material evaluator, switched to the genuine local default
+ // only on the inner edge nearest unpainted land. Smooth common hues
+ // suppress a hard evaluator-switch line while keeping material texture
+ // everywhere outside the narrow boundary band.
+ int evaluated=(adjacent_default&&edge_mix>.5)?adjacent_climate:local_climate;
+ vec3 grass=soil(p,relief,noise,evaluated,sand);
+ float slope_gain=edge_slope(local_climate);
+ if(edge_mix>0.){
+  float keep=abs(1.-2.*edge_mix);
+  vec3 common=mix(edge_palette(local_climate),edge_palette(adjacent_climate),edge_mix);
+  grass=common+(grass-edge_palette(evaluated))*keep+noise*.07*(1.-keep);
+  vec3 common_beach=mix(edge_beach(local_climate),edge_beach(adjacent_climate),edge_mix);
+  sand=common_beach+(sand-edge_beach(evaluated))*keep+noise*.05*(1.-keep);
+  slope_gain=mix(slope_gain,edge_slope(adjacent_climate),edge_mix);
+ }
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.
- color*=1.+(local_climate==3?.24:local_climate==2?.39:.47)*relief.x;
+ color*=1.+slope_gain*relief.x;
  color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
  color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));

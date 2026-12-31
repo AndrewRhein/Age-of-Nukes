@@ -99,6 +99,9 @@ func load_validated(packet,bytes,surface="auto"):
  sync_camera()
  last_build_usec=Time.get_ticks_usec()-t
  return true
+func set_surface_edges(value):
+ vis.set_surface_edges(value)
+ if valid and active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 func suspend():
  active=false;set_process(false);viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 func set_extent(value):

@@ -127,6 +127,7 @@ var fit_button:Button
 var grid_button:CheckButton
 var mask_button:CheckButton
 var brush_size_picker:OptionButton
+var surface_edge_picker:OptionButton
 var brush_notice=""
 var status_box:Label
 var footer=[]
@@ -431,7 +432,7 @@ func refresh_workspace():
 func clean_sidebar():
  if is_instance_valid(player_panel):player_selected=player_panel.selected_seat
  for child in sidebar_items.get_children():sidebar_items.remove_child(child);child.queue_free()
- player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
+ player_panel=null;compare_open_button=null;play_seat_picker=null;fill_button=null;stock_spin=null;brush_size_picker=null;surface_edge_picker=null;shape_picker=null;shape_hint=null;brush_buttons=[];map_setup_panel=null;asset_count_label=null;region_panel=null;region_pick_mode="";region_candidate={};region_stats_key=[]
  sidebar.show();object_dock.hide();object_inspector.hide()
 func subsection(text):
  var l=make_label(sidebar_items,text,15,GOLD,TITLE);l.custom_minimum_size.y=23;return l
@@ -472,6 +473,8 @@ func build_sidebar():
    if model.v6():
     subsection("Ground appearance (visual only)")
     body("Paint existing grass, dry grass, sand or snow. Water hides painted appearance until land returns. Erase restores the map/local default.")
+    surface_edge_picker=side_choice("Painted edges (local)",SurfaceTerrain.EDGE_NAMES,SurfaceTerrain.EDGE_STYLES,g.terrain_edges,choose_local_surface_edges)
+    surface_edge_picker.tooltip_text="Your rendered V6 surface seams only. Smooth blends narrow edges; Crisp retains exact tile borders. Saved locally, not part of the scenario or other players’ settings."
     for i in range(0,5,2):
      var row=HBoxContainer.new();sidebar_items.add_child(row)
      for j in range(i,mini(i+2,5)):
@@ -1177,6 +1180,15 @@ func change_config(c,_geometry=false):
  if model.config_change(c):
   brush_notice="";schedule_preview();refresh_controls();refresh_v2_panels()
   if is_instance_valid(object_panel):request_catalog();refresh_object_panel()
+func choose_local_surface_edges(value):
+ if not g.set_terrain_edges(value):
+  apply_local_surface_edges(g.terrain_edges)
+  set_notice("Could not save local painted edges. Previous choice kept.",WARN)
+ else:
+  set_notice("Local painted edges: "+g.terrain_edges.capitalize()+". Scenario unchanged.",GOOD)
+func apply_local_surface_edges(value):
+ if is_instance_valid(surface_edge_picker):surface_edge_picker.select(SurfaceTerrain.EDGE_STYLES.find(value))
+ if is_instance_valid(map_canvas) and is_instance_valid(map_canvas.world_view):map_canvas.world_view.set_surface_edges(value)
 func shape_brush():
  if brush in Draft.TERRAIN:return brush
  if model.surface_brush(active_brush()):return active_brush()
