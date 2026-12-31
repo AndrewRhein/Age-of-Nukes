@@ -51,6 +51,40 @@ func lifecycle(source,p):
  view.center_on(Vector2i(56,55))
  await until(func():return view.pending_ids.is_empty(),"reopened visible rigs")
  host.queue_free();await process_frame;await process_frame
+# Actual same warning fixture and native Locate as the registered overhead gate.
+# Restore the previous exact validated document before the existing renderer flow.
+func rendered_locate_case(g,e,original):
+ var selected_id=e.send_packet("scenario_template","qa_template",{"id":"balanced-two-townships"},e.model.revision)
+ var selected=await packet(g,selected_id)
+ if not selected.get("ok",false):check(false,"Actual rendered warning template unavailable");return false
+ var candidate=JSON.parse_string(selected.canonical);candidate.template.fairStarts=false
+ candidate.resources=candidate.resources.filter(func(row):return row[2]!="food" or row[0]!=148)
+ e.request_preview(JSON.stringify(candidate),true)
+ var intro=await packet(g,e.import_pending)
+ if not intro.get("ok",false) or not await until(func():return e.is_valid() and e.validated.hash==intro.hash,"actual rendered warning fixture"):check(false,"Rendered warning fixture unavailable");return false
+ e.map_canvas.center_on_tile(Vector2i(92,92))
+ var frozen=e.model.serialized().duplicate(true);var revision=e.model.revision;var history=e.model.past.duplicate(true);var future=e.model.future.duplicate(true)
+ await button_click(e.tools_button);await process_frame
+ await visible_click(e,named_button(e.sidebar_items,"Playability Check…"))
+ if not is_instance_valid(e.lint_panel):check(false,"Actual rendered Playability modal unavailable");return false
+ if e.lint_request:
+  var result=await packet(g,e.lint_request)
+  check(result.get("ok",false) and result.hash==intro.hash,"Rendered actual lint exact hash")
+ if not await until(func():return is_instance_valid(e.lint_panel) and e.lint_panel.current,"current rendered warning"):check(false,"Rendered actual warning unavailable");return false
+ check(e.lint_report.summary.warning==1 and e.lint_hash==intro.hash and e.map_canvas.is_rendered(),"Actual rendered warning/identity")
+ var focus=named_button(e.lint_panel.body,"Locate")
+ if not is_instance_valid(focus):check(false,"Rendered actual warning Locate unavailable");return false
+ e.lint_panel.scroll.ensure_control_visible(focus);await process_frame
+ var sent=g.sent.size()
+ await button_click(focus);await process_frame
+ check(not is_instance_valid(e.lint_panel) and not e.play_button.disabled and e.map_canvas.is_rendered() and e.map_canvas.tile_at(e.map_canvas.size*.5)==Vector2i(140,140),"Actual rendered Playability Locate centers exact warning tile")
+ check(e.model.serialized()==frozen and e.model.revision==revision and e.model.past==history and e.model.future==future and e.validated.hash==intro.hash and g.sent.size()==sent,"Rendered Locate changed document/history/authority")
+ print("Pass: actual rendered warning Locate centered (140,140), exact canonical/history untouched")
+ e.import_text(original.canonical,original.hash)
+ var restored=await packet(g,e.import_pending)
+ if not restored.get("ok",false) or not await until(func():return e.is_valid() and e.validated.hash==original.hash,"restore initial exact rendered fixture"):check(false,"Initial rendered fixture restore failed");return false
+ e.select_workspace("terrain",false);e.map_canvas.fit();await process_frame
+ return e.map_canvas.is_rendered()
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1920,1080)
  var g=Game.new();root.add_child(g);g.initialize();g.size=Vector2(root.size)
@@ -67,6 +101,7 @@ func run():
  check(c.is_rendered() and is_instance_valid(c.world_view) and c.world_view.viewport.own_world_3d,"Actual default rendered editor not isolated")
  if not c.is_rendered():g.queue_free();quit(1);return
  check(c.world_view.current_hash==p.hash and c.world_view.vis.editor_only and c.world_view.vis.scene!=g.world and c.world_view.vis.fog!=g.vis.fog,"Validated visual renderer leaked live match state")
+ if not await rendered_locate_case(g,e,p):g.queue_free();quit(1);return
  await button_click(e.version_button);e.version_menu.id_pressed.emit(3);await process_frame
  if e.confirmation.visible:e.confirmation.confirmed.emit();e.confirmation.hide()
  await validate(g,e);await button_click(e.map_button);await process_frame

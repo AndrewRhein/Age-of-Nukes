@@ -955,10 +955,12 @@ func focus_playability(seat:int,tile:Vector2i):
  if not is_instance_valid(lint_panel) or lint_revision!=model.revision or not is_valid() or validated.hash!=lint_hash or lint_request or seat<0 or seat>=model.config.seats.size() or tile.x<0 or tile.y<0 or tile.x>=model.n or tile.y>=model.n:return
  close_playability()
  if tab==3:select_tab(2,false)
- map_canvas.zoom=clampf(maxf(map_canvas.zoom,float(model.n)/38.),1.,20.)
- map_canvas.pan=Vector2.ZERO
- map_canvas.pan=map_canvas.size*.5-map_canvas.point_at(tile)
- map_canvas.clamp_pan();map_canvas.queue_redraw()
+ if map_canvas.is_rendered():map_canvas.center_on_tile(tile)
+ else:
+  map_canvas.zoom=clampf(maxf(map_canvas.zoom,float(model.n)/38.),1.,20.)
+  map_canvas.pan=Vector2.ZERO
+  map_canvas.pan=map_canvas.size*.5-map_canvas.point_at(tile)
+  map_canvas.clamp_pan();map_canvas.queue_redraw()
  set_notice("Playability: focused Seat %d at tile (%d, %d). No edits made."%[seat+1,tile.x,tile.y],GOOD)
 # Capture the already validated real canvas raster/markers, not guesses from
 # draft coordinates. This is a private local comparison snapshot only.
