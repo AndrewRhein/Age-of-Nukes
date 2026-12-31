@@ -27,6 +27,8 @@ var map_edge=0
 var map_context={}
 var regional_button:Button
 var region_picker:Control
+var world_mode_button:Button
+var map_scope_guard=Callable()
 var region_fields={}
 # All selection state is editor-only; no row IDs are added to the document.
 var entry_section=""
@@ -239,6 +241,7 @@ func _ensure_ui():
  var map_shell=PanelContainer.new();map_shell.name="TriggerMapShell";map_shell.add_theme_stylebox_override("panel",_style(Color("122731")));map_shell.size_flags_vertical=Control.SIZE_EXPAND_FILL;map_shell.size_flags_stretch_ratio=1.5;workspace.add_child(map_shell)
  var map_box=_v(map_shell,3);var map_head=_h(map_box,4)
  _label(map_head,"MAP PREVIEW",GOLD,13)
+ world_mode_button=_button(map_head,"Overhead",_toggle_world_mode,"TriggerWorldMode",94);world_mode_button.hide()
  _button(map_head,"Fit",func():if is_instance_valid(region_picker):region_picker.fit(),"RegionFit",45)
  area_go=_button(map_head,"Go to area",go_to_area,"RegionFocus",92)
  area_set=_button(map_head,"Set area",arm_area,"SetArea",79)
@@ -247,6 +250,7 @@ func _ensure_ui():
  region_picker=RegionPicker.new();region_picker.name="TriggerAreaMap";map_box.add_child(region_picker)
  region_picker.size_flags_vertical=Control.SIZE_EXPAND_FILL;region_picker.custom_minimum_size=Vector2(200,136);region_picker.set_pick_enabled(false)
  region_picker.selection_changed.connect(_area_selected);region_picker.selection_rejected.connect(_area_rejected)
+ region_picker.scope_guard=map_scope_guard
  var inspector=PanelContainer.new();inspector.name="TriggerInspector";inspector.add_theme_stylebox_override("panel",_style(Color("122731")));inspector.size_flags_vertical=Control.SIZE_EXPAND_FILL;inspector.size_flags_stretch_ratio=1.;workspace.add_child(inspector)
  var inspect_box=_v(inspector,3);_label(inspect_box,"SELECTED PROPERTIES",GOLD,12)
  detail_scroll=ScrollContainer.new();detail_scroll.name="TriggerDetailsScroll";detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_scroll.custom_minimum_size.y=126;inspect_box.add_child(detail_scroll)
@@ -262,6 +266,20 @@ func _ensure_ui():
 
 func _close_workbench():
  _cancel_area();close_requested.emit()
+
+func set_map_scope_guard(guard:Callable):
+ map_scope_guard=guard
+ if is_instance_valid(region_picker):region_picker.scope_guard=guard
+func map_scope_current()->bool:return not map_scope_guard.is_valid() or bool(map_scope_guard.call())
+func refresh_world_mode():
+ if not is_instance_valid(world_mode_button):return
+ world_mode_button.visible=blocked_source.is_empty() and region_picker.has_world() and map_scope_current()
+ world_mode_button.text="Overhead" if region_picker.is_rendered() else "World view"
+ _refresh_map()
+func _toggle_world_mode():
+ _cancel_area()
+ region_picker.set_rendered(not region_picker.is_rendered())
+ refresh_world_mode()
 
 func _setup_map():
  area_arm={};area_notice=""
@@ -279,7 +297,7 @@ func _setup_map():
  region_picker.set_locked(not blocked_source.is_empty())
 
 func _map_ready()->bool:
- return blocked_source.is_empty() and not map_identity.is_empty() and is_instance_valid(region_picker) and region_picker.texture!=null and map_edge>0 and region_picker.edge==map_edge
+ return blocked_source.is_empty() and not map_identity.is_empty() and is_instance_valid(region_picker) and region_picker.validated_ready() and map_edge>0 and region_picker.edge==map_edge and region_picker.source_key==map_identity
 
 func _region_by_id(key:String)->Dictionary:
  if key.is_empty() or not regional():return {}
@@ -305,7 +323,7 @@ func _area_scope()->Array:
 func _refresh_map():
  if not built or not is_instance_valid(region_picker):return
  var key=_focused_region_id();var row=_region_by_id(key);var rect=_region_rect(row)
- if not area_arm.is_empty() and (not blocked_source.is_empty() or area_arm.get("scope")!=_area_scope()):area_arm={}
+ if not area_arm.is_empty() and (not _map_ready() or area_arm.get("scope")!=_area_scope()):area_arm={}
  var other=[]
  if regional():
   for o in document.regions:
@@ -318,7 +336,7 @@ func _refresh_map():
  area_go.disabled=not can_go
  area_cancel.disabled=area_arm.is_empty()
  region_picker.set_pick_enabled(can_draw and not area_arm.is_empty())
- var info="Validated map snapshot · "+map_identity.left(12) if _map_ready() else "No current validated map preview. Validate the scenario first; numeric fields are still available."
+ var info=("Rendered world" if region_picker.is_rendered() else "Precise overhead")+" · Validated "+map_identity.left(12) if _map_ready() else "No current validated map preview. Validate the scenario first; numeric fields are still available."
  if can_draw:info+=" · "+str(row.name)+" ["+key+"] · "+str(rect.position.x)+","+str(rect.position.y)+" · "+str(rect.size.x)+" × "+str(rect.size.y)
  if can_draw and not can_go:info+=" · Original area outside this map; draw a replacement."
  if not area_arm.is_empty():info="DRAW AREA · Drag a rectangle for "+str(row.name)+" · Esc cancels."
