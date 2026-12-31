@@ -70,6 +70,7 @@ var art_cache={}
 var tags={}
 var built={}
 var queued={}
+var worker_queued_by_site={}
 var selected_key=""
 var selected_site=""
 var pinned=false
@@ -533,6 +534,7 @@ func update_navigation():
 func sync_live():
  var prior_built=built
  var prior_queued=queued
+ var prior_worker_queued=worker_queued_by_site
  var prior_tags=tags
  var context=live_context()
  var context_changed=context!=last_live_context
@@ -540,6 +542,7 @@ func sync_live():
  var era=int(host.state.era) if live() else -1
  built={}
  queued={}
+ worker_queued_by_site={}
  tags={}
  if live():
   # This modal needs only completed own facilities and queued studies.
@@ -552,11 +555,12 @@ func sync_live():
    if not built.has(u[1]) or id<int(built[u[1]]):built[u[1]]=id
    for task in u[18]:
     if not queued.has(task[0]) or id<int(queued[task[0]]):queued[task[0]]=id
+    if task[0]=="worker" and (not worker_queued_by_site.has(u[1]) or id<int(worker_queued_by_site[u[1]])):worker_queued_by_site[u[1]]=id
   for k in visible_keys:tags[k]=host.deck.tree_state(k,built,queued)
  if context_changed:
   art_cache.clear()
   refresh_preview()
- if context_changed or prior_tags!=tags or prior_built!=built or prior_queued!=queued:
+ if context_changed or prior_tags!=tags or prior_built!=built or prior_queued!=queued or prior_worker_queued!=worker_queued_by_site:
   for col in groups:col.node.queue_redraw()
   sidebar.queue_redraw()
  if last_live_era!=era or context_changed:strip.queue_redraw()
@@ -836,7 +840,7 @@ func refresh_details():
   if k in ["worker","fighter"] and not built.has(site):
    var alternate=host.deck.tree_producer(k,built)
    if built.has(alternate):site=alternate
-  active_id=queued.get(k,built.get(site,0))
+  active_id=worker_queued_by_site.get(site,built.get(site,0)) if k=="worker" else queued.get(k,built.get(site,0))
   if k=="fighter" and active_id and host.deck.carrier_producer_row(host.units.get(active_id)):site="carrier"
  # Keep the native button focus stable on a paused or unchanged snapshot.
  locate.text="Locate carrier" if site=="carrier" else "Locate building"
