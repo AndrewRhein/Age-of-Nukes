@@ -113,6 +113,7 @@ node tools/building_test.mjs
 node tools/ballistics_test.mjs
 120 node tools/vehicle_squad_balance_test.mjs | ^Pass: | no errors
 180 node tools/vehicle_balance_peer_gate.mjs | ^Pass: | no errors
+180 node tools/formation_envelope_peer_gate.mjs | ^Pass: | no errors
 node tools/airfields_test.mjs
 node tools/carrier_production_test.mjs
 node tools/naval_test.mjs
