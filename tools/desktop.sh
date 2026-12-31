@@ -370,6 +370,7 @@ godot --headless --script tools/fx_test.gd
 60 godot --headless --audio-driver Dummy --script tools/hills_test.gd | ^Pass:
 60 godot --headless --script tools/transport_test.gd
 60 godot --headless --script tools/battlefield_test.gd | no errors
+90 godot --headless --audio-driver Dummy --script tools/submarine_water_presentation_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_rules_native_test.gd | ^Pass: | no errors
