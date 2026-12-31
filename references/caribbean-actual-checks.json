@@ -1,0 +1,704 @@
+{
+  "worlds": [
+    {
+      "seats": 2,
+      "sha256": "b84ff8e23fa999dc6b4b15195e2f392be98179b3fe6dbe6d10367a09fc87f8ba",
+      "canonicalBytes": 124083,
+      "runs": 3586,
+      "resources": 1880,
+      "landHash": "8555ad993bd5d1b35805f3e7047ab0593ddaa4e0a8bb7490452412fff16b1ae6",
+      "loadMs": 96,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 146305,
+      "state": "106badd555bfee68024684557dc7c55b1bbcecc7c48fd20a0a576ad30bdbf52c",
+      "afterEight": "daffaa4585c6c0d56e3447255020373d2c9c1a7a33ce1a9d2fc075c234b6ff45"
+    },
+    {
+      "seats": 4,
+      "sha256": "bcdaee80c91e1bf0c820830037d87e3fbf939f080c27c2f22c174854e225f568",
+      "canonicalBytes": 124288,
+      "runs": 3586,
+      "resources": 1880,
+      "landHash": "8555ad993bd5d1b35805f3e7047ab0593ddaa4e0a8bb7490452412fff16b1ae6",
+      "loadMs": 69,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              5.8,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 146305,
+      "state": "cd2f2efca050228138f7e842a3bfc6bf87b74953ad61283e847255a3ce3e763b",
+      "afterEight": "b767faf1f4b138f0788afdccffe93a6b90154d56742ab067d3a29ec39af93957"
+    },
+    {
+      "seats": 12,
+      "sha256": "af03f4f036cc1efd4feccc17859eaf6373456d148a7cfa16e317463cd83cf9bc",
+      "canonicalBytes": 125078,
+      "runs": 3586,
+      "resources": 1880,
+      "landHash": "8555ad993bd5d1b35805f3e7047ab0593ddaa4e0a8bb7490452412fff16b1ae6",
+      "loadMs": 66,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              5.8,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 4,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              4.5,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 5,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              5.8,
+              3.6,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 6,
+            "stock": [
+              960,
+              2100,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              5.8,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 7,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.1,
+              4.2,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 8,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 9,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 10,
+            "stock": [
+              960,
+              2100,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              4.2,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 11,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              5.8,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 146305,
+      "state": "b9118c6279b5090606fbe63f6b0fc2197e95aaea20e593de270b52553d81963b",
+      "afterEight": "b9a412f1158a5dfc50678a6fd05c3b975d9c7fcd3879a6c39042f3c2f0bf47fa"
+    }
+  ],
+  "expansion": [
+    {
+      "name": "Andros",
+      "tiles": 1029,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        7330,
+        12480,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Grand Bahama",
+      "tiles": 583,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        6700,
+        3580
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Abaco",
+      "tiles": 502,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        2460,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "New Providence",
+      "tiles": 333,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Eleuthera",
+      "tiles": 321,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Cat Island",
+      "tiles": 375,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        2470,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Great Exuma",
+      "tiles": 311,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Long Island",
+      "tiles": 475,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        2520,
+        2100,
+        3670
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Acklins",
+      "tiles": 395,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        5820
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Grand Cayman",
+      "tiles": 469,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        4310,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Key West",
+      "tiles": 323,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Turks and Caicos",
+      "tiles": 380,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Isla de la Juventud",
+      "tiles": 361,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        7250,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    }
+  ]
+}
