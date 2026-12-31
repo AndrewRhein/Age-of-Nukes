@@ -1,0 +1,147 @@
+name: Current V6 legacy room lifecycle and crowd fixture exact QA
+on:
+  push:
+    branches: [dot/qa-jan01-v6-lobby-compiled-art]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [native]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6fd923b0390f71733a3b2093606faf0f7ea46f0b
+          path: current
+          persist-credentials: false
+          fetch-depth: 3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+            /art/*.png.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and only three fixture changes
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '6fd923b0390f71733a3b2093606faf0f7ea46f0b'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'a5d2f43791db8475ed36ec2d41b240a330429ac7'
+          test "$(git -C current rev-parse HEAD^^)" = '13313bd1c884d494c620c9c777128521ecb9b3bf'
+          test "$(git -C current diff --name-only HEAD^^ HEAD | sort)" = "$(printf '%s\n' tools/crowd_slots_test.gd tools/room_header_test.mjs tools/room_test.mjs)"
+          test "$(git -C current diff --name-only HEAD^^ HEAD -- tools/desktop.sh engine crowd.gd)" = ''
+      - name: Install exact Godot 4.8
+        if: matrix.shard != 'node'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import existing art for native fixtures
+        if: matrix.shard != 'node'
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then tail -80 "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc237.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-237-1/Age-of-Nukes-Update.zip'
+          echo '778b89dfe76478cdc4056f20e27ac62a35996f09806acd9b27d72ebea9d632ad  '"$RUNNER_TEMP/pc237.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc237.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           for p in ["data/models.json", "data/atlas.json","data/atlas-china.json","data/atlas-france.json","data/atlas-iran.json","data/atlas-israel.json","data/atlas-japan.json","data/atlas-russia.json"]:
+            assert read(p)==(root/p).read_bytes(),("Published exact catalog differs",p)
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC237 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Run exact registered fixtures with strict runtime errors
+        working-directory: current
+        env:
+          QA_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,re,subprocess,shlex,tempfile,pathlib
+          src=pathlib.Path('tools/desktop.sh').read_text().split("<<'CHECKS'\n",1)[1].split('\nCHECKS',1)[0]
+          lines=[x.strip() for x in src.splitlines() if x.strip() and not x.lstrip().startswith('#')]
+          assert len(lines)==472
+          shard=os.environ['QA_SHARD']
+          suites={
+           'node':{'room_header_test.mjs','room_test.mjs','shared_ready_peer_test.mjs','scenario_v6_surface_test.mjs'},
+           'native':{'lobby_room_test.gd'},
+           'graphics':{'crowd_slots_test.gd'}}
+          selected=[]
+          for line in lines:
+           m=re.search(r'tools/([^ ]+\.(?:mjs|gd))(?=\s|$)',line)
+           if m and m[1] in suites[shard]:selected.append((m[1],line))
+          assert {x[0] for x in selected}==suites[shard],(selected,suites[shard])
+          failed=[]
+          for name,line in selected:
+           head,*markers=line.split(' | ');m=re.fullmatch(r'(?:(\d+) )?(.*)',head);seconds=int(m[1] or 270);args=shlex.split(m[2])
+           if shard=='graphics':
+            args=['xvfb-run','-a','-s','-screen 0 1280x720x24','godot','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','tools/'+name]
+           with tempfile.TemporaryDirectory(prefix='exact-v6-fixture-') as home:
+            env={**os.environ,'XDG_DATA_HOME':home,'XDG_CONFIG_HOME':home,'XDG_CACHE_HOME':home,'AON_QA_NODE':'node'}
+            print('ACTUAL',name,flush=True)
+            try:
+             p=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=seconds*4)
+             output=p.stdout.decode(errors='replace');exitcode=p.returncode
+            except subprocess.TimeoutExpired as exc:
+             output=(exc.stdout or b'').decode(errors='replace');exitcode=124
+            missing=[tag for tag in markers if tag not in ('no errors','real time') and not re.search(tag,output,re.M)]
+            err=bool(re.search(r'^ERROR:|SCRIPT ERROR|Parse Error',output,re.M))
+            print(output[-15000:],flush=True)
+            if exitcode or missing or err:failed.append((name,exitcode,missing,err))
+          print('EXACT REGISTERED',shard,len(selected),'PASSED',len(selected)-len(failed),flush=True)
+          assert not failed,failed
+          PY
