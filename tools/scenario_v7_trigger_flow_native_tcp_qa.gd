@@ -131,6 +131,29 @@ func native_flow_case(g,e,base,dims):
  if failures:return false
  print("Pass: actual V7 typed Workbench activation/repeat, local history/rename/delete, stale canonical reply, exact export/import/compare ",dims," rendered=",renderer_expected," hash ",final.hash)
  return true
+func native_budget_case(g,e,base,dims):
+ root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame;await process_frame
+ var data=flow_fixture(base);data.triggers={"format":FlowForm.FORMAT,"version":4,"regions":[],"objectives":[],"triggers":[]}
+ for i in 9:
+  var effects=[]
+  for j in range(4 if i<8 else 1):effects.append({"kind":"message","audience":"all","title":"Notice","text":"Civilian update"})
+  data.triggers.triggers.append({"id":"row_"+str(i),"name":"Row "+str(i),"initiallyEnabled":true,"maxFires":8 if i<7 else 7 if i==7 else 4,"cooldownTicks":100,"when":[{"kind":"timer","ticks":1}],"effects":effects})
+ var reply=await import_workbench(g,e,data)
+ if not reply.get("ok",false):return false
+ var p=await open_workbench(e);await workbench_tab(p,1)
+ p.list.select(8);p.list.item_selected.emit(8);await process_frame;await properties(p)
+ var field=p.find_child("TriggerMaxFires",true,false);var before=p.get_document();var emitted=g.sent.size()
+ check(p.is_locally_valid() and p._executed_effect_total()==256 and int(field.value)==4,"Actual bounded authoring fixture invalid")
+ p.detail_scroll.ensure_control_visible(field);await process_frame
+ field.value=5;await process_frame;await process_frame
+ field=p.find_child("TriggerMaxFires",true,false)
+ check(p.get_document()==before and p.undo_stack.is_empty() and int(field.value)==4 and g.sent.size()==emitted,"Rejected native bound displayed or authored an uncommitted repeat count")
+ check(p.add_effect_button.disabled and "budget" in p.add_effect_button.tooltip_text,"Actual executed-effect cap did not explain disabled Add effect")
+ p.add_entry("effects");check(p.get_document()==before,"Stale direct Add escaped aggregate cap")
+ await button_click(named_button(p,"Close"));await process_frame
+ check(e.is_valid() and e.validated.hash==reply.hash,"Budget rejection/close changed exact parent")
+ print("Pass: actual V7 aggregate cap restores rejected native field and prevents extra effect ",dims)
+ return true
 func repair_flow(g,e):
  var d=Draft.blank(7);d.template.size="colossal";d.seats[1].bot=false
  d.triggers={"format":FlowForm.FORMAT,"version":4,"regions":[{"id":"far","name":"Far region","x":300,"y":300,"width":8,"height":8}],"objectives":[{"id":"keep","title":"Retained","audience":"all"}],"triggers":[{"id":"keep_trigger","name":"Retained trigger","initiallyEnabled":true,"maxFires":2,"cooldownTicks":100,"when":[{"kind":"civilianRegion","seat":0,"region":"far","unit":"worker","atLeast":1,"holdTicks":2}],"effects":[{"kind":"complete","objective":"keep"}]}]}
@@ -174,6 +197,8 @@ func run():
  if not p.get("ok",false):check(false,"Actual neutral scenario template unavailable");g.queue_free();quit(1);return
  var base=JSON.parse_string(p.canonical)
  for dims in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
+  if not await native_budget_case(g,e,base,dims):check(false,"Actual native aggregate budget case failed")
+  if failures:g.queue_free();await process_frame;quit(1);return
   if not await native_flow_case(g,e,base,dims):check(false,"Native flow case failed "+str(dims))
   if failures:g.queue_free();await process_frame;quit(1);return
  var digest=e.validated.hash;var old=e.model.serialized().duplicate(true)
@@ -185,7 +210,9 @@ func run():
   if int(v.get("tick",0))>=2 and v.get("scenarioObjectives",{}).get("version")==4:report=v;break
  check(not FlowObjectives.read(report,0,2,7).is_empty() and FlowObjectives.read(report,0,2,6).is_empty(),"Actual native V7 report parser/old-version gate")
  check(g.can_return_to_scenario_editor(),"Actual V7 Playtest return unavailable")
- if g.can_return_to_scenario_editor():g.restore_scenario_playtest();await process_frame;await process_frame
+ if g.can_return_to_scenario_editor():
+  var prior=g.sent.size();g.leave();await process_frame;await process_frame
+  check(g.sent.slice(prior).count({"op":"reset"})==1,"Actual Return to editor did not reset backend match")
  check(g.scenario_editor==e and e.validated.hash==digest and e.model.serialized()==old,"Actual V7 Playtest return lost exact flow")
  g.vis=art
  if renderer_expected:

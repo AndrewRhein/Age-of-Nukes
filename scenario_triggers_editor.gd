@@ -516,7 +516,7 @@ func edit_item(field:String,value):
   if field=="maxFires":
    if not (value is int or value is float) or value!=floor(value) or value<1 or value>Form.MAX_FIRES:return
    if value>1 and not _repeat_allowed(row):return
-   if _executed_effect_total()+(int(value)-int(row.maxFires))*row.effects.size()>Form.MAX_EXECUTED_EFFECTS:backend_notice="Potential executed effect limit reached.";_refresh_status();return
+   if _executed_effect_total()+(int(value)-int(row.maxFires))*row.effects.size()>Form.MAX_EXECUTED_EFFECTS:backend_notice="Potential executed effect limit reached.";_refresh_details();_refresh_status();return
   if field=="cooldownTicks" and (not (value is int or value is float) or value!=floor(value) or value<(Form.MIN_COOLDOWN if row.maxFires>1 else 0) or value>(Form.MAX_TICKS if row.maxFires>1 else 0)):return
  if category==1 and flow() and field in ["maxFires","cooldownTicks"] and int(old)==int(value):return
  if typeof(old)==typeof(value) and old==value:return
@@ -742,6 +742,7 @@ func _refresh_buttons():
  var e=_selected_entry();var tr=_trigger()
  add_condition_button.disabled=not _can_add_entry("when");add_effect_button.disabled=not _can_add_entry("effects")
  add_condition_button.tooltip_text="Match starts must stand alone." if not tr.is_empty() and tr.when.any(func(r):return r.kind=="start") else "Add a typed condition."
+ add_effect_button.tooltip_text="Potential executed effect budget is full." if flow() and not tr.is_empty() and _executed_effect_total()+int(tr.maxFires)>Form.MAX_EXECUTED_EFFECTS else "Add a typed effect."
  duplicate_button.disabled=not _can_duplicate_entry();duplicate_button.tooltip_text="Copies only a selected row within current document limits."
  entry_delete_button.disabled=e.is_empty();entry_up_button.disabled=e.is_empty() or entry_index==0;entry_down_button.disabled=e.is_empty() or entry_index>=tr.get(entry_section,[]).size()-1
 
