@@ -12,6 +12,7 @@ var camera:Camera3D
 var vis
 var source
 var raw=PackedByteArray()
+var surface_code=""
 var edge=0
 var focus=Vector2.ZERO
 var scale=1.
@@ -78,14 +79,14 @@ func load_validated(packet,bytes,surface="auto"):
  var rebuild=signature!=next or not is_instance_valid(vis.surface)
  var new_geometry=edge!=n or not valid
  if rebuild:
-  var info={"n":n,"map":packet.get("map",-1),"biome":packet.get("biome",""),"stress":false,"players":data.players,"terrain":Marshalls.raw_to_base64(bytes),"nodes":data.nodes,"oilFields":data.oilFields}
+  var info={"n":n,"map":packet.get("map",-1),"biome":packet.get("biome",""),"stress":false,"players":data.players,"terrain":Marshalls.raw_to_base64(bytes),"nodes":data.nodes,"oilFields":data.oilFields,"surfaceMask":packet.get("surfaceMask","")}
   vis.battlefield(info,surface)
   for ridge in data.cliffs:preload("res://figures.gd").new().ridge(world,ridge)
   drawn.clear();shown.clear();wanted.clear();pending_ids.clear()
   signature=next.duplicate(true)
- elif raw!=bytes:
-  vis.editor_refresh_terrain({"map":packet.get("map",-1),"biome":packet.get("biome","")},bytes,surface)
- raw=bytes
+ elif raw!=bytes or surface_code!=packet.get("surfaceMask",""):
+  vis.editor_refresh_terrain({"map":packet.get("map",-1),"biome":packet.get("biome",""),"surfaceMask":packet.get("surfaceMask","")},bytes,surface)
+ raw=bytes;surface_code=packet.get("surfaceMask","")
  edge=n;current_hash=str(packet.get("hash",""));valid=true
  buckets.clear()
  for rows in [data.nodes,data.objects]:
@@ -98,6 +99,9 @@ func load_validated(packet,bytes,surface="auto"):
  sync_camera()
  last_build_usec=Time.get_ticks_usec()-t
  return true
+func set_surface_edges(value):
+ vis.set_surface_edges(value)
+ if valid and active:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 func suspend():
  active=false;set_process(false);viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 func set_extent(value):

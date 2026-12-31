@@ -159,6 +159,8 @@ node tools/scenario_paste_region_test.mjs
 node tools/scenario_move_region_test.mjs
 node tools/scenario_region_copy_bridge_test.mjs
 node tools/scenario_v5_regions_test.mjs
+node tools/scenario_v6_surface_test.mjs
+node tools/scenario_v6_local_bridge_test.mjs
 node tools/scenario_trigger_reference_edits_test.mjs
 node tools/scenario_append_trigger_rows_test.mjs
 node tools/scenario_v5_local_bridge_test.mjs
@@ -167,6 +169,7 @@ node tools/scenario_template_config_bridge_test.mjs
 node tools/scenario_compare_test.mjs
 node tools/scenario_compare_bridge_test.mjs
 node tools/scenario_v5_peer_gate.mjs | real time
+node tools/scenario_v6_peer_gate.mjs | real time
 node tools/handicaps_test.mjs
 node tools/gather_pace_test.mjs
 node tools/seat_eras_test.mjs
@@ -284,6 +287,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_surface_edges_settings_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
@@ -350,6 +354,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_region_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_region_picker_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v5_trigger_editor_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/scenario_v6_surface_editor_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_playability_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_editor_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_v2_editor_test.gd | ^Pass: | no errors
@@ -376,6 +381,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_compare_map_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_compare_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_v6_compare_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_authoring_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_bulk_resources_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_bulk_civilian_native_tcp_qa.gd | ^Pass: | no errors
@@ -383,6 +389,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_repeat_region_test.gd | ^Pass: | no errors
 480 godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd | ^Pass: | no errors
+480 godot --headless --audio-driver Dummy --script tools/scenario_v6_surface_native_tcp_qa.gd | ^Pass: | no errors
 900 godot --headless --audio-driver Dummy --script tools/scenario_select_move_native_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd | ^Pass: | no errors

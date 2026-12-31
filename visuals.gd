@@ -102,11 +102,13 @@ const lengths={
  "jet":[72,76,87,76,72],"bomber":[102,108,111,108,102]}
 
 var editor_only=false
+var surface_edges="smooth"
 var editor_source
 func _init(parent,source=null):
  scene=parent
  if source:
   editor_only=true;editor_source=source
+  surface_edges=Terrain.edge_preference(source.surface_edges)
   db=source.db.duplicate(true);unit_defs=db.types
   textures=source.textures.duplicate();meshes=source.meshes.duplicate()
   nation_art=source.nation_art.duplicate(true)
@@ -630,8 +632,9 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var paint=Terrain.style(info,local_surface)
+ var appearance=Terrain.surface_mask(info,mapn)
  var mat
- if editor_only:mat=editor_terrain_material(raw,paint)
+ if editor_only:mat=editor_terrain_material(raw,paint,null,appearance)
  else:
   var height=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
   terrain=height
@@ -639,8 +642,8 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   var relief=PackedByteArray()
   var hill_tex=hills(raw,relief)
   hills_usec=Time.get_ticks_usec()-t0
-  mat=ground_material(ImageTexture.create_from_image(height),hill_tex,paint)
-  var mi=Terrain.minimap(raw,mapn,paint,relief)
+  mat=ground_material(ImageTexture.create_from_image(height),hill_tex,paint,appearance)
+  var mi=Terrain.minimap(raw,mapn,paint,relief,appearance)
   Terrain.cliff_marks(mi,info.get("cliffs",[]))
   forest=Forest.new(mi,info.nodes,desert)
   mini=forest.texture
@@ -659,7 +662,7 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
    spot.custom_aabb=AABB(Vector3(-.8,-.2,-.8),Vector3(1.6,1.6,1.6))
 
 # Exactly the same native game material; editor owns its map dimensions.
-func ground_material(height_tex,hill_tex,paint):
+func ground_material(height_tex,hill_tex,paint,appearance=PackedByteArray()):
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://map.gdshader")
  if editor_only:mat.set_shader_parameter("editor_map_edge",float(mapn))
@@ -674,13 +677,33 @@ func ground_material(height_tex,hill_tex,paint):
  mat.set_shader_parameter("land",height_tex)
  mat.set_shader_parameter("visibility_map",fog)
  mat.set_shader_parameter("hills",hill_tex)
+ apply_surface_material(mat,appearance)
  return mat
+
+var editor_surface_bytes=PackedByteArray()
+var editor_surface_texture:ImageTexture
+func set_surface_edges(value):
+ surface_edges=Terrain.edge_preference(value)
+ if is_instance_valid(surface) and surface.material_override is ShaderMaterial:
+  var mat=surface.material_override
+  mat.set_shader_parameter("feather_authored_surface",surface_edges=="smooth" and editor_surface_bytes.size()==mapn*mapn)
+func apply_surface_material(mat,appearance):
+ var active=appearance.size()==mapn*mapn
+ mat.set_shader_parameter("has_authored_surface",active)
+ mat.set_shader_parameter("feather_authored_surface",active and surface_edges=="smooth")
+ if active:
+  if not editor_only or appearance!=editor_surface_bytes or not editor_surface_texture:
+   editor_surface_texture=ImageTexture.create_from_image(Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,appearance))
+   editor_surface_bytes=appearance.duplicate()
+  mat.set_shader_parameter("authored_surface",editor_surface_texture)
+ else:
+  editor_surface_bytes.clear();editor_surface_texture=null
 
 # Bounded exact accepted terrain cache; no relighting while painting.
 var editor_terrain_cache={}
 var editor_terrain_order=[]
 var editor_terrain_rebuilds=0
-func editor_terrain_material(raw,paint,existing=null):
+func editor_terrain_material(raw,paint,existing=null,appearance=PackedByteArray()):
  var sha=HashingContext.new();sha.start(HashingContext.HASH_SHA256);sha.update(raw)
  var key=str(mapn)+":"+str(paint[0])+":"+sha.finish().hex_encode()
  var entry=editor_terrain_cache.get(key)
@@ -698,11 +721,12 @@ func editor_terrain_material(raw,paint,existing=null):
   existing.set_shader_parameter("climate",paint[0])
   existing.set_shader_parameter("land",entry.land)
   existing.set_shader_parameter("hills",entry.hills)
+  apply_surface_material(existing,appearance)
   return existing
- return ground_material(entry.land,entry.hills,paint)
+ return ground_material(entry.land,entry.hills,paint,appearance)
 func editor_refresh_terrain(info,raw,local_surface):
  if not editor_only or not is_instance_valid(surface) or raw.size()!=mapn*mapn:return false
- editor_terrain_material(raw,Terrain.style(info,local_surface),surface.material_override)
+ editor_terrain_material(raw,Terrain.style(info,local_surface),surface.material_override,Terrain.surface_mask(info,mapn))
  return true
 
 # Rolling ground for the shader to shade: gentle hills and hollows, the same
