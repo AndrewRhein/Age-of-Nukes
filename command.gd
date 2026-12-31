@@ -491,6 +491,24 @@ func name_for(k,civ=-1):
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
+# Manual locate-idle intentionally includes a stopped worker holding cargo.
+# Explicit Assign Idle has its own stricter no-cargo/task/route eligibility.
+static func locator_idle(u)->bool:
+ return u is Array and u.size()>=32 and u[7]>0 and u[1]=="worker" and u[15]=="idle" and not u[31] and not u[30]
+
+# Field supplies have their own Workforce/Needs warning, not a route.
+static func locator_stalled(u)->bool:
+ return u is Array and u.size()>=32 and u[7]>0 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"))
+
+# Re-read the actual current rows at action time. The rendered deck cache
+# can be a packet behind while Main coalesces summary rebuilds.
+func live_worker_locators(k)->Array:
+ var subset=g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
+ var result=[]
+ for u in subset if subset!=null else g.units.values():
+  if (locator_idle(u) if k=="idle" else locator_stalled(u)) and g.own(u):result.append(u)
+ return result
+
 func update_data(owned_rows=null):
  # Unit markers can change on every snapshot. Resource geometry is
  # invalidated by the actual source changes, not a worker-only update.
@@ -519,10 +537,10 @@ func update_data(owned_rows=null):
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
   if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
-  if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
+  if locator_stalled(u):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
-   if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
+   if locator_idle(u):idle.append(u)
    var r=crew_resource(u)
    if r>=0:
     if u[15]=="blocked":held[r].append(u)
@@ -2922,7 +2940,7 @@ func activate(k,batch,bulk=false):
   "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
-   var matches=idle if k=="idle" else stalled
+   var matches=live_worker_locators(k)
    if not matches:
     flash("No idle workers" if k=="idle" else "No blocked routes")
     return
@@ -2932,10 +2950,10 @@ func activate(k,batch,bulk=false):
     g.refresh()
     return
    if k=="idle":
-    last_idle=choose_next(idle,last_idle)
+    last_idle=choose_next(matches,last_idle)
     focus_id(last_idle)
    else:
-    last_stalled=choose_next(stalled,last_stalled)
+    last_stalled=choose_next(matches,last_stalled)
     focus_id(last_stalled)
   "production":locate_production("waiting" if batch else "active")
   "homebase":g.headquarters()

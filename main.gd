@@ -764,6 +764,13 @@ func receive(p):
   refresh()
   lap("  panel")
 
+# A locate shortcut may run before the coalesced panel rebuild. Reuse a
+# valid ordered owned-row index, otherwise let the explicit click scan
+# the authoritative current visible rows; no extra per-frame scan.
+func locator_owned_rows():
+ if units.size()<HudOwnedRows.MIN_VISIBLE:return null
+ return hud_owned_index.rows(units,session.get("seat"))
+
 # A coalesced panel rebuild invalidates its unit marker cache after a packet
 # may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():
