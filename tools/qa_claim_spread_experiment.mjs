@@ -35,7 +35,7 @@ function fixture(e,workers,districts){
   const x=20+(j%10)*40,y=20+Math.floor(j/10)*40,owner=j%4
   const a=w.node(x,y,1),b=w.node(x-5,y,1),c=w.node(x+5,y,1),d=w.node(x,y+5,1)
   const crew=[]
-  for(let n=0;n<workers/districts;n++){const u=w.add(owner,'worker',x-1.5+(n%5)*.6,y-2+Math.floor(n/5)*.6);w.order(u,a.x,a.y,a);assert(e.E.access(w,u,b)&&e.E.access(w,u,c)&&e.E.access(w,u,d));crew.push(u)}
+  for(let n=0;n<workers/districts;n++){const u=w.add(owner,'worker',x-1.2+(n%5)*.6,y-4.8+Math.floor(n/5)*.25);w.order(u,a.x,a.y,a);assert(e.E.access(w,u,b)&&e.E.access(w,u,c)&&e.E.access(w,u,d),'reachable staging district '+j+' worker '+n+' pos '+u.x+','+u.y);crew.push(u)}
   a.stock=0;groups.push({a,crew})
  }
  w.recount();return {w,groups}

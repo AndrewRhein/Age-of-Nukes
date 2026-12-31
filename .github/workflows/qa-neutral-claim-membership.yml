@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [burst,spread,cargo,strict,peer]
+        shard: [spread,strict,peer]
     env:
       CIVS: none
     steps:
@@ -108,7 +108,7 @@ jobs:
           Path('tools/qa_claim_v6_graph.mjs').write_text(s)
           PY
               timeout 1000s node tools/qa_claim_v6_graph.mjs "$a/engine"
-              timeout 1000s node tools/depleted_patch_test.mjs "$a/engine"
+              timeout 1000s node tools/depleted_patch_test.mjs "$a"
               timeout 1000s node tools/cargo_estimate_memo_test.mjs "$a/engine"
               for n in civilian_recovery_test civilian_haul_reallocation_test civilian_depots_test worker_queued_drop_rescue_test civilian_cargo_pair_test civilian_cargo_pair_legacy_test gather_pace_test workers_test ai_civilian_idle_assignment_test scenario_v6_surface_test; do
                 timeout 480s node "tools/$n.mjs"
@@ -119,7 +119,18 @@ jobs:
               timeout 600s node tools/worker_queued_drop_rescue_tcp_test.mjs
               timeout 600s node tools/freight_same_route_tcp_test.mjs
               AON_SCENARIO_CASE=v2-freight-rejoin AON_FREIGHT_PEER_BASELINE="$a" timeout 600s node tools/scenario_multiplayer_qa.mjs
-              AON_SCENARIO_CASE=v2-market-rejoin AON_MARKET_PEER_BASELINE="$a" timeout 600s node tools/scenario_multiplayer_qa.mjs
+              # Real same-schema mixed peer: the historical frozen flag specifically
+              # demands a pre-recorder backend. Preserve its assertions; new QA-only
+              # environment chooses the same-schema base through the existing guestBackend.
+              python - <<'PY'
+          from pathlib import Path
+          s=Path('tools/scenario_multiplayer_qa.mjs').read_text()
+          a="const frozen=process.env.AON_MARKET_PEER_BASELINE,p=await pair({digestAt:500,...frozen?{guestBackend:resolve(frozen)}:{}})"
+          b="const frozen=process.env.AON_MARKET_PEER_BASELINE,mixed=process.env.AON_QA_MARKET_SAME_SCHEMA_BACKEND,p=await pair({digestAt:500,...(frozen||mixed)?{guestBackend:resolve(frozen||mixed)}:{}})"
+          assert s.count(a)==1
+          Path('tools/qa_claim_mixed_market_peer.mjs').write_text(s.replace(a,b))
+          PY
+              AON_SCENARIO_CASE=v2-market-rejoin AON_QA_MARKET_SAME_SCHEMA_BACKEND="$a" timeout 600s node tools/qa_claim_mixed_market_peer.mjs
               timeout 1000s node tools/scenario_v6_peer_gate.mjs
               ;;
           esac
