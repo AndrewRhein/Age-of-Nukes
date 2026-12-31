@@ -1,0 +1,438 @@
+name: Exact isolated cross-chat fog and civilian QA
+on:
+  push:
+    branches: ['dot/qa-dec31-cross-chat-fog-civilian-stage']
+permissions:
+  contents: read
+jobs:
+  paired_civilian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only five reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Exact frozen comparison engine
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          mkdir -p /tmp/frozen-baseline
+          git archive HEAD^ engine | tar -x -C /tmp/frozen-baseline
+          test "$(git hash-object /tmp/frozen-baseline/engine/economy.mjs)" = '9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+      - name: Actual paired depletion, cargo, claim indexing, haul and save graphs
+        run: |
+          set -euo pipefail
+          run(){ echo "START $*"; timeout 360s node "$@" 2>&1 | tee -a /tmp/world.log; echo "DONE $*"; }
+          run tools/depleted_patch_test.mjs /tmp/frozen-baseline
+          run tools/civilian_claim_buckets_test.mjs /tmp/frozen-baseline/engine
+          run tools/cargo_estimate_memo_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_field_haul_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_haul_reallocation_legacy_test.mjs /tmp/frozen-baseline/engine
+          run tools/civilian_haul_reallocation_test.mjs
+          run tools/worker_queued_drop_rescue_test.mjs
+          run tools/worker_queued_drop_rescue_tcp_test.mjs
+          run tools/civilians_test.mjs
+          run tools/idle_assignment_test.mjs
+          run tools/gather_pace_test.mjs
+          run tools/save_test.mjs
+          run tools/clone_test.mjs
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/world.log
+  authored_and_ordinary_peers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only five reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Actual neutral ordinary and authored scenario model and loopback peer checks
+        run: |
+          set -euo pipefail
+          run(){ echo "START $*"; timeout 360s node "$@" 2>&1 | tee -a /tmp/peers.log; echo "DONE $*"; }
+          run tools/match_options_test.mjs
+          run tools/match_options_bridge_test.mjs
+          run tools/match_options_peer_test.mjs
+          run tools/shared_rules_peer_test.mjs
+          run tools/scenario_data_test.mjs
+          run tools/scenario_local_bridge_test.mjs
+          AON_SCENARIO_CASE=match-save-rejoin run tools/scenario_multiplayer_qa.mjs
+          run tools/scenario_v2_test.mjs
+          run tools/scenario_v2_local_bridge_test.mjs
+          run tools/scenario_v2_peer_gate.mjs
+          run tools/scenario_v3_test.mjs
+          run tools/scenario_v3_local_bridge_test.mjs
+          run tools/scenario_v3_peer_gate.mjs
+          run tools/scenario_v4_test.mjs
+          run tools/scenario_v4_local_bridge_test.mjs
+          run tools/scenario_v4_peer_gate.mjs
+          run tools/scenario_v5_regions_test.mjs
+          run tools/scenario_v5_local_bridge_test.mjs
+          run tools/scenario_v5_peer_gate.mjs
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/peers.log
+  paired_timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only five reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Exact frozen comparison engine
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          mkdir -p /tmp/frozen-baseline
+          git archive HEAD^ engine | tar -x -C /tmp/frozen-baseline
+          test "$(git hash-object /tmp/frozen-baseline/engine/economy.mjs)" = '9f119d1c4ef04ac114ed08fa2e173fb50da302e4'
+      - name: Actual alternating staged civilian reassignment against exact frozen baseline
+        run: |
+          set -euo pipefail
+          timeout 900s node tools/civilian_burst_benchmark.mjs --only=reassign --baseline-engine=/tmp/frozen-baseline/engine --warmup=6 --samples=20 2>&1 | tee /tmp/timing.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing.log
+          timeout 900s node tools/civilian_burst_benchmark.mjs --only=reassign --baseline-engine=/tmp/frozen-baseline/engine --warmup=6 --samples=12 2>&1 | tee /tmp/timing-replicate.log
+          ! grep -Eq '(^ERROR:|AssertionError|ERR_ASSERTION|SKIP:)' /tmp/timing-replicate.log
+  registered_native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact candidate tree and only five reviewed source changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Pinned native Godot 4.8
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Restore existing finished renderer test material without baking or changing product
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-none
+          restore-keys: art-
+      - name: Verify and recover only existing stress geometry test files
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const d='.bake/stress-geometry',m=JSON.parse(fs.readFileSync(d+'/kept.json'))
+          assert.equal(m.unit,'stress-geometry')
+          const allowed=new Set(['data/meshes-stress.bin','data/stress-geometry.json'])
+          for(const [i,[p,h]] of m.outputs.entries()){
+           if(!allowed.delete(p))continue
+           const b=fs.readFileSync(d+'/files/'+i)
+           assert.equal(createHash('sha256').update(b).digest('hex'),h)
+           fs.writeFileSync(p,b)
+           console.log('Existing exact cached renderer asset',p,h,b.length)
+          }
+          assert.equal(allowed.size,0)
+          JS
+          test -s art/nature.png
+      - name: Import actual tracked and existing test material
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR' /tmp/import.log; then cat /tmp/import.log; exit 1; fi
+      - name: Actual registered native nature, atmosphere and render benchmark
+        run: |
+          set -euo pipefail
+          for f in nature_test atmosphere_test render_benchmark_test; do
+            timeout 150s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "/tmp/$f.log"
+            grep -q '^Pass:' "/tmp/$f.log"
+            ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error|SKIP:)' "/tmp/$f.log"
+          done
+  actual_graphical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 67eed638f48175f6075d6fb14c6944963b8e69d4
+          path: current
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5b37fba0d64cc76ea1ae225469ee9b853215b46d
+          path: baseline
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.gd
+            /*.gdshader
+            /*.gdshaderinc
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.md
+            /docs/
+            /ui/
+            /engine/
+            /tools/
+            /data/
+            /art/*.png
+            /art/*.png.import
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_crosschat_nature_shadow_pixels.gd
+      - name: Verify exact candidate tree and only five reviewed source changes
+        working-directory: current
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '67eed638f48175f6075d6fb14c6944963b8e69d4'
+          test "$(git rev-parse HEAD^{tree})" = '26be95b23c0182ca272678a1a8e17bac6c43f514'
+          test "$(git rev-parse HEAD^)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          test "$(git rev-parse HEAD:crowd.gd)" = 'f15a9146d8047ba0f0b134f27ee1beaa629866cc'
+          test "$(git rev-parse HEAD:crowd_shadow.gdshader)" = '8693fb9518e9e6036db336c57388974d5231e1ca'
+          test "$(git rev-parse HEAD:tools/nature_test.gd)" = '8872beb5919555422453fcb1cac9e3ad0b1a1c7e'
+          test "$(git rev-parse HEAD:tools/depleted_patch_test.mjs)" = '328a4f874977c9c8477753952501101375ca91c6'
+          test "$(git rev-parse HEAD:engine/economy.mjs)" = '83f9f71f1ba3845da62b673179d5baad16d6cc44'
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- data/ tools/desktop.sh engine/bridge.mjs
+          git diff --name-status HEAD^ HEAD
+      - name: Pinned native Godot 4.8
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Actual baseline versus candidate rendered ordinary nature pixels
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = '5b37fba0d64cc76ea1ae225469ee9b853215b46d'
+          test "$(git -C baseline rev-parse HEAD^{tree})" = 'a249d9387d43119aa10bcfacddbe8302ca5c5935'
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$RUNNER_TEMP/fog-baseline" "$RUNNER_TEMP/fog-candidate"
+          for item in baseline current; do
+            cp qa/tools/qa_crosschat_nature_shadow_pixels.gd "$item/tools/"
+            (cd "$item"; godot --headless --editor --import --quit > "$RUNNER_TEMP/import-$item.log" 2>&1)
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import-$item.log"; then cat "$RUNNER_TEMP/import-$item.log"; exit 1; fi
+          done
+          (cd baseline; AON_FOG_FIXED=0 AON_FOG_CAPTURE="$RUNNER_TEMP/fog-baseline" timeout 120s xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/qa_crosschat_nature_shadow_pixels.gd) 2>&1 | tee "$RUNNER_TEMP/fog-baseline/render.log"
+          (cd current; AON_FOG_FIXED=1 AON_FOG_CAPTURE="$RUNNER_TEMP/fog-candidate" timeout 120s xvfb-run -a -s "-screen 0 1600x900x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script tools/qa_crosschat_nature_shadow_pixels.gd) 2>&1 | tee "$RUNNER_TEMP/fog-candidate/render.log"
+          for d in "$RUNNER_TEMP/fog-baseline" "$RUNNER_TEMP/fog-candidate"; do
+            grep -q '^Pass: actual rendered ordinary nature shadow pixels' "$d/render.log"
+            ! grep -Eq '(^ERROR:|SCRIPT ERROR|Parse Error)' "$d/render.log"
+            test -s "$d/visible.png" && test -s "$d/fogged.png" && test -s "$d/split.png"
+          done
+      - name: Preserve actual render comparison for inspection
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actual-fog-ordinary-nature-shadow-pixels
+          path: |
+            ${{ runner.temp }}/fog-baseline/
+            ${{ runner.temp }}/fog-candidate/
+          if-no-files-found: error
+          retention-days: 3
