@@ -1,0 +1,184 @@
+name: Exact combined scenario Objects workspace screenshot
+on:
+  push:
+    branches: ['dot/qa-scenario-objects-rendered-dec31']
+permissions:
+  contents: read
+jobs:
+  graphics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d4abdaa792878898d90f554236ba7bb492eb237a
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'd4abdaa792878898d90f554236ba7bb492eb237a'
+          test "$(git -C current rev-parse HEAD^{tree})" = '7bd3b3917cbab25336a26da0c5239cd8f4b41c7b'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Actual neutral V4 Objects workspace with real rendered world
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > tools/_qa_objects_rendered_capture.gd <<'GD'
+          extends "res://tools/scenario_shell_native_tcp_qa.gd"
+          const Renderer=preload("res://visuals.gd")
+          func run():
+           root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1920,1080)
+           var g=ReturnGame.new();root.add_child(g);g.initialize();g.size=Vector2(root.size)
+           if not await until(func():return g.ready_net and g.page=="home","actual Objects TCP handshake"):g.queue_free();quit(1);return
+           if is_instance_valid(g.civ_files):g.civ_files.free()
+           g.vis=Renderer.new(g.world);g.vis.configure_models();g.db=g.vis.db
+           g.deck=RealDeck.new(g)
+           g.open_scenario_editor();await process_frame;await process_frame
+           var e=g.scenario_editor;var p=await validate(g,e);var c=e.map_canvas
+           if not c.is_rendered():check(false,"Actual isolated rendered canvas unavailable");g.queue_free();quit(1);return
+           p=await change_version(g,e,3);p=await change_version(g,e,7)
+           check(e.model.v4(),"Actual V4 authored object format")
+           await button_click(e.map_button);await process_frame
+           await choose(e.map_setup_panel.map_picker,Draft.MAP_KEYS.find("heartland"))
+           await choose(e.map_setup_panel.kind,1);await choose(e.map_setup_panel.opening,1);p=await validate(g,e)
+           await button_click(e.tabs[1]);await process_frame
+           await choose(e.player_panel.human_picker,1);p=await validate(g,e)
+           for i in 2:
+            var at=Vector2i(40,40) if i==0 else Vector2i(140,140)
+            await choose(e.player_panel.seat_picker,i);await click_start_placement(e)
+            c.center_on_tile(at);await process_frame;await tile(e,at);p=await validate(g,e)
+           await button_click(e.objects_button);await process_frame
+           if not await until(func():return e.catalog_current() and is_instance_valid(e.object_panel),"actual owner-scoped catalog"):g.queue_free();quit(1);return
+           var panel=e.object_panel
+           var worker=await palette_row(g,e,0,"unit","worker")
+           check(worker.get("available",false) and panel.selected_key=="unit:worker","actual neutral worker catalog")
+           var selected=panel.list.get_selected_items()
+           check(selected.size()==1 and panel.list.get_item_icon(selected[0]) is AtlasTexture,"actual installed worker catalog icon")
+           if selected.size()==1 and panel.list.get_item_icon(selected[0]) is AtlasTexture:
+            var icon=panel.list.get_item_icon(selected[0]);check(icon.atlas==g.deck.illustrations.worker[0] and icon.region==g.deck.illustrations.worker[1],"actual worker illustration source")
+           c.center_on_tile(Vector2i(42,45));await process_frame;await button_click(panel.place_button);await tile(e,Vector2i(42,45));p=await validate(g,e)
+           check(e.model.units.get(Vector2i(42,45),[])==[0,"worker"],"actual neutral worker authoring")
+           var home=await palette_row(g,e,0,"site","home")
+           check(home.get("available",false) and panel.selected_key=="site:home","actual neutral house catalog")
+           c.center_on_tile(Vector2i(34,36));await process_frame;await button_click(panel.place_button);await tile(e,Vector2i(34,36));p=await validate(g,e)
+           check(e.model.sites.get(Vector2i(34,36),[])==[0,"home"],"actual neutral house authoring")
+           var hash=p.hash;var doc=e.model.serialized().duplicate(true);var history=e.model.past.duplicate(true)
+           panel.search.text="";panel.search.text_changed.emit("");await process_frame;await process_frame
+           check(panel.selected_key=="site:home" and panel.list.item_count>=6,"complete actual roster with selected house")
+           var icons=0
+           for i in panel.list.item_count:
+            if panel.list.get_item_icon(i) is AtlasTexture:icons+=1
+           check(icons>=4,"actual installed palette artwork missing")
+           e.grid_button.button_pressed=false;e.mask_button.button_pressed=false
+           c.fit();c.world_view.scale=1.15;c.center_on_tile(Vector2i(38,41));c.world_view.sync_camera()
+           if not await until(func():return c.world_view.pending_ids.is_empty(),"settled actual visible rendered civilian rigs"):g.queue_free();quit(1);return
+           var house_id=-1;var worker_id=-1
+           for row in p.editorVisual.objects:
+            if row[1]=="home" and row[2]==0:house_id=int(row[0])
+            if row[1]=="worker" and row[2]==0:worker_id=int(row[0])
+           check(house_id>=0 and worker_id>=0 and c.world_view.vis.objs.has(house_id) and c.world_view.vis.objs.has(worker_id),"actual House/worker rendered rigs")
+           check(c.is_rendered() and c.world_view.current_hash==hash and e.navigation.visible and e.navigation.current and e.object_dock.visible and e.object_inspector.visible,"actual catalog/inspector/minimap/rendered canvas simultaneous")
+           safe_layout(e,Vector2(1920,1080))
+           check(e.model.serialized()==doc and e.model.past==history and e.validated.hash==hash,"capture camera changed document/history")
+           await process_frame;await process_frame;await RenderingServer.frame_post_draw
+           var image=root.get_texture().get_image()
+           var out=OS.get_environment("AON_OBJECT_CAPTURE")
+           check(image!=null and image.get_width()==1920 and image.get_height()==1080 and image.save_png(out)==OK,"actual Objects screenshot missing")
+           print("Pass: actual V4 Objects mode, installed icons ",icons,", exact validated neutral House/worker, docked inspector/minimap and rendered world together; digest ",hash)
+           g.queue_free();await process_frame;quit(1 if failures else 0)
+          GD
+          export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+          export AON_OBJECT_CAPTURE="$RUNNER_TEMP/Age-of-Nukes-Combined-Objects-Workspace.png" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 500s xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/_qa_objects_rendered_capture.gd > "$RUNNER_TEMP/objects-workspace.log" 2>&1 || { tail -100 "$RUNNER_TEMP/objects-workspace.log"; exit 1; }
+          grep -F 'Pass: actual V4 Objects mode' "$RUNNER_TEMP/objects-workspace.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/objects-workspace.log"; then tail -100 "$RUNNER_TEMP/objects-workspace.log"; exit 1; fi
+          python - <<'PY'
+          import os,struct,hashlib
+          data=open(os.environ["AON_OBJECT_CAPTURE"],"rb").read()
+          assert data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(1920,1080) and len(data)>100000
+          print("Verified native Objects workspace screenshot",len(data),hashlib.sha256(data).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-objects-rendered-workspace
+          path: |
+            ${{ runner.temp }}/Age-of-Nukes-Combined-Objects-Workspace.png
+            ${{ runner.temp }}/objects-workspace.log
+          if-no-files-found: warn
