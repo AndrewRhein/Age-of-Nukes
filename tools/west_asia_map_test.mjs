@@ -73,6 +73,14 @@ for(const seats of [2,4,12]){
  assert.equal(waterLabels["Red Sea"].id,waterLabels["Arabian Sea"].id,"Red Sea and Arabian Sea must have a connected opening")
  assert.equal(waterLabels.Gulf.id,waterLabels["Arabian Sea"].id,"Gulf and Arabian Sea must connect")
  assert.notEqual(waterLabels["Caspian Sea"].id,waterLabels["Arabian Sea"].id,"Caspian must remain landlocked")
+ // Exclude the engine edge gutter: these are genuine interior sea routes,
+ // not apparent connectivity around the outer map boundary.
+ const interior=w.land.slice()
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(x<3||x>=N-3||y<3||y>=N-3)interior[x+y*N]=1
+ const connected=components(interior,0)
+ const waterInterior=Object.fromEntries(Object.entries(meta.waterReferences).map(([k,xy])=>[k,connected.labels[at(...xy)]]))
+ assert(waterInterior["Mediterranean"]&&waterInterior["Mediterranean"]===waterInterior["Black Sea"],"Black Sea must connect inland to Mediterranean")
+ assert(waterInterior["Arabian Sea"]&&waterInterior["Arabian Sea"]===waterInterior["Red Sea"]&&waterInterior["Arabian Sea"]===waterInterior.Gulf&&waterInterior.Gulf===waterInterior["Upper Gulf"],"All Red Sea/Gulf portions must have internal water connectivity")
  const landStarts=w.bases.map(xy=>({id:a.labels[at(...xy)],tiles:a.counts[a.labels[at(...xy)]]}))
  assert(landStarts.every(x=>x.tiles>=1500),"Every regional starting seat needs a large contiguous building landscape")
  assert(new Set(landStarts.map(x=>x.id)).size<=2,"Regional land connectivity was fragmented")
@@ -86,7 +94,7 @@ for(const seats of [2,4,12]){
  assert.equal(fingerprint(restored),state,'Exact binary save/rejoin World.')
  for(let tick=0;tick<8;tick++){w.step();restored.step()}
  assert.equal(fingerprint(w),fingerprint(restored),'Continuing real simulation after save agrees.')
- const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,landStarts,state,afterEight:fingerprint(w)}
+ const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,state,afterEight:fingerprint(w)}
  all.push(row);console.log('Pass: Colossal actual World, '+seats+' seats',JSON.stringify(row))
  if(seats===4){four={world:new World(scenarioRoom(v.canonical,{watch:false,seat:0})),land:a,sea:b};writeFileSync(join(evidence,'actual-4-preview.json'),JSON.stringify(p))}
 }

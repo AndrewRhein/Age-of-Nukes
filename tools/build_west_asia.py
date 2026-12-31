@@ -20,7 +20,7 @@ project,geo,load,raster,gutter,terrain_runs=common.project,common.geo,common.loa
 # Ordinary, public geographical island names; no actual facilities or extractive sites.
 ISLANDS=[
  ("Crete",24.8,35.22,8,16,320),("Cyprus",33.1,35.05,9,16,340),
- ("Socotra",53.9,12.5,9,18,320),("Bahrain",50.56,26.03,7,23,300)]
+ ("Socotra",53.9,12.5,9,18,320),("Bahrain",50.56,26.03,6,23,300)]
 # Regional fictional start anchors are deliberately away from actual facilities.
 START_REGIONS=[(33,39.4),(55,32.5),(44.1,24.2),(30.0,24.5),
  (37.4,31.5),(49.0,17.4),(52.5,44.4),(43.1,42.4),
@@ -43,10 +43,51 @@ def named_places(features):
    name=names[key]; score=int(props.get("pop_max") or 0)
    if name not in found or score>found[name][0]:found[name]=(score,*project(lon,lat))
  return {name:[round(obj[1],2),round(obj[2],2)] for name,obj in found.items()}
+def preserve_sea_link(land,coverage):
+ # Natural source's narrow channels may disappear at this coarse game scale.
+ # Find the least land-cost connection in the general Aegean/Black Sea
+ # transition region, widen to an abstract game waterway, not a survey.
+ import heapq
+ wl,_=label(~land)
+ a=wl[round(project(26.8,33)[1]),round(project(26.8,33)[0])]
+ b=wl[round(project(34,43)[1]),round(project(34,43)[0])]
+ if a==b:return np.zeros_like(land)
+ assert a and b
+ x0,y0=map(int,project(24,43.5));x1,y1=map(int,project(31.5,38.0))
+ interior=np.zeros_like(land);interior[y0:y1+1,x0:x1+1]=True
+ sources=np.argwhere((wl==a)&interior);targets=(wl==b)&interior
+ assert len(sources) and targets.any()
+ best=np.full(land.shape,np.inf);prev={};heap=[]
+ for yy,xx in sources:
+  y,x=int(yy),int(xx);best[y,x]=0;heapq.heappush(heap,(0,y,x))
+ end=None
+ while heap:
+  d,y,x=heapq.heappop(heap)
+  if d!=best[y,x]:continue
+  if targets[y,x]:end=(y,x);break
+  for qy,qx in ((y-1,x),(y+1,x),(y,x-1),(y,x+1)):
+   if not interior[qy,qx]:continue
+   cost=1+20*float(coverage[qy,qx])**3 if land[qy,qx] else 1
+   nd=d+cost
+   if nd<best[qy,qx]:
+    best[qy,qx]=nd;prev[qy,qx]=(y,x);heapq.heappush(heap,(nd,qy,qx))
+ assert end
+ path=np.zeros_like(land);p=end
+ while p in prev:
+  path[p]=True;p=prev[p]
+ path[p]=True
+ # Three-tile playable width, only a small regional raster adaptation.
+ expanded=(distance_transform_edt(~path)<=1.5)&interior
+ assert int((expanded&land).sum())<100,"Overly large channel adaptation"
+ land[expanded]=False
+ return expanded
+
 def geography(data):
+ coverage=np.maximum(raster(data["land"]["features"]),raster(data["minor_islands"]["features"]))
  land=(raster(data["land"]["features"])>=.40)|(raster(data["minor_islands"]["features"])>=.15)
  land &= raster(data["lakes"]["features"])<.45
  gutter(land)
+ reference=land.copy();channel=preserve_sea_link(land,coverage)
  labels,_=label(land); ys,xs=np.where(land);selected={}
  for name,lon,lat,goal,cap,area in ISLANDS:
   x,y=project(lon,lat);ds=(xs-x)**2+(ys-y)**2;i=int(np.argmin(ds));k=int(labels[ys[i],xs[i]])
@@ -99,7 +140,7 @@ def geography(data):
   for a,b in starts:ds[((centers[:,0]-a)**2+(centers[:,1]-b)**2)<34**2]=float("inf")
   i=int(np.argmin(ds)); assert ds[i]<=42**2,("Cannot preserve geographic start",lon,lat,float(ds[i]))
   starts.append([int(v) for v in centers[i]])
- deep=(raster(data["bathymetry_K_200"]["features"])>=.45)&~grown
+ deep=((raster(data["bathymetry_K_200"]["features"])>=.45)|channel)&~grown
  # A real shelf map can leave a game port with no playable boat launch
  # depth. Local abstract deep-water launch basins on named island shores
  # preserve the surrounding shelf and are NOT real dredged facilities.
@@ -120,7 +161,7 @@ def geography(data):
  deep[:3]=True;deep[-3:]=True;deep[:,:3]=True;deep[:,-3:]=True
  brush=np.where(grown,0,np.where(deep,2,1))
  brush[0]=brush[-1]=0;brush[:,0]=brush[:,-1]=0
- return land,grown,brush,starts,infos,final_labels
+ return reference,grown,brush,starts,infos,final_labels
 def resources(land,starts,infos,labels):
  rng=random.Random(609)
  yy,xx=np.indices((N,N)); d=distance_transform_edt(land)
@@ -219,8 +260,11 @@ def overview(path,brush,original,resources,places,infos,starts,river_features):
  rgb=colors[brush].copy()
  yy,xx=np.indices((N,N));lat=NORTH-yy/N*(NORTH-SOUTH);lon=WEST+xx/N*(EAST-WEST)
  # Presentation-only broad dry/green bands: no claim of measured terrain/elevation.
- dry=(brush==0)&(lat<32)&(lat>14)&(lon<68)&(lon>24)
- rgb[dry]=[157,137,86]
+ dry=np.maximum(np.exp(-((lat-24)/12)**2-((lon-42)/26)**2),.58*np.exp(-((lat-32)/11)**2-((lon-55)/18)**2))
+ # Smooth tonal blend avoids categorical hard boundaries. This is a guide,
+ # not measured topography or a new playable terrain brush.
+ for i,c in enumerate((173,144,88)):
+  rgb[:,:,i]=np.where(brush==0,np.round(colors[0,i]+dry*(c-colors[0,i])).astype(np.uint8),rgb[:,:,i])
  added=(brush==0)&~original
  rgb[added]=[116,139,76]
  # Native edge is fixed, render the honest map canvas including the rim.
@@ -255,13 +299,18 @@ def overview(path,brush,original,resources,places,infos,starts,river_features):
    if box[0]<pad or box[2]>size+pad or box[1]<90 or box[3]>size+90:continue
    if any(not(box[2]<q[0] or box[0]>q[2] or box[3]<q[1] or box[1]>q[3]) for q in occupied):continue
    draw.rounded_rectangle(box,3,fill=(12,27,34));draw.text((a+dx,b+dy),name,font=ft,fill=(241,233,207));occupied.append(box);break
- for lon,lat,name in [(23,32,"MEDITERRANEAN"),(32,43,"BLACK SEA"),(49.4,41,"CASPIAN SEA"),(40.5,20,"RED SEA"),(51.3,26.0,"GULF"),(63,10.5,"ARABIAN SEA"),(70,6.4,"INDIAN OCEAN")]:
-  x,y=project(lon,lat);a,b=pix(x,y)
-  if a+font(15,True).getlength(name)<pad+size:draw.text((a,b),name,font=font(15,True),fill=(160,205,213))
- # Broad geographic region labels in the reference atlas, not fictitious elevation.
- for lon,lat,name in [(32,41,"ANATOLIA"),(33.8,22,"EASTERN SAHARA"),(44,19,"ARABIAN PENINSULA"),(53,36,"IRANIAN PLATEAU"),(43,44,"CAUCASUS"),(62,46,"CENTRAL ASIA"),(67,32,"HINDU KUSH")]:
-  x,y=project(lon,lat);a,b=pix(x,y)
-  draw.text((a,b),name,font=font(15,True),fill=(215,214,185),stroke_width=1,stroke_fill=(43,60,39))
+ def geo_label(lon,lat,name,color):
+  x,y=project(lon,lat);a,b=pix(x,y);ft=font(15,True);w=ft.getlength(name);h=17
+  for dx,dy in [(0,0),(-w/2,-17),(-w/2,10),(-w,0),(12,-27),(10,24),(-w-12,-27),(-w-12,24)]:
+   box=(a+dx-3,b+dy-3,a+dx+w+3,b+dy+h+3)
+   if box[0]<pad or box[2]>size+pad or box[1]<90 or box[3]>size+90:continue
+   if any(not(box[2]<q[0] or box[0]>q[2] or box[3]<q[1] or box[1]>q[3]) for q in occupied):continue
+   draw.text((a+dx,b+dy),name,font=ft,fill=color,stroke_width=1,stroke_fill=(31,53,54));occupied.append(box);break
+ for lon,lat,name in [(25,32.8,"MEDITERRANEAN"),(32,43,"BLACK SEA"),(50.8,43,"CASPIAN SEA"),(40.7,20.7,"RED SEA"),(54,27.1,"GULF"),(63,10.5,"ARABIAN SEA"),(70,6.4,"INDIAN OCEAN")]:
+  geo_label(lon,lat,name,(160,205,213))
+ # Broad geographic region labels, presentation-only.
+ for lon,lat,name in [(34.5,38.5,"ANATOLIA"),(28.6,24.5,"EASTERN SAHARA"),(44,19,"ARABIAN PENINSULA"),(55,34.8,"IRANIAN PLATEAU"),(43,44,"CAUCASUS"),(62,46,"CENTRAL ASIA"),(67,32,"HINDU KUSH")]:
+  geo_label(lon,lat,name,(225,220,189))
  draw.rectangle((pad,90,pad+size,90+size),outline=(191,211,200),width=2)
  draw.text((pad,90+size+18),"Reference",font=font(16,True),fill=(237,226,194))
  items=[("Land",(90,112,63)),("Dry band",(157,137,86)),("Enlarged",(116,139,76)),("Shelf",(41,117,137)),("Deep water",(23,62,87)),*[(k.capitalize(),v) for k,v in cols.items()]]
@@ -281,9 +330,9 @@ def main():
   assert len(raw.encode())<512*1024
   (args.out/("west-asia-"+str(n)+".json")).write_text(raw,encoding="utf-8")
  metadata={"edge":N,"bounds":[WEST,SOUTH,EAST,NORTH],"source":"Natural Earth 1:10m v5.1.2","sourceSHA256":HASHES,"projection":"local equirectangular, standard parallel approximately 28.25°N",
- "waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Mediterranean",26.8,33.0),("Black Sea",34,43),("Red Sea",38,20),("Gulf",54.3,26.7),("Arabian Sea",65,13),("Caspian Sea",51,42)]},
+ "waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Mediterranean",26.8,33.0),("Black Sea",34,43),("Red Sea",38,20),("Gulf",54.3,26.7),("Upper Gulf",49.7,28.6),("Arabian Sea",65,13),("Caspian Sea",51,42)]},
  "sourceLandTiles":int(orig.sum()),"playableLandTiles":int(land.sum()),"resources":{k:sum(r[2]==k for r in rs) for k in ("food","timber","steel","oil")},
- "starts":starts,"cities":places,"islands":infos,"limits":"One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Selected significant islands intentionally enlarged; actual peninsulas and major waterways retained; small decorative islands not guaranteed buildable. Fictional game resource clumps, not actual locations."}
+ "starts":starts,"cities":places,"islands":infos,"limits":"One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Selected significant islands intentionally enlarged; coarse Aegean-Black Sea gameplay connection preserves sea continuity; major peninsulas and waterways retained; small decorative islands not guaranteed buildable. Fictional game resource clumps, not actual locations."}
  (args.out/"west-asia-geography.json").write_text(json.dumps(metadata,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
  overview(args.out/"west-asia-overview.png",brush,orig,rs,places,infos,starts,data["rivers_lake_centerlines"]["features"])
  print(json.dumps(metadata,ensure_ascii=False))

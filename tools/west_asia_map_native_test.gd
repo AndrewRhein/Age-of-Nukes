@@ -41,7 +41,11 @@ func run():
    if not rendered.is_empty():
     var full=rendered.image.duplicate();full.resize(864,864,Image.INTERPOLATE_NEAREST)
     check(full.save_png(evidence.path_join("west-asia-native-overview.png"))==OK,"Could not save native overview.")
-    var detail=rendered.image.get_region(Rect2i(190,150,116,125));detail.resize(928,1000,Image.INTERPOLATE_NEAREST)
+    var raster=rendered.image.get_size()
+    var scale=Vector2(raster)/448.0
+    var rect=Rect2i(Vector2i(Vector2(175,190)*scale),Vector2i(Vector2(140,110)*scale))
+    check(Rect2i(Vector2i.ZERO,raster).encloses(rect),"Requested detail exceeds actual native raster.")
+    var detail=rendered.image.get_region(rect);detail.resize(1120,880,Image.INTERPOLATE_NEAREST)
     check(detail.save_png(evidence.path_join("west-asia-native-gulf.png"))==OK,"Could not save native Gulf detail.")
  host.queue_free();await frames()
  if not failures:print("Pass: packaged West Asia library entries open exact canonical bytes, cannot delete, and render actual World tile/resource/region preview.")
