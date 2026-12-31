@@ -1,0 +1,352 @@
+name: Dot exact scenario shell broad native QA
+on:
+  push:
+    branches: ['dot/qa-scenario-shell-final2-dec31']
+jobs:
+  shell_core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_shell_native_tcp_qa scenario_editor_test scenario_v2_editor_test scenario_objects_test scenario_v4_objects_test scenario_v3_editor_model_test scenario_v4_editor_model_test scenario_players_test scenario_map_setup_test; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  native_basic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_native_tcp_qa scenario_native_v2_tcp_qa scenario_eraser_size_test scenario_preview_error_status_test scenario_stock_clear_native_tcp_qa scenario_player_starts_test; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  native_objects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_native_v3_tcp_qa scenario_native_v4_tcp_qa scenario_native_v5_tcp_qa scenario_trigger_editor_test scenario_v5_trigger_editor_test scenario_objectives_ui_test scenario_region_picker_test; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  tools_a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_native_authoring_tcp_qa scenario_native_template_config_tcp_qa scenario_native_shapes_tcp_qa scenario_native_compare_tcp_qa scenario_bulk_resources_native_tcp_qa scenario_bulk_civilian_native_tcp_qa scenario_append_seats_native_tcp_qa; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  tools_b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_native_region_tcp_qa scenario_repeat_region_test scenario_paste_region_native_tcp_qa scenario_move_region_native_tcp_qa scenario_trigger_reference_native_tcp_qa scenario_append_trigger_rows_native_tcp_qa; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  rooms_review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_native_room_tcp_qa scenario_room_cancel_native_tcp_qa scenario_export_durable_native_tcp_qa scenario_playtest_return_test scenario_local_seat_help_test scenario_playability_native_tcp_qa scenario_preview_markers_test scenario_objective_lint_native_tcp_qa; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+  ui_other:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and install native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          git diff --exit-code HEAD^ HEAD -- scenario_editor.gd scenario_objects.gd scenario_navigation.gd scenario_canvas.gd engine/
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual native scenario workflows
+        run: |
+          set -o pipefail
+          for test in scenario_library_test scenario_authoring_panels_test scenario_region_ui_test scenario_shapes_test scenario_compare_map_test scenario_playability_ui_test; do
+            echo "=== $test ==="
+            export XDG_DATA_HOME=/tmp/check-shell-$GITHUB_RUN_ID-$test
+            mkdir -p "$XDG_DATA_HOME"
+            timeout 180 godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee -a /tmp/native.log
+          done
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/native.log
+
+  actual_capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and native graphics runtime
+        run: |
+          test "$(git rev-parse HEAD^)" = '956308317c9497d069aa539d82cb9738c4aaaf87'
+          test "$(git rev-parse HEAD^1^{tree})" = '729a1d7d773ceb2d3b4af3f406262807619234b5'
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+      - name: Actual rendered native shell fixture capture
+        run: |
+          set -o pipefail
+          export XDG_DATA_HOME=/tmp/check-shell-capture-$GITHUB_RUN_ID
+          mkdir -p "$XDG_DATA_HOME" "$RUNNER_TEMP/shell-capture"
+          export AON_QA_SHELL_CAPTURE="$RUNNER_TEMP/shell-capture"
+          xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_shell_native_tcp_qa.gd 2>&1 | tee /tmp/capture.log
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/capture.log
+          test -s "$RUNNER_TEMP/shell-capture/scenario-shell-1920x1080.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actual-native-scenario-shell
+          path: ${{ runner.temp }}/shell-capture/*.png
+          if-no-files-found: error
