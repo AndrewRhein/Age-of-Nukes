@@ -1,0 +1,435 @@
+name: Future final V7 civilian opening facing and live V6 exact combined QA
+on:
+  push:
+    branches: ['dot/qa-jan01-v7-final-facing-pretoken']
+permissions:
+  contents: read
+jobs:
+  graphics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [world,workbench,preview,move,surface,edges,expand,flow,counters,teams,caribbean,westasia,cues,facing]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4a39cf7491fa987b958b63689253f02c28f66769
+          path: current
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '4a39cf7491fa987b958b63689253f02c28f66769'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'b339f9fed5d7d2b93daf36d74777aff60a6b84ec'
+          test "$(git -C current rev-parse HEAD^)" = '3f60c5075f5598e5a7f0fab4f5151f571779ca7e'
+          test "$(git -C current diff --name-only HEAD^ HEAD | wc -l)" = 15
+          test "$(git -C current diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '2\t0')"
+          test "$(git -C current ls-tree HEAD -- 'data/models.json' | cut -f1)" = '100644 blob 7e75e94cf9d67578112f20f22e75ebf50b225a19'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-china.json' | cut -f1)" = '100644 blob 6204e62698728958baaa3ff3e8168bf0025a8ae4'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-france.json' | cut -f1)" = '100644 blob 01169d675c624cbf60c78144b7aaa7d615d85743'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-iran.json' | cut -f1)" = '100644 blob ad78aa748e7033d50050eff3e1181c2a7a97cfbb'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-israel.json' | cut -f1)" = '100644 blob 35b9365a96fe9b0b92bfea25448399b8e9e98fed'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-japan.json' | cut -f1)" = '100644 blob c0f0aa9f49c066807f1c7acb0a88ea9fa728517e'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-russia.json' | cut -f1)" = '100644 blob 69b56c3714164e9289cf3e9328c1da39cc9bc6ad'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas.json' | cut -f1)" = '100644 blob 4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git -C current ls-tree HEAD -- 'ROSTER.md' | cut -f1)" = '100644 blob ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          test "$(git -C current ls-tree HEAD -- 'engine/mounts.mjs' | cut -f1)" = '100644 blob 0cf08b663bf2da03f2502bb5da5f24293daa2a82'
+          git -C current diff --exit-code HEAD^ HEAD -- data/ ROSTER.md engine/mounts.mjs CIV_ECONOMY_BALANCE.md CARIBBEAN_GEOGRAPHY.md WEST_ASIA_GEOGRAPHY.md 'references/west-asia*' tools/build_west_asia.py tools/west_asia_map_test.mjs tools/west_asia_map_native_test.gd SCENARIO_FORMAT_V6.md SCENARIO_MULTIPLAYER_QA.md tools/crowd_slots_test.gd tools/room_header_test.mjs tools/room_test.mjs tools/lobby_room_test.gd engine/economy.mjs engine/bridge.mjs engine/scenario_triggers.mjs scenario_library.gd scenario_teams.gd scenario_cues_ui.gd scenario_objectives_ui.gd field_desk.gd main.gd
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_compare.mjs' | cut -f1)" = '100644 blob ec93bb89dacd910f5eb8b10f69c314156da4fa13'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_data.mjs' | cut -f1)" = '100644 blob 911348db8b16be302c08f7cb15dc34d34426f1ba'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_transactions.mjs' | cut -f1)" = '100644 blob e33e2255641bfbc3f5a5bf84796f3b8abfacf0d3'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_world.mjs' | cut -f1)" = '100644 blob fd06d7d962db7b93da598a86e1dc8c4ed6333ae4'
+          test "$(git -C current ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 1b49d44a4abf12929b6503fc6256a8099c985348'
+          test "$(git -C current ls-tree HEAD -- 'scenario_draft.gd' | cut -f1)" = '100644 blob b2559d66759af71d5fe52c576750a28b9c5059ac'
+          test "$(git -C current ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 9396eef1f9dfb52b8b03faa5aad6dc028c4835c1'
+          test "$(git -C current ls-tree HEAD -- 'scenario_object_move.gd' | cut -f1)" = '100644 blob 6ecb0beb6bb17e17184c78d1ee8d5c44bd389910'
+          test "$(git -C current ls-tree HEAD -- 'scenario_objects.gd' | cut -f1)" = '100644 blob 0b97833a8d87322110fb8274387b7626a5d061e6'
+          test "$(git -C current ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob 8b005e7b98982c0f3634b318c22ae73313cab610'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_multiplayer_qa.mjs' | cut -f1)" = '100644 blob 560d0c083945fc512ff1c286a923c545b4c81de0'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_peer_cases.mjs' | cut -f1)" = '100644 blob f629afa3f43949b9d78e35cbb4b6a385dd202fe9'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_peer_gate.mjs' | cut -f1)" = '100644 blob 8b7f8b7919b61c94835d4c5a35644e3e8bff0e66'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_worker_facing_native_test.gd' | cut -f1)" = '100644 blob db236d306770cbefcab232d6e086792748426a0d'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_worker_facing_test.mjs' | cut -f1)" = '100644 blob 00fe1d3e5a5f41c584d8b97382d6e13ed7e74588'
+          echo 'Exact calibrated all-10 catalog blobs retained, exact 15 successor paths'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import tracked existing game art
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/native-import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/native-import.log"; then tail -80 "$RUNNER_TEMP/native-import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Actual graphical and registered headless native gate
+        working-directory: current
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export AON_EDITOR_WORLD_SCREENSHOT="$RUNNER_TEMP/media" AON_QA_WORKBENCH_MEDIA="$RUNNER_TEMP/media" AON_QA_CAPTURE="$RUNNER_TEMP/media" AON_FEATHER_CAPTURE="$RUNNER_TEMP/media" AON_TEAMS_CAPTURE="$RUNNER_TEMP/media" AON_CARIBBEAN_EVIDENCE="$RUNNER_TEMP/media" AON_WEST_ASIA_EVIDENCE="$RUNNER_TEMP/media"
+          mkdir -p "$RUNNER_TEMP/media"
+          case "$TARGET" in
+            world) script=scenario_editor_world_test.gd; seconds=900;;
+            workbench) script=scenario_trigger_workbench_rendered_test.gd; seconds=1500;;
+            preview) script=scenario_model_preview_test.gd; seconds=700;;
+            move) script=scenario_select_move_native_test.gd; seconds=1600;;
+            surface) script=scenario_v6_surface_native_tcp_qa.gd; seconds=1000;;
+            edges) script=scenario_surface_edges_render_test.gd; seconds=600;;
+            expand) script=scenario_model_expand_test.gd; seconds=700;;
+            flow) script=scenario_v7_trigger_flow_rendered_test.gd; seconds=1200;;
+            counters) script=scenario_v7_counters_rendered_test.gd; seconds=1200;;
+            cues) script=scenario_v7_cues_rendered_test.gd; seconds=1200;;
+            facing) script=scenario_v7_worker_facing_native_test.gd; seconds=1600;;
+            teams) script=scenario_teams_native_tcp_qa.gd; seconds=1200;;
+            caribbean) script=caribbean_map_native_test.gd; seconds=600;;
+            westasia) script=west_asia_map_native_test.gd; seconds=600;;
+          esac
+          if [ "$TARGET" = caribbean ]; then node tools/caribbean_map_test.mjs data "$RUNNER_TEMP/media"; fi
+          if [ "$TARGET" = westasia ]; then node tools/west_asia_map_test.mjs data "$RUNNER_TEMP/media"; fi
+          export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+          timeout "${seconds}s" xvfb-run -a -s '-screen 0 2048x1200x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script "tools/$script" > "$RUNNER_TEMP/actual.log" 2>&1 || { tail -200 "$RUNNER_TEMP/actual.log"; exit 1; }
+          if [ "$TARGET" = edges ]; then grep -F 'Local Smooth/Crisp actual controls and rendering tests, failures=0' "$RUNNER_TEMP/actual.log"; else grep -E '^Pass:' "$RUNNER_TEMP/actual.log"; fi
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/actual.log"; then tail -200 "$RUNNER_TEMP/actual.log"; exit 1; fi
+          if [ "$TARGET" = workbench ]; then grep -F 'all 15 rendered+overhead cases' "$RUNNER_TEMP/actual.log"; fi
+          if [ "$TARGET" = move ]; then test "$(grep -c 'Pass: actual native civilian Select/Move V6' "$RUNNER_TEMP/actual.log")" = 6; fi
+          if [ "$TARGET" != edges ]; then
+            export XDG_DATA_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CONFIG_HOME="$(mktemp -d /tmp/check-XXXXXX)" XDG_CACHE_HOME="$(mktemp -d /tmp/check-XXXXXX)"
+            unset AON_EDITOR_WORLD_SCREENSHOT AON_QA_WORKBENCH_MEDIA AON_QA_CAPTURE AON_TEAMS_CAPTURE AON_CARIBBEAN_EVIDENCE AON_WEST_ASIA_EVIDENCE
+            timeout "${seconds}s" godot --headless --audio-driver Dummy --script "tools/$script" > "$RUNNER_TEMP/headless.log" 2>&1 || { tail -200 "$RUNNER_TEMP/headless.log"; exit 1; }
+            grep '^Pass:' "$RUNNER_TEMP/headless.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:' "$RUNNER_TEMP/headless.log"; then tail -200 "$RUNNER_TEMP/headless.log"; exit 1; fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-v6-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/media/*.png
+            ${{ runner.temp }}/actual.log
+            ${{ runner.temp }}/headless.log
+          if-no-files-found: warn
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [node-0,node-1,native-0,native-1,native-2]
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4a39cf7491fa987b958b63689253f02c28f66769
+          path: current
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/
+            /tools/*.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: startsWith(matrix.shard, 'node')
+        with:
+          ref: fd0e6d1f484018bd87907ac49392b34c488baa99
+          path: pre-v7
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '4a39cf7491fa987b958b63689253f02c28f66769'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'b339f9fed5d7d2b93daf36d74777aff60a6b84ec'
+          test "$(git -C current rev-parse HEAD^)" = '3f60c5075f5598e5a7f0fab4f5151f571779ca7e'
+          test "$(git -C current diff --name-only HEAD^ HEAD | wc -l)" = 15
+          test "$(git -C current diff --numstat HEAD^ HEAD -- tools/desktop.sh | cut -f1,2)" = "$(printf '2\t0')"
+          test "$(git -C current ls-tree HEAD -- 'data/models.json' | cut -f1)" = '100644 blob 7e75e94cf9d67578112f20f22e75ebf50b225a19'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-china.json' | cut -f1)" = '100644 blob 6204e62698728958baaa3ff3e8168bf0025a8ae4'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-france.json' | cut -f1)" = '100644 blob 01169d675c624cbf60c78144b7aaa7d615d85743'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-iran.json' | cut -f1)" = '100644 blob ad78aa748e7033d50050eff3e1181c2a7a97cfbb'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-israel.json' | cut -f1)" = '100644 blob 35b9365a96fe9b0b92bfea25448399b8e9e98fed'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-japan.json' | cut -f1)" = '100644 blob c0f0aa9f49c066807f1c7acb0a88ea9fa728517e'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas-russia.json' | cut -f1)" = '100644 blob 69b56c3714164e9289cf3e9328c1da39cc9bc6ad'
+          test "$(git -C current ls-tree HEAD -- 'data/atlas.json' | cut -f1)" = '100644 blob 4e3571fe51d59a5d60163af64952466ccc19e13d'
+          test "$(git -C current ls-tree HEAD -- 'ROSTER.md' | cut -f1)" = '100644 blob ab7f0b74bcc9e3f087568cdf7c9605b4d91c0622'
+          test "$(git -C current ls-tree HEAD -- 'engine/mounts.mjs' | cut -f1)" = '100644 blob 0cf08b663bf2da03f2502bb5da5f24293daa2a82'
+          git -C current diff --exit-code HEAD^ HEAD -- data/ ROSTER.md engine/mounts.mjs CIV_ECONOMY_BALANCE.md CARIBBEAN_GEOGRAPHY.md WEST_ASIA_GEOGRAPHY.md 'references/west-asia*' tools/build_west_asia.py tools/west_asia_map_test.mjs tools/west_asia_map_native_test.gd SCENARIO_FORMAT_V6.md SCENARIO_MULTIPLAYER_QA.md tools/crowd_slots_test.gd tools/room_header_test.mjs tools/room_test.mjs tools/lobby_room_test.gd engine/economy.mjs engine/bridge.mjs engine/scenario_triggers.mjs scenario_library.gd scenario_teams.gd scenario_cues_ui.gd scenario_objectives_ui.gd field_desk.gd main.gd
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_compare.mjs' | cut -f1)" = '100644 blob ec93bb89dacd910f5eb8b10f69c314156da4fa13'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_data.mjs' | cut -f1)" = '100644 blob 911348db8b16be302c08f7cb15dc34d34426f1ba'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_transactions.mjs' | cut -f1)" = '100644 blob e33e2255641bfbc3f5a5bf84796f3b8abfacf0d3'
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_world.mjs' | cut -f1)" = '100644 blob fd06d7d962db7b93da598a86e1dc8c4ed6333ae4'
+          test "$(git -C current ls-tree HEAD -- 'scenario_canvas.gd' | cut -f1)" = '100644 blob 1b49d44a4abf12929b6503fc6256a8099c985348'
+          test "$(git -C current ls-tree HEAD -- 'scenario_draft.gd' | cut -f1)" = '100644 blob b2559d66759af71d5fe52c576750a28b9c5059ac'
+          test "$(git -C current ls-tree HEAD -- 'scenario_editor.gd' | cut -f1)" = '100644 blob 9396eef1f9dfb52b8b03faa5aad6dc028c4835c1'
+          test "$(git -C current ls-tree HEAD -- 'scenario_object_move.gd' | cut -f1)" = '100644 blob 6ecb0beb6bb17e17184c78d1ee8d5c44bd389910'
+          test "$(git -C current ls-tree HEAD -- 'scenario_objects.gd' | cut -f1)" = '100644 blob 0b97833a8d87322110fb8274387b7626a5d061e6'
+          test "$(git -C current ls-tree HEAD -- 'tools/desktop.sh' | cut -f1)" = '100644 blob 8b005e7b98982c0f3634b318c22ae73313cab610'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_multiplayer_qa.mjs' | cut -f1)" = '100644 blob 560d0c083945fc512ff1c286a923c545b4c81de0'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_peer_cases.mjs' | cut -f1)" = '100644 blob f629afa3f43949b9d78e35cbb4b6a385dd202fe9'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_peer_gate.mjs' | cut -f1)" = '100644 blob 8b7f8b7919b61c94835d4c5a35644e3e8bff0e66'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_worker_facing_native_test.gd' | cut -f1)" = '100644 blob db236d306770cbefcab232d6e086792748426a0d'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_worker_facing_test.mjs' | cut -f1)" = '100644 blob 00fe1d3e5a5f41c584d8b97382d6e13ed7e74588'
+          echo 'Exact calibrated all-10 catalog blobs retained, exact 15 successor paths'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import existing resources for native compatibility
+        if: startsWith(matrix.shard, 'native')
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then tail -80 "$RUNNER_TEMP/import.log"; exit 1; fi
+      - name: Restore only missing compiled art from verified prior published package
+        if: startsWith(matrix.shard, 'native')
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+      - name: Exact selected registered gates (all scenario and adjacent)
+        working-directory: current
+        shell: bash
+        env:
+          QA_SHARD: ${{ matrix.shard }}
+          AON_SCENARIO_V6_BACKEND: ${{ github.workspace }}/pre-v7
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/registered"
+          python - <<'PY'
+          import os,re,subprocess,shlex,tempfile,time,pathlib,json
+          src=pathlib.Path('tools/desktop.sh').read_text().split("<<'CHECKS'\n",1)[1].split('\nCHECKS',1)[0]
+          lines=[x.strip() for x in src.splitlines() if x.strip() and not x.lstrip().startswith('#')]
+          assert len(lines)==488
+          kind,shard=os.environ['QA_SHARD'].split('-');shard=int(shard)
+          adjacent={'room_header_test.mjs','room_test.mjs','crowd_slots_test.gd','lobby_room_test.gd','room_header_ui_test.gd','caribbean_map_test.mjs','caribbean_map_native_test.gd','west_asia_map_test.mjs','west_asia_map_native_test.gd','civilian_claim_buckets_test.mjs','civilian_field_haul_test.mjs','cargo_estimate_memo_test.mjs','civilian_haul_reallocation_test.mjs','civilian_haul_reallocation_legacy_test.mjs','civilian_cargo_pair_test.mjs','civilian_cargo_pair_legacy_test.mjs','civilian_worker_exit_test.mjs','civilian_worker_exit_legacy_test.mjs','civilian_resource_mix_test.mjs','civ_economy_audit.mjs','civ_economy_peer_test.mjs','atmosphere_test.gd','nature_test.gd','authored_setup_codec_test.mjs','setup_test.mjs','terrain_preference_test.gd','ordinary_placement_affordability_native_test.gd','preset_import_archive_test.gd','preset_playtest_notice_test.gd','match_presets_test.gd','setup_share_test.gd','shared_ready_native_test.gd','ready_context_native_test.gd','shared_ready_peer_test.mjs','crew_test.gd','hotkeys_test.gd','hotkey_persistence_test.gd','scenario_surface_edges_settings_test.gd','mixed_research_queue_test.gd','ready_context_native_test.gd','standard_membership_native_test.gd','standard_reconnect_native_test.gd','host_setup_persistence_test.gd','cargo_estimate_memo_test.mjs','depleted_patch_test.mjs','ai_civilian_tax_investment_test.mjs','market_policy_selection_native_test.gd','shared_rules_test.mjs','match_options_test.mjs','shared_rules_peer_test.mjs','match_options_peer_test.mjs','districts_panel_test.gd'}
+          cases=[]
+          for line in lines:
+           m=re.search(r'tools/([^ ]+\.(?:mjs|gd))(?=\s|$)',line)
+           if not m:continue
+           name=m[1]
+           if not (name.startswith('scenario_') or name in adjacent):continue
+           if name in {'scenario_editor_world_test.gd','scenario_trigger_workbench_rendered_test.gd','scenario_model_preview_test.gd','scenario_select_move_native_test.gd','scenario_v6_surface_native_tcp_qa.gd','scenario_model_expand_test.gd','scenario_v7_trigger_flow_rendered_test.gd','scenario_v7_counters_rendered_test.gd','scenario_v7_cues_rendered_test.gd','scenario_v7_worker_facing_native_test.gd','scenario_teams_native_tcp_qa.gd','caribbean_map_native_test.gd','west_asia_map_native_test.gd'}:continue
+           if (name.endswith('.mjs'))!=(kind=='node'):continue
+           cases.append((name,line))
+          total=2 if kind=='node' else 3
+          selected=[row for i,row in enumerate(cases) if i%total==shard]
+          assert selected
+          failed=[];logs=pathlib.Path(os.environ['RUNNER_TEMP'])/'registered'
+          for name,line in selected:
+           head,*markers=line.split(' | ');m=re.fullmatch(r'(?:(\d+) )?(.*)',head);seconds=int(m[1] or 270);args=shlex.split(m[2])
+           with tempfile.TemporaryDirectory(prefix='check-',dir='/tmp') as home:
+            env={**os.environ,'XDG_DATA_HOME':home,'XDG_CONFIG_HOME':home,'XDG_CACHE_HOME':home,'AON_QA_NODE':'node'}
+            start=time.time();print('RUN',name,flush=True)
+            try:
+             p=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=seconds*4)
+             output=p.stdout.decode(errors='replace');exitcode=p.returncode
+            except subprocess.TimeoutExpired as exc:
+             output=(exc.stdout or b'').decode(errors='replace');exitcode=124
+            missing=[tag for tag in markers if tag not in ('no errors','real time') and not re.search(tag,output,re.M)]
+            error='no errors' in markers and 'ERROR:' in output
+            ok=exitcode==0 and not missing and not error
+            row={'name':name,'exit':exitcode,'seconds':round(time.time()-start,2),'missing':missing,'error':error,'ok':ok}
+            (logs/(name+'.log')).write_text(output)
+            print(json.dumps(row),flush=True)
+            if not ok:failed.append(row);print(output[-12000:],flush=True)
+          print('REGISTERED',kind,shard,len(selected),'PASS',len(selected)-len(failed),flush=True)
+          assert not failed,failed
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: combined-scenario-registered-${{ matrix.shard }}
+          path: ${{ runner.temp }}/registered/*.log
+          if-no-files-found: warn
+
+  legacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4a39cf7491fa987b958b63689253f02c28f66769
+          path: current
+          persist-credentials: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3f60c5075f5598e5a7f0fab4f5151f571779ca7e
+          path: legacy
+          persist-credentials: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fd0e6d1f484018bd87907ac49392b34c488baa99
+          path: pre-v7
+          persist-credentials: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact prior V1–V7 omitted facing World/report and live V6 peer rejection of V7
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '4a39cf7491fa987b958b63689253f02c28f66769'
+          test "$(git -C legacy rev-parse HEAD)" = '3f60c5075f5598e5a7f0fab4f5151f571779ca7e'
+          test "$(git -C pre-v7 rev-parse HEAD)" = 'fd0e6d1f484018bd87907ac49392b34c488baa99'
+          cd current
+          python - <<'PY'
+          from pathlib import Path
+          s=Path('tools/scenario_v6_legacy_compare.mjs').read_text()
+          anchor='scenarios.push(scenarioV5RegionFixture())'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,anchor+'''\nconst v6={...scenarioV5RegionFixture(),version:6,surfaces:[[25,25,4,'snow']]}\nscenarios.push(v6)\nconst v7={...structuredClone(v6),version:7,triggers:{format:'age-of-nukes-scenario-triggers',version:4,regions:[],objectives:[],triggers:[{id:'intro',name:'Intro',initiallyEnabled:true,maxFires:1,cooldownTicks:0,when:[{kind:'start'}],effects:[{kind:'message',audience:'all',title:'Intro',text:'Ordinary scenario'}]}]}}\nscenarios.push(v7)\n''')
+          s=s.replace('Pass exact pre-V6','Pass exact pre-facing')
+          key=" if(s.version<5)assert(!Object.hasOwn(y.scenarioTriggers??{},'regionHolds'))"
+          assert s.count(key)==1
+          s=s.replace(key,key+"\n if(s.version===7){assert(!Object.hasOwn(a.triggers.report(x,0),'cues'));assert(!Object.hasOwn(b.triggers.report(y,0),'cues'));assert.deepEqual(x.owned.map(u=>u.angle),y.owned.map(u=>u.angle))}")
+          Path('tools/qa_v7_combined_legacy_compare.mjs').write_text(s)
+          PY
+          node tools/qa_v7_combined_legacy_compare.mjs ../legacy
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_V7_QA=1 AON_SCENARIO_V6_BACKEND="$(realpath ../pre-v7)" AON_SCENARIO_CASE=v7-flow-old-client node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_V7_QA=1 AON_SCENARIO_V6_BACKEND="$(realpath ../pre-v7)" AON_SCENARIO_CASE=v7-counter-old-client node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_V7_QA=1 AON_SCENARIO_V6_BACKEND="$(realpath ../pre-v7)" AON_SCENARIO_CASE=v7-cue-old-client node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_V6_QA=0 AON_SCENARIO_V7_QA=1 AON_SCENARIO_V6_BACKEND="$(realpath ../pre-v7)" AON_SCENARIO_CASE=v7-facing-old-client node tools/scenario_multiplayer_qa.mjs
