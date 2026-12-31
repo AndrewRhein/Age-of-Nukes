@@ -531,7 +531,8 @@ func sync_live():
   # The current row dictionary is authoritative, including same-tick
   # corrections; do not trust the last draw's cached selection rows.
   for u in host.units.values():
-   if not host.own(u) or int(u[9])>0 or float(u[7])<=0 or not db.types.get(u[1],{}).get("b",false):continue
+   if not host.own(u) or int(u[9])>0 or float(u[7])<=0:continue
+   if not db.types.get(u[1],{}).get("b",false) and not host.deck.carrier_producer_row(u):continue
    var id=int(u[0])
    if not built.has(u[1]) or id<int(built[u[1]]):built[u[1]]=id
    for task in u[18]:
@@ -805,11 +806,12 @@ func refresh_details():
  var state=tags.get(k,["",""])
  var site=k if d.get("b",false) else selected_site
  if live() and site:
-  if k=="worker" and not built.has(site):
+  if k in ["worker","fighter"] and not built.has(site):
    var alternate=host.deck.tree_producer(k,built)
    if built.has(alternate):site=alternate
   active_id=queued.get(k,built.get(site,0))
  # Keep the native button focus stable on a paused or unchanged snapshot.
+ locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
  var availability=title(site) if site and site!=k else d.get("category","Building")
@@ -838,6 +840,7 @@ func refresh_details():
  if d.get("facility","")!="" and db.types.has(d.facility):
   var producer=title(d.facility)
   if k=="worker" and db.types.has("townCenter") and k in products("townCenter") and offered(spec("townCenter"),selected_nation):producer+=" or "+title("townCenter")
+  if k=="fighter" and db.types.has("carrier"):producer+=" or "+title("carrier")
   needs.append("Producer · "+producer)
  for req in [d.get("requires",""),d.get("study","")]:
   if req and db.types.has(req):needs.append("Requires · "+title(req))

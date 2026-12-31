@@ -670,6 +670,22 @@ func common_civic_recruitment(k):
 func civic_recruitment_producers(k):
  if k=="prophet" and (not ProphetPaint.local(g) or g.session.has("scenarioHash") or int(g.session.get("seat",-1))!=0):return []
  return civilian_producers(k).filter(func(u):return u[1] in ["hq","townCenter"])
+# Mobile game producers can change ownership, position or berth count
+# between a rendered action and its click. Only a current selected
+# authoritative carrier row can submit the new fighter queue request.
+func carrier_producer_row(u):
+ return u and u.size()>34 and u[1]=="carrier" and g.own(u) and u[7]!=null and u[7]>0 and not u[9] and u[17] is Array and u[17].has("fighter") and u[34] is Dictionary and u[34].get("planes") is Array and u[34].has("limit") and u[34].has("reserved")
+func fighter_producers():
+ var eligible=[]
+ for old in producers:
+  if old[1]!="carrier":
+   eligible.append(old)
+   continue
+  var id=int(old[0])
+  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1 or not id in g.selected:continue
+  var u=g.units.get(id)
+  if carrier_producer_row(u):eligible.append(u)
+ return eligible
 func blocked(k):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
@@ -681,8 +697,12 @@ func blocked(k):
    for q in u[18]:
     if q[0]==k:return "Already researching"
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
-  var bases=producers.filter(func(a):return a[1] in ["airport","carrier"] and a.size()>34 and a[34])
-  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
+  var current=fighter_producers() if k=="fighter" else producers
+  if k=="fighter" and current.is_empty():return "Select a completed owned carrier or airfield offering fighters."
+  var bases=current.filter(func(a):return a[1] in ["airport","carrier"] and a.size()>34 and a[34])
+  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):
+   if bases.any(func(a):return a[1]=="carrier"):return "Carrier berths full. Choose an airfield or carrier with space."
+   return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
   var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
   if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
@@ -1245,7 +1265,7 @@ func actions():
   elif group.size()>1:s="Ctrl + number saves a control group."
   line(21,top+99,277,top+99,Color("91866983"))
   txt(s,20,top+121,13,IVORY,258,TEXT)
-  txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
+  txt("Right-click moves the carrier." if producers and unit[1]=="carrier" else "Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
 # Only owner-provided finite field rows have this optional report. Legacy
 # fields, other seats and old scenarios retain their exact existing text.
@@ -2969,7 +2989,7 @@ func order_for(id,kind,k,target,hero_identity=-2):
 func train(k,count,hero_identity=-2):
  var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
  var common=common_civic_recruitment(k)
- var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else fighter_producers() if k=="fighter" else producers
  if common and eligible.is_empty():flash("Select a completed owned Headquarters or Town center offering this recruit.");return
  if choosing:
   var reason=blocked(k)
@@ -2984,6 +3004,7 @@ func train(k,count,hero_identity=-2):
  var slots={}
  var space={}
  if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
+ if k=="fighter" and eligible.is_empty():flash("Select a completed owned carrier or airfield offering fighters.");return
  for old_unit in eligible:
   var u=old_unit
   if not u[17].has(k):continue
@@ -3002,7 +3023,7 @@ func train(k,count,hero_identity=-2):
   for key in times:
    if space[key]>0 and slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
   if id==-1:
-   if space and space.values().all(func(left):return left<=0):why="No aircraft slots. Build an airfield."
+   if space and space.values().all(func(left):return left<=0):why="No aircraft berths. Choose an airfield or carrier with space." if k=="fighter" and eligible.any(func(a):return a[1]=="carrier") else "No aircraft slots. Build an airfield."
    break
   if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:
    why="Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Build more housing."
@@ -3200,6 +3221,7 @@ func tree_producer(k,sites):
  if d.get("b",false):return k
  var site=d.get("facility","")
  if k=="worker" and not sites.has(site) and sites.has("townCenter") and worker_town_producer():return "townCenter"
+ if k=="fighter" and not sites.has(site) and sites.has("carrier"):return "carrier"
  if not sites.has(site) and sites.has("fort") and fortress_product(k):return "fort"
  return site
 
@@ -3219,6 +3241,7 @@ func tree_state(k,sites,queued={}):
  if not sites.has(tree_producer(k,sites)):
   var needed=name_for(d.facility)
   if k=="worker" and worker_town_producer():needed+=" or "+name_for("townCenter")
+  if k=="fighter":return ["Needs building","Build an airfield or train an aircraft carrier."]
   return ["Needs building","Build a "+needed]
  return ["Available",""]
 
@@ -3317,6 +3340,7 @@ func draw_tree():
  var queued={}
  for u in own:
   if not u[9] and db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
+  elif carrier_producer_row(u) and (not sites.has("carrier") or int(u[0])<sites.carrier):sites.carrier=int(u[0])
   for task in u[18]:queued[task[0]]=int(u[0])
  var W=g.size.x
  var H=g.size.y
@@ -3443,6 +3467,7 @@ func tree_footer(panel,sites,queued,k):
   if d.get("time",0):costs.append("%d s"%int(d.time))
   var where="Built by workers" if d.get("b",false) else tree_name(d.facility)
   if d.get("facility","")!="fort" and fortress_product(k):where+=" / "+tree_name("fort")
+  if k=="fighter":where+=" / "+tree_name("carrier")
   if k=="seaMine":
    where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
    st=["Naval order",""]

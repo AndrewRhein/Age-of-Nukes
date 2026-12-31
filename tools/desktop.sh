@@ -392,6 +392,7 @@ godot --headless --script tools/fx_test.gd
 90 godot --headless --audio-driver Dummy --script tools/civic_budget_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/idle_assignment_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/airfield_traffic_test.gd | ^Pass: | no errors
+45 godot --headless --audio-driver Dummy --script tools/carrier_guide_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors
