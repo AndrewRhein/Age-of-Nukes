@@ -1,5 +1,6 @@
 extends RefCounted
-# Pure visual experiment for one existing game unit. Never sends gameplay data.
+# Original magical fireball presentation shared by the fantasy effects library.
+# Ordinary projectiles no longer use this presentation; never sends gameplay data.
 const SHADER=preload("res://fireball_preview.gdshader")
 const CAPACITY=192
 const MAX_PATCHES=12
@@ -7,13 +8,6 @@ const LIFETIME=5.5
 var node:MultiMeshInstance3D
 var patches=[]
 var sprites=[]
-
-static func read_preference(cfg:ConfigFile)->bool:
- var value=cfg.get_value("options","experimental_fireball",true)
- return value if value is bool else true
-
-static func write_preference(cfg:ConfigFile,value:bool):
- cfg.set_value("options","experimental_fireball",value)
 
 func clear():
  patches.clear()
@@ -33,33 +27,6 @@ func ribbon(head:Vector3,tail:Vector3,width:float,seed:float):
  var axis=head-tail
  if axis.length_squared()<.0025 or sprites.size()>=CAPACITY:return
  sprites.append([head,axis.length(),Color(1,1,1,.87),Color(4.,seed,0.,0.),axis,width])
-
-func flight(fx,r,pos:Vector3,age:float,low:bool):
- if sprites.size()>=CAPACITY-2:return
- # Read the existing presentation position, without mutating its route.
- var u=clampf(age/maxf(r.flight,.001),0.,1.)
- var collapse=smoothstep(.88,1.,u)
- var size=1.42-.24*collapse
- var seed=fposmod(r.born*.173,.99)
- # Continuous tapered wake, then a stable hot head. Surface animation happens
- # inside the shader rather than repeatedly bouncing the entire silhouette.
- var previous=maxf(0.,u-(.10 if low else .16))
- ribbon(pos,fx.pose_at(r,previous)[0],size*.82,seed)
- sprite(pos,size,0.,seed,u,1.)
- fx.light(pos,size*2.,Color(1.,.25,.035,.26))
- if collapse>.01:
-  sprite(pos,1.6-.58*collapse,3.,seed,collapse,.27)
- # A bounded, more continuous smoke wake. The head consumes no ordinary RNG.
- var interval=.085 if low else .0625
- var step=clampi(floori(age/interval),0,24)
- var last=int(r.get("fireball_smoke_step",-1))
- if step>last:
-  r.fireball_smoke_step=step
-  var shade=Color(.22,.18,.15,.77)
-  for i in range(maxi(last+1,step-2),step+1):
-   var t=clampf(i*interval/maxf(r.flight,.001),0.,1.)
-   var p:Vector3=fx.pose_at(r,t)[0]
-   smoke(fx,p,Vector3(0,.17,0),r.born+i*interval,2.05,.57,1.47,shade,seed+i*.23)
 
 func smoke(fx,at:Vector3,v:Vector3,born:float,life:float,s0:float,s1:float,c:Color,seed:float):
  # Use the existing batched smoke shader without consuming its ordinary RNG.
