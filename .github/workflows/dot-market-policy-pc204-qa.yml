@@ -1,0 +1,112 @@
+name: PC204 standing Market policy selection regression
+on:
+  push:
+    branches: ['dot/qa-market-policy-pc204-20261231']
+permissions:
+  contents: read
+jobs:
+  market:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 629834a0c42e831188d3412cd263f44f4143bcce
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 761b0eaf41c66071359b29f051a484f77ddaf895
+          path: original
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /command.gd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '629834a0c42e831188d3412cd263f44f4143bcce'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'd8c1d066059b73dbd8b31727cbe42f02a7f3e6d0'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native paid Market queue, reserve/restock and existing production/guide
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in market_policy_selection_native_test market_queue_native_test market_reserve_test market_restock_panel_test civilian_production_native_test research_guide_test; do
+            godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Actual Worker producer guide and direct ordinary Market receipts/regressions
+        working-directory: current
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          node tools/tech_worker_producer_gate.mjs 2>&1 | tee "$RUNNER_TEMP/tech-worker.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/tech-worker.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/tech-worker.log"; then exit 1; fi
+          node tools/market_test.mjs
+          node tools/market_restock_test.mjs
+          node tools/market_results_test.mjs
+          node --max-old-space-size=512 tools/civilian_market_repair_queue_test.mjs
+      - name: Reproduce stale spending error using exact main command deck
+        working-directory: current
+        run: |
+          set -euo pipefail
+          test "$(git -C ../original rev-parse HEAD)" = 761b0eaf41c66071359b29f051a484f77ddaf895
+          cp ../original/command.gd command.gd
+          test "$(git hash-object command.gd)" = 597e0e2b4b257884d9d8f974dfbd6ddee218e8b3
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/baseline-data"
+          mkdir -p "$XDG_DATA_HOME"
+          set +e
+          godot --headless --audio-driver Dummy --script tools/market_policy_selection_native_test.gd > "$RUNNER_TEMP/baseline.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/baseline.log"
+          test "$code" -ne 0
+          grep -F 'Stale worker policy unexpectedly sent automatic order' "$RUNNER_TEMP/baseline.log"
+          grep -F 'Old prices policy acted after opening queue view' "$RUNNER_TEMP/baseline.log"
+          echo 'Pass: exact original native command deck still emits unwanted orders on selection and queue changes'
