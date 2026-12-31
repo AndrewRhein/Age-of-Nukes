@@ -69,11 +69,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "213c25dda0310735147dbe555974f73785da1f01"
-          test "$(git ls-remote origin refs/heads/dot/gaul-geography-616-dec31 | cut -f1)" = "213c25dda0310735147dbe555974f73785da1f01"
+          test "$(git ls-remote origin refs/heads/dot/gaul-armorica-geography-616-dec31 | cut -f1)" = "213c25dda0310735147dbe555974f73785da1f01"
           git diff --exit-code
           git add data/gaul-{2,4,12,geography}.json references/gaul-{actual-checks.json,overview.png,armorica-detail.png,native-overview.png,native-armorica.png}
           printf '%s\n' data/gaul-{2,4,12,geography}.json references/gaul-{actual-checks.json,overview.png,armorica-detail.png,native-overview.png,native-armorica.png} | sort > "$RUNNER_TEMP/expected-paths"
           git diff --cached --name-only | sort | diff - "$RUNNER_TEMP/expected-paths"
           git -c user.name='Age of Nukes map QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Add verified Colossal Gaul scenario bytes and actual native previews (#616)"
-          git push origin HEAD:refs/heads/dot/gaul-geography-616-dec31
+          git push origin HEAD:refs/heads/dot/gaul-armorica-geography-616-dec31
           git show -s --format='%H %T %P' HEAD
