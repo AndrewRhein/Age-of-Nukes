@@ -1,0 +1,175 @@
+name: Specialist game order affordability pinned verification
+on:
+  push:
+    branches: [dot/qa-mg-affordability-retry-20261231]
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: e1b2790d9ba366f0955a00d130ef9ed2bb084d63
+          path: current
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: f6a86200994ed8be5ee7cc131df7b8104a663e84
+          path: original
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: qa
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_audit.mjs
+            /tools/qa_mg_budget_bridge.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source
+        run: |
+          test "$(git -C current rev-parse HEAD^{tree})" = "0630fd779f92f53115ad18fa9b3f9b3c626a24cd"
+          test "$(git -C original rev-parse HEAD^{tree})" = "c850a1d219edd1728282730f449d78ebdf7f3a34"
+      - name: Actual historical saved orders and nine current national receipts
+        run: |
+          set -euo pipefail
+          cp current/tools/mg_budget_test.mjs original/tools/mg_budget_test.mjs
+          cd original
+          node tools/mg_budget_test.mjs prepare-old "$RUNNER_TEMP/old"
+          cd ../current
+          node tools/mg_budget_test.mjs verify-old "$RUNNER_TEMP/old"
+          node tools/mg_budget_test.mjs
+      - name: Actual controlled game resource value and population cohorts
+        run: |
+          set -euo pipefail
+          cp qa/tools/qa_mg_budget_audit.mjs current/tools/qa_mg_budget_audit.mjs
+          cd current
+          for budget in 1000 1500 2400; do node tools/qa_mg_budget_audit.mjs market "$budget"; done
+          node tools/qa_mg_budget_audit.mjs pop
+      - name: Actual adjacent receipts and game economics
+        working-directory: current
+        run: |
+          set -euo pipefail
+          node tools/rifle_budget_test.mjs
+          node tools/infantry_squads_test.mjs
+          node tools/infantry_squads_bridge_test.mjs
+          cp ../qa/tools/qa_mg_budget_bridge.mjs tools/qa_mg_budget_bridge.mjs
+          node tools/qa_mg_budget_bridge.mjs
+          node tools/balance_test.mjs
+          node tools/infantry_balance_test.mjs
+          node tools/market_test.mjs
+          node tools/market_restock_test.mjs
+  peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: e1b2790d9ba366f0955a00d130ef9ed2bb084d63
+          path: current
+          sparse-checkout: |
+            engine
+            tools
+            data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: qa
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_peer.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Actual independently authenticated peer paid squads and rejoin
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD^{tree})" = "0630fd779f92f53115ad18fa9b3f9b3c626a24cd"
+          cp qa/tools/qa_mg_budget_peer.mjs current/tools/qa_mg_budget_peer.mjs
+          cd current
+          AON_SCENARIO_CASE=v4-mg-paid-orders node tools/qa_mg_budget_peer.mjs
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e1b2790d9ba366f0955a00d130ef9ed2bb084d63
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/qa_mg_budget_guide.gd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'e1b2790d9ba366f0955a00d130ef9ed2bb084d63'
+          test "$(git -C current rev-parse HEAD^{tree})" = '0630fd779f92f53115ad18fa9b3f9b3c626a24cd'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual native lobby and match current national prices
+        working-directory: current
+        run: |
+          set -euo pipefail
+          cp ../qa/tools/qa_mg_budget_guide.gd tools/qa_mg_budget_guide.gd
+          godot --headless --audio-driver Dummy --script tools/qa_mg_budget_guide.gd 2>&1 | tee "$RUNNER_TEMP/current-guide.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/current-guide.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/current-guide.log"; then exit 1; fi
