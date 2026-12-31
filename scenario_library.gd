@@ -178,7 +178,7 @@ func _read(name: String)->Dictionary:
  if not digest.begins_with(suffix):
   return {"ok":false,"error":"File content no longer matches the saved filename digest."}
  var parsed=JSON.parse_string(raw)
- if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or (parsed.get("version")!=1 and parsed.get("version")!=2 and parsed.get("version")!=3 and parsed.get("version")!=4 and parsed.get("version")!=5 and parsed.get("version")!=6):
+ if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or (parsed.get("version")!=1 and parsed.get("version")!=2 and parsed.get("version")!=3 and parsed.get("version")!=4 and parsed.get("version")!=5 and parsed.get("version")!=6 and parsed.get("version")!=7):
   return {"ok":false,"error":"Not a supported scenario document."}
  if not parsed.get("name") is String or not parsed.get("template") is Dictionary or not parsed.get("seats") is Array or not parsed.get("terrain") is Array or not parsed.get("resources") is Array:
   return {"ok":false,"error":"Scenario metadata is incomplete."}

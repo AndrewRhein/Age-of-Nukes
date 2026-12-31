@@ -30,6 +30,7 @@ var scroll: ScrollContainer
 var details: VBoxContainer
 var civ_picker: OptionButton
 var team_picker: OptionButton
+var team_note: Label
 var color_picker: OptionButton
 var era_picker: OptionButton
 var stock_toggle: CheckButton
@@ -94,6 +95,7 @@ func _ensure_ui():
  team_picker.add_item("No team",0)
  for i in range(1,7):team_picker.add_item("Team %d"%i,i)
  team_picker.item_selected.connect(_change_team)
+ team_note=Label.new();team_note.add_theme_font_size_override("font_size",11);team_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(team_note);team_note.hide()
  color_picker=_picker(details,"Color","Each player has a unique color. Choosing another player's color swaps the two.")
  color_picker.item_selected.connect(_change_color)
  # Explicit V2 parent context only. V1 never exposes custom start controls.
@@ -225,6 +227,11 @@ func _refresh():
   civ_index=nation_keys.size()
  civ_picker.select(civ_index)
  team_picker.select(int(s.team))
+ var islands=start_context.get("map","")=="team-islands"
+ team_picker.disabled=islands
+ team_note.visible=islands
+ team_note.text="Team Islands: effective Team %d (fixed). Stored choice is kept for other maps."%(selected_seat%2+1) if islands else ""
+ team_picker.tooltip_text="Stored team. Team Islands uses fixed alternating teams." if islands else "0 = no shared team; 1–6 = shared team."
  color_picker.clear()
  for i in colors.size():
   var owner=-1
@@ -286,7 +293,7 @@ func _change_civ(index: int):
  _emit_change()
 
 func _change_team(index: int):
- if rebuilding or seats.is_empty() or index<0 or index>6 or seats[selected_seat].team==index:return
+ if rebuilding or start_context.get("map","")=="team-islands" or seats.is_empty() or index<0 or index>6 or seats[selected_seat].team==index:return
  seats[selected_seat].team=index
  _emit_change(false)
 
@@ -322,7 +329,7 @@ func _change_stock(value: float,index: int):
 
 
 func _v2()->bool:
- return start_context.get("version",1) in [2,3,4,5,6]
+ return start_context.get("version",1) in [2,3,4,5,6,7]
 
 func _placing(s:Dictionary)->bool:
  var active=start_context.get("placing",[])
