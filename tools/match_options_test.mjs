@@ -13,7 +13,7 @@ import {localInvoker} from '../engine/invocation.mjs'
 import {callStrike,visibleWildlife,wildlife} from '../engine/frontier.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode as save,decode as load} from '../engine/save.mjs'
-const build='AoN2026123190'
+const build='AoN2027010100'
 const seats=n=>Array.from({length:n},(_,i)=>({name:'QA'+i,civ:i%nations.length,color:i,team:0,bot:i>1}))
 const options=(mask,map,n,mode=0)=>({map,size:0,mode,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n).map(({name,...s})=>s),...mask?{sharedRules:mask}:{}})
 for(let mask=0;mask<=63;mask++)for(let map=0;map<biomes.length;map++)for(let n=2;n<=12;n++){
@@ -23,6 +23,8 @@ for(let mask=0;mask<=63;mask++)for(let map=0;map<biomes.length;map++)for(let n=2
  const title=roomTitle(build,'cafe',{...o,title:'QA Long'})
  assert(title.length<=48);assert.equal(readRoomTitle(title,build,'cafe').code,code)
  assert(!readRoomTitle(title,'AoN2026123160','cafe'))
+ assert(!readRoomTitle(title,'AoN2026123190','cafe'),'immediate previous ordinary build')
+ assert(!readRoomTitle(title,build,'aadd'),'same build but wrong custom mark')
  assert.equal(activeSharedRules(r),!!mask)
  assert.equal(magicEnabled(r),!(mask&16));assert.equal(wildlifeEnabled(r),!(mask&32))
  assert.equal(sharedEnabled(r,'heroChoice'),!!(mask&8))
