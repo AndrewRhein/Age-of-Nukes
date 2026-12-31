@@ -272,12 +272,20 @@ def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
    color=(245,213,121) if i==0 else (220,181,135)
    draw.rectangle((a,b,c,d),outline=color,width=3 if detail else 2)
    zx,zy=z["center"]
-   if detail:put(z["name"],zx,zy,font(20,True),color,True,True)
-   elif i==0:put("Armorican Village",zx,zy,font(14,True),color,True,True)
+   if detail:
+    # Center each label inside its actual rectangle rather than crossing a neighbor.
+    ft=font(20,True);tw=int(ft.getlength(z["name"]));th=24;px,py=pix(zx,zy)
+    box=(px-tw//2-5,py-th//2-3,px+tw//2+5,py+th//2+3)
+    draw.rounded_rectangle(box,4,fill=(16,33,37),outline=color,width=1)
+    draw.text((px-tw//2,py-th//2),z["name"],font=ft,fill=color);occupied.append(box)
+   elif i==0:
+    ft=font(12,True);px,py=pix(zx,zy);tw=int(ft.getlength("Village"))
+    draw.rounded_rectangle((px-tw//2-3,py-8,px+tw//2+3,py+9),3,fill=(16,33,37))
+    draw.text((px-tw//2,py-8),"Village",font=ft,fill=color);occupied.append((px-tw//2-3,py-8,px+tw//2+3,py+9))
   if not detail:
    for name in dict.fromkeys(list(CITY_PAIRS)+list(EXTRA)):
-    if name in places:put(name,*places[name],font(19 if name=="Lutetia" else 14,name in CITY_PAIRS),(246,231,199),True,True)
-   for lon,lat,name in [(-3.65,49.2,"ARMORICA"),(3.4,50.2,"BELGICA"),(3.45,46.7,"CELTICA"),(-.5,44.6,"AQUITANIA"),(5.65,43.9,"PROVINCIA"),(8.0,45.7,"ALPES"),(.2,42.5,"PYRENAEI"),(-2.9,50.7,"BRITANNIA"),(-3.8,44.6,"ATLANTIC OCEAN"),(-1.8,49.6,"CHANNEL"),(6.5,42.2,"MEDITERRANEAN"),(1.7,47.3,"LIGER (LOIRE)"),(3.4,48.1,"SEQUANA"),(1.6,44.35,"GARUMNA"),(5.2,45.2,"RHODANUS"),(8.25,49.9,"RHENUS")]:
+    if name in places and name!="Condate":put(name,*places[name],font(19 if name=="Lutetia" else 14,name in CITY_PAIRS),(246,231,199),True,True)
+   for lon,lat,name in [(-4.65,48.4,"ARMORICA"),(3.4,50.2,"BELGICA"),(3.45,46.7,"CELTICA"),(-.5,44.6,"AQUITANIA"),(5.65,43.9,"PROVINCIA"),(8.0,45.7,"ALPES"),(.2,42.5,"PYRENAEI"),(-2.9,50.7,"BRITANNIA"),(-3.8,44.6,"ATLANTIC OCEAN"),(-1.8,49.6,"CHANNEL"),(6.5,42.2,"MEDITERRANEAN"),(1.7,47.3,"LIGER (LOIRE)"),(3.4,48.1,"SEQUANA"),(1.6,44.35,"GARUMNA"),(5.2,45.2,"RHODANUS"),(8.25,49.9,"RHENUS")]:
     x,y=project(lon,lat);put(name,x,y,font(15,True),(218,221,185),False)
   else:
    put("ATLANTIC",*project(-5.2,48.1),font(17,True),(168,208,214))
