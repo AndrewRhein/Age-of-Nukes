@@ -1,6 +1,7 @@
 extends Control
 # Editor-only overhead map. The validated renderer bytes remain authoritative;
 # local brush edits are immediately tinted until the next service preview.
+const WorldView=preload("res://scenario_world_view.gd")
 const Shapes=preload("res://scenario_shapes.gd")
 const FACE=preload("res://ui/OpenSans-Semibold.ttf")
 const GOLD=Color("edc889")
@@ -44,13 +45,109 @@ var hover_tile=Vector2i(-1,-1)
 var cursor=Vector2.ZERO
 var grid=true
 var dirty_overlay=true
+var world_view
+var view_button:Button
+var want_rendered=true
+var world_failed=false
+var world_revision=-1
+var world_values={}
+var pending_image:Image
+var pending_texture:ImageTexture
+var latest_world_packet={}
+var latest_world_bytes=PackedByteArray()
+var overhead_signature=[]
+var mask_signature=[]
+var marker_revision=-1
+var marker_buckets={}
+
 func _init(owner):
  editor=owner;model=editor.model
  mouse_filter=Control.MOUSE_FILTER_STOP
  clip_contents=true
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  mouse_default_cursor_shape=Control.CURSOR_CROSS
-func _ready():mouse_exited.connect(func():if shape_dragging:cancel_shape(true))
+func _ready():
+ mouse_exited.connect(func():if shape_dragging:cancel_shape(true))
+ # Missing or older render sources retain the exact overhead editor.
+ if editor.g.vis==null or editor.g.vis.get_script()!=WorldView.Visuals:return
+ world_view=WorldView.new(editor.g.vis);add_child(world_view)
+ view_button=Button.new();view_button.name="EditorWorldMode";view_button.text="World view";view_button.focus_mode=Control.FOCUS_NONE;view_button.mouse_filter=Control.MOUSE_FILTER_STOP;view_button.z_index=5
+ view_button.tooltip_text="Switch between the rendered editable game world and precise overhead map."
+ view_button.position=Vector2(9,9);view_button.size=Vector2(106,30);add_child(view_button)
+ view_button.pressed.connect(func():set_rendered(not is_rendered()))
+ view_button.hide()
+ visibility_changed.connect(func():
+  if not is_visible_in_tree():world_view.suspend()
+  elif want_rendered and not latest_world_packet.is_empty():refresh_world())
+ resized.connect(func():if is_instance_valid(world_view):world_view.set_extent(size);queue_redraw())
+ world_view.set_extent(size)
+func is_rendered()->bool:
+ return want_rendered and is_instance_valid(world_view) and world_view.valid and base_texture!=null and model.n==world_view.edge
+func set_rendered(enabled:bool)->bool:
+ finish_gesture()
+ want_rendered=enabled
+ if enabled and is_instance_valid(world_view) and not latest_world_packet.is_empty():
+  refresh_world()
+  if is_rendered():world_view.set_extent(size);world_view.sync_camera()
+ elif is_instance_valid(world_view):world_view.suspend()
+ if is_instance_valid(view_button):view_button.text="Overhead" if is_rendered() else "World view"
+ queue_redraw()
+ return is_rendered()
+func visible_tiles()->Rect2:
+ if is_rendered():return world_view.visible_bounds()
+ var r=rect_map();var view=r.intersection(Rect2(Vector2.ZERO,size))
+ if view.size.x<=0 or view.size.y<=0 or r.size.x<=0:return Rect2()
+ return Rect2((view.position-r.position)*model.n/r.size,view.size*model.n/r.size)
+func camera_signature():return [is_rendered(),world_view.focus,world_view.scale] if is_rendered() else [false,zoom,pan]
+func world_ground(p):return world_view.project(Vector2(p))
+func world_poly(r:Rect2)->PackedVector2Array:
+ return PackedVector2Array([world_ground(r.position),world_ground(Vector2(r.end.x,r.position.y)),world_ground(r.end),world_ground(Vector2(r.position.x,r.end.y))])
+func world_outline(r:Rect2,color:Color,filled=false,width=1.5):
+ if r.size.x<=0 or r.size.y<=0:return
+ var poly=world_poly(r)
+ if filled:draw_colored_polygon(poly,Color(color,.16))
+ poly.append(poly[0]);draw_polyline(poly,color,width,true)
+func world_texture(tex:Texture2D):
+ if not tex:return
+ var p=world_ground(Vector2.ZERO)
+ var vx=world_ground(Vector2(1,0))-p;var vy=world_ground(Vector2(0,1))-p
+ draw_set_transform_matrix(Transform2D(vx,vy,p))
+ draw_texture_rect(tex,Rect2(0,0,model.n,model.n),false)
+ draw_set_transform_matrix(Transform2D.IDENTITY)
+func refresh_markers():
+ if marker_revision==model.revision:return
+ marker_revision=model.revision;marker_buckets.clear()
+ for layer in ["site","unit"]:
+  var authored=model.sites if layer=="site" else model.units
+  for key in authored:
+   var bucket=Vector2i(floori(float(key.x)/WorldView.CELL),floori(float(key.y)/WorldView.CELL))
+   if not marker_buckets.has(bucket):marker_buckets[bucket]=[]
+   marker_buckets[bucket].append([layer,key])
+func visible_markers(bounds):
+ if world_view.scale<.20:return []
+ var clipped=bounds.grow(6.).intersection(Rect2(0,0,model.n,model.n))
+ var lo=Vector2i(floori(clipped.position.x/WorldView.CELL),floori(clipped.position.y/WorldView.CELL))
+ var hi=Vector2i(floori(clipped.end.x/WorldView.CELL),floori(clipped.end.y/WorldView.CELL))
+ var rows=[]
+ for y in range(lo.y,hi.y+1):
+  for x in range(lo.x,hi.x+1):rows.append_array(marker_buckets.get(Vector2i(x,y),[]))
+ return rows
+func remember_world():
+ world_values={"terrain":model.terrain.duplicate(true),"resources":model.resources.duplicate(true),"removals":model.removals.duplicate(true),"sites":model.sites.duplicate(true),"units":model.units.duplicate(true)}
+ world_revision=model.revision
+ pending_image=Image.create_empty(model.n,model.n,false,Image.FORMAT_RGBA8)
+ pending_image.fill(Color.TRANSPARENT);pending_texture=ImageTexture.create_from_image(pending_image)
+func update_world_pending(p):
+ if not pending_image or pending_image.get_width()!=model.n:return
+ var c=Color.TRANSPARENT
+ for key in ["terrain","resources","removals"]:
+  var old=world_values.get(key,{}).get(p);var current=model.get(key).get(p)
+  if current==old:continue
+  if key=="terrain" and current!=null:c=Color(color_for(current),.65)
+  elif key=="resources" and current!=null:c=Color(RESOURCE_COLORS.get(current[0],GOLD),.7)
+  else:c=Color("ed746e99")
+ pending_image.set_pixelv(p,c)
+
 func shape_signature():
  return [model.revision,editor.validated.get("hash",""),editor.geometry(),editor.shape_tool,editor.shape_brush(),editor.brush_size]
 func begin_shape(tile):
@@ -85,10 +182,14 @@ func rect_map():
  return Rect2((size-Vector2.ONE*side)*.5+pan,Vector2.ONE*side)
 func tile_at(point):
  if model.n<=0:return Vector2i(-1,-1)
+ if is_rendered():
+  var p=world_view.at(point)
+  return Vector2i(floori(p.x),floori(p.y))
  var r=rect_map()
  var uv=(point-r.position)/r.size
  return Vector2i(floori(uv.x*model.n),floori(uv.y*model.n))
 func point_at(tile):
+ if is_rendered():return world_ground(Vector2(tile)+Vector2.ONE*.5)
  var r=rect_map()
  return r.position+(Vector2(tile)+Vector2.ONE*.5)*r.size.x/maxf(1.,model.n)
 func clamp_pan():
@@ -97,16 +198,24 @@ func clamp_pan():
  pan=pan.clamp(-limit,limit)
 func zoom_by(factor,point):
  cancel_shape(true)
+ if is_rendered():world_view.zoom_by(factor,point);queue_redraw();return
  var before=rect_map()
  var uv=(point-before.position)/before.size
  zoom=clampf(zoom*factor,1.,20.)
  var after=rect_map()
  pan+=point-(after.position+uv*after.size)
  clamp_pan();queue_redraw()
-func fit():cancel_shape();zoom=1.;pan=Vector2.ZERO;queue_redraw()
+func fit():
+ cancel_shape();zoom=1.;pan=Vector2.ZERO
+ if is_rendered():world_view.fit()
+ elif is_instance_valid(world_view) and base_texture==null:
+  world_view.valid=false;world_view.suspend();latest_world_packet.clear();latest_world_bytes.clear();view_button.hide()
+ queue_redraw()
 func center_on_tile(tile:Vector2i):
  if not model.in_bounds(tile):return
- cancel_shape();pan=Vector2.ZERO;pan=size*.5-point_at(tile);clamp_pan();queue_redraw()
+ cancel_shape()
+ if is_rendered():world_view.center_on(tile);queue_redraw();return
+ pan=Vector2.ZERO;pan=size*.5-point_at(tile);clamp_pan();queue_redraw()
 func color_for(brush):
  return LAND if brush=="land" else WATER if brush=="water" else DEEP if brush=="deep-water" else Color.TRANSPARENT
 func load_preview(packet,bytes):
@@ -114,32 +223,59 @@ func load_preview(packet,bytes):
  authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
- var pixels=PackedByteArray();pixels.resize(edge*edge*3)
- # Preserve terrain readability in the overhead editing view, including a
- # distinct deep-water class that the ordinary setup thumbnail combines.
- for j in bytes.size():
-  var v=int(bytes[j]);var c=DEEP if v<=98 else WATER if v<128 else LAND.darkened(.15) if v<=150 else LAND
-  pixels[j*3]=roundi(c.r*255);pixels[j*3+1]=roundi(c.g*255);pixels[j*3+2]=roundi(c.b*255)
- var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
- # Generated resource dots are informative only; authors may erase their
- # own additions, not template resources. Starts are separate markers.
- for node in nodes:
-  if not node is Array or node.size()<3:continue
-  var at=Vector2i(floori(float(node[0])),floori(float(node[1])))
-  if at.x<0 or at.y<0 or at.x>=edge or at.y>=edge:continue
-  var r=node[2]
-  var kind=model.V2_RESOURCES[int(r)] if (r is int or r is float) and int(r)>=0 and int(r)<4 else str(r)
-  if RESOURCE_COLORS.has(kind):img.set_pixelv(at,RESOURCE_COLORS[kind].darkened(.15))
- for pad in oil_fields:
-  if pad is Array and pad.size()>=2:
-   var at=Vector2i(int(pad[0]),int(pad[1]))
-   if model.in_bounds(at):img.set_pixelv(at,RESOURCE_COLORS.oil)
- base_texture=ImageTexture.create_from_image(img)
- restricted_terrain=mask_texture(model.edit_mask,edge)
- restricted_resources=mask_texture(model.resource_mask,edge)
- removable_texture=mask_texture(model.removal_mask,edge,true)
+ var next_overhead=[edge,raw,nodes,oil_fields]
+ if base_texture==null or overhead_signature!=next_overhead:
+  var pixels=PackedByteArray();pixels.resize(edge*edge*3)
+  # Preserve terrain readability in the overhead editing view, including a
+  # distinct deep-water class that the ordinary setup thumbnail combines.
+  for j in bytes.size():
+   var v=int(bytes[j]);var c=DEEP if v<=98 else WATER if v<128 else LAND.darkened(.15) if v<=150 else LAND
+   pixels[j*3]=roundi(c.r*255);pixels[j*3+1]=roundi(c.g*255);pixels[j*3+2]=roundi(c.b*255)
+  var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
+  # Generated resource dots are informative only; authors may erase their
+  # own additions, not template resources. Starts are separate markers.
+  for node in nodes:
+   if not node is Array or node.size()<3:continue
+   var at=Vector2i(floori(float(node[0])),floori(float(node[1])))
+   if at.x<0 or at.y<0 or at.x>=edge or at.y>=edge:continue
+   var r=node[2]
+   var kind=model.V2_RESOURCES[int(r)] if (r is int or r is float) and int(r)>=0 and int(r)<4 else str(r)
+   if RESOURCE_COLORS.has(kind):img.set_pixelv(at,RESOURCE_COLORS[kind].darkened(.15))
+  for pad in oil_fields:
+   if pad is Array and pad.size()>=2:
+    var at=Vector2i(int(pad[0]),int(pad[1]))
+    if model.in_bounds(at):img.set_pixelv(at,RESOURCE_COLORS.oil)
+  base_texture=ImageTexture.create_from_image(img)
+  overhead_signature=next_overhead.duplicate(true)
+ var next_masks=[edge,model.edit_mask,model.resource_mask,model.removal_mask]
+ if mask_signature.size()!=4 or mask_signature[0]!=edge or mask_signature[1]!=next_masks[1]:restricted_terrain=mask_texture(model.edit_mask,edge)
+ if mask_signature.size()!=4 or mask_signature[0]!=edge or mask_signature[2]!=next_masks[2]:restricted_resources=mask_texture(model.resource_mask,edge)
+ if mask_signature.size()!=4 or mask_signature[0]!=edge or mask_signature[3]!=next_masks[3]:removable_texture=mask_texture(model.removal_mask,edge,true)
+ mask_signature=next_masks.duplicate(true)
+ marker_revision=-1;refresh_markers()
  overlay_image=null
+ if is_instance_valid(world_view):
+  latest_world_packet={"n":edge,"map":packet.get("map",-1),"biome":packet.get("biome",""),"hash":packet.get("hash",""),"editorVisual":packet.get("editorVisual")}
+  latest_world_bytes=bytes
+  world_failed=not world_view.accepts(latest_world_packet,bytes)
+  if world_failed:world_view.valid=false;world_view.suspend()
+  else:
+   remember_world()
+   if want_rendered and is_visible_in_tree():refresh_world()
+  view_button.visible=not world_failed
+  view_button.text="Overhead" if is_rendered() else "World view"
  dirty_overlay=true;update_overlay();queue_redraw()
+func refresh_world():
+ if not is_instance_valid(world_view) or world_failed or latest_world_packet.is_empty() or not want_rendered or not is_visible_in_tree():return
+ if world_view.valid and world_view.current_hash==str(latest_world_packet.hash) and world_view.edge==int(latest_world_packet.n):
+  world_view.set_extent(size);world_view.sync_camera();return
+ var was=world_view.valid;var old_edge=world_view.edge
+ world_failed=not world_view.load_validated(latest_world_packet,latest_world_bytes,editor.g.terrain_surface)
+ if not world_failed:
+  if not was or old_edge!=world_view.edge:
+   if bases.size()>0:world_view.center_on(Vector2i(int(bases[0][0]),int(bases[0][1])))
+ else:world_view.suspend()
+ queue_redraw()
 func mask_texture(mask,edge,removable=false):
  if mask.size()!=edge*edge:return null
  var pixels=PackedByteArray();pixels.resize(edge*edge*4)
@@ -149,6 +285,7 @@ func mask_texture(mask,edge,removable=false):
  return ImageTexture.create_from_image(Image.create_from_data(edge,edge,false,Image.FORMAT_RGBA8,pixels))
 func update_overlay():
  if model.n<=0:return
+ if is_instance_valid(world_view):refresh_markers()
  if not dirty_overlay and tex_revision==model.revision:return
  var reset=not overlay_image or overlay_image.get_width()!=model.n
  if reset:
@@ -164,11 +301,14 @@ func update_overlay():
   if model.removals.has(p):c=Color("ed746e")
   if model.resources.has(p):c=RESOURCE_COLORS.get(model.resources[p][0],GOLD)
   overlay_image.set_pixelv(p,c)
+  update_world_pending(p)
+ if pending_texture and pending_image:pending_texture.update(pending_image)
  model.dirty_points.clear()
  if reset or not edit_texture:edit_texture=ImageTexture.create_from_image(overlay_image)
  else:edit_texture.update(overlay_image)
  tex_revision=model.revision;dirty_overlay=false
 func _draw():
+ if is_rendered():draw_rendered();return
  draw_rect(Rect2(Vector2.ZERO,size),Color("0b1720"))
  if model.n<=0 or not base_texture:
   draw_string(FACE,Vector2(24,size.y*.5),"Generate and validate the template to begin painting.",HORIZONTAL_ALIGNMENT_LEFT,-1,15,GOLD)
@@ -210,6 +350,72 @@ func _draw():
   var d=brush_preview_diameter()
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
   draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
+func draw_rendered():
+ draw_texture_rect(world_view.texture(),Rect2(Vector2.ZERO,size),false)
+ if pending_texture and (model.revision!=world_revision or model.painting):world_texture(pending_texture)
+ if show_mask and editor.brush!="erase" and editor.tab==0 and editor.paint_mode==0:
+  world_texture(removable_texture if editor.brush=="remove" else restricted_resources if editor.brush in model.V2_RESOURCES else restricted_terrain)
+ var bounds=world_view.visible_bounds()
+ if grid and world_view.scale>=.42:
+  for x in range(floori(bounds.position.x),ceili(bounds.end.x)+1):
+   draw_line(world_ground(Vector2(x,bounds.position.y)),world_ground(Vector2(x,bounds.end.y)),Color(0,0,0,.15),1.)
+  for y in range(floori(bounds.position.y),ceili(bounds.end.y)+1):
+   draw_line(world_ground(Vector2(bounds.position.x,y)),world_ground(Vector2(bounds.end.x,y)),Color(0,0,0,.15),1.)
+ for i in bases.size():
+  var p=world_ground(Vector2(bases[i][0],bases[i][1]))
+  if Rect2(Vector2.ZERO,size).has_point(p):
+   draw_circle(p,9.,Color("0b1720"));draw_circle(p,7.,editor.seat_color(i))
+   draw_string(FACE,p+Vector2(-3,4),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+ # Generic non-rendered entries and unvalidated local changes keep owner
+ # markers, bounded to visible spatial buckets. Overview remains cheap.
+ var marker_count=0
+ for row in visible_markers(bounds):
+  if marker_count>=600:break
+  var layer=row[0];var key=row[1]
+  var authored=model.sites if layer=="site" else model.units
+  if not authored.has(key):continue
+  var value=authored[key]
+  var pending=world_values.get(layer+"s",{}).get(key)!=value
+  var center=actual_point(key,value,layer)
+  if not pending and world_view.has_object(value[1],value[0],center):continue
+  var p=world_ground(center)
+  if not Rect2(Vector2.ZERO,size).grow(12).has_point(p):continue
+  var c=editor.seat_color(int(value[0]));marker_count+=1
+  if layer=="site":
+   var d=editor.g.db.types.get(str(value[1]),{})
+   var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1)))
+   if model.v4() and value.size()>2 and int(value[2])%2:dims=Vector2(dims.y,dims.x)
+   world_outline(Rect2(center-dims*.5,dims),c,true)
+  else:draw_circle(p,4.,c);draw_arc(p,5.,0,TAU,16,GOLD if pending else Color("0b1720"),1.,true)
+ if editor.region_active():draw_region_guides(Rect2(),0.)
+ elif model.v5() and editor.is_valid():draw_named_regions(Rect2(),0.)
+ if shape_dragging:
+  if not shape_guide.is_empty():
+   for span in shape_guide.spans:
+    var rr=Rect2(span.y,span.x,span.z-span.y+1,1)
+    if rr.intersects(bounds):draw_colored_polygon(world_poly(rr),Color(.55,.9,.8,.25))
+   world_outline(Rect2(shape_guide.bounds),GOLD,false,2.)
+ elif model.in_bounds(hover_tile):
+  var p=point_at(hover_tile)
+  if editor.can_click_map():
+   if not editor.start_placing.is_empty():draw_arc(p,12.,0.,TAU,24,editor.seat_color(editor.start_placing[0]),2.,true)
+   elif model.v3() and editor.asset_layer=="unit" and not editor.asset_erase:
+    var entry=editor.catalog_entry(editor.asset_kind,"unit")
+    for tile in model.group_tiles(hover_tile,editor.asset_count,clampi(int(entry.get("spacing",1)),1,4)):
+     world_outline(Rect2(Vector2(tile),Vector2.ONE),editor.seat_color(editor.asset_seat),false,1.5)
+   else:
+    var d=editor.g.db.types.get(editor.asset_kind,{})
+    var dims=Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1))) if editor.asset_layer=="site" else Vector2.ONE
+    if model.v4() and editor.asset_layer=="site" and editor.asset_turn%2:dims=Vector2(dims.y,dims.x)
+    world_outline(Rect2(Vector2(hover_tile)+Vector2.ONE*.5-dims*.5,dims),Color("ff7768") if editor.asset_erase else editor.seat_color(editor.asset_seat),false,2.)
+  elif editor.can_paint():
+   var d=brush_preview_diameter()
+   world_outline(Rect2(Vector2(hover_tile)+Vector2.ONE*.5-Vector2.ONE*d*.5,Vector2.ONE*d),GOLD if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,2.)
+ var label="Validated world · civilian art" if editor.is_valid() else "Last validated world · draft changes pending"
+ if world_view.clipped_detail:label+=" · zoom in for object detail"
+ var w=minf(size.x-16.,FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14.)
+ draw_rect(Rect2(size.x-w-8.,size.y-29.,w,23),Color("0d2631dd"))
+ draw_string(FACE,Vector2(size.x-w-1.,size.y-13.),label,HORIZONTAL_ALIGNMENT_LEFT,w-10.,12,GOLD)
 func draw_shape_guides(r,pitch):
  var viewport=Rect2(Vector2.ZERO,size)
  if shape_guide.is_empty():
@@ -323,6 +529,11 @@ func draw_named_regions(r,pitch):
   region_outline(area,r,pitch,Color("b5a1e8"),str(region.get("name","")).left(36))
 func region_outline(rect,r,pitch,color,label_text):
  if rect.size.x<=0 or rect.size.y<=0:return
+ if is_rendered():
+  world_outline(Rect2(rect),color,true,2.)
+  var p=world_ground(rect.position)
+  if Rect2(Vector2.ZERO,size).has_point(p):draw_string(FACE,p+Vector2(4,-5),label_text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+  return
  var screen=Rect2(r.position+Vector2(rect.position)*pitch,Vector2(rect.size)*pitch)
  var visible=screen.intersection(Rect2(Vector2.ZERO,size))
  if visible.size.x<=0 or visible.size.y<=0:return
@@ -347,11 +558,18 @@ func draw_region_guides(r,pitch):
 func brush_preview_diameter()->int:
  return 1 if editor.fill_mode or editor.shape_tool in ["rectangle","outline"] or editor.active_brush() in ["erase-site","erase-unit"] else editor.brush_size
 func _gui_input(e):
+ # Mode switch cannot ever stamp the map as a bubbled pointer event.
+ if e is InputEventMouse and is_instance_valid(view_button) and view_button.visible and view_button.get_rect().has_point(e.position):
+  if dragging or region_dragging or shape_dragging or panning:finish_gesture()
+  accept_event();return
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)
   if editor.has_method("navigation_blocks") and editor.navigation_blocks(global_position+cursor) and (dragging or shape_dragging or region_dragging or panning):
    finish_gesture();queue_redraw();accept_event();return
-  if panning:pan+=e.relative;clamp_pan()
+  if panning:
+   if is_rendered():world_view.pan_by(e.relative)
+   else:pan+=e.relative;clamp_pan()
+   hover_tile=tile_at(cursor)
   elif shape_dragging:update_shape(hover_tile)
   elif dragging and model.in_bounds(hover_tile):
    model.line(last if model.in_bounds(last) else hover_tile,hover_tile,editor.active_brush(),editor.brush_size,editor.stock)

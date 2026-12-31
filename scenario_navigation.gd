@@ -95,11 +95,8 @@ func place_on(canvas_rect:Rect2):
 func can_move()->bool:
  return visible and current and editor.navigation_allowed() and editor.validated.get("hash","")==current_hash
 func visible_tiles()->Rect2:
- var c=editor.map_canvas;var r=c.rect_map()
- if not current or editor.model.n<=0 or r.size.x<=0.:return Rect2()
- var view=r.intersection(Rect2(Vector2.ZERO,c.size))
- if view.size.x<=0 or view.size.y<=0:return Rect2()
- return Rect2((view.position-r.position)*editor.model.n/r.size,view.size*editor.model.n/r.size)
+ if not current or editor.model.n<=0:return Rect2()
+ return editor.map_canvas.visible_tiles()
 func show_status(message:String,warn=false):
  status.text=message;status.tooltip_text=message;status.add_theme_color_override("font_color",WARN if warn else FADE)
 func refresh():
@@ -109,7 +106,7 @@ func refresh():
  var hash_value=str(editor.validated.get("hash","")) if allowed else ""
  var tex=c.base_texture if allowed else null
  var texture_id=tex.get_instance_id() if tex else 0
- var signature=[allowed,hash_value,editor.model.revision,editor.model.n,texture_id,c.zoom,c.pan,c.size]
+ var signature=[allowed,hash_value,editor.model.revision,editor.model.n,texture_id,c.camera_signature(),c.size]
  if last_signature==signature:return
  last_signature=signature;current=allowed;current_hash=hash_value;raster=tex
  x_box.editable=current;y_box.editable=current;jump_button.disabled=not current;fit_button.disabled=not current
@@ -118,7 +115,7 @@ func refresh():
  else:
   if not last_error.is_empty():last_error=""
   var center=c.tile_at(c.size*.5)
-  show_status("Center %d,%d · %.1f×"%[center.x,center.y,c.zoom] if editor.model.in_bounds(center) else "Center outside map · %.1f×"%c.zoom)
+  show_status("Center %d,%d · %.1f×"%[center.x,center.y,c.world_view.scale if c.is_rendered() else c.zoom] if editor.model.in_bounds(center) else "Center outside map · %.1f×"%c.zoom)
  map_view.queue_redraw()
 func recenter(tile:Vector2i)->bool:
  if not can_move() or not editor.model.in_bounds(tile):return false
