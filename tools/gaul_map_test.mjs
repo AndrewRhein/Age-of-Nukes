@@ -59,6 +59,33 @@ for(const seats of [2,4,12]){
  // One common geography across seat variants, including exact water footprint.
  const landHash=createHash('sha256').update(w.land).digest('hex')
  if(common)assert.equal(landHash,common);else common=landHash
+ // Exact native shallow-water terrain and logical water/ford course coverage.
+ const river=meta.rivers
+ const fromRuns=runs=>{
+  const mask=new Uint8Array(N*N)
+  for(const [x,y,len,k] of runs){assert.equal(k,"water");for(let i=0;i<len;i++)mask[x+i+y*N]=1}
+  return mask
+ }
+ const wet=fromRuns(river.waterRuns),ford=fromRuns(river.fordRuns)
+ assert.equal(wet.reduce((a,b)=>a+b),river.waterCells)
+ assert.equal(ford.reduce((a,b)=>a+b),river.fordCells)
+ const actualPreview=Buffer.from(p.preview,'base64')
+ for(let j=0;j<wet.length;j++){
+  assert(!(wet[j]&&ford[j]),"Ford cannot simultaneously be wet")
+  if(wet[j]){assert.equal(w.land[j],0,"Authored river is not actual native water");assert(actualPreview[j]>=99&&actualPreview[j]<128,"River must be shallow water in native preview")}
+  if(ford[j])assert.equal(w.land[j],1,"Actual ford must be traversable dry terrain")
+ }
+ const riverCoverage=[]
+ for(const r of river.names){
+  const rw=fromRuns(r.waterRuns),rf=fromRuns(r.fordRuns),course=new Uint8Array(N*N)
+  let count=0
+  for(let j=0;j<course.length;j++){if(rw[j])assert(wet[j]);if(rf[j])assert(ford[j]);course[j]=rw[j]|rf[j];count+=course[j]}
+  assert.equal(count,r.courseCells)
+  assert.equal(r.waterCells+r.fordCells,r.courseCells)
+  assert(r.waterCells>=10&&r.waterCells/r.courseCells>.65,r.name+" insufficient continuous wet course")
+  const c=components(course,1);assert(c.counts[c.max]>=Math.min(12,r.courseCells),r.name+" fragmented logical channel")
+  riverCoverage.push({name:r.name,wet:r.waterCells,ford:r.fordCells,longestCourse:c.counts[c.max]})
+ }
  const a=components(w.land,1),b=components(w.land,0)
  const rim=a.labels[0]
  assert.equal(a.counts[rim],N*4-4,'Immutable border must remain isolated from the playable land.')
@@ -84,7 +111,13 @@ for(const seats of [2,4,12]){
  }
  const landStarts=w.bases.map(xy=>({id:a.labels[at(...xy)],tiles:a.counts[a.labels[at(...xy)]]}))
  assert(landStarts.every(x=>x.tiles>=1500),"Every regional starting seat needs a large contiguous building landscape")
- assert(new Set(landStarts.map(x=>x.id)).size<=2,"Regional land connectivity was fragmented")
+ assert(new Set(landStarts.map(x=>x.id)).size===1,"River fragmented starting mainland")
+ for(const [seat,xy] of w.bases.entries()){
+  const worker=w.objs.find(o=>o.i===seat&&o.k==="worker")
+  assert(worker,"Starting worker missing")
+  const nearby=[0,0,0];for(const o of w.objs)if(o.i===-1&&o.r!==undefined&&Math.hypot(o.x-xy[0],o.y-xy[1])<=36&&access(w,worker,o))nearby[o.r]+=o.stock
+  assert(nearby.every(n=>n>0),"Starting seat "+seat+" has inaccessible nearby resources")
+ }
 
  const islands=meta.islands.map(o=>a.labels[at(...o.center)])
  assert.equal(new Set(islands).size,meta.islands.length,'Named islands cannot be connected by unintended land bridges.')
@@ -95,7 +128,7 @@ for(const seats of [2,4,12]){
  assert.equal(fingerprint(restored),state,'Exact binary save/rejoin World.')
  for(let tick=0;tick<8;tick++){w.step();restored.step()}
  assert.equal(fingerprint(w),fingerprint(restored),'Continuing real simulation after save agrees.')
- const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,state,afterEight:fingerprint(w)}
+ const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,riverCoverage,riverCells:river.waterCells,fordCells:river.fordCells,state,afterEight:fingerprint(w)}
  all.push(row);console.log('Pass: Colossal actual World, '+seats+' seats',JSON.stringify(row))
  if(seats===4){four={world:new World(scenarioRoom(v.canonical,{watch:false,seat:0})),land:a,sea:b};writeFileSync(join(evidence,'actual-4-preview.json'),JSON.stringify(p))}
 }
@@ -210,5 +243,25 @@ for(const a of localBases){
  const row=local.find(z=>z.name===a.name);row.reachableStock=stocks;row.connectedRegions=localBases.length
  console.log('Pass actual simultaneous Armorican development:',JSON.stringify(row))
 }
-writeFileSync(join(evidence,'gaul-actual-checks.json'),JSON.stringify({worlds:all,expansion,local},null,2)+'\n')
+// Actual World path search across compact dry fords, not merely a raster
+// component test. Use a disposable, real spawned worker at each dry bank.
+const crossings=[],nav=clone(four.world),hq=nav.players[0].hq
+const worker=nav.spawn(hq,'worker')
+assert(worker)
+const fordMask=new Uint8Array(N*N)
+for(const [x,y,len] of meta.rivers.fordRuns)for(let i=0;i<len;i++)fordMask[x+i+y*N]=1
+for(const f of meta.rivers.crossingSamples){
+ const [ax,ay]=f.bankA,[bx,by]=f.bankB
+ worker.x=ax+.5;worker.y=ay+.5;worker.path=null;worker.fallback=undefined
+ assert(nav.walkable(worker,at(worker.x,worker.y))&&nav.walkable(worker,at(bx+.5,by+.5)),f.river+" ford banks blocked")
+ const path=nav.route(worker,{x:bx+.5,y:by+.5},.1,true)
+ assert(path.length>0&&path[0]===at(bx+.5,by+.5),f.river+" worker could not route to far bank")
+ assert(path.length<=16&&path.some(j=>fordMask[j]),f.river+" worker did not traverse the actual nearby ford")
+ assert(path.every(j=>nav.walkable(worker,j)),f.river+" route contains blocked terrain")
+ const row={river:f.river,kind:f.kind,pathCells:path.length,fordCells:path.filter(j=>fordMask[j]).length}
+ crossings.push(row)
+}
+assert(crossings.length===meta.rivers.crossingSamples.length&&crossings.length>=5)
+console.log("Pass actual worker routes through native dry river fords:",JSON.stringify(crossings))
+writeFileSync(join(evidence,'gaul-actual-checks.json'),JSON.stringify({worlds:all,expansion,local,crossings},null,2)+'\n')
 console.log('Pass: all three exact native-authored scenario variants plus actual island development capacity.')
