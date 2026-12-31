@@ -91,7 +91,9 @@ static func profile(deck,r,sites,queued):
  deck.txt(deck.db.nations[deck.faction][0],x+flag+12,y+head-(30 if compact else 35),20 if compact else 24,deck.GOLD,width-flag-12,deck.TITLE)
  deck.txt(doctrine.title,x+flag+12,y+head-(12 if compact else 14),14,deck.IVORY,width-flag-12)
  deck.line(x,y+head,r.end.x-16,y+head,deck.BRASS)
- var bonuses=doctrine.text if doctrine.text else ["Standard costs, equipment and research apply."]
+ # The setup screen names the nation's units in a line; here their cards follow.
+ var bonuses=doctrine.text.filter(func(line):return not line.begins_with("Own units"))
+ if not bonuses:bonuses= ["Standard costs, equipment and research apply."]
  y+=head+(7 if compact else 14)
  var fs=12 if compact else (14 if r.size.y>=550 else 13)
  var wrap=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND
@@ -107,10 +109,17 @@ static func profile(deck,r,sites,queued):
   return ""
  var selected=""
  y+=9 if compact else 12
- var height=minf(78.,floor((r.end.y-y-(3 if compact else 7))/special.size()))
- for k in special:
+ # Small windows put a long list in two columns, with the price under the name.
+ var pairs=special.size()>3 and (r.end.y-y)/special.size()<56.
+ var rows=ceili(special.size()*.5) if pairs else special.size()
+ var height=minf(78.,floor((r.end.y-y-(3 if compact else 7))/rows))
+ for n in special.size():
+  var k=special[n]
   var d=deck.spec(k)
   var card=Rect2(x,y,width,height-5)
+  if pairs:
+   card=Rect2(x+(n%2)*(width+6)*.5,y,(width-6)*.5,height-5)
+   if n%2:y+=height
   var source=deck.tree_name(d.facility)
   var action=["site",queued.get(k,sites.get(d.facility,0)),d.facility]
   if k=="seaMine":
@@ -122,10 +131,17 @@ static func profile(deck,r,sites,queued):
   if hot:selected=k
   deck.frame(card,hot)
   var side=card.size.y-12
-  deck.icon(k,Rect2(x+6,y+6,side,side),deck.faction)
-  var tx=x+side+16
+  if not pairs:deck.icon(k,Rect2(x+6,card.position.y+6,side,side),deck.faction)
+  var tx=card.position.x+side+16
   var w=card.end.x-tx-10
   var mid=card.get_center().y
+  if pairs:
+   side=minf(side,46.)
+   tx=card.position.x+side+12
+   deck.icon(k,Rect2(card.position.x+6,mid-side*.5,side,side),deck.faction)
+   deck.txt(deck.tree_name(k),tx,mid-1,13,deck.IVORY,card.end.x-tx-4)
+   deck.txt(source,tx,mid+14,11,Color("c4d3cd"),card.end.x-tx-4)
+   continue
   deck.txt(deck.tree_name(k),tx,mid-4,16,deck.IVORY,w-106)
   deck.right(deck.db.ages[int(d.age)],card.end.x-112,mid-4,102,12,deck.GOLD)
   var costs=deck.prices(d)

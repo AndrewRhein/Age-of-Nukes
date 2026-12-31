@@ -6,7 +6,7 @@ class Art:
  var outlines
  var textures={}
  func _init():
-  for k in ["flags","planes","tanks","armor","ships","icons"]:
+  for k in ["flags","planes","tanks","armor","ships","icons","people","warships","defense","fighters","fleet"]:
    textures[k]=load("res://art/"+k+".webp")
  func model_for(_k,_civ,_seat=-1):return null
 
@@ -127,6 +127,11 @@ func check():
  key(KEY_F5)
  if not deck.tree_open or deck.branch!=deck.NATION or game.dragging:return false
  var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
+ # The units of single nations follow (engine/national_units.mjs), 3 to 5 for each in all.
+ var native={"United States":["himars","growler","gunship"],"Russia":["iskander","krasukha","tyulpan","ekranoplan"],"China":["carrierKiller","swarmTruck","robotWolf","militia"],
+  "Japan":["seaplane","shoreMissile","fiberMissile","railgunShip"],"Germany":["skyranger","wiesel","fuelCellSub"],"United Kingdom":["jackal","gurkha","harrier","daring","dragonfire"],
+  "France":["pioneer","etendard","mistral","commandPost"],"Israel":["ironBeam","bulldozer","harop"],"Iran":["rpgBike","swarmBoat","flyingBoat"]}
+ for name in native:expected[name]=expected.get(name,[])+native[name]
  for nation in custom:
   expected[nation.name]=game.db.types.keys().filter(func(k):return game.db.types[k].has("only_for") and k in nation.offered)
  # Online rooms deliberately omit local Standard Solo/Watch studies.
@@ -174,7 +179,7 @@ func check():
     for j in i:
      if r.intersects(hits[j][0]):return false
    if special:
-    game.mouse=hits[special.size()-1][0].get_center()
+    game.mouse=hits[special.find("seaMine") if name=="Iran" else special.size()-1][0].get_center()
     if not await frame() or not deck.hover:return false
    if name=="Israel" and deck.prices(deck.spec("heavyBomber"))[4]!=4000:return false
    if name=="Iran" and deck.hover[1]!=["info"]:return false
@@ -250,7 +255,7 @@ func check():
  key(KEY_F5)
  game.session.watch=true
  game.session.seat=1
- if not await frame() or deck.Nation.special_units(deck)!=["heavyBomber"]:return false
+ if not await frame() or deck.Nation.special_units(deck)!=expected["United States"]:return false
  key(KEY_F5)
  game.state.dead=true
  key(KEY_F5)
