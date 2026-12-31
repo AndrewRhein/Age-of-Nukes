@@ -4,8 +4,8 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION} from './scenario_triggers.mjs'
-import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,SURFACES,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION,FLOW_VERSION,FLOW_LIMITS} from './scenario_triggers.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7,SURFACES,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -135,7 +135,8 @@ export function applyScenario(input,expectedHash,rawOps){
  const atomKey=r=>r[0]+':'+r[2]+':'+r[3]
  const placement=(r,field)=>{
   const site=field==='sites',berth=field==='berths',extra=site?v>=VERSION4:!berth&&v>=VERSION3
-  row(r,extra?5:4,'Placement row')
+  const facing=v===VERSION7&&!site&&!berth&&Array.isArray(r)&&r.length===6
+  row(r,facing?6:extra?5:4,'Placement row')
   const i=seatIndex(r[0]),[x,y]=xy(r[2],r[3])
   const allowed=site?v>=VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v>=VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
   const k=choice(r[1],allowed,'placement kind')
@@ -144,7 +145,16 @@ export function applyScenario(input,expectedHash,rawOps){
   const group=r[4]
   if(types[k].squad){if(group!==null||!types[k].specialistSquad)int(group,1,MAX_UNITS,'Squad group ID')}
   else if(group!==null)fail('An individual unit must have a null group.')
+  if(facing){if(k!=='worker'||group!==null)fail('Only individual authored V7 civilian workers support an initial heading.');return [i,k,x,y,null,int(r[5],0,3,'Worker initial heading')]}
   return [i,k,x,y,group]
+ }
+ // The explicit initial worker direction transforms with the region. An
+ // omitted direction stays omitted, retaining legacy default semantics.
+ const transferSuffix=(r,field,transform)=>{
+  const suffix=r.slice(4)
+  if(v!==VERSION7||field!=='units'||r[1]!=='worker'||r.length!==6)return suffix
+  const q=r[5],next=transform==='mirror-x'?(6-q)%4:transform==='mirror-y'?(4-q)%4:transform==='rotate-90'?(q+1)%4:transform==='rotate-180'?(q+2)%4:transform==='rotate-270'?(q+3)%4:q
+  return [null,next]
  }
  const append=(field,rows,limit)=>{
   has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
@@ -260,7 +270,7 @@ export function applyScenario(input,expectedHash,rawOps){
     occupied.add(key)
     // Eligible civilian unit group is always null; V4 eligible civilian
     // site turn is always zero. Preserve exact versioned row suffix.
-    return [owners.get(r[0]),r[1],x,y,...r.slice(4)]
+    return [owners.get(r[0]),r[1],x,y,...transferSuffix(r,field,transform)]
    })
   }
   if(siteCopy)sites=assets('sites',CIVILIAN_SITES)
@@ -340,7 +350,7 @@ export function applyScenario(input,expectedHash,rawOps){
     if(field==='sites'&&v>=VERSION4&&s.berths.some(b=>atomKey(b)===atomKey(r)))fail('A site with authored facility berths cannot be moved.')
     const [x,y]=project(r[2],r[3]),key=x+':'+y
     if(occupied.has(key))fail('Unrelated authored '+field+' overlap at destination tile ('+x+', '+y+').')
-    occupied.add(key);return [r[0],r[1],x,y,...r.slice(4)]
+    occupied.add(key);return [r[0],r[1],x,y,...transferSuffix(r,field,transform)]
    })
    return {retained,moved}
   }
@@ -387,7 +397,7 @@ export function applyScenario(input,expectedHash,rawOps){
   has(regional?VERSION5:VERSION2,regional?'Named regions':'Declarative objectives')
   if(s.triggers===null)fail('This scenario has no authored trigger document.')
   const doc=canonicalScenarioTriggers(JSON.stringify(s.triggers),s.seats.length,v,n).document
-  if(regional&&doc.version!==3)fail('Named regions require a version 3 trigger document in scenario V5.')
+  if(regional&&doc.version!==REGIONAL_VERSION&&doc.version!==FLOW_VERSION)fail('Named regions require a version 3 trigger document in scenario V5.')
   return doc
  }
  const storeTriggers=doc=>{s.triggers=canonicalScenarioTriggers(JSON.stringify(doc),s.seats.length,v,n).document}
@@ -404,7 +414,7 @@ export function applyScenario(input,expectedHash,rawOps){
     if(regional&&c.kind==='civilianRegion'&&c.region===from)c.region=to
     else if(!regional&&c.kind==='objectiveComplete'&&c.objective===from)c.objective=to
    }
-   if(!regional)for(const e of tr.effects)if(e.kind==='complete'&&e.objective===from)e.objective=to
+   for(const e of tr.effects){if(regional&&e.kind==='showCue'&&e.region===from)e.region=to;else if(!regional&&e.kind==='complete'&&e.objective===from)e.objective=to}
   }
   storeTriggers(doc)
  }
@@ -525,25 +535,48 @@ export function applyScenario(input,expectedHash,rawOps){
     resize(dimension(o.template,s.seats))
     s.template=clone(o.template);return
    }
+   case 'rename_counter':{
+    has(VERSION7,'Named counters');exact(o,['op','from','to'],'Rename counter')
+    const doc=triggerDocument(),from=triggerId(o.from,'Source counter ID'),to=triggerId(o.to,'Destination counter ID')
+    if(doc.version!==FLOW_VERSION||!doc.counters)fail('Named counters require declarations in trigger document V4.')
+    const item=doc.counters.find(r=>r.id===from);if(!item)fail('No authored counter with ID '+from+'.')
+    if(from===to)return
+    if(doc.counters.some(r=>r.id===to))fail('Counter ID '+to+' already exists.')
+    item.id=to
+    for(const tr of doc.triggers){for(const c of tr.when)if(c.kind==='counterCompare'&&c.counter===from)c.counter=to
+     for(const e of tr.effects)if((e.kind==='setCounter'||e.kind==='addCounter')&&e.counter===from)e.counter=to}
+    storeTriggers(doc);return
+   }
+   case 'rename_trigger':{
+    has(VERSION7,'Named trigger activation');exact(o,['op','from','to'],'Rename trigger')
+    const doc=triggerDocument(),from=triggerId(o.from,'Source trigger ID'),to=triggerId(o.to,'Destination trigger ID')
+    if(doc.version!==FLOW_VERSION)fail('Named trigger activation requires trigger document V4.')
+    const found=doc.triggers.find(r=>r.id===from);if(!found)fail('No authored trigger with ID '+from+'.')
+    if(from===to)return
+    if(doc.triggers.some(r=>r.id===to))fail('Trigger ID '+to+' already exists.')
+    found.id=to
+    for(const tr of doc.triggers)for(const e of tr.effects)if(e.kind==='setTriggerEnabled'&&e.trigger===from)e.trigger=to
+    storeTriggers(doc);return
+   }
    case 'rename_objective':renameReference(o,false);return
    case 'rename_region':renameReference(o,true);return
    case 'set_region_rect':setRegionRect(o);return
    case 'append_trigger_rows':{
-    const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION
-    const fields=['objectives','triggers',...regional?['regions']:[]]
+    const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION||doc.version===FLOW_VERSION
+    const fields=['objectives','triggers',...regional?['regions']:[],...doc.version===FLOW_VERSION&&own(o,'counters')?['counters']:[]]
     exact(o,['op','version',...fields],'Append trigger rows')
     if(o.version!==doc.version)fail('Append requires the existing trigger document version.')
     let added=0
     for(const field of fields){
      const rows=o[field]
-     if(!Array.isArray(rows)||doc[field].length+rows.length>TRIGGER_LIMITS[field])fail('Append exceeds the existing '+field+' limit or is not an array.')
+     if(!Array.isArray(rows)||(doc[field]?.length??0)+rows.length>(field==='counters'?FLOW_LIMITS.counters:TRIGGER_LIMITS[field]))fail('Append exceeds the existing '+field+' limit or is not an array.')
      added+=rows.length
     }
     if(!added)fail('Append requires at least one new objective, trigger or region.')
     // Validate the combined document, not the fragment in isolation.
     // Existing private audiences, IDs and ordered objective/trigger rows
     // are retained; references may point to prior or newly added rows.
-    for(const field of fields)doc[field]=doc[field].concat(o[field])
+    for(const field of fields)if(field!=='counters'||o[field].length)doc[field]=(doc[field]??[]).concat(o[field])
     storeTriggers(doc);return
    }
    case 'set_triggers':

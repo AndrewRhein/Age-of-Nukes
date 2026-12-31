@@ -49,10 +49,10 @@ import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize,T,queueMembers,queueDuration} from './sim.mjs'
 import {price} from './roster.mjs'
 import {finiteFarms,FARM_SUPPLIES_WAIT} from './finite_farms.mjs'
-import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,surfaceBytes,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
+import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7,surfaceBytes,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
-import {report as scenarioTriggerReport,validRegionalProgress} from './scenario_triggers.mjs'
+import {report as scenarioTriggerReport,validScenarioTriggerProgress} from './scenario_triggers.mjs'
 import {scenarioPalette} from './scenario_palette.mjs'
 import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
 import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
@@ -110,7 +110,13 @@ const scenarioProtocolV6='AoN2027010127'
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
 const scenarioV6Relay=process.env.AON_SCENARIO_V6_QA_RELAY||''
 const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV6Relay)&&Number(scenarioV6Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioBuild=version=>version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
+// V7 remains a separate future-only room identity on an explicitly requested loopback relay.
+const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
+const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
+const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
+const scenarioProtocolV7QA='AoN0000000007'
+const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
+const scenarioBuild=version=>version===VERSION7?(scenarioV7QA?scenarioProtocolV7QA:null):version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -153,7 +159,7 @@ const forget=()=>{session=null;if(home)try{rmSync(join(home,SESSION),{force:true
 // The online match on disk, every half minute, so a player whose game
 // closed rejoins from there instead of replaying the whole match.
 const MATCH='match.bin',MATCH_META='match.json'
-let saved=null,saving=false,restored=null,resumedFrom=0
+let saved=null,saving=false,restored=null,resumedFrom=0,scenarioCueResume=false
 const unsave=()=>{saved=null;if(home)for(const f of [MATCH,MATCH_META])try{rmSync(join(home,f),{force:true})}catch{}}
 function keep(mark){
  if(!home||saving)return
@@ -185,7 +191,7 @@ function reload(r,id){
     if(r.scenario.triggers){
      const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length,r.scenario.version,world.n)
      const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length,r.scenario.version,world.n)
-     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical||!validRegionalProgress(world.scenarioTriggers,world.tick))return null
+     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical||!validScenarioTriggerProgress(world.scenarioTriggers,world.tick,r.players.length))return null
     }else if(world.scenarioTriggers)return null
    }
   }
@@ -355,7 +361,7 @@ function terrain(){
  const p=w.players[seat]
  const appearance=surfaceBytes(w.room.scenario,N)
  const playtest=localPlaytestReport(room),shared=sharedRuleReport(room),heroOutcome=openingOutcome(room,w,seat)
- send({init:true,...Object.keys(matchOptionsReport(room)).length?{matchOptions:matchOptionsReport(room)}:{},...heroOutcome?{heroOpeningOutcome:heroOutcome}:{},...online&&shared?{sharedRules:shared,...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...sharedEnabled(room,'civilianPlanner')?{civilianPlanner:1}:{}}:{},...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,...magicEnabled(room)?{invoker:true}:{},...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
+ send({init:true,...room.scenario?.triggers?.triggers?.some(t=>t.effects.some(e=>e.kind==='showCue'))?{scenarioCueResume}:{},...Object.keys(matchOptionsReport(room)).length?{matchOptions:matchOptionsReport(room)}:{},...heroOutcome?{heroOpeningOutcome:heroOutcome}:{},...online&&shared?{sharedRules:shared,...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...sharedEnabled(room,'civilianPlanner')?{civilianPlanner:1}:{}}:{},...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,...magicEnabled(room)?{invoker:true}:{},...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
@@ -368,6 +374,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  // Isolated native/TCP verification only. Production default, ordinary
  // protocol and every authored scenario version remain unchanged.
  replay=null
+ scenarioCueResume=!!resume
  // Only one match runs at a time; any older relay loop stops here.
  generation++
  watch=!!r.watch;board=[];pulse=[]
@@ -560,7 +567,7 @@ function snapshot(){
  const unitEffects=stress?[]:feedbackRows(w,units,seat,watch,invocation.localInvoker(w,p),invocation.protectedAt)
  const surgeReactions=stress?[]:domeSurge.visibleReactions(w,units)
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
- const news={...w.discoveries?{discoveries:w.discoveries.filter(([x,y])=>vis[cell(x,y)])}:{},...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={...w.discoveries?{discoveries:w.discoveries.filter(([x,y])=>vis[cell(x,y)])}:{},...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat,vis),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   ...unitEffects.length?{unitEffects}:{},
@@ -577,8 +584,8 @@ function snapshot(){
  report(news,units)
 }
 async function api(op,extra={},timeout=8000){
- if(scenarioV6QARequested&&!scenarioV6QA)throw Error('Invalid isolated scenario QA relay.')
- const r=await fetch(scenarioV6QA?scenarioV6Relay:'https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{...scenarioV6QA?{redirect:'error'}:{},method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
+ if(scenarioV6QARequested&&(!scenarioV6QA||scenarioV7QARequested)||scenarioV7QARequested&&!scenarioV7QA)throw Error('Invalid isolated scenario QA relay.')
+ const r=await fetch(scenarioQARelay||'https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{...scenarioQARelay?{redirect:'error'}:{},method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error){const e=Error(v.error);e.relayRejected=true;throw e}return v
 }
@@ -706,7 +713,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
 const scenarioTitleOf=r=>{
- for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6]){
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,...scenarioV7QA?[VERSION7]:[]]){
   const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
   if(title)return {...title,version,protocol}
  }
@@ -795,6 +802,7 @@ async function handleScenarioRoom(m){
    if(room?.code)throw Error('Leave the current lobby before hosting another scenario.')
    const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
    if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
+   if(s.version===VERSION7&&!scenarioV7QA)throw Error('V7 shared scenario rooms are not yet enabled in this draft build. Local Playtest and export remain available.')
    const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
    const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
    for(const cap of caps){
@@ -848,7 +856,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[123456]/.test(args.msg)))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||(/!scenario-v[123456]/.test(args.msg)||scenarioV7QA&&/!scenario-v7/.test(args.msg))))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')
