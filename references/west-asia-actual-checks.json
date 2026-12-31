@@ -1,0 +1,599 @@
+{
+  "worlds": [
+    {
+      "seats": 2,
+      "sha256": "d051788f0bb30265dc7905458f3f56bb91f2a24a64b6b9bc0a790e4d283764a1",
+      "canonicalBytes": 122538,
+      "runs": 3611,
+      "resources": 1880,
+      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
+      "loadMs": 66,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.1,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 43132,
+      "waterLabels": {
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Black Sea": {
+          "id": 48,
+          "tiles": 3210
+        },
+        "Red Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Gulf": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Arabian Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Caspian Sea": {
+          "id": 44,
+          "tiles": 3037
+        }
+      },
+      "landStarts": [
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        }
+      ],
+      "state": "9a839edfb89c959f336112c3e4e8a2d35fcc3f6366803216f3e369a7c86e291b",
+      "afterEight": "a17a046100e43b2dc174145c5df814da4f107dcd167a01ba885150f9b6c82b67"
+    },
+    {
+      "seats": 4,
+      "sha256": "c496df97fee839b970573ad38429794de1817c0819b6fa04042737577a551dce",
+      "canonicalBytes": 122742,
+      "runs": 3611,
+      "resources": 1880,
+      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
+      "loadMs": 52,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.1,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2100,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.5,
+              7.1
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 43132,
+      "waterLabels": {
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Black Sea": {
+          "id": 48,
+          "tiles": 3210
+        },
+        "Red Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Gulf": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Arabian Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Caspian Sea": {
+          "id": 44,
+          "tiles": 3037
+        }
+      },
+      "landStarts": [
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        }
+      ],
+      "state": "1ad51153f4650112df71154af725803b06034fbff7fb8db031d28a2d1c0aa355",
+      "afterEight": "96ebc1308a0940d04038520538bb1d1c75ec5233c1ac1bda44b7d1843ee5c4c2"
+    },
+    {
+      "seats": 12,
+      "sha256": "c8fda91bf54ea3135a1ff4653fd7caa510b82320274c40f466bbdc25e6799088",
+      "canonicalBytes": 123536,
+      "runs": 3611,
+      "resources": 1880,
+      "landHash": "7f0380119e8cfa0ef743b397601fd3803b83749d9e200bfcb560e53583c63165",
+      "loadMs": 52,
+      "fairness": {
+        "rows": [
+          {
+            "seat": 0,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 1,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.1,
+              4.2,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 2,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 3,
+            "stock": [
+              960,
+              2100,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.5,
+              7.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 4,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              7
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 5,
+            "stock": [
+              960,
+              2100,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.2,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 6,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.7,
+              3.6,
+              6.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 7,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              7.1
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 8,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              7.2,
+              4.2,
+              6.3
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 9,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              4.5,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 10,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              6
+            ],
+            "oilStock": 7200
+          },
+          {
+            "seat": 11,
+            "stock": [
+              960,
+              2250,
+              17600
+            ],
+            "fields": 1,
+            "nearest": [
+              6.4,
+              3.6,
+              7.3
+            ],
+            "oilStock": 7200
+          }
+        ],
+        "warnings": []
+      },
+      "waterTiles": 43132,
+      "waterLabels": {
+        "Mediterranean": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Black Sea": {
+          "id": 48,
+          "tiles": 3210
+        },
+        "Red Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Gulf": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Arabian Sea": {
+          "id": 1,
+          "tiles": 43132
+        },
+        "Caspian Sea": {
+          "id": 44,
+          "tiles": 3037
+        }
+      },
+      "landStarts": [
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        },
+        {
+          "id": 2,
+          "tiles": 146297
+        }
+      ],
+      "state": "e9f2f86cd8567a00ea9ab5473fee1661b130eceaabdc3ac0f1dfdafc22b7220b",
+      "afterEight": "4771bfda09b157fd27acc52a2ad24fdd8f714bb5e7fc45d1eccfe1e74568487c"
+    }
+  ],
+  "expansion": [
+    {
+      "name": "Crete",
+      "tiles": 413,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Cyprus",
+      "tiles": 405,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        1370,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Socotra",
+      "tiles": 362,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    },
+    {
+      "name": "Bahrain",
+      "tiles": 572,
+      "townCenter": 1,
+      "port": 1,
+      "variedBuildings": 12,
+      "kinds": [
+        "market",
+        "university",
+        "camp",
+        "farm",
+        "office",
+        "hospital",
+        "lumber",
+        "mine",
+        "home",
+        "home",
+        "home",
+        "home"
+      ],
+      "reachableStock": [
+        880,
+        2100,
+        1350
+      ],
+      "workerExit": true,
+      "fishingExit": true,
+      "openOcean": true
+    }
+  ]
+}
