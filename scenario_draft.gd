@@ -9,6 +9,7 @@ const VERSION3=3
 const VERSION4=4
 const VERSION5=5
 const VERSION6=6
+const VERSION7=7
 const MAX_BYTES=524288
 const MAX_CELLS=65536
 const MAX_RUNS=16384
@@ -70,10 +71,11 @@ func v3():return int(config.get("version",VERSION))>=VERSION3
 func v4():return int(config.get("version",VERSION))>=VERSION4
 func v5():return int(config.get("version",VERSION))>=VERSION5
 func v6():return int(config.get("version",VERSION))>=VERSION6
+func v7():return int(config.get("version",VERSION))>=VERSION7
 func surface_brush(brush):return v6() and brush in SURFACE_BRUSHES
 func terrain_limit():return n*n if v2() else MAX_CELLS
 func upgrade(version=VERSION2):
- if not int(version) in [VERSION2,VERSION3,VERSION4,VERSION5,VERSION6] or version<=int(config.version):return false
+ if not int(version) in [VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7] or version<=int(config.version):return false
  var c=config.duplicate(true)
  c.version=version
  if not v2():
@@ -476,5 +478,5 @@ static func parse_text(raw):
  var json=JSON.new()
  if json.parse(raw)!=OK or not json.data is Dictionary:return {"ok":false,"error":"Invalid scenario JSON."}
  var version=json.data.get("version")
- if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3, v4, v5 or v6."}
+ if json.data.get("format")!=FORMAT or not (version is int or version is float) or not is_finite(version) or version!=floor(version) or not int(version) in [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7]:return {"ok":false,"error":"Not a supported Age of Nukes scenario v1, v2, v3, v4, v5, v6 or v7."}
  return {"ok":true,"scenario":json.data}

@@ -49,10 +49,10 @@ import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize,T,queueMembers,queueDuration} from './sim.mjs'
 import {price} from './roster.mjs'
 import {finiteFarms,FARM_SUPPLIES_WAIT} from './finite_farms.mjs'
-import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,surfaceBytes,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
+import {VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7,surfaceBytes,canonicalScenario,canonicalScenarioTriggers,checkScenarioRoom,scenarioRoom,scenarioOptions,scenarioHumans,scenarioTitle,readScenarioTitle,hashPrefix,scenarioAnnouncement,announcedHash,cleanScenarioChat} from './scenario_data.mjs'
 import {scenarioPreview} from './scenario_world.mjs'
 import {scenarioStore} from './scenario_store.mjs'
-import {report as scenarioTriggerReport,validRegionalProgress} from './scenario_triggers.mjs'
+import {report as scenarioTriggerReport,validScenarioTriggerProgress} from './scenario_triggers.mjs'
 import {scenarioPalette} from './scenario_palette.mjs'
 import {applyScenario,ScenarioTransactionError} from './scenario_transactions.mjs'
 import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
@@ -110,7 +110,13 @@ const scenarioProtocolV6='AoN2027010127'
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
 const scenarioV6Relay=process.env.AON_SCENARIO_V6_QA_RELAY||''
 const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV6Relay)&&Number(scenarioV6Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioBuild=version=>version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
+// V7 remains a separate future-only room identity on an explicitly requested loopback relay.
+const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
+const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
+const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
+const scenarioProtocolV7QA='AoN0000000007'
+const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
+const scenarioBuild=version=>version===VERSION7?(scenarioV7QA?scenarioProtocolV7QA:null):version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
 const roomTitleOf=r=>lobby.readRoomTitle(r?.name,protocol,civMark)
 const codeOf=r=>roomTitleOf(r)?.code||''
@@ -185,7 +191,7 @@ function reload(r,id){
     if(r.scenario.triggers){
      const expected=canonicalScenarioTriggers(JSON.stringify(r.scenario.triggers),r.players.length,r.scenario.version,world.n)
      const actual=canonicalScenarioTriggers(JSON.stringify(world.scenarioTriggers?.document),r.players.length,r.scenario.version,world.n)
-     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical||!validRegionalProgress(world.scenarioTriggers,world.tick))return null
+     if(world.scenarioTriggers.hash!==expected.hash||actual.canonical!==expected.canonical||!validScenarioTriggerProgress(world.scenarioTriggers,world.tick,r.players.length))return null
     }else if(world.scenarioTriggers)return null
    }
   }
@@ -577,8 +583,8 @@ function snapshot(){
  report(news,units)
 }
 async function api(op,extra={},timeout=8000){
- if(scenarioV6QARequested&&!scenarioV6QA)throw Error('Invalid isolated scenario QA relay.')
- const r=await fetch(scenarioV6QA?scenarioV6Relay:'https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{...scenarioV6QA?{redirect:'error'}:{},method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
+ if(scenarioV6QARequested&&(!scenarioV6QA||scenarioV7QARequested)||scenarioV7QARequested&&!scenarioV7QA)throw Error('Invalid isolated scenario QA relay.')
+ const r=await fetch(scenarioQARelay||'https://iron-tide-command.woodsycoral.chatgpt.site/api/fleet',{...scenarioQARelay?{redirect:'error'}:{},method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,name:nick,civ,key,revision:5,city:true,code:room?.code,...extra}),signal:AbortSignal.timeout(Math.round(timeout))}).catch(()=>{throw Error('Could not reach the lobby service. Check your connection.')})
  if(!r.ok)throw Error('Lobby unavailable')
  const v=await r.json();if(v.error){const e=Error(v.error);e.relayRejected=true;throw e}return v
 }
@@ -706,7 +712,7 @@ function checkedScenario(input,preview=false,lint=false,comparison=false){
 }
 const scenarioResult=(m,action,data)=>send({scenario_result:true,action,requestId:m.requestId??null,...data})
 const scenarioTitleOf=r=>{
- for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6]){
+ for(const version of [VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,...scenarioV7QA?[VERSION7]:[]]){
   const protocol=scenarioBuild(version),title=readScenarioTitle(r?.name,protocol,civMark)
   if(title)return {...title,version,protocol}
  }
@@ -795,6 +801,7 @@ async function handleScenarioRoom(m){
    if(room?.code)throw Error('Leave the current lobby before hosting another scenario.')
    const value=checkedScenario(m.scenario),s=value.scenario,humans=scenarioHumans(s)
    if(humans<2)throw Error('Multiplayer requires at least two designated human seats.')
+   if(s.version===VERSION7&&!scenarioV7QA)throw Error('V7 shared scenario rooms are not yet enabled in this draft build. Local Playtest and export remain available.')
    const file=scenarios.put(value);expectedHash=file.hash;civ=scenarioOptions(s).seats[0].civ
    const title=scenarioTitle(scenarioBuild(s.version),civMark,file.hash,s.name),caps=CAPS.filter(c=>c>=humans)
    for(const cap of caps){
@@ -848,7 +855,7 @@ async function handleScenarioRoom(m){
     if(action==='ready'&&typeof m.args?.ready!=='boolean')throw Error('Ready state must be true or false.')
    }
    const args=action==='chat'?{msg:m.args?.msg}:action==='ready'?{ready:m.args.ready}:{}
-   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||/!scenario-v[123456]/.test(args.msg)))throw Error('Invalid scenario chat message.')
+   if(action==='chat'&&(typeof args.msg!=='string'||!args.msg.trim()||args.msg.length>90||(/!scenario-v[123456]/.test(args.msg)||scenarioV7QA&&/!scenario-v7/.test(args.msg))))throw Error('Invalid scenario chat message.')
    v=await api(action,args)
    if(stale())return
    if(!v.room)v=await api('poll')
