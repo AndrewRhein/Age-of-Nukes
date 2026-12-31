@@ -539,8 +539,8 @@ func receive(p):
   if not in_room() or shared_hero_draft.get("roomCode",str(lobby.room.code))!=str(lobby.room.code) or int(shared_hero_draft.get("seat",int(lobby.seat)))!=int(lobby.seat) or shared_hero_pending and (shared_hero_pending_scope.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_pending_scope.get("seat",-1))!=int(lobby.seat)):reset_shared_hero()
   # While a change of this player's own waits its turn, it stays on screen.
   if in_room() and not pending.any(func(q):return q[0]=="set"):read_table()
-  if old!=JSON.stringify(lobby) or not status.is_empty() or p.has("readyInvalidated"):
-   status=str(p.get("readyInvalidated",""))
+  if old!=JSON.stringify(lobby) or not status.is_empty() or p.has("readyInvalidated") or p.has("membershipNotice"):
+   status=str(p.get("readyInvalidated",p.get("membershipNotice","")))
    if in_room() and p.has("readyInvalidated"):shared_ready_notice={"roomCode":str(lobby.room.code),"seat":int(lobby.seat),"text":status}
    refresh_lobby()
   send_pending()
