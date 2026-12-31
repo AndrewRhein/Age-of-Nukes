@@ -93,7 +93,7 @@ console.log('expanded map fits')`)
  const huge=path.join(scratch,'too-many');makePack(huge,120)
  const mock=`
  const {parse,encode,roomToken}=await import(${JSON.stringify(pathToFileURL(path.join(root,'engine/lobby.mjs')).href)})
- let title,chat=[],serial=0
+ let title,chat=[],serial=0,leaves=0
  function bad(which){
   const [version,code]=title.split(' '),digest=version.slice(10)
   if(which==='legacy-main')return roomToken('AoN2026123071',digest)+' '+encode({...parse(code),map:13})+' Legacy'
@@ -106,7 +106,7 @@ console.log('expanded map fits')`)
   if(which==='paint')return version+' '+code.slice(0,7)+'zzzzz'+code.slice(12)+' Bad'
   return title
  }
- const room=(name=title)=>({name,code:'LOCAL'+serial,chat:chat.slice(),wireTitle:name})
+ const room=(name=title,code='LOCAL'+serial)=>({name,code,chat:chat.slice(),wireTitle:name})
  globalThis.fetch=async(_,req)=>{
   const {op,code,title:incoming,msg,map,cap}=JSON.parse(req.body);let v
   if(op==='create'){
@@ -120,16 +120,16 @@ console.log('expanded map fits')`)
    }
    v={room:room(),seat:0}
   }else if(op==='list'){
-   v={rooms:[room(),...['old','legacy-main','version','digest','rule','short','long','paint'].map(k=>room(bad(k)))]}
-  }else if(op==='peek')v={room:room(bad(code))}
+   v={rooms:[room(),...['old','legacy-main','version','digest','rule','short','long','paint'].map(k=>room(bad(k),k))],fixtureLeaves:leaves}
+  }else if(op==='peek')v={room:room(bad(code),code)}
   else if(op==='join'){
-   if(code!=='current')throw Error('Attempted join to incompatible room')
+   if(code!=='LOCAL'+serial)throw Error('Attempted join to incompatible room')
    v={room:room(),seat:0}
   }else if(op==='chat'){
    if(msg.length>90)throw Error('Change line too large')
    chat.push('Host: '+msg);v={room:room(),seat:0}
   }else if(op==='poll')v={room:room(),seat:0}
-  else if(op==='leave')v={}
+  else if(op==='leave'){if(code!=='LOCAL'+serial)throw Error('Left the wrong fixture room');leaves++;v={}}
   else throw Error('Unexpected local relay call')
   return {ok:true,json:async()=>v}
  }`
@@ -143,14 +143,22 @@ console.log('expanded map fits')`)
    const read=async()=>{const v=await it.next();if(v.done)throw Error('Local relay closed');return JSON.parse(v.value)}
    const request=(action,args={})=>{socket.write(JSON.stringify({op:'room',name:'Host',action,args,civ:0})+'\n');return read()}
    assert.equal((await read()).token,'room-header')
-   await run(request)
+   // The advertised fake room belongs to another simulated installation after reset.
+   // Verify that the bridge really left its old membership before admitting anew.
+   const leaveLobby=async()=>{
+    const before=await request('list');assert(!before.error,before.error)
+    socket.write(JSON.stringify({op:'reset'})+'\n')
+    const after=await request('list');assert(!after.error,after.error)
+    assert.equal(after.lobby.fixtureLeaves,before.lobby.fixtureLeaves+1)
+   }
+   await run(request,leaveLobby)
    socket.destroy()
   }finally{clearTimeout(timer);child.kill();server.close()}
  }
  const actualCountPack=path.join(scratch,'twenty-eight'),actualMark=makePack(actualCountPack,19)
  const actualOptions=options(28,9)
  actualOptions.seats[11].civ=27
- await relay(actualCountPack,async request=>{
+ await relay(actualCountPack,async(request,leaveLobby)=>{
   const opened=await request('create',{...actualOptions,title:'Willow Marsh'})
   assert(!opened.error,opened.error)
   const room=opened.lobby.room
@@ -160,12 +168,13 @@ console.log('expanded map fits')`)
   assert(room.wireTitle.length<=48)
   assert.deepEqual(room.options,actualOptions)
   assert.deepEqual(room.seats,actualOptions.seats)
-  const joined=await request('join',{code:'current'})
+  await leaveLobby()
+  const joined=await request('join',{code:room.code})
   assert.deepEqual(joined.lobby.room.options,actualOptions)
  })
  const packOptions=options(34,9)
  packOptions.seats[11].civ=33
- await relay(pack,async request=>{
+ await relay(pack,async(request,leaveLobby)=>{
   assert.match((await request('create',{...packOptions,title:'Cut'})).error,/lobby service changed the room setup/)
   const opened=await request('create',{...packOptions,title:'都市🚀王国🌱'})
   assert(!opened.error,opened.error)
@@ -180,8 +189,9 @@ console.log('expanded map fits')`)
   assert.equal(room.victory,'prosperity')
   const listed=await request('list')
   assert.equal(listed.lobby.rooms.length,1,'Old, damaged or different-pack rooms were listed')
+  await leaveLobby()
   for(const code of ['old','legacy-main','version','digest','rule','short','long','paint'])assert.match((await request('join',{code})).error,/version/)
-  const joined=await request('join',{code:'current'})
+  const joined=await request('join',{code:room.code})
   assert.deepEqual(joined.lobby.room.options,packOptions)
   const changed=structuredClone(packOptions)
   changed.map=0;changed.seats[11].civ=32;changed.seats[11].team=2
@@ -190,11 +200,13 @@ console.log('expanded map fits')`)
   assert.equal(edit.lobby.room.name,'都市🚀')
   // A single grapheme too wide for the remaining title budget falls back
   // to readable ASCII rather than splitting an emoji family.
+  await leaveLobby()
   const fallback=await request('create',{...packOptions,title:'👨‍👩‍👧‍👦 family'})
   assert.equal(fallback.lobby.room.name,'Game')
   assert.equal(fallback.lobby.room.wireTitle.length,48)
   assert.deepEqual(fallback.lobby.room.options,packOptions)
   const shared={...packOptions,sharedRules:15}
+  await leaveLobby()
   const enabled=await request('create',{...shared,title:'都市🚀王国🌱'})
   assert.equal(enabled.lobby.room.wireTitle.length,48);assert.equal(enabled.lobby.room.setup.length,28)
   assert.deepEqual(enabled.lobby.room.options,shared);assert.equal(enabled.lobby.room.sharedRulesVersion,2)

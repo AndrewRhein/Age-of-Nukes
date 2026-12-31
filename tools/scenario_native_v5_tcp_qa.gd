@@ -17,6 +17,10 @@ func native_line(panel,key,value):
   field.text=value;field.text_submitted.emit(value)
  await process_frame
 func native_kind(panel,kind):
+ for row in panel.entry_list.item_count:
+  var meta=panel.entry_list.get_item_metadata(row)
+  if meta.get("section")=="when" and meta.get("index")==0:panel.entry_list.select(row);panel.entry_list.item_selected.emit(row);break
+ await process_frame
  var picker=panel.find_child("EntryKind",true,false)
  var index=-1
  if is_instance_valid(picker):
@@ -32,7 +36,7 @@ func run():
  var profile=g.profile.duplicate(true);g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor
  await validate(g,e)
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  await sidebar_click(e,named_button(e.sidebar_items,"Quick-start templates…"))
  if not await until(func():return is_instance_valid(e.template_panel) and e.template_panel.catalog.size()==7,"actual township catalog"):g.queue_free();quit(1);return
  var tp=e.template_panel;await template_select(tp,"balanced-two-townships")
@@ -43,7 +47,7 @@ func run():
  check(e.model.config.version==2 and e.human_count()==2 and e.is_valid(),"Actual V2 template missing")
  await upgrade_outer(e,6);p=await validate(g,e)
  check(e.model.config.version==4,"Explicit V4 format conversion")
- e.select_tab(2,false);await process_frame;await sidebar_click(e,named_button(e.sidebar_items,"Objectives & triggers…"))
+ await button_click(e.trigger_button);await process_frame
  var panel=e.trigger_panel;panel.toggle_json();await process_frame
  var legacy={"format":"age-of-nukes-scenario-triggers","version":2,"objectives":[{"id":"native_dwell","audience":0,"title":"Private civilian dwell"}],"triggers":[{"id":"phase","name":"Civilian phase","when":[{"kind":"timer","ticks":60}],"effects":[{"kind":"complete","objective":"native_dwell"}]}]}
  var legacy_reply=await canonical_trigger(g,e,panel,JSON.stringify(legacy))
@@ -55,7 +59,7 @@ func run():
  var v5_legacy_hash=p.hash
  e.undo();p=await validate(g,e);check(p.hash==v4_hash and e.model.serialized()==v4_doc,"Exact V5 outer upgrade undo")
  e.redo();p=await validate(g,e);check(p.hash==v5_legacy_hash,"Exact V5 outer upgrade redo")
- e.select_tab(2,false);await process_frame;await sidebar_click(e,named_button(e.sidebar_items,"Objectives & triggers…"))
+ await button_click(e.trigger_button);await process_frame
  panel=e.trigger_panel
  check(panel.regional_button.visible and panel.get_document().version==2 and panel.tabs.tab_count==2,"Imported legacy trigger must expose explicit conversion only")
  await button_click(panel.regional_button);await process_frame
@@ -64,7 +68,7 @@ func run():
  panel.redo();check(panel.document.version==3 and panel.tabs.tab_count==3,"Redo trigger version conversion")
  await panel_category(panel,2);await button_click(panel.add_button);await process_frame
  check(panel.document.regions.size()==1 and is_instance_valid(panel.region_picker) and panel.region_picker.texture!=null,"Actual map-backed named region picker unavailable")
- panel.detail_scroll.ensure_control_visible(panel.region_picker);await process_frame;await process_frame
+ await button_click(panel.area_set);await process_frame
  var picker=panel.region_picker
  await drag(picker,picker.tile_at(picker.point_at(Vector2i(41,44))),Vector2i(44,47))
  # Parent drag helper is for editor canvases with the same point_at API.

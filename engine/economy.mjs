@@ -142,8 +142,13 @@ function haul(w,u,exclude){
    }
    if(!touches(labels,component,o))continue
   }else if(!access(w,u,o))continue
-  if(w.gap(u,o)<=REACH)return {o}
-  sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
+  const wide=(o.span||o.size)/2,half=o.size/2
+  // Either axis alone can rule out an immediate unload. Keep the exact
+  // gap test at corners and for nonrectangular footprints. Distant depots
+  // still participate in the same ordered route search.
+  const nearby=o.diagonal||(Math.abs(o.x-u.x)-wide<=REACH&&Math.abs(o.y-u.y)-half<=REACH)
+  if(nearby&&w.gap(u,o)<=REACH)return {o}
+  sites.push({o,wide:wide+.5,half:half+.5})
  }
  if(sites.length<2)return sites[0]
  // One search, terminating at the first legal unloading cell. All sites
@@ -302,8 +307,8 @@ function patchClaims(w,u){
  }}
 }
 
-function pick(w,u,nodes,origin,claims,exclude,reachable=access){
- let best,score=Infinity
+function pick(w,u,nodes,origin,claims,exclude,reachable){
+ let best,score=Infinity,labels,component
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
   const base=(v.x-origin.x)**2+(v.y-origin.y)**2
@@ -311,7 +316,21 @@ function pick(w,u,nodes,origin,claims,exclude,reachable=access){
   // cannot win the existing strict comparison, even with zero claims.
   if(base>=score)continue
   const rank=base+9*(claims.get(v.id)||0)
-  if(rank<score&&reachable(w,u,v)){score=rank;best=v}
+  if(!(rank<score))continue
+  if(reachable){
+   if(!reachable(w,u,v))continue
+  }else{
+   // Reassignment ranks a single stationary worker. Resolve its region
+   // only where access() first would, preserving lazy World state. With
+   // no component, touches() rejects every source in this search.
+   if(!labels){
+    labels=regions(w,u,N,false).labels
+    component=labels[cell(u.x,u.y)]
+    if(!component)return
+   }
+   if(!touches(labels,component,v))continue
+  }
+  score=rank;best=v
  }
  return best
 }

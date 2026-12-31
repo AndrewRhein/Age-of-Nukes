@@ -9,6 +9,8 @@ const OUTSIDE=Color("152632")
 var current_edge=0
 var frame_edge=0
 var actual=PackedByteArray()
+var appearance=PackedByteArray()
+const Ground=preload("res://terrain.gd")
 var bits=PackedByteArray()
 var changed_tiles=0
 var bounds=Rect2i()
@@ -21,9 +23,9 @@ var panning=false
 func _ready():mouse_filter=Control.MOUSE_FILTER_STOP;clip_contents=true;texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 func whole(v,lo:int,hi:int)->bool:
  return (v is int or v is float) and is_finite(v) and v==floor(v) and v>=lo and v<=hi
-func set_current(raw:PackedByteArray,edge:int):
+func set_current(raw:PackedByteArray,edge:int,paint=PackedByteArray()):
  if edge<184 or edge>448 or edge%8!=0 or raw.size()!=edge*edge:return false
- current_edge=edge;actual=raw.duplicate();base_image=null;return set_frame(edge)
+ current_edge=edge;actual=raw.duplicate();appearance=paint.duplicate();base_image=null;return set_frame(edge)
 func set_frame(edge:int):
  if edge<current_edge or edge>448 or edge%8!=0 or actual.size()!=current_edge*current_edge:return false
  if frame_edge==edge and base_image!=null:return true
@@ -35,6 +37,8 @@ func set_frame(edge:int):
    if x<current_edge and y<current_edge:
     var v=actual[x+y*current_edge]
     c=Color("17394c") if v<=98 else Color("285770") if v<128 else Color("536c49") if v<=150 else Color("6b8057")
+    var index=x+y*current_edge
+    if v>=128 and appearance.size()==actual.size() and appearance[index]>0:c=Ground.appearance_color(appearance[index],v<=150)
    var j=(x+y*edge)*3;rgb[j]=roundi(c.r*255);rgb[j+1]=roundi(c.g*255);rgb[j+2]=roundi(c.b*255)
  base_image=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,rgb)
  clear_mask();fit();return true
