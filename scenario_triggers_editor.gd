@@ -749,6 +749,14 @@ func _refresh_all():
  if not flow() and tabs.tab_count>3:tabs.remove_tab(3);category=mini(category,2)
  if regional() and tabs.tab_count==2:tabs.add_tab("Regions")
  if flow() and tabs.tab_count==3:tabs.add_tab("Counters")
+ if flow():
+  tabs.add_theme_font_size_override("font_size",12)
+  for key in ["tab_selected","tab_unselected","tab_hovered","tab_disabled"]:
+   if not tabs.has_theme_stylebox_override(key):
+    var compact=tabs.get_theme_stylebox(key).duplicate();compact.set_content_margin(SIDE_LEFT,6.);compact.set_content_margin(SIDE_RIGHT,6.);tabs.add_theme_stylebox_override(key,compact)
+ else:
+  tabs.remove_theme_font_size_override("font_size")
+  for key in ["tab_selected","tab_unselected","tab_hovered","tab_disabled"]:tabs.remove_theme_stylebox_override(key)
  if not regional() and tabs.tab_count>2:tabs.remove_tab(2);category=mini(category,1)
  regional_button.visible=blocked_source.is_empty() and outer_version>=5 and not regional()
  flow_button.visible=blocked_source.is_empty() and outer_version>=7 and not flow()

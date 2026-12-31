@@ -10,6 +10,10 @@ func counter_case(g,e,base,dims):
  check(p.tabs.tab_count==4 and not absent.has("counters"),"V7 Counter tab or exact absent shape unavailable")
  await workbench_tab(p,3)
  check(p.category==3 and p.tabs.get_tab_rect(3).size.x>0,"Actual Counters tab unreachable")
+ for i in 4:
+  var r=p.tabs.get_tab_rect(i);check(Rect2(Vector2.ZERO,p.tabs.size).encloses(r) and r.size.x>0,"V7 labeled tab clipped "+str(i))
+  if i>0:check(r.position.x>=p.tabs.get_tab_rect(i-1).end.x,"V7 tab rectangles overlap")
+ if failures:return false
  await button_click(p.add_button)
  check(p.get_document().counters.size()==1 and p.get_document().counters[0].id=="counter_1","Actual counter add failed")
  # Last declaration removal must omit the field rather than persist empty.
