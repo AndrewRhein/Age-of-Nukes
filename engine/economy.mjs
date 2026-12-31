@@ -132,8 +132,13 @@ function haul(w,u,exclude){
  const sites=[]
  for(const o of dropBuildings(w.owned)){
   if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
-  if(w.gap(u,o)<=REACH)return {o}
-  sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
+  const wide=(o.span||o.size)/2,half=o.size/2
+  // Either axis alone can rule out an immediate unload. Keep the exact
+  // gap test at corners and for nonrectangular footprints. Distant depots
+  // still participate in the same ordered route search.
+  const nearby=o.diagonal||(Math.abs(o.x-u.x)-wide<=REACH&&Math.abs(o.y-u.y)-half<=REACH)
+  if(nearby&&w.gap(u,o)<=REACH)return {o}
+  sites.push({o,wide:wide+.5,half:half+.5})
  }
  if(sites.length<2)return sites[0]
  // One search, terminating at the first legal unloading cell. All sites
