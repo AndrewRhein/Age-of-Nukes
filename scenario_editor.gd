@@ -1274,7 +1274,7 @@ func open_triggers():
  # A rejected map/seat change can leave model.n and the raster from the
  # last successful draft. Never validate an existing regional document
  # against those stale dimensions; establish the exact current edge.
- var needs_geometry=model.v5() and current is Dictionary and current.get("version") in [3,4] and not is_valid()
+ var needs_geometry=model.v5() and current is Dictionary and (current.get("version")==3 or current.get("version")==4) and not is_valid()
  var region_geometry={"edge":0 if needs_geometry else model.n}
  if is_valid():
   var snapshot=batch_preview_snapshot()

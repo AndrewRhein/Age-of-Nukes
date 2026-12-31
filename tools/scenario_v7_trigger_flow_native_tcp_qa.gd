@@ -167,7 +167,9 @@ func repair_flow(g,e):
  if not original.get("ok",false):return
  var original_triggers=e.model.config.triggers.duplicate(true)
  await button_click(e.map_button);await process_frame
- e.map_setup_panel.size_picker.select(0);e.map_setup_panel.size_picker.item_selected.emit(0)
+ check(e.map_setup_panel.visible and not e.map_setup_panel.size_picker.disabled,"Actual V7 inherited map size control unavailable")
+ await choose(e.map_setup_panel.size_picker,0)
+ check(e.model.config.template.size=="small","Actual V7 native map resize did not change current draft")
  e.preview_due=-1.;e.validate_now();var rejected=await packet(g,e.latest_preview)
  check(not rejected.get("ok",false) and not e.is_valid() and e.model.config.triggers==original_triggers,"Actual bad V7 shrink lost flow")
  var p=await open_workbench(e)
@@ -176,13 +178,13 @@ func repair_flow(g,e):
  await workbench_tab(p,2)
  check(int(p.region_fields.x.value)==300 and not p.region_fields.x.editable,"Old out-of-bounds region silently clamped")
  await button_click(p.area_set);await drag(p.region_picker,Vector2i(12,12),Vector2i(19,19))
- var expected=original_triggers.duplicate(true);expected.regions[0].x=12;expected.regions[0].y=12
+ var expected=original_triggers.duplicate(true);expected.regions[0].x=12;expected.regions[0].y=12;expected.regions[0].width=8;expected.regions[0].height=8
  check(p.get_document()==expected and p.is_locally_valid() and p.undo_stack.size()==1,"Actual V7 detached repair changed flow or history")
  await button_click(p.undo_button);check(p.get_document()==original_triggers,"V7 detached repair Undo lost exact old flow")
  await button_click(p.redo_button);check(p.get_document()==expected,"V7 detached repair Redo failed")
  await button_click(named_button(p,"Close"));var repaired=await validate(g,e)
- check(repaired.get("ok",false) and e.model.n==184 and JSON.parse_string(repaired.canonical).triggers==expected,"Actual repaired V7 flow did not validate exact new map")
- print("Pass: actual V7 detached invalid region repair retains activation/bounds/conditions and exact UndoRedo")
+ check(repaired.get("ok",false) and e.model.n==184 and JSON.parse_string(repaired.canonical).triggers==JSON.parse_string(JSON.stringify(expected)),"Actual repaired V7 flow did not validate exact new map")
+ if not failures:print("Pass: actual V7 detached invalid region repair retains activation/bounds/conditions and exact UndoRedo")
 func run():
  renderer_expected=wants_real_renderer()
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1024,600)
@@ -198,6 +200,15 @@ func run():
  check(e.confirmation.visible,"Explicit V7 upgrade confirmation absent")
  e.confirmation.hide();e.confirmation.confirmed.emit();await process_frame
  var upgraded=await validate(g,e);check(upgraded.get("ok",false) and int(e.model.config.version)==7,"Actual V7 outer upgrade unavailable")
+ # Generated opening controls retain their actual V6-era capability in V7.
+ await button_click(e.tabs[1]);await process_frame
+ check(is_instance_valid(e.player_panel) and e.player_panel.start_box.visible and not e.player_panel.place_start.disabled,"Actual V7 inherited player start controls unavailable")
+ var at=Vector2i(floori(float(upgraded.bases[0][0])),floori(float(upgraded.bases[0][1])))
+ await click_start_placement(e);e.map_canvas.center_on_tile(at);await process_frame;await tile(e,at)
+ var authored_start=await validate(g,e)
+ check(authored_start.get("ok",false) and e.model.config.seats[0].start==[at.x,at.y] and authored_start.hash!=upgraded.hash,"Actual V7 explicit generated-start placement failed")
+ await button_click(e.undo_button);var undone_start=await validate(g,e)
+ check(undone_start.hash==upgraded.hash,"Actual V7 start Undo did not restore exact upgraded source")
  var request=e.send_packet("scenario_template","qa_flow_fixture",{"id":"balanced-two-townships"},e.model.revision)
  var p=await packet(g,request)
  if not p.get("ok",false):check(false,"Actual neutral scenario template unavailable");g.queue_free();quit(1);return
