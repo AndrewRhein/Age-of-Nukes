@@ -1,0 +1,159 @@
+extends "res://tools/scenario_editor_world_test.gd"
+const Move=preload("res://scenario_object_move.gd")
+func neutral_document(v):
+ var d={"format":Draft.FORMAT,"version":v,"name":"Neutral relocation","description":"","tags":[],"template":{"map":"heartland","size":"small","seed":42,"kind":"blank","opening":"minimal","fairStarts":false},"rules":{"level":0,"resources":1,"era":2,"pop":200,"victory":"conquest","minutes":30,"reveal":2,"speed":1},"seats":[{"civ":"builtin:france","team":1,"color":0,"bot":false,"stock":null,"era":null,"start":[40,40]},{"civ":"builtin:united-states","team":2,"color":1,"bot":false,"stock":null,"era":null,"start":[140,140]}],"terrain":[[80,80,4,"deep-water"]],"resources":[[70,71,"steel",500]],"removals":[],"sites":[[0,"home",34,36],[1,"home",134,136]],"units":[[0,"worker",42,45],[1,"worker",142,145]],"triggers":null}
+ if v>=3:
+  for row in d.units:row.append(null)
+ if v>=4:
+  d.berths=[]
+  for row in d.sites:row.append(0)
+ return d
+func move_controls(e):
+ if e.model.v3():return {"select":e.object_panel.select_button,"move":e.object_panel.place_button,"cancel":e.object_panel.cancel_button,"rotate":e.object_panel.rotation_picker}
+ return {"select":e.v2_select_button,"move":e.v2_move_button,"cancel":e.v2_cancel_button,"rotate":e.v2_rotate_button}
+func move_hit(e,p):
+ await locate(e,p)
+ await click(e.map_canvas.global_position+e.map_canvas.point_at(p))
+func import_neutral(g,e,v):
+ var d=neutral_document(v)
+ e.import_text(JSON.stringify(d))
+ var id=e.import_pending
+ check(id>0,"Native document import not sent V"+str(v))
+ if not id:return {}
+ var p=await packet(g,id)
+ if not p.get("ok",false):check(false,"Actual neutral fixture rejected "+str(p));return {}
+ check(await until(func():return e.is_valid() and e.validated.hash==p.hash,"Actual neutral fixture adopted"),"Native document not adopted")
+ await button_click(e.objects_button);await process_frame
+ return p
+func select_authored(e,p,layer):
+ var buttons=move_controls(e)
+ if e.move_mode!="select":await button_click(buttons.select)
+ await move_hit(e,p)
+ check(e.move_mode=="select" and e.move_selection.get("anchor") == p and e.move_selection.get("layer")==layer and e.move_selection.get("hash")==e.validated.hash,"Actual authored selection identity "+str(p)+" "+str(e.move_selection))
+ check(not buttons.move.disabled and buttons.rotate.disabled,"Move availability or unsupported rotation")
+ return e.move_selection.duplicate(true)
+func move_target(g,e,p):
+ var start=g.sent.size()
+ await button_click(move_controls(e).move)
+ check(e.move_mode=="target","Actual Move did not arm")
+ await move_hit(e,p)
+ var id=last_request(g,"scenario_apply",start)
+ check(id>0,"Actual Move did not request authoritative transaction")
+ if not id:return {}
+ return await packet(g,id)
+func expect_unchanged(e,canonical,history,why):
+ check(e.model.serialized()==canonical and e.model.past==history,why)
+func actual_move_case(g,e,v,rendered,full):
+ var initial=await import_neutral(g,e,v)
+ if initial.is_empty():return
+ var c=e.map_canvas
+ if c.is_rendered()!=rendered:await button_click(c.view_button)
+ if not rendered:
+  c.zoom_by(6.,c.size*.5);await process_frame
+ check(c.is_rendered()==rendered,"Actual requested view mode unavailable")
+ var source=Vector2i(34,36);var target=Vector2i(72,80)
+ var original=e.model.serialized().duplicate(true);var history=e.model.past.duplicate(true)
+ var token=await select_authored(e,source,"site")
+ if token.is_empty():return
+ var buttons=move_controls(e)
+ var sent=g.sent.size()
+ await button_click(buttons.move);await move_hit(e,source)
+ check(g.sent.size()==sent and e.move_mode=="select" and e.validated.hash==initial.hash,"Same anchor emitted transaction")
+ expect_unchanged(e,original,history,"Same anchor changed document/history")
+ if full:
+  var refused=await move_target(g,e,Vector2i(135,136))
+  check(not refused.get("ok",false) and e.move_mode=="target","Real adjacent footprint collision accepted")
+  expect_unchanged(e,original,history,"Collision changed native document/history")
+  await button_click(move_controls(e).cancel);token=await select_authored(e,source,"site")
+  await button_click(move_controls(e).move)
+  e.map_canvas.center_on_tile(target);await process_frame
+  var point=e.map_canvas.global_position+e.map_canvas.point_at(target)
+  var motion=InputEventMouseMotion.new();motion.position=point;motion.global_position=point;root.push_input(motion,true);await process_frame
+  var guide=e.relocation_guide(target)
+  check(guide.has("destination") and (guide.destination-guide.center).distance_to(Vector2(target-source))<.001,"Projected native move ghost did not retain exact anchor")
+  if rendered and root.size==Vector2i(1920,1080):
+   await until(func():return c.world_view.pending_ids.is_empty(),"actual selected model/ghost")
+   await screenshot("Scenario-Select-Move-Rendered")
+  var start=g.sent.size()
+  var press=InputEventMouseButton.new();press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=point;press.global_position=point;root.push_input(press,true)
+  var held=e.move_request
+  if held==0:held=last_request(g,"scenario_apply",start)
+  g.hold_ids[held]=true
+  await process_frame
+  var release=InputEventMouseButton.new();release.button_index=MOUSE_BUTTON_LEFT;release.pressed=false;release.position=point;release.global_position=point;root.push_input(release,true)
+  await process_frame
+  check(await until(func():return g.held.has(held),"Held real relocation result"),"Could not hold request")
+  check(e.move_request==held and e.draft_locked() and e.save_button.disabled and e.host_button.disabled and e.play_button.disabled,"Pending native move did not protect draft")
+  var blocked_path="user://blocked-move-"+Crypto.new().generate_random_bytes(8).hex_encode()+".json"
+  var emitted=g.sent.size()
+  e.save_local();e.open_export();e.host_room();e.playtest(false);e.undo();e.import_text(initial.canonical)
+  check(not e.write_file(blocked_path) and not FileAccess.file_exists(blocked_path) and g.sent.size()==emitted,"Pending move allowed stale direct action")
+  await button_click(move_controls(e).cancel);g.release(held);await process_frame
+  check(e.move_request==0 and not e.relocation_active() and e.validated.hash==initial.hash,"Late accepted response mutated cancelled selection")
+  expect_unchanged(e,original,history,"Cancelled pending response changed draft/history")
+  token=await select_authored(e,source,"site")
+ var result=await move_target(g,e,target)
+ check(result.get("ok",false),"Actual native valid site move rejected "+str(result.get("error","")))
+ if not result.get("ok",false):return
+ check(await until(func():return e.is_valid() and e.validated.hash==result.hash and e.move_request==0,"Accepted exact relocation"),"Actual move not adopted")
+ check(Move.matches(initial.scenario if initial.has("scenario") else JSON.parse_string(initial.canonical),JSON.parse_string(result.canonical),token,target),"Actual canonical site result changed unrelated rows")
+ check(e.model.past.size()==history.size()+1 and e.move_selection.get("anchor")==target and e.move_selection.get("row")==Move.moved_row(token,target),"Actual native move selection/history not exact")
+ await button_click(e.undo_button);var undo=await validate(g,e)
+ check(undo.hash==initial.hash,"One Undo failed exact original digest")
+ await button_click(e.redo_button);var redo=await validate(g,e)
+ check(redo.hash==result.hash,"One Redo failed exact moved digest")
+ await button_click(e.objects_button)
+ var worker=await select_authored(e,Vector2i(42,45),"unit")
+ if worker.is_empty():return
+ if full:
+  var frozen=e.model.serialized().duplicate(true);var prior=e.model.past.duplicate(true)
+  var refused=await move_target(g,e,Vector2i(81,80))
+  check(not refused.get("ok",false) and e.move_mode=="target","Actual deep-water worker move accepted")
+  expect_unchanged(e,frozen,prior,"Deep-water move changed draft")
+  await button_click(move_controls(e).cancel);worker=await select_authored(e,Vector2i(42,45),"unit")
+ var next=await move_target(g,e,Vector2i(75,83))
+ check(next.get("ok",false),"Actual valid civilian worker move rejected "+str(next.get("error","")))
+ if not next.get("ok",false):return
+ check(await until(func():return e.is_valid() and e.validated.hash==next.hash and e.move_request==0,"Accepted actual worker relocation"),"Worker move did not adopt")
+ check(Move.matches(JSON.parse_string(result.canonical),JSON.parse_string(next.canonical),worker,Vector2i(75,83)),"Actual worker owner/suffix/other rows changed")
+ if full:
+  # Read-only generated opening from actual authority pose; never a durable ID.
+  var generated=[]
+  for row in next.editorVisual.objects:
+   if str(row[1])=="hq" and int(row[2])==0:generated=row;break
+  check(not generated.is_empty(),"Actual HQ opening missing")
+  if not generated.is_empty():
+   await move_hit(e,Vector2i(floori(generated[3]),floori(generated[4])))
+   check(e.move_inspected.get("generated",false) and e.move_selection.is_empty() and move_controls(e).move.disabled,"Generated HQ was not inspect-only")
+  if e.relocation_active():await button_click(move_controls(e).cancel)
+ var path="user://neutral-move-"+Crypto.new().generate_random_bytes(8).hex_encode()+".json"
+ check(e.write_file(path) and FileAccess.get_sha256(path)==next.hash,"Exact moved canonical save/export")
+ e.import_text(FileAccess.get_file_as_string(path),next.hash)
+ var imported=await packet(g,e.import_pending)
+ check(imported.get("ok",false) and imported.hash==next.hash and e.validated.hash==next.hash,"Exact moved canonical round trip")
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+ print("Pass: actual native civilian Select/Move V",v," ",root.size," rendered=",rendered," exact site/worker, UndoRedo, export/import ",next.hash)
+func run():
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1920,1080)
+ var g=Game.new();root.add_child(g);g.initialize();g.size=Vector2(root.size)
+ if not await until(func():return g.ready_net and g.page=="home","actual neutral relocation TCP handshake"):g.queue_free();quit(1);return
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.vis=Renderer.new(g.world);g.vis.configure_models();g.db=g.vis.db
+ g.open_scenario_editor();await process_frame;await process_frame
+ var e=g.scenario_editor;await validate(g,e)
+ for dims in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
+  root.size=dims;g.size=Vector2(dims);e.arrange();await process_frame;await process_frame
+  for v in [2,3,4,5]:
+   for rendered in [false,true]:
+    await actual_move_case(g,e,v,rendered,v==5)
+    if failures:g.queue_free();await process_frame;quit(1);return
+ var digest=e.validated.hash;var old=e.model.serialized().duplicate(true)
+ g.vis=Art.new()
+ e.playtest(false)
+ check(await until(func():return g.page=="game" and g.session.get("scenarioHash","")==digest,"actual moved scenario Playtest"),"Actual moved scenario Playtest digest mismatch")
+ if g.can_return_to_scenario_editor():
+  g.restore_scenario_playtest();await process_frame;await process_frame
+  check(g.scenario_editor==e and e.is_valid() and e.validated.hash==digest and e.model.serialized()==old,"Playtest return lost moved draft")
+ else:check(false,"Actual moved scenario did not park editor")
+ print("Pass: actual relocated scenario Playtest and restore, canonical ",digest)
+ g.queue_free();await process_frame;quit(0 if failures==0 else 1)
