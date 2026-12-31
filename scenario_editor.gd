@@ -59,6 +59,7 @@ var catalog_notice=""
 var object_active={}
 # Explicit map object selection is distinct from the placement palette.
 var move_mode=""
+var move_facing=-2 # -2 ordinary move, -1 default initial heading, 0..3 V7 worker.
 var move_selection={}
 var move_inspected={}
 var move_request=0
@@ -391,7 +392,7 @@ func _process(dt):
   if now-int(req.at)>20000:
    pending.erase(id)
    if id==move_request and req.kind=="object_move":
-    move_request=0;move_mode="target";move_notice="Move timed out. Source unchanged; choose a destination again.";set_notice(move_notice,WARN)
+    move_request=0;move_mode="select" if move_facing!=-2 else "target";move_notice="Facing timed out. Source unchanged." if move_facing!=-2 else "Move timed out. Source unchanged; choose a destination again.";move_facing=-2;set_notice(move_notice,WARN);refresh_controls()
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
    if id==room_pending:
@@ -782,6 +783,7 @@ func build_object_tools():
   object_panel.cancel_requested.connect(cancel_object)
   object_panel.relocation_select_requested.connect(begin_relocation_select)
   object_panel.relocation_move_requested.connect(begin_relocation_move)
+  object_panel.relocation_facing_requested.connect(begin_relocation_facing)
   object_panel.catalog_item_chosen.connect(func():if relocation_active():clear_relocation())
   object_panel.recent_changed.connect(func(keys):object_recent=keys.duplicate())
   object_panel.refresh_requested.connect(func():catalog_scope=[];request_catalog())
@@ -918,11 +920,13 @@ func relocation_can_select()->bool:
  return relocation_workspace() and not draft_locked() and is_valid() and preview_geometry==geometry() and not pending.has(latest_preview)
 func relocation_context()->Dictionary:
  var editable=relocation_token_current()
+ var face_supported=editable and move_inspected.is_empty() and Relocate.can_face(validated.scenario,move_selection)
+ var facing=Relocate.heading(move_selection) if face_supported else -1
  var has_object=editable or not move_inspected.is_empty()
  var details="Select a currently validated authored civilian site or worker."
  if editable:
   var row=move_selection.row;var seat=int(row[0])
-  details="%s · Seat %d\nAuthored anchor %d,%d · Owner unchanged\nRotation: unavailable in this saved scenario format."%[str(g.db.types.get(str(row[1]),{}).get("name",row[1])),seat+1,int(row[2]),int(row[3])]
+  details="%s · Seat %d\nAuthored anchor %d,%d · Owner unchanged\n%s"%[str(g.db.types.get(str(row[1]),{}).get("name",row[1])),seat+1,int(row[2]),int(row[3]),"Initial facing: "+["Default","East","South","West","North"][facing+1] if face_supported else "Rotation: unavailable for this authored item."]
  elif not move_inspected.is_empty():
   details="%s · Seat %d\nGenerated opening · read-only\nMove the player start in Players."%[str(g.db.types.get(move_inspected.kind,{}).get("name",move_inspected.kind)),int(move_inspected.owner)+1]
  # Display-only identity: use the exact selected canonical authored row,
@@ -934,7 +938,7 @@ func relocation_context()->Dictionary:
    var owner=owners[seat];var role=str(row[1]);var civ=nation_keys().find(str(owner.civ));var color=int(owner.color)
    if civ>=0 and color>=0 and color<12:
     preview={"identity":move_selection.duplicate(true),"seat":seat,"role":role,"civ":civ,"color":color,"title":str(g.db.types.get(role,{}).get("name",role)),"icon_key":str(move_selection.layer)+":"+role}
- return {"mode":move_mode,"can_select":relocation_can_select(),"can_move":move_mode=="select" and editable and relocation_can_select(),"has_object":has_object,"details":details,"notice":move_notice,"rotate_reason":"Generated opening is read-only." if not move_inspected.is_empty() else "Civilian sites and workers have no supported saved scenario rotation.","model_preview":preview}
+ return {"mode":move_mode,"can_select":relocation_can_select(),"can_move":move_mode=="select" and editable and relocation_can_select(),"has_object":has_object,"details":details,"notice":move_notice,"rotate_reason":"Generated opening is read-only." if not move_inspected.is_empty() else "Civilian sites and workers have no supported saved scenario rotation.","model_preview":preview,"face_supported":face_supported,"can_face":face_supported and move_mode=="select" and relocation_source_current() and relocation_can_select(),"facing":facing}
 func refresh_v2_relocation():
  if not is_instance_valid(v2_move_bar) or not v2_move_bar.visible:return
  var state=relocation_context()
@@ -949,7 +953,7 @@ func clear_relocation(refresh=true):
  if is_instance_valid(object_panel):object_panel.clear_authored_preview()
  if relocation_active() and model.v2() and not model.v3():v2_place_armed=false
  if move_request:pending.erase(move_request)
- move_request=0;move_mode="";move_selection={};move_inspected={};move_destination=Vector2i(-1,-1);move_notice=""
+ move_request=0;move_mode="";move_selection={};move_inspected={};move_destination=Vector2i(-1,-1);move_notice="";move_facing=-2
  if refresh and is_instance_valid(map_canvas):
   refresh_controls();map_canvas.queue_redraw()
 func cancel_relocation_user():
@@ -967,6 +971,14 @@ func begin_relocation_move():
  if move_mode!="select" or not relocation_can_select() or not relocation_source_current():return
  move_mode="target";move_notice="Choose a destination tile. The match service checks the exact move."
  set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
+func begin_relocation_facing(heading:int):
+ if model_preview_open() or not heading in [-1,0,1,2,3] or move_mode!="select" or not relocation_can_select() or not relocation_source_current() or not Relocate.can_face(validated.scenario,move_selection):return
+ if Relocate.heading(move_selection)==heading:
+  move_notice="Initial facing unchanged.";set_notice(move_notice,GOOD);refresh_controls();return
+ var token=move_selection.duplicate(true);move_facing=heading;move_destination=token.anchor;move_mode="pending";preview_due=-1.
+ move_request=send_packet("scenario_apply","object_move",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":Relocate.operations(token,move_destination,heading),"preview":true},model.revision)
+ pending[move_request].token=token;pending[move_request].destination=move_destination;pending[move_request].base_hash=validated.hash;pending[move_request].facing=heading
+ move_notice="Checking exact initial facing… Esc cancels.";set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
 func relocation_click(tile:Vector2i):
  if model_preview_open():return
  if not relocation_can_select() or not model.in_bounds(tile):return
@@ -984,7 +996,7 @@ func relocation_click(tile:Vector2i):
  if tile==move_selection.anchor:
   move_mode="select";move_destination=Vector2i(-1,-1);move_notice="Already at that authored anchor. Nothing changed."
   set_notice(move_notice,GOOD);refresh_controls();map_canvas.queue_redraw();return
- move_mode="pending";move_destination=tile;preview_due=-1.
+ move_mode="pending";move_destination=tile;move_facing=-2;preview_due=-1.
  var token=move_selection.duplicate(true)
  move_request=send_packet("scenario_apply","object_move",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":Relocate.operations(token,tile),"preview":true},model.revision)
  pending[move_request].token=token;pending[move_request].destination=tile;pending[move_request].base_hash=validated.hash
@@ -993,17 +1005,18 @@ func relocation_click(tile:Vector2i):
 func receive_relocation(p,req,id):
  if id!=move_request:return
  move_request=0
- if move_mode!="pending" or req.get("token",{})!=move_selection or req.get("destination")!=move_destination or req.rev!=model.revision or not relocation_workspace() or not relocation_source_current() or req.base_hash!=validated.hash:
+ if move_mode!="pending" or req.get("token",{})!=move_selection or req.get("destination")!=move_destination or req.get("facing",-2)!=move_facing or req.rev!=model.revision or not relocation_workspace() or not relocation_source_current() or req.base_hash!=validated.hash:
   clear_relocation(false);set_notice("Scenario or selection changed. Move discarded.",WARN);refresh_controls();map_canvas.queue_redraw();return
  var result=validated_packet(p)
- if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or p.get("operationCount")!=2 or int(p.n)!=model.n or not Relocate.matches(validated.scenario,result.scenario,move_selection,move_destination):
-  move_mode="target";move_notice=str(p.get("error","Move preview did not match the exact selected item. Draft unchanged."))
+ if result.is_empty() or p.get("action")!="apply" or p.get("baseHash")!=req.base_hash or p.get("operationCount")!=2 or int(p.n)!=model.n or not Relocate.matches(validated.scenario,result.scenario,move_selection,move_destination,move_facing):
+  move_mode="select" if move_facing!=-2 else "target";move_notice=str(p.get("error","Candidate did not match the exact selected item. Draft unchanged."));move_facing=-2
   set_notice(move_notice,WARN);refresh_controls();map_canvas.queue_redraw();return
  if p.hash==validated.hash:
-  move_mode="select";move_notice="Same authored placement; nothing changed."
+  move_mode="select";move_notice="Same authored placement; nothing changed.";move_facing=-2
   set_notice(move_notice,GOOD);refresh_controls();map_canvas.queue_redraw();return
- var keep={"layer":move_selection.layer,"anchor":move_destination,"palette_owner":asset_seat}
- adopt_authoritative(p,result,"Moved authored civilian item",{},keep)
+ var facing_change=move_facing!=-2
+ var keep={"layer":move_selection.layer,"anchor":move_destination,"palette_owner":asset_seat,"notice":"Initial facing set. Ordinary movement determines later direction." if facing_change else "Moved. Select another item or Move again."}
+ adopt_authoritative(p,result,"Set authored civilian worker initial facing" if facing_change else "Moved authored civilian item",{},keep)
  map_canvas.queue_redraw()
 func relocation_guide(tile:Vector2i)->Dictionary:
  if not relocation_active() or not is_valid():return {}
@@ -1015,7 +1028,8 @@ func relocation_guide(tile:Vector2i)->Dictionary:
  if not values.has(key):return {}
  var center=map_canvas.actual_point(key,values[key],layer,true)
  var out={"kind":row[1],"layer":layer,"center":center}
- if move_mode in ["target","pending"]:
+ if Relocate.can_face(validated.scenario,move_selection) and Relocate.heading(move_selection)>=0:out.heading=Relocate.heading(move_selection)
+ if move_mode in ["target","pending"] and move_facing==-2:
   var target=move_destination if move_mode=="pending" else tile
   if model.in_bounds(target):
    out.destination=Vector2(target)+center-Vector2(key)
@@ -1277,7 +1291,7 @@ func adopt_authoritative(packet,result,message,repeat_region={},keep_object={}):
   asset_seat=clampi(int(keep_object.palette_owner),0,model.config.seats.size()-1)
   move_selection=Relocate.make_token(validated.scenario,str(keep_object.layer),keep_object.anchor,model.revision,validated.hash)
   if not move_selection.is_empty():
-   move_mode="select";move_notice="Moved. Select another item or Move again."
+   move_mode="select";move_notice=str(keep_object.get("notice","Moved. Select another item or Move again."))
    if not model.v3():v2_place_armed=false
  build_sidebar()
  var repeating=not repeat_region.is_empty() and is_instance_valid(region_panel) and region_panel.restore_repeat(repeat_region)
@@ -1476,7 +1490,8 @@ func cursor_feedback(p):
   if model.v3() and model.units.has(p):
    var value=model.units[p]
    tip+="\nAuthored %s · Seat %d"%[str(g.db.types.get(value[1],{}).get("name",value[1])),int(value[0])+1]
-   if value.size()>2:tip+=" · Group %d"%int(value[2])
+   if value.size()>2 and value[2]!=null:tip+=" · Group %d"%int(value[2])
+   if model.v7() and value.size()==4 and value[1]=="worker":tip+=" · Initial facing "+["East","South","West","North"][int(value[3])]
  canvas_hint.tooltip_text=tip
 func confirm_clear():
  if draft_locked():return

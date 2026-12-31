@@ -165,6 +165,7 @@ node tools/scenario_v6_surface_test.mjs
 node tools/scenario_v7_trigger_flow_test.mjs
 node tools/scenario_v7_counters_test.mjs
 node tools/scenario_v7_cues_test.mjs
+node tools/scenario_v7_worker_facing_test.mjs
 node tools/scenario_v7_local_bridge_test.mjs
 node tools/scenario_v6_local_bridge_test.mjs
 node tools/scenario_trigger_reference_edits_test.mjs
@@ -407,6 +408,7 @@ godot --headless --script tools/crew_test.gd | no errors
 480 godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd | ^Pass: | no errors
 480 godot --headless --audio-driver Dummy --script tools/scenario_v6_surface_native_tcp_qa.gd | ^Pass: | no errors
 900 godot --headless --audio-driver Dummy --script tools/scenario_select_move_native_test.gd | ^Pass: | no errors
+900 godot --headless --audio-driver Dummy --script tools/scenario_v7_worker_facing_native_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors

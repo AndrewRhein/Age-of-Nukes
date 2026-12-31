@@ -184,7 +184,8 @@ export function canonicalScenario(input){
    if(!Array.isArray(rows)||rows.length>limit)fail('Too many authored '+label+' rows.')
    const seen=new Set(),groups=new Map(),grouped=v3&&label==='unit',rotated=v4&&label==='site'
    return rows.map(row=>{
-    if(!Array.isArray(row)||row.length!==(grouped||rotated?5:4))fail('A '+label+' row needs seat, '+(v3?'existing roster':'civilian')+' kind, x and y'+(grouped?', and group ID or null.':rotated?', and quarter turn.':'.'))
+    const facing=raw.version===VERSION7&&grouped&&Array.isArray(row)&&row.length===6
+    if(!Array.isArray(row)||!facing&&row.length!==(grouped||rotated?5:4))fail('A '+label+' row needs seat, '+(v3?'existing roster':'civilian')+' kind, x and y'+(grouped?', and group ID or null.':rotated?', and quarter turn.':'.'))
     const i=whole(row[0],0,seats.length-1,'Placement seat'),kind=choice(row[1],allowed,label+' kind'),x=whole(row[2],1,n-2,'Placement x'),y=whole(row[3],1,n-2,'Placement y')
     const j=x+y*n;if(seen.has(j))fail('Authored '+label+' rows overlap.');seen.add(j)
     if(rotated){
@@ -202,6 +203,7 @@ export function canonicalScenario(input){
      if(++g.count>d.squad)fail('Squad group '+id+' exceeds its ordinary member count of '+d.squad+'.')
      groups.set(key,g)
     }
+    if(facing){if(kind!=='worker'||group!==null)fail('Only individual authored V7 civilian workers support an initial heading.');return [i,kind,x,y,null,whole(row[5],0,3,'Worker initial heading')]}
     return [i,kind,x,y,group]
    }).sort((a,b)=>a[0]-b[0]||a[3]-b[3]||a[2]-b[2])
   }
