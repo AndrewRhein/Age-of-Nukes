@@ -352,7 +352,8 @@ func _draw():
   var text=str(i+1);var width=FACE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
   draw_string(FACE,p+Vector2(-width*.5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("071018"))
  if model.v2():draw_authored(r,pitch)
- if shape_dragging:draw_shape_guides(r,pitch)
+ if editor.has_method("relocation_active") and editor.relocation_active():draw_relocation_guides()
+ elif shape_dragging:draw_shape_guides(r,pitch)
  elif model.in_bounds(hover_tile) and editor.can_click_map():draw_click_intent(r,pitch)
  elif model.in_bounds(hover_tile) and editor.can_paint():
   var d=brush_preview_diameter()
@@ -405,7 +406,8 @@ func draw_rendered():
   else:draw_circle(p,4.,c);draw_arc(p,5.,0,TAU,16,GOLD if pending else Color("0b1720"),1.,true)
  if editor.region_active():draw_region_guides(Rect2(),0.)
  elif model.v5() and editor.is_valid():draw_named_regions(Rect2(),0.)
- if shape_dragging:
+ if editor.has_method("relocation_active") and editor.relocation_active():draw_relocation_guides()
+ elif shape_dragging:
   if not shape_guide.is_empty():
    for span in shape_guide.spans:
     var rr=Rect2(span.y,span.x,span.z-span.y+1,1)
@@ -486,6 +488,87 @@ func authored_at(tile,layer,owner=-1):
   var score=delta.length_squared()
   if delta.x<=half.x and delta.y<=half.y and score<distance:best=p;distance=score
  return best
+# Selection uses the validated authored anchor, never a regenerated World ID.
+func relocation_screen(point:Vector2)->Vector2:
+ if is_rendered():return world_ground(point)
+ var r=rect_map()
+ return r.position+point*r.size.x/maxf(1.,model.n)
+func relocation_ground(screen:Vector2)->Vector2:
+ if is_rendered():return world_view.at(screen)
+ var r=rect_map()
+ return (screen-r.position)*model.n/r.size
+func relocation_size(kind:String,layer:String)->Vector2:
+ var d=editor.g.db.types.get(kind,{})
+ return Vector2(float(d.get("span",d.get("size",1))),float(d.get("size",1))) if layer=="site" else Vector2.ONE
+func relocation_score(screen:Vector2,ground:Vector2,center:Vector2,kind:String,layer:String)->float:
+ if layer=="site":
+  var delta=(ground-center).abs()
+  var half=relocation_size(kind,layer)*.5
+  return 100.+delta.length_squared() if delta.x<=half.x+.08 and delta.y<=half.y+.08 else INF
+ var foot=relocation_screen(center)
+ var p=foot-Vector2(0.,9.*world_view.scale) if is_rendered() else foot
+ var radius=maxf(7.,13.*world_view.scale) if is_rendered() else maxf(6.,minf(14.,rect_map().size.x/maxf(1.,model.n)*.65))
+ var dist=minf(screen.distance_to(p),screen.distance_to(foot))
+ return dist if dist<=radius else INF
+func relocation_pick(tile:Vector2i)->Dictionary:
+ if not model.in_bounds(tile) or not editor.is_valid():return {}
+ var screen=cursor if tile_at(cursor)==tile else point_at(tile)
+ var ground=relocation_ground(screen);var best={};var score=INF
+ for layer in ["unit","site"]:
+  var authored=model.sites if layer=="site" else model.units
+  for key in authored:
+   var value=authored[key]
+   if not editor.relocation_eligible(layer,str(value[1])):continue
+   var center=actual_point(key,value,layer,true)
+   var f=relocation_score(screen,ground,center,str(value[1]),layer)
+   if f<score:score=f;best={"layer":layer,"anchor":key}
+ if not best.is_empty():return best
+ # Generated opening data is inspect-only and never a movable identity.
+ # Exact current visual rows are local preview metadata, not durable IDs.
+ var data=latest_world_packet.get("editorVisual",{})
+ if not data is Dictionary or latest_world_packet.get("hash","")!=editor.validated.hash:return {}
+ var authored_visual={}
+ for row in authored_sites+authored_units:
+  if row is Array and row.size()>=6:
+   authored_visual[relocation_visual_key(row[1],row[0],Vector2(row[4],row[5]))]=true
+ for row in data.get("objects",[]):
+  if not row is Array or row.size()!=9:continue
+  var kind=str(row[1]);var layer="site" if editor.g.db.types.get(kind,{}).get("b",false) else "unit"
+  if kind!="hq" and not editor.relocation_eligible(layer,kind):continue
+  var center=Vector2(row[3],row[4])
+  if authored_visual.has(relocation_visual_key(kind,row[2],center)):continue
+  var f=relocation_score(screen,ground,center,kind,layer)
+  if f<score:score=f;best={"generated":true,"kind":kind,"owner":int(row[2]),"layer":layer,"center":center}
+ return best
+func relocation_visual_key(kind,owner,center:Vector2)->String:
+ return str(kind)+":"+str(int(owner))+":"+str(center.x)+":"+str(center.y)
+func relocation_outline(center:Vector2,dims:Vector2,color:Color,filled=false):
+ if is_rendered():
+  world_outline(Rect2(center-dims*.5,dims),color,filled,2.)
+  return
+ var p=relocation_screen(center);var pitch=rect_map().size.x/maxf(1.,model.n)
+ var d=(dims*pitch).max(Vector2.ONE*7.)
+ var r=Rect2(p-d*.5,d).intersection(Rect2(Vector2.ZERO,size))
+ if r.size.x<=0 or r.size.y<=0:return
+ if filled:draw_rect(r,Color(color,.16))
+ draw_rect(r,color,false,2.)
+func draw_relocation_guides():
+ var info=editor.relocation_guide(hover_tile)
+ if info.is_empty() or not info.has("center"):return
+ var source=info.center;var dims=relocation_size(str(info.kind),str(info.layer))
+ var color=Color("8fc2ca") if info.get("generated",false) else Color("6ddfd7")
+ relocation_outline(source,dims,color,true)
+ var label="Read-only opening" if info.get("generated",false) else "Selected"
+ var p=relocation_screen(source)
+ if Rect2(Vector2.ZERO,size).has_point(p):draw_string(FACE,p+Vector2(9,-8),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+ if info.has("destination"):
+  var q=info.destination
+  var target_color=Color("ff7768") if info.get("occupied",false) else GOLD
+  relocation_outline(q,dims,target_color,true)
+  var target=relocation_screen(q)
+  if p.distance_to(target)>5.:draw_dashed_line(p,target,Color(target_color,.65),1.5,8.,true,true)
+  if Rect2(Vector2.ZERO,size).has_point(target):
+   draw_string(FACE,target+Vector2(9,-9),"Checking…" if info.get("pending",false) else "Proposed move",HORIZONTAL_ALIGNMENT_LEFT,-1,12,target_color)
 func draw_authored(r,pitch):
  var view=Rect2(Vector2.ZERO,size)
  var geometry_current=editor.preview_geometry==editor.geometry()
