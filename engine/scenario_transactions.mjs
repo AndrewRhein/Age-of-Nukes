@@ -4,8 +4,8 @@
 import {mapEdge,MAX_SEATS,MAX_TEAMS} from './maps.mjs'
 import {types} from './roster.mjs'
 import {POPS,MINUTES,VICTORIES} from './lobby.mjs'
-import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION} from './scenario_triggers.mjs'
-import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,SURFACES,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
+import {LIMITS as TRIGGER_LIMITS,REGIONAL_VERSION,FLOW_VERSION} from './scenario_triggers.mjs'
+import {canonicalScenario,canonicalScenarioTriggers,noDuplicateKeys,civIndex,VERSION,VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7,SURFACES,MAP_KEYS,SIZE_KEYS,BRUSHES,RESOURCES,V2_RESOURCES,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,MAX_RESOURCES,MAX_REMOVALS,MAX_SITES,MAX_UNITS,MAX_BERTHS} from './scenario_data.mjs'
 export const MAX_OPERATIONS=256,MAX_OPERATION_BYTES=512*1024,MAX_BRUSH_TOUCHES=401408
 const HASH=/^[a-f0-9]{64}$/
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -387,7 +387,7 @@ export function applyScenario(input,expectedHash,rawOps){
   has(regional?VERSION5:VERSION2,regional?'Named regions':'Declarative objectives')
   if(s.triggers===null)fail('This scenario has no authored trigger document.')
   const doc=canonicalScenarioTriggers(JSON.stringify(s.triggers),s.seats.length,v,n).document
-  if(regional&&doc.version!==3)fail('Named regions require a version 3 trigger document in scenario V5.')
+  if(regional&&doc.version!==REGIONAL_VERSION&&doc.version!==FLOW_VERSION)fail('Named regions require a version 3 trigger document in scenario V5.')
   return doc
  }
  const storeTriggers=doc=>{s.triggers=canonicalScenarioTriggers(JSON.stringify(doc),s.seats.length,v,n).document}
@@ -525,11 +525,22 @@ export function applyScenario(input,expectedHash,rawOps){
     resize(dimension(o.template,s.seats))
     s.template=clone(o.template);return
    }
+   case 'rename_trigger':{
+    has(VERSION7,'Named trigger activation');exact(o,['op','from','to'],'Rename trigger')
+    const doc=triggerDocument(),from=triggerId(o.from,'Source trigger ID'),to=triggerId(o.to,'Destination trigger ID')
+    if(doc.version!==FLOW_VERSION)fail('Named trigger activation requires trigger document V4.')
+    const found=doc.triggers.find(r=>r.id===from);if(!found)fail('No authored trigger with ID '+from+'.')
+    if(from===to)return
+    if(doc.triggers.some(r=>r.id===to))fail('Trigger ID '+to+' already exists.')
+    found.id=to
+    for(const tr of doc.triggers)for(const e of tr.effects)if(e.kind==='setTriggerEnabled'&&e.trigger===from)e.trigger=to
+    storeTriggers(doc);return
+   }
    case 'rename_objective':renameReference(o,false);return
    case 'rename_region':renameReference(o,true);return
    case 'set_region_rect':setRegionRect(o);return
    case 'append_trigger_rows':{
-    const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION
+    const doc=triggerDocument(),regional=doc.version===REGIONAL_VERSION||doc.version===FLOW_VERSION
     const fields=['objectives','triggers',...regional?['regions']:[]]
     exact(o,['op','version',...fields],'Append trigger rows')
     if(o.version!==doc.version)fail('Append requires the existing trigger document version.')
