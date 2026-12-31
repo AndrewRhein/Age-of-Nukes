@@ -1,0 +1,77 @@
+name: Preliminary exact UI and presentation QA
+on:
+  push:
+    branches: ['dot/qa-dec31-preliminary-ui-render-20261231']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d11f69cdd46ebb338ceec83ae0a81a2e886c40de
+          persist-credentials: false
+      - name: Pin exact source tree and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'd11f69cdd46ebb338ceec83ae0a81a2e886c40de'
+          test "$(git rev-parse HEAD^{tree})" = 'cc7c59209368e58d7d5a5df6c27d32abd9954709'
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          ./godot --version | grep -F '4.8.stable.official.6b1d9928d'
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Restore checked finished-art cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-none
+          restore-keys: art-
+      - name: Complete existing runtime resources, no publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = 'v22.17.0'
+          npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+          node tools/bake.mjs
+          git diff --exit-code -- data/atlas.json ROSTER.md
+          node tools/import_art.mjs
+      - name: Exact integrated native guide, Market and existing renderer gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          for f in guide_test guide_ui_test guide_inspector_test research_guide_test market_policy_selection_native_test market_queue_native_test market_reserve_test market_restock_panel_test civilian_production_native_test submarine_water_presentation_test submarine_effect_presentation_test; do
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$f.gd" 2>&1 | tee "$RUNNER_TEMP/$f.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$f.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$f.log"; then exit 1; fi
+          done
+      - name: Ordinary existing Market and technology gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AON_QA_NODE="$(command -v node)"
+          node tools/tech_worker_producer_gate.mjs 2>&1 | tee "$RUNNER_TEMP/tech-worker.log"
+          grep -q '^Pass:' "$RUNNER_TEMP/tech-worker.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/tech-worker.log"; then exit 1; fi
+          node tools/market_test.mjs
+          node tools/market_restock_test.mjs
+          node tools/market_results_test.mjs
+          node --max-old-space-size=512 tools/civilian_market_repair_queue_test.mjs
