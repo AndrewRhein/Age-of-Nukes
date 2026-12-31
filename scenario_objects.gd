@@ -12,6 +12,7 @@ signal berth_requested(kind:String,facility:String,seat:int,color:int)
 signal erase_requested(layer:String,seat:int,color:int)
 signal cancel_requested
 signal recent_changed(keys:Array)
+signal refresh_requested
 
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const RECENT_LIMIT=8
@@ -31,6 +32,11 @@ var built=false
 var updating=false
 var show_limits=false
 var frame:VBoxContainer
+var owner_row:HBoxContainer
+var action_row:HBoxContainer
+var erase_row:HBoxContainer
+var inspector_frame:HBoxContainer
+var refresh_button:Button
 var owner_picker:OptionButton
 var search:LineEdit
 var layer_picker:OptionButton
@@ -98,9 +104,9 @@ func _ensure_ui():
  frame=VBoxContainer.new();add_child(frame)
  frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  frame.add_theme_constant_override("separation",4)
- var ownrow=HBoxContainer.new();ownrow.add_theme_constant_override("separation",5);frame.add_child(ownrow)
- var ownlabel=Label.new();ownlabel.text="Owner";ownlabel.add_theme_font_size_override("font_size",12);ownrow.add_child(ownlabel)
- owner_picker=_picker(ownrow);owner_picker.item_selected.connect(_select_owner)
+ owner_row=HBoxContainer.new();owner_row.add_theme_constant_override("separation",5);frame.add_child(owner_row)
+ var ownlabel=Label.new();ownlabel.text="Owner";ownlabel.add_theme_font_size_override("font_size",12);owner_row.add_child(ownlabel)
+ owner_picker=_picker(owner_row);owner_picker.item_selected.connect(_select_owner)
  search=LineEdit.new();search.placeholder_text="Search name, role or ID…";search.clear_button_enabled=true
  search.add_theme_font_size_override("font_size",13);search.text_changed.connect(func(_v):_filter());search.text_submitted.connect(func(_v):_focus_results())
  frame.add_child(search)
@@ -113,6 +119,7 @@ func _ensure_ui():
  recent_toggle=CheckButton.new();recent_toggle.text="Recent picks";recent_toggle.add_theme_font_size_override("font_size",12);recent_toggle.toggled.connect(func(_v):_filter())
  filter2.add_child(recent_toggle)
  limits_button=_button(filter2,"Limits",func():show_limits=not show_limits;_refresh_details())
+ refresh_button=_button(filter2,"Reload",func():refresh_requested.emit());refresh_button.tooltip_text="Refresh the selected owner’s actual roster."
  status=Label.new();status.add_theme_font_size_override("font_size",11);status.clip_text=true;status.size_flags_horizontal=Control.SIZE_EXPAND_FILL;filter2.add_child(status)
  list=ItemList.new();list.size_flags_vertical=Control.SIZE_EXPAND_FILL;list.size_flags_stretch_ratio=1.5
  list.custom_minimum_size.y=70;list.fixed_icon_size=Vector2i(24,24)
@@ -140,18 +147,40 @@ func _ensure_ui():
    selected_turn=i
    _refresh_details())
  rotation_row.hide()
- var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",4);frame.add_child(actions)
- place_button=_button(actions,"Place on map",_place)
+ action_row=HBoxContainer.new();action_row.add_theme_constant_override("separation",4);frame.add_child(action_row)
+ place_button=_button(action_row,"Place on map",_place)
  place_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- cancel_button=_button(actions,"Cancel",_cancel)
- var erase=HBoxContainer.new();erase.add_theme_constant_override("separation",4);frame.add_child(erase)
- erase_site=_button(erase,"Erase site",func():_erase("site"));erase_site.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- erase_unit=_button(erase,"Erase unit",func():_erase("unit"));erase_unit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- erase_berth=_button(erase,"Erase berth",func():_erase("berth"));erase_berth.size_flags_horizontal=Control.SIZE_EXPAND_FILL;erase_berth.hide()
+ cancel_button=_button(action_row,"Cancel",_cancel)
+ erase_row=HBoxContainer.new();erase_row.add_theme_constant_override("separation",4);frame.add_child(erase_row)
+ erase_site=_button(erase_row,"Erase site",func():_erase("site"));erase_site.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ erase_unit=_button(erase_row,"Erase unit",func():_erase("unit"));erase_unit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ erase_berth=_button(erase_row,"Erase berth",func():_erase("berth"));erase_berth.size_flags_horizontal=Control.SIZE_EXPAND_FILL;erase_berth.hide()
  mode_label=Label.new();mode_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;mode_label.add_theme_font_size_override("font_size",11)
  mode_label.max_lines_visible=2
  frame.add_child(mode_label)
  hide()
+
+# The editor docks the same current owner/selection and action controls
+# below the map. Standalone palette callers retain the original vertical
+# layout; neither path duplicates the catalog or authoring intent.
+func dock_inspector(parent:Control):
+ _ensure_ui()
+ if is_instance_valid(inspector_frame):return
+ inspector_frame=HBoxContainer.new();parent.add_child(inspector_frame)
+ inspector_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ inspector_frame.add_theme_constant_override("separation",10)
+ var left=VBoxContainer.new();left.custom_minimum_size.x=158
+ left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;left.size_flags_stretch_ratio=.75
+ left.add_theme_constant_override("separation",3);inspector_frame.add_child(left)
+ for n in [owner_row,count_row,rotation_row]:n.reparent(left,false)
+ detail_scroll.reparent(inspector_frame,false)
+ detail_scroll.custom_minimum_size=Vector2(180,66)
+ detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_stretch_ratio=1.15
+ var right=VBoxContainer.new();right.custom_minimum_size.x=244
+ right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.size_flags_stretch_ratio=1.1
+ right.add_theme_constant_override("separation",3);inspector_frame.add_child(right)
+ for n in [action_row,erase_row,mode_label]:n.reparent(right,false)
+ list.custom_minimum_size.y=90
 
 func _picker(parent:Control)->OptionButton:
  var picker=OptionButton.new();picker.fit_to_longest_item=false;picker.clip_text=true;picker.custom_minimum_size.x=88
@@ -302,6 +331,7 @@ func _refresh_details():
  mode_label.text=notice if not notice.is_empty() else mode if not mode.is_empty() else "Select a listed asset, then click a map tile."
  mode_label.tooltip_text=mode_label.text
  var valid=_valid_owner() and not _locked()
+ refresh_button.disabled=not valid
  erase_site.disabled=not valid;erase_unit.disabled=not valid;erase_berth.disabled=not valid or not _v4()
  cancel_button.disabled=not has_active
  var berth=_v4() and row.get("layer")=="berth"

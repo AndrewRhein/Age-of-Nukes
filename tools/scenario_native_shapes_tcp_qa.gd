@@ -36,7 +36,7 @@ func run():
  var profile=g.profile.duplicate(true);g.open_scenario_editor();await process_frame;await process_frame
  var e=g.scenario_editor
  await validate(g,e)
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  await button_click(named_button(e.sidebar_items,"Quick-start templates…"))
  if not await until(func():return is_instance_valid(e.template_panel) and e.template_panel.catalog.size()==7,"actual two-human township catalog"):g.queue_free();quit(1);return
  var tp=e.template_panel;await template_select(tp,"balanced-two-townships")

@@ -3,7 +3,7 @@ extends "res://tools/scenario_native_authoring_tcp_qa.gd"
 # report counts or masks. All fixture files live in test user:// only.
 const CompareUI=preload("res://scenario_compare_panel.gd")
 func open_compare(e):
- e.select_tab(2,false);await process_frame
+ e.select_workspace("tools",false);await process_frame
  e.sidebar.ensure_control_visible(e.compare_open_button);await process_frame
  await button_click(e.compare_open_button);await process_frame
  check(is_instance_valid(e.compare_panel),"Native Compare revisions modal unavailable")
