@@ -66,7 +66,7 @@ func run():
  g=Fixture.Game.new();for child in [g.world,g.camera,g.ui,g.lens,g.dash,g.chart,g.hud]:g.add_child(child)
  root.add_child(g);if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.sound=false;g.panel_y=174;g.vis=Art.new()
- for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-layers","poses-aviation","flags"]:g.vis.textures[name]=g.vis.textures.shared
+ for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-aviation","flags"]:g.vis.textures[name]=g.vis.textures.shared
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  g.session={"seat":0,"online":false,"watch":false,"players":[{"name":"Own","civ":3},{"name":"Other","civ":3}],"stress":false,"popLimit":500}
  g.deck=Fixture.MeasureDeck.new(g);root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED

@@ -8,7 +8,7 @@ class Art:
  var meshes=[BoxMesh.new(),BoxMesh.new()]
  var db={"types":{},"catalog":{"worker":{"frames":[[[0,0.,0.,0.],[1,0.,.8,0.]]]},"farm":{"studyMesh":1}}}
  func _init():
-  for k in ["armor","defense","fighters","flags","fleet","icons","people","planes","poses-aviation","poses-layers","ships","tanks","town","warships"]:
+  for k in ["armor","defense","fighters","flags","fleet","icons","people","planes","poses-aviation","ships","tanks","town","warships"]:
    textures[k]=load("res://art/"+k+".webp")
  func native_model(k,_civ):return db.catalog.get(k)
  func model_for(k,civ,_seat=-1):return native_model(k,civ)

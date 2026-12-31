@@ -48,27 +48,10 @@ const PROCEDURAL=[
  ['P-026','cow','Wild cow','tools/wildlife.mjs'],
  ['P-027','wolf','Gray wolf','tools/wildlife.mjs'],
  ['P-028','cave','Wolf den','tools/wildlife.mjs'],
- ['P-001','ship','Arleigh Burke-class destroyer','tools/models.js'],
- ['P-002','worker','Civilian worker','tools/models.js'],
  ['P-003','fpv','FPV one-way drone','tools/kit.mjs'],
  // P-004 and P-005 retired. The submarine roles use N-038 and N-004.
  ['P-006','pipe','Pipeline joint and links','tools/kit.mjs'],
- // P-007 and P-008 retired. Freight uses the civilian semi C-030 and ship C-048.
- ['P-009','tank','M1A2 Abrams (legacy)','tools/models.js'],
- ['P-010','bradley','M2 Bradley (legacy)','tools/models.js'],
- ['P-011','arty','M109A7 Paladin (legacy)','tools/models.js'],
- ['P-012','humvee','M1151 Humvee (legacy)','tools/models.js'],
- ['P-013','jet','F-16C Fighting Falcon (legacy)','tools/models.js'],
- ['P-014','apache','AH-64D Apache (legacy)','tools/models.js'],
- ['P-015','rifle','Rifleman, M4A1 (legacy)','tools/models.js'],
- ['P-016','rocket','Javelin team (legacy)','tools/models.js'],
- ['P-017','home','House (legacy)','tools/models.js'],
- ['P-018','farm','Barn (legacy)','tools/models.js'],
- ['P-019','hq','Headquarters (legacy)','tools/models.js'],
- ['P-020','mill','Tank factory (legacy)','tools/models.js'],
- ['P-021','airport','Aircraft hangar (legacy)','tools/models.js'],
- ['P-022','port','Naval yard (legacy)','tools/models.js'],
- ['P-023','lab','Radar station (legacy)','tools/models.js'],
+ // P-001, P-002 and P-007 through P-023 retired. Never reuse these IDs.
  ['P-024','kit-dog','Scout dog (placeholder)','tools/kit.mjs'],
 ]
 
@@ -76,7 +59,6 @@ const PROCEDURAL=[
 // variants in vehicle-models/building-standard/bake/bake.cjs.
 const S='building-standard/'
 const EXTRA_PIECES={
- wall:[[S+'wall-corner','corner piece']],
  reinforced:[[S+'reinforced-corner','corner piece']],
  gate:[[S+'wall-gate-open','gate in a wall, open'],[S+'gate','gate in a reinforced wall'],[S+'gate-open','gate in a reinforced wall, open']],
  road:[[S+'road-x','road across']],

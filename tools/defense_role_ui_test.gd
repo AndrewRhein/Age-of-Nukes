@@ -14,7 +14,7 @@ func run():
  root.add_child(g)
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.sound=false;g.vis=Civic.Art.new();g.panel_y=174
- for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-layers","poses-aviation"]:g.vis.textures[name]=g.vis.textures.shared
+ for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-aviation"]:g.vis.textures[name]=g.vis.textures.shared
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var fixture=OS.get_environment("AON_DEFENSE_ROSTER_FIXTURE")
  if not fixture.is_empty():

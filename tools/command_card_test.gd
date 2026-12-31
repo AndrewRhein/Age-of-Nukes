@@ -37,7 +37,7 @@ func make_game():
  root.add_child(g)
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.page="game";g.size=Vector2(1024,600);g.sound=false;g.vis=Civic.Art.new();g.panel_y=174
- for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-layers","poses-aviation"]:g.vis.textures[name]=g.vis.textures.shared
+ for name in ["town","people","armor","planes","tanks","defense","warships","fighters","ships","fleet","poses-aviation"]:g.vis.textures[name]=g.vis.textures.shared
  g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var players=[]
  for i in 12:players.append({"name":"Nation %d"%i,"civ":i%4})
@@ -82,6 +82,8 @@ func tooltip_check(g,k):
 func _init():run.call_deferred()
 func run():
  var g=make_game()
+ var helicopter=g.deck.model_art("apache",0)
+ check(helicopter==[g.vis.textures["poses-aviation"],Rect2(0,720,160,120)],"Helicopter fallback must use the aviation sheet")
  # Every removed caption has a real, dedicated illustrated building crop
  # in the shipped atlas; we do not remove labels from a generic fallback.
  var illustrated=["hq","home","flats","office","farm","field","lumber","mine","market","townCenter","university","oil","refinery","port","airport","runway","hospital","road","bridge"]

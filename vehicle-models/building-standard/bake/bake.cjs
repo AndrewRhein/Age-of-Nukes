@@ -210,11 +210,11 @@ function shoot(made, side, span, anchor, scale) {
 // ---- what the game uses ----
 async function jobs() {
   const { types } = await import(path.join(ROOT, 'engine/roster.mjs'));
-  // A building taken out of the game keeps its last picture and is not baked again.
+  // Only emit sheets for current roster entries and the shared oil field.
   const lot = k => types[k] ? types[k].size : 0, list = [];
   const single = (k, id = k, extra = {}) => list.push({ key: id, game: k, fit: lot(k), variants: [{ id, turn: 0 }], ...extra });
-  for (const k of ['hq', 'farm', 'lumber', 'mine', 'oil', 'refinery', 'dock', 'university', 'power', 'hospital', 'camp', 'academy', 'garage', 'mill', 'works',
-    'heliport', 'droneBase', 'port', 'shipyard', 'armory', 'research', 'repair', 'lookout', 'guard', 'bunker', 'samSite', 'coastal', 'lab', 'fort', 'outpost', 'fieldRepair',
+  for (const k of ['hq', 'farm', 'lumber', 'mine', 'oil', 'refinery', 'university', 'hospital', 'camp', 'academy', 'garage', 'mill', 'works',
+    'heliport', 'port', 'shipyard', 'armory', 'repair', 'guard', 'bunker', 'samSite', 'coastal', 'lab', 'fort', 'fieldRepair',
     'atGun', 'flak', 'silo']) single(k);
   // The market wears the old warehouse on a 6 × 6 lot.
   single('market', 'depot');
@@ -235,7 +235,7 @@ async function jobs() {
   // The oil field is ground art under every oil reserve, the size of the pump's lot. It is not a game type.
   list.push({ key: 'oilfield', game: 'oilfield', fit: lot('oil'), states: ['build'], variants: [{ id: 'oilfield', turn: 0 }] });
   // Walls are drawn at true size: one tile is 4.8 m.
-  for (const k of ['wall', 'reinforced']) list.push({ key: k, game: k, metres: 4.8, variants: [0, 1].map(t => ({ id: k, turn: t })).concat([0, 1, 2, 3].map(t => ({ id: k + '-corner', turn: t }))) });
+  list.push({ key: 'reinforced', game: 'reinforced', metres: 4.8, variants: [0, 1].map(turn => ({ id: 'reinforced', turn })).concat([0, 1, 2, 3].map(turn => ({ id: 'reinforced-corner', turn }))) });
   list.push({ key: 'gate', game: 'gate', metres: 4.8, variants: [['wall-gate', 0], ['wall-gate', 1], ['wall-gate-open', 0, 'wall-gate'], ['wall-gate-open', 1, 'wall-gate'],
     ['gate', 0], ['gate', 1], ['gate-open', 0, 'gate'], ['gate-open', 1, 'gate']].map(([id, turn, stages]) => ({ id, turn, stages })) });
   if (nation) {
