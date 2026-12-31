@@ -325,6 +325,10 @@ func _draw():draw_rect(Rect2(Vector2.ZERO,size),Color("0b1822"))
 func _process(dt):
  if stopped:return
  if viewport_size!=g.size:arrange()
+ # A modal snapshot can be invalidated by a delayed import/Undo or
+ # programmatic caller. Never continue drawing or picking stale geometry.
+ if is_instance_valid(trigger_panel) and not trigger_panel.map_identity.is_empty() and not trigger_scope_current():
+  map_canvas.release_world();trigger_panel.invalidate_map_scope()
  if preview_due>=0.:
   preview_due-=dt
   if preview_due<=0.:preview_due=-1.;request_preview()
@@ -1066,6 +1070,7 @@ func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  trigger_scope={"panel_id":trigger_panel.get_instance_id(),"rev":model.revision,"geometry":geometry().duplicate(true),"raster":raster_key().duplicate(true)}
+ trigger_panel.set_map_scope_guard(trigger_scope_current)
  var current=model.config.get("triggers")
  # A rejected map/seat change can leave model.n and the raster from the
  # last successful draft. Never validate an existing regional document
@@ -1077,6 +1082,7 @@ func open_triggers():
   region_geometry.merge({"raw":snapshot.raw,"packet":snapshot.packet,"document":snapshot.document,"palette":g.db.get("colors",[]),"hash":validated.hash},true)
  trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size(),int(model.config.version),region_geometry)
  trigger_panel.set_validator_available(not needs_geometry)
+ if is_valid():borrow_trigger_world(map_canvas.latest_world_packet,map_canvas.latest_world_bytes)
  trigger_panel.validate_requested.connect(func(raw,seats,local_id):
   if not trigger_scope_current():
    trigger_panel.reject_validation(int(local_id),"Scenario changed; close and reopen Objectives & triggers.");return
@@ -1092,6 +1098,10 @@ func open_triggers():
   pending[id].panel_id=trigger_panel.get_instance_id()
   pending[id].scope=trigger_scope.duplicate(true)
   trigger_geometry_notice("Checking current map dimensions… Original objectives and regions are retained read-only.")
+func borrow_trigger_world(packet:Dictionary,bytes:PackedByteArray):
+ if not trigger_scope_current() or not trigger_panel._map_ready():return
+ map_canvas.borrow_world(trigger_panel.region_picker,packet,bytes)
+ trigger_panel.refresh_world_mode()
 func receive_trigger_geometry(p,req):
  if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
  if req.get("scope",{})!=trigger_scope or not trigger_scope_current():
@@ -1105,6 +1115,7 @@ func receive_trigger_geometry(p,req):
  # model, history, validation digest and canvas are not adopted/modified.
  trigger_panel.setup(model.config.triggers.duplicate(true),model.config.seats.size(),int(model.config.version),{"edge":edge,"raw":result.raw,"packet":raster,"document":result.scenario,"palette":g.db.get("colors",[]),"hash":p.hash})
  trigger_panel.set_validator_available(true)
+ borrow_trigger_world({"n":edge,"map":p.get("map",-1),"biome":p.get("biome",""),"hash":p.hash,"editorVisual":p.get("editorVisual")},result.raw)
 func close_triggers():
  if not is_instance_valid(trigger_panel):return
  if not trigger_panel.is_locally_valid():ask("Objectives/triggers still have errors. Discard these unsaved changes?",func():finish_triggers(false));return
@@ -1112,6 +1123,7 @@ func close_triggers():
  finish_triggers(true)
 func finish_triggers(apply):
  if not is_instance_valid(trigger_panel):return
+ map_canvas.release_world()
  if apply and (not trigger_scope_current() or not trigger_panel.is_locally_valid()):
   set_notice("Current scenario changed or objectives need repair. Original draft retained.",WARN);apply=false
  if apply:
