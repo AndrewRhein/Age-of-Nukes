@@ -1,0 +1,70 @@
+name: Dot V6 surface workspace gates
+on:
+  push:
+    branches: ['dot/qa-v6-surface-workspace-jan01']
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'ee8da0e8672e9c95824b15096bb03c64e0fe2c06'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a71316588db422bd36a20fd39f1e88fd8730176b'
+      - run: |
+          set -eux
+          for t in scenario_v6_surface_test scenario_v6_local_bridge_test scenario_data_test scenario_v2_test scenario_v3_test scenario_v4_test scenario_v5_regions_test scenario_transactions_test scenario_region_copy_test scenario_paste_region_test scenario_move_region_test scenario_compare_test; do node tools/$t.mjs; done
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'ee8da0e8672e9c95824b15096bb03c64e0fe2c06'
+          test "$(git rev-parse HEAD^1^{tree})" = 'a71316588db422bd36a20fd39f1e88fd8730176b'
+      - run: |
+          set -eux
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          for t in scenario_v6_surface_editor_test scenario_editor_test scenario_v2_editor_test scenario_v3_editor_model_test scenario_v4_editor_model_test scenario_region_ui_test scenario_compare_map_test; do
+            godot --headless --script tools/$t.gd > /tmp/$t.log 2>&1
+            cat /tmp/$t.log
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$t.log; then exit 1; fi
+          done
