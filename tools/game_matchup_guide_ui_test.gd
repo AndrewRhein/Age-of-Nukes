@@ -6,10 +6,14 @@ const Deck=preload("res://command.gd")
 var g
 var failures=0
 const EXPECTED={
- "rifle":["Role · Generalist squad","Less favored vs. · Vehicle class"],
+ "rifle":["Role · Generalist squad","Less favored vs. · Vehicle class; guard tower, bunker, fortress"],
  "tank":["Role · Vehicle class","Favored vs. · Generalist squad","Less favored vs. · Vehicle-counter specialist"],
  "rocket":["Role · Vehicle-counter specialist","Favored vs. · Vehicle class"],
- "mg":["Role · Group specialist","Budget-dependent · Game resource and population comparisons may differ."]}
+ "mg":["Role · Group specialist","Budget-dependent · Game resource and population comparisons may differ."],
+ "guard":["Role · Static defense","Favored vs. · Generalist squad"],
+ "bunker":["Role · Static defense","Favored vs. · Generalist squad"],
+ "fort":["Role · Static defense","Favored vs. · Generalist squad"]}
+const STATIC_CAVEAT="Budget and mobility · Static sites use no unit population; game costs and layout affect comparisons."
 const CAVEAT="Tested game-role tendencies only; not guaranteed or equal-cost outcomes."
 func check(ok,why):
  if not ok:failures+=1;printerr("Game matchup guide QA: "+why)
@@ -36,19 +40,22 @@ func inspect_all(guide):
  var heading=guide.detail_headings.matchup
  check(not body.visible and not heading.visible and body.text.is_empty(),"Overview leaked old matchup")
  for k in EXPECTED:
-  pick(guide,k,k=="rifle");await settle()
+  var pinned=k in ["rifle","guard"]
+  pick(guide,k,pinned);await settle()
   check(body.visible and heading.visible and heading.text=="Game matchup","Optional section absent "+k)
-  var expected=EXPECTED[k].duplicate();expected.append(CAVEAT)
+  var expected=EXPECTED[k].duplicate()
+  if k in ["rifle","guard","bunker","fort"]:expected.append(STATIC_CAVEAT)
+  expected.append(CAVEAT)
   check(body.text=="\n".join(expected),"Unexpected or unsupported matchup on "+k+": "+body.text)
   check(body.size.x<=guide.detail_scroll.size.x+1.,"Matchup text exceeds inspector width "+k)
   check(guide.detail_fields.cost.visible and guide.detail_fields.stats.visible,"Existing inspector lost cost/stats "+k)
-  if k=="rifle":
-   check(guide.pinned,"Native click did not pin matchup")
+  if pinned:
+   check(guide.pinned,"Native click did not pin matchup "+k)
    guide.release_pin();await settle()
    check(not body.visible and body.text.is_empty(),"Unpin did not clear overview")
  # Existing but untested game cards, including an unrelated unit, research
  # and noncombat rows, must not acquire invented or stale matchups.
- for k in ["worker","farm","fighter","agricultureIII"]:
+ for k in ["worker","farm","fighter","agricultureIII","camp","lab","reinforced","flak","atGun","coastal"]:
   pick(guide,k);await settle()
   check(not body.visible and not heading.visible and body.text.is_empty(),"Untested card leaked matchup "+k)
  check(g.sent.is_empty(),"Read-only guide emitted game packets")
@@ -71,7 +78,9 @@ func run():
   if is_instance_valid(g.guide):
    await inspect_all(g.guide)
    g.guide.close_btn.pressed.emit();await settle()
-  g.page="game";g.deck.show_tree();await settle()
+  g.page="game"
+  var f2=InputEventKey.new();f2.keycode=KEY_F2;f2.pressed=true
+  g._unhandled_input(f2);await settle()
   check(is_instance_valid(g.guide) and g.guide.match_tree,"F2 match catalogue did not open")
   if is_instance_valid(g.guide):
    await inspect_all(g.guide)
@@ -79,5 +88,5 @@ func run():
   check(not is_instance_valid(g.guide) and not g.deck.tree_open,"Native close left a modal open")
   check(g.sent.is_empty(),"Guide emitted a command")
  g.queue_free();await settle()
- if not failures:print("Pass: verified fictional game-role matchup guide at all three native lobby/F2 resolutions, budget caveat, no untested claims or packets")
+ if not failures:print("Pass: verified fictional game-role matchup guide at all three native lobby/F2 resolutions, tested static roles, resource/population/mobility caveat, untested cards hidden and no packets")
  quit(int(failures>0))

@@ -16,10 +16,13 @@ const FILTERS=["All entries","Units","Research","National exclusives","Buildings
 # Verified fictional game-role pairs only. This catalogue does not infer
 # predictions from individual statistics, future tiers, or untested roles.
 const GAME_MATCHUPS={
- "rifle":["Generalist squad","","Vehicle class"],
+ "rifle":["Generalist squad","","Vehicle class; guard tower, bunker, fortress"],
  "tank":["Vehicle class","Generalist squad","Vehicle-counter specialist"],
  "rocket":["Vehicle-counter specialist","Vehicle class",""],
- "mg":["Group specialist","",""]}
+ "mg":["Group specialist","",""],
+ "guard":["Static defense","Generalist squad",""],
+ "bunker":["Static defense","Generalist squad",""],
+ "fort":["Static defense","Generalist squad",""]}
 
 const SECTIONS={
  "Command":["hq","townCenter"],
@@ -804,6 +807,8 @@ func game_matchup(k):
  if relation[1]!="":lines.append("Favored vs. · "+relation[1])
  if relation[2]!="":lines.append("Less favored vs. · "+relation[2])
  if k=="mg":lines.append("Budget-dependent · Game resource and population comparisons may differ.")
+ if k in ["guard","bunker","fort","rifle"]:
+  lines.append("Budget and mobility · Static sites use no unit population; game costs and layout affect comparisons.")
  lines.append("Tested game-role tendencies only; not guaranteed or equal-cost outcomes.")
  return "\n".join(lines)
 
