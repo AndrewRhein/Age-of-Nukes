@@ -2,7 +2,7 @@
 export default {
  name:'Poland',
  title:'Resilient communities',
- bonuses:[{who:['home','flats'],health:15},{who:['hospital','repair'],cost:-10},{who:'office',cost:15}],
+ bonuses:[{who:['home','flats'],health:15,cost:-8},{who:['hospital','repair'],cost:-10},{who:'office',cost:15}],
  soldiers:{
   everyone:{hat:'helmet',shirt:'#596052',trousers:'#3e4544',boots:'#302e2a',vest:'#544a41',scarf:'team'},
   rifle:{hatColor:'#596052'},
