@@ -1,0 +1,73 @@
+name: Actual native formation gesture baseline
+on:
+  push:
+    branches: ['dot/qa-formation-gesture-baseline2-20261231']
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: pc204
+            ref: 2410249e0c16c619a5a83f728edfffd8933be1f5
+            parent: 761b0eaf41c66071359b29f051a484f77ddaf895
+            tree: 217c401c4fd2f01d40c722a5f3c7eaaa0f1edd76
+          - name: stage
+            ref: 10b5457cb018b655857ef7f9eda9f932440df496
+            parent: ad341afbf6d2ea1dd32e0920c8952925fddba7b6
+            tree: 54ea1e8198fe316753e390a89ad23e0861449526
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ matrix.ref }}"
+          test "$(git rev-parse HEAD^)" = "${{ matrix.parent }}"
+          test "$(git rev-parse HEAD^{tree})" = "${{ matrix.tree }}"
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort | paste -sd, -)" = 'tools/dot_formation_gesture_baseline.gd,tools/dot_formation_gesture_bridge.mjs'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Reproduce actual native pointer and local TCP formation cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 125s godot --headless --audio-driver Dummy --script tools/dot_formation_gesture_baseline.gd 2>&1 | tee "$RUNNER_TEMP/native.log"
+          grep -q '^Pass: reproduced actual native selected-unit hold failure' "$RUNNER_TEMP/native.log"
+          grep -q '^Baseline actual bridge: single native facing preview equals dispatch' "$RUNNER_TEMP/native.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native.log"; then exit 1; fi
