@@ -1,0 +1,173 @@
+name: Dot current shared civilian receipt and ownership matrix
+on:
+  push:
+    branches: ['dot/qa-shared-civilian-matrix-dec31']
+jobs:
+  paid_rescue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual local positives and canonical shared negatives
+        run: |
+          node --max-old-space-size=2048 tools/dot_matrix_civilian_drop_rescue_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_civilian_housing_rescue_test.mjs
+  loaded_allocation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual local positives and canonical shared negatives
+        run: |
+          node --max-old-space-size=2048 tools/dot_matrix_civilian_haul_reallocation_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_incoming_cargo_test.mjs
+  worker_and_cargo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual local positives and canonical shared negatives
+        run: |
+          node --max-old-space-size=2048 tools/dot_matrix_civilian_worker_exit_test.mjs
+          node --max-old-space-size=2048 tools/civilian_early_fishing_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_civilian_cargo_pair_test.mjs
+  elective_construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual local positives and canonical shared negatives
+        run: |
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_elective_upkeep_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_expansion_defer_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_tax_investment_test.mjs
+  road_and_study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '25ff3deb7ceff62d9d7eac70842c86d77563b5b8'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '20f668e4e337e5ea24514aaa90e950a528ad6a5a'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+      - name: Actual local positives and canonical shared negatives
+        run: |
+          node --max-old-space-size=2048 tools/dot_matrix_ai_mixed_freight_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_study_threshold_test.mjs
+          node --max-old-space-size=2048 tools/dot_matrix_ai_civilian_market_shortfall_test.mjs
