@@ -29,7 +29,7 @@ export function tick(w){
  for(const u of w.active)if(u.blind)u.blind=false
  for(const u of w.active){
   const d=types[u.k]
-  if(!d.national||u.hp<=0||u.build||u.empUntil>w.tick)continue
+  if(!d.native||u.hp<=0||u.build||u.empUntil>w.tick)continue
   if(d.stealth)expose(w,u,d.stealth)
   if(d.jam)jam(w,u,d.jam)
   if(d.aura)near(w,u,d.aura.range,v=>{if(v.i===u.i)v.linkUntil=w.tick+LAST})

@@ -12,6 +12,7 @@ const ImpactPaint=preload("res://impact_paint.gd")
 #  - one alpha-blended MultiMesh of smoke puffs and painted explosion cells;
 #  - one additive MultiMesh of glows: muzzle stars, tracers and rocket flames.
 
+const National=preload("res://national.gd")
 # Weapon looks. speed is in tiles per second for direct fire. arc is the apex
 # height as a share of the range; only indirect fire and climbing SAMs arc.
 const LOOKS={
@@ -27,6 +28,15 @@ const LOOKS={
  "mortar":{"arc":.62,"body":"mortar","muzzle":"mortar","indirect":true},
  "mlrs":{"arc":.2,"body":"rocket","flame":.5,"trail":"dense","muzzle":"salvo","indirect":true},
  "bomb":{"body":"bomb","indirect":true},
+ # Rounds of single nations (national.gd). The missiles climb out of sight and
+ # come down steeply; the lasers and the railgun are there the moment they fire.
+ "rocket_heavy":{"arc":.42,"body":"rocket","flame":.6,"trail":"white","muzzle":"salvo","indirect":true},
+ "ballistic":{"arc":.95,"body":"slbm","flame":.9,"trail":"dense","muzzle":"breach","indirect":true},
+ "mortar_heavy":{"arc":.8,"body":"shell","trail":"wisp","muzzle":"howitzer","indirect":true},
+ "exocet":{"speed":21.,"arc":0.,"body":"missile","flame":.5,"trail":"dense","muzzle":"launch","hit":"missile"},
+ "rail":{"speed":190.,"arc":0.,"body":"dart","tracer":Color(.62,.82,1.),"tracer_len":7.,"tracer_w":.12,"muzzle":"naval","hit":"shell"},
+ "beam":{"speed":260.,"arc":0.,"tracer":Color(1.,.24,.18),"tracer_len":9.,"tracer_w":.055,"hit":"sparks"},
+ "water":{"speed":13.,"arc":.12,"tracer":Color(.72,.86,.95),"tracer_len":.6,"tracer_w":.12,"stream":.2,"hit":"splash","gap":.03},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
  # The simulation sends a separate impact when the submarine missile hits.
  "breach":{"body":"slbm","flame":.8,"trail":"dense","muzzle":"breach"},
@@ -57,6 +67,7 @@ const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
 static func look(k,to_air=false,tick=0):
+ if National.ROUNDS.has(k):return National.round_for(k,to_air)
  if k=="flamer":return "flame"
  if k=="flameTank":return "flame_heavy"
  if k=="sub":return "torpedo"

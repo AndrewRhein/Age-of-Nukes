@@ -36,7 +36,8 @@ var study_skin=0
 var plume=ShaderMaterial.new()
 var fx
 var burnt
-const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
+const National=preload("res://national.gd")
+static var ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]+National.ARMOR
 var surface
 var palette=[]
 # Seat colours follow the setup screen. The base lists keep the catalog order.
@@ -993,9 +994,9 @@ func lot(model,x,y):
 # covering a city block. Match the playtest's larger fixed-wing silhouettes
 # relative to the previous 85% size ladder; retain rotor/drone sizes.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
-const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
-const FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
+static var AIR_LENGTH=National.LENGTHS.merged({"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
+ "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.})
+static var FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]+National.PLANES
 static func air_growth(k):
  return 1.20 if k in ["bomber","heavyBomber"] else 1.15 if k in FIXED_WINGS else 1.
 static func air_size(k):
@@ -1851,8 +1852,8 @@ static func roof_line(rig,d,n):
   out.append(Vector3(x,top,0.))
  return out
 
-const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36}
-const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
+static var ELEVATE=National.RAISE.merged({"arty":.52,"superArty":.52,"mlrs":.36})
+static var WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]+National.WHEELS
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
 # ride a slow swell. Land vehicles raise dust and ships push a wake.
@@ -2104,7 +2105,7 @@ func pose_barrel(rig,lift,kick):
  if kick>0.:part.position-=part.basis*axis*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
-const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]
+static var WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]+National.RAISE.keys()
 # amount runs 0..1 over the last moments before a queued launch, so the first
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):
@@ -2275,7 +2276,7 @@ func muzzle(f):
   return rig.root.position+Vector3.UP*rig.body.position.y+(pos+Vector3(t[0],t[2],t[1]).rotated(Vector3.UP,-(rig.gun if m.turret else rig.yaw)))*m.s
  # Without a visible bomb bay use the aircraft position from the release event.
  if f.get("bomb",false):return src
- var long_gun=f.k in ["tank","arty","superTank","superArty","ship","cruiser"]
+ var long_gun=f.k in ["tank","arty","superTank","superArty","ship","cruiser"] or f.k in National.LONG_GUNS
  return src+Vector3(cos(f.angle),0,sin(f.angle))*(1.84 if long_gun else .44)+Vector3.UP*(2.2 if f.get("b",false) else .62)
 
 

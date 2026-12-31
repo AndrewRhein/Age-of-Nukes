@@ -1,4 +1,5 @@
 extends RefCounted
+const National=preload("res://national.gd")
 const ImpactPaint=preload("res://impact_paint.gd")
 # All sizes below use the field's 1x projection. Reuse the painted effects
 # sheet so fire, dust and smoke have the same grain as burning buildings.
@@ -33,6 +34,7 @@ static func diameter(style,key,def):
   if def.get("b",false):return clampf(32.+def.size*22.,32.,152.)
   if key=="fpv":return 29.
   return 86. if def.get("air",false) or def.get("sea",false) else 56.
+ if National.BLASTS.has(key):return National.BLASTS[key]
  return DIAMETERS.get(key,46. if style=="shell" else 51.)
 
 static func explosion(g,fx,at,age):

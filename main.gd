@@ -3525,7 +3525,7 @@ func launch_demo(k,amount,release=true):
  var start=vis.muzzle(shot)
  var target=start+Vector3(cos(a),0,sin(a))*4
  var now=vis.fx.clock
- if k in ["arty","superArty","mlrs","mortar","bomber","heavyBomber"]:
+ if k in ["arty","superArty","mlrs","mortar","bomber","heavyBomber"]+Visuals.National.GROUND_FIRE:
   target.y=.14
   vis.fx.fire(start,target,k,{"flight":.7,"born":now,"launcher":vis.launcher_length(shot)})
   vis.fx.blast(target,k,now+.7)

@@ -1,4 +1,5 @@
 extends RefCounted
+const National=preload("res://national.gd")
 
 # One camera mix per local player. Never use the simulation's random stream.
 # Each entry is a minimum interval in milliseconds and a level in dB.
@@ -134,6 +135,7 @@ func play(g,key,location=null,pitch=1.,gain=0.):
 # Match the projectile the player actually sees, including aircraft that
 # alternate between their gun and missile mounts.
 static func weapon(k,air=false,tick=0):
+ if National.SOUNDS.has(k):return National.SOUNDS[k]
  match k:
   "mg":return "mg"
   "sniper":return "sniper"
@@ -188,13 +190,13 @@ func finish_frame(g,dt):
     # One nearby crew represents all construction, even along a long wall.
     if u[1] in ["worker","engineer"] and u[11]==2 and u[15]=="build":
      offer(g,"hammer",Vector2(u[3],u[4]))
-    elif u[1] in ["apache","lift"]:
+    elif u[1] in ["apache","lift","harrier"]:
      var d=g.screen(Vector2(u[3],u[4]))/g.size-Vector2(.5,.5)
      var level=MIX.rotor[1]-d.length_squared()*34.
      if level>rotor_goal and d.length_squared()<.58:
       rotor_goal=level
       rotor_x=g.size.x*(.5+clampf(d.x,-.4,.4))
-    elif u[1] in ["fighter","jet","cas","bomber","heavyBomber","airlift","awacs"]:
+    elif u[1] in ["fighter","jet","cas","bomber","heavyBomber","airlift","awacs"] or u[1] in National.PLANES:
      offer(g,"jet",Vector2(u[3],u[4]))
  if rotor_goal> -80. and (not rotor or not rotor.playing):
   if bank.is_empty():load_bank()

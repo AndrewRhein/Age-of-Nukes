@@ -1079,8 +1079,9 @@ func actions():
    slots=["attack","stop","patrol","guardUnit","follow","aggressive","defensive","stand","passive","vision","line","box","staggered","flank"]
    if db.types[unit[1]].get("carry",0):slots.append("unload")
    if unit[1]=="engineer":slots.append("engineering")
+   if db.types[unit[1]].get("fishes",false):slots.append("fish")
    if db.types[unit[1]].get("sub",false) and unit.size()>34 and unit[34]:slots.append("surface" if unit[34].submerged else "dive")
-   if unit[1] in ["arty","mlrs","mortar","bomber","superArty","heavyBomber"]:slots.append("bombard")
+   if unit[1] in ["arty","mlrs","mortar","bomber","superArty","heavyBomber"] or db.types[unit[1]].get("indirect",false):slots.append("bombard")
    if offered("seaMine") and unit[1] in LAYERS:slots.append("layMine")
    title="Orders"
    suffix="Shift  ·  Queue"
