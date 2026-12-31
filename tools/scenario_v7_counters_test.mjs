@@ -5,6 +5,7 @@ import {deserialize} from 'node:v8'
 import {clone} from '../engine/clone.mjs'
 import {canonicalScenario,canonicalScenarioTriggers,scenarioRoom} from '../engine/scenario_data.mjs'
 import {scenarioTemplate} from '../engine/scenario_templates.mjs'
+import {prepareScenarioComparison,scenarioRevisionSnapshot,compareScenarioRevisions} from '../engine/scenario_compare.mjs'
 import {applyScenario} from '../engine/scenario_transactions.mjs'
 import {canonicalTriggers,validScenarioTriggerProgress,report,advance} from '../engine/scenario_triggers.mjs'
 const copy=structuredClone, timer=ticks=>({kind:'timer',ticks}),start={kind:'start'}
@@ -84,3 +85,20 @@ for(const mutate of [s=>s.counters[2]++,s=>delete s.counters,s=>s.counters.push(
 }
 for(const seat of [0,1]){const r=report(a,seat);assert(!Object.hasOwn(r,'counters')&&!Object.hasOwn(r,'flow')&&!Object.hasOwn(r,'fired'));assert.equal(r.messages.some(x=>x.title==='New state'),seat===0);assert.equal(r.objectives.length,seat===0?1:0)}
 console.log('Pass: bounded V7 counters, canonical namespace, atomic rename/append, ordered saturation, prior-tick readiness, repeat, exact save/clone, strict checkpoint and report privacy')
+
+const worker=scenario(plain).units.find(r=>r[0]===0&&r[1]==='worker')
+assert(worker)
+const region={id:'yard',name:'Yard',x:worker[2],y:worker[3],width:1,height:1}
+const regionStory=doc([c('gate',0)],[trigger('boot',[start],[set('gate',1)]),
+ trigger('dwell',[compare('gate','eq',1),{kind:'civilianRegion',seat:0,region:'yard',unit:'worker',atLeast:1,holdTicks:3}],[msg('Dwell')]),
+ trigger('interrupt',[timer(3)],[set('gate',0)]),trigger('resume',[timer(5)],[set('gate',1)])],[],[region])
+const z=new World(room(regionStory));until(z,4);assert.equal(z.scenarioTriggers.regionHolds[1][1],0)
+until(z,8);assert.equal(z.scenarioTriggers.fired.find(f=>f.id==='dwell').tick,8)
+const before=canonicalScenario(scenario(plain)),after=canonicalScenario(scenario(story))
+const prepared=prepareScenarioComparison(before.canonical,after.canonical,before.hash,after.hash)
+const left=scenarioRevisionSnapshot(new World(room(plain))),right=scenarioRevisionSnapshot(new World(room(story)))
+const cmp=compareScenarioRevisions(prepared,left,right)
+assert.equal(cmp.summary.counterChanges,4);assert.equal(cmp.counters.added,4)
+const oldCompare=compareScenarioRevisions(prepareScenarioComparison(before.canonical,before.canonical,before.hash,before.hash),left,left)
+assert(!Object.hasOwn(oldCompare,'counters'));assert(!Object.hasOwn(oldCompare.summary,'counterChanges'))
+console.log('Pass: actual counter guard resets civilian dwell; conditional compare exact declaration changes, no absent report shape changes')
