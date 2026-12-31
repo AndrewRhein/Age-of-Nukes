@@ -1,6 +1,7 @@
 // Original, civilian-only local scenario progression. No network commands,
 // RNG, free supplies, new worker orders, or changes to civic/hero credits.
 import {workTicks} from './gathering.mjs'
+import {magicEnabled} from './match_options.mjs'
 import {types} from './roster.mjs'
 import {ceiling} from './commander.mjs'
 export const MILESTONES=Object.freeze([100,250,450,700,1000])
@@ -16,7 +17,7 @@ export const EXPANDED=Object.freeze({...POWERS,
 })
 const CIVILIAN_SITES=new Set(['home','flats','office','farm','field','lumber','mine','market','university','oil','refinery'])
 const title={harvest:'Harvest Blessing',mason:"Mason's Circle",renewal:'Ward of Renewal',workshop:'Workshop Chorus',wayfarer:'Wayfarer Call'}
-const standard=room=>!!room&&!room.code&&!room.scenario&&!room.city&&!room.front&&!room.stress&&!room.deathMatch&&!room.conquest&&!room.regicide&&
+const standard=room=>!!room&&magicEnabled(room)&&!room.code&&!room.scenario&&!room.city&&!room.front&&!room.stress&&!room.deathMatch&&!room.conquest&&!room.regicide&&
  (room.mode==null||room.mode===0)&&['conquest','hq','time','prosperity'].includes(room.victory??'conquest')
 export const expandedRoom=room=>standard(room)&&room.expandedPowerbook===true
 export const powerbookRoom=room=>standard(room)&&(!room.watch||expandedRoom(room))

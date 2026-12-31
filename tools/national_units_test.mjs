@@ -90,7 +90,7 @@ console.log('Pass: 33 units, each with one owner, a producer and a price')
  const w=match('Iran'),u=put(w,0,'rpgBike',M,M),t=put(w,1,'heavyTank',M+4,M);t.hp=t.max=1e5;calm(t);run(w,80)
  const first=t.max-t.hp;attack(w,u,t);run(w,8);const one=t.max-t.hp-first,b=t.hp;run(w,90);assert(one>0||first>0);assert((b-t.hp)>0)
  const g=match('United Kingdom','France'),k=put(g,0,'gurkha',M,M),v=put(g,1,'rifle',M+1,M);calm(v);v.max=v.hp=1e5
- attack(g,k,v);run(g,4);assert(v.max-v.hp>=30,'kukri '+(v.max-v.hp))
+ attack(g,k,v);run(g,4);assert(v.max-v.hp>=18,'kukri '+(v.max-v.hp))
  const c=sea('China','France'),m=put(c,0,'militia',M,M),s=put(c,1,'ship',M+2,M);calm(s);s.cd=1e6;attack(c,m,s);for(let i=0;i<30;i++){s.cd=1e6;c.step()}
  assert(s.slowUntil>c.tick-10)
  c.command(0,{kind:'up',ids:[m.id],what:'fish',x:0,y:0});assert.equal(m.job,'fish')

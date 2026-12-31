@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {FREIGHT_STUDIES} from '../engine/freight_research.mjs'
 import {MUNICIPAL} from '../engine/municipal.mjs'
 import {World,types,T,nations} from '../engine/sim.mjs'
@@ -268,8 +270,8 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert.equal(tie.results.rows[1].reason,'lost the time-limit tiebreak')
  assert.deepEqual(tie.results.rows.slice(0,4).map(r=>r.timeValue),Array(4).fill(base[2]+base[3]))
 }
-// A full squad adds exactly one order's price on every surface. The
-// per-soldier share is fractional, so rounding before the sum loses a point.
+// A full squad adds exactly one current order's price on every surface.
+// The isolated legacy fractional fixture below also checks fractional shares.
 {
  const w=game(),p=w.players[0],before=w.worth(p),army=scores(w,0)[1]
  const initial=w.timeline[0][1][1],price=types.rifle.cost.reduce((a,b)=>a+b)
@@ -278,7 +280,8 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert.equal(w.worth(p),before+price)
  assert.equal(w.timeline.at(-1)[1][1],initial+price)
  assert.equal(scores(w,0)[1],Math.floor((initial+price)/10))
- assert.equal(scores(w,0)[1]-army,34)
+ assert.equal(price,285,'Current standard squad order fixture')
+ assert.equal(scores(w,0)[1]-army,29,'Current full-order score delta')
  const carrier=w.add(0,'apc',80,80)
  squad[0].inside=carrier.id
  assert.equal(w.worth(p),before+price+types.apc.cost.reduce((a,b)=>a+b))
@@ -288,12 +291,12 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert(Math.abs(w.worth(p)-before-survivors)<1e-9)
  assert(Math.abs(w.timeline.at(-1)[1][1]-initial-survivors)<1e-9)
 }
-// At current prices, two riflemen and a scout beat a medic by 1/3.
-// A rounded tie here would give victory to the wrong seat.
+// At current prices four standard squad members are worth 76, a medic 75.
+// Their rounded score ties; exact standing investment decides the winner.
 {
  const w=game(2,{victory:'time',minutes:5})
  w.add(0,'medic',80,80)
- for(const k of ['scout','rifle','rifle'])w.add(1,k,90,90)
+ for(let i=0;i<4;i++)w.add(1,'rifle',90,90)
  w.recount()
  w.tick=w.deadlineTick-1
  const replay=clone(w)
@@ -301,9 +304,15 @@ console.log('Pass: frozen standings, military losses, income, technology, draws 
  assert.equal(w.win,1)
  const [a,b]=w.results.rows
  assert.equal(a.total,b.total)
- assert(Math.abs(b.timeValue-a.timeValue-1/3)<1e-9)
+ assert.equal(b.timeValue-a.timeValue,1)
  advance(replay)
  assert.deepEqual(replay.results.rows,w.results.rows)
+}
+// Preserve fractional rounding coverage with an isolated synthetic old-price
+// roster initialized before importing the real World and Results modules.
+{
+ const child=spawnSync(process.execPath,[fileURLToPath(new URL('./results_fractional_fixture.mjs',import.meta.url))],{stdio:'inherit',timeout:30000})
+ assert.equal(child.status,0,'Isolated fractional investment fixture failed: '+(child.error||child.signal||''))
 }
 // Team Islands: one side splits the same three soldiers between allies.
 {

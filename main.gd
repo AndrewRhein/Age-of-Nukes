@@ -1,7 +1,6 @@
 extends Node3D
 const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
-const FireballPreview=preload("res://fireball_preview.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
@@ -98,6 +97,11 @@ var last_wonder=null
 var objective_names={}
 var state={}
 var units={}
+# Local, derived HUD membership; never used for orders, visibility or simulation.
+const HudOwnedRows=preload("res://hud_owned_rows.gd")
+var hud_owned_index=HudOwnedRows.new()
+const ViewportRows=preload("res://viewport_rows.gd")
+var viewport_index=ViewportRows.new()
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
@@ -205,7 +209,6 @@ var inspect_firing=0
 var demo_windup=0.
 var sampled=-1
 var sound=true
-var experimental_fireball=true
 var desk=preload("res://field_desk.gd").new(self)
 var panel_y=176
 var deck
@@ -281,7 +284,6 @@ func _ready():
  if test=="":
   load_profile()
   load_match_presets()
- vis.fx.fireball_enabled=experimental_fireball if test=="" else false
  set_health_contrast(high_contrast_health)
  ensure_seats()
  launch_engine()
@@ -615,6 +617,8 @@ func receive(p):
   clear()
   state={}
   visible_squads=null
+  hud_owned_index.invalidate()
+  viewport_index.invalidate()
   units.clear()
   units_in_view.clear()
   others=[]
@@ -738,6 +742,10 @@ func receive(p):
    if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
+  if deck.has_method("advance_marker_source"):deck.advance_marker_source(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
+  if hud_owned_index.valid or units.size()>=HudOwnedRows.MIN_VISIBLE:
+   hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
+  if viewport_index.valid or viewport_index.blocked:viewport_index.advance(previous_units,fresh,changed,gone,full or p.has("correction") or p.god or ending_god)
   visible_squads=null
   view_dirty=true
   lap("  scenery")
@@ -761,10 +769,24 @@ func receive(p):
   refresh()
   lap("  panel")
 
+# A locate shortcut may run before the coalesced panel rebuild. Reuse a
+# valid ordered owned-row index, otherwise let the explicit click scan
+# the authoritative current visible rows; no extra per-frame scan.
+func locator_owned_rows():
+ if units.size()<HudOwnedRows.MIN_VISIBLE:return null
+ return hud_owned_index.rows(units,session.get("seat"))
+
 # A coalesced panel rebuild invalidates its unit marker cache after a packet
 # may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():
- deck.update_data()
+ if units.size()>=HudOwnedRows.MIN_VISIBLE:
+  var owner=session.get("seat")
+  var rows=hud_owned_index.rows(units,owner)
+  if deck.has_method("update_snapshot_data"):deck.update_snapshot_data(rows)
+  else:deck.update_data(rows)
+  if rows==null and hud_owned_index.can_seed:hud_owned_index.seed(units,owner,deck.own)
+ elif deck.has_method("update_snapshot_data"):deck.update_snapshot_data()
+ else:deck.update_data()
  chart_dirty=true
 
 func invalidate_minimap_supplies():
@@ -803,6 +825,9 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ if deck and deck.has_method("invalidate_marker_source"):deck.invalidate_marker_source()
+ hud_owned_index.invalidate()
+ viewport_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
  clear_neutral_selection()
  if correction.restored:
@@ -963,6 +988,7 @@ func jubilant_seats()->Dictionary:
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
+ viewport_index.invalidate()
  var center=Vector3(focus.x,0.,focus.y)
  camera.size=size.y/(28.28427*zoom)
  camera.position=center+VIEW_OFFSET*190
@@ -994,6 +1020,9 @@ func on_field(p):
 # Match visibility uses the snapshot position and the viewport. Neither
 # changes between packets while the camera is still.
 func update_units_in_view():
+ if viewport_index.valid and viewport_index.try_update(units,units_in_view,vis.objs,focus,size,zoom,session.get("seat",-1)):
+  view_dirty=false
+  return
  units_in_view.clear()
  # The view is a box in these two screen directions (see screen()).
  var wide:float=(size.x*.5+170*zoom)/(20.*zoom)
@@ -1013,6 +1042,8 @@ func update_units_in_view():
   if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
   if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
+ if units.size()>=ViewportRows.MIN_ROWS:viewport_index.seed(units,units_in_view,known,focus,size,zoom,session.get("seat",-1))
+ elif viewport_index.valid:viewport_index.invalidate()
  view_dirty=false
 
 func adjust_view():
@@ -1396,7 +1427,9 @@ func _process(dt):
  if test!="":qa()
 
 func clear():
- if page!="game":clear_neutral_selection()
+ if page!="game":
+  viewport_index.invalidate()
+  clear_neutral_selection()
  if is_instance_valid(local_playtest_panel) and (page not in ["setup","lobby"] or page=="setup" and local_playtest_panel.shared_mode!=0 or page=="lobby" and (local_playtest_panel.shared_mode==0 or local_playtest_panel.shared_mode==1 and in_room() or local_playtest_panel.shared_mode==2 and not in_room())):close_local_playtest_panel()
  if is_instance_valid(hero_choice_modal) and page not in ["setup","game"] and not shared_hero_setup_allowed():close_hero_choice()
  benchmark_controls.clear()
@@ -1547,7 +1580,6 @@ func load_profile():
  profile.seatEras=SeatEras.normalized(profile.seatEras)
  profile.depositAbundance=DepositAbundance.normalized(profile.depositAbundance)
  sound=bool(cfg.get_value("options","sound",sound))
- experimental_fireball=FireballPreview.read_preference(cfg)
  var show_groups=cfg.get_value("options","group_strip_open",true)
  group_strip_open=show_groups if show_groups is bool else true
  city_views_open=CityViews.read(cfg)
@@ -1564,7 +1596,6 @@ func save_profile():
  var cfg=ConfigFile.new()
  for k in profile:cfg.set_value("setup",k,profile[k])
  cfg.set_value("options","sound",sound)
- FireballPreview.write_preference(cfg,experimental_fireball)
  cfg.set_value("options","group_strip_open",group_strip_open)
  CityViews.write(cfg,city_views_open)
  EconomyNeeds.write(cfg,economy_needs_on)
@@ -2081,13 +2112,6 @@ func options_ui():
   save_profile())
  health_choice.tooltip_text="High contrast uses a bright cyan fill, a dark amber track and thicker battlefield bars. Changes only your own display."
  y+=38
- label("Artillery visuals",x+40,y,220,38,17,LIGHT)
- var fireball_choice=choice(["Fireball test","Normal projectiles"],0 if experimental_fireball else 1,x+280,y,220,func(i):
-  experimental_fireball=i==0
-  vis.fx.fireball_enabled=experimental_fireball
-  save_profile())
- fireball_choice.tooltip_text="Local experimental fireball appearance for standard artillery only. Normal projectiles restores the original visuals. No rules, impact timing, damage, or multiplayer state change."
- y+=38
  label("Economy alerts",x+40,y,220,38,17,LIGHT)
  choice(["On","Off"],0 if economy_needs_on else 1,x+280,y,220,func(i):set_economy_needs(i==0)).tooltip_text="Local population-cell indicator for persistent civilian needs. The manual needs panel remains available."
  y+=38
@@ -2243,6 +2267,7 @@ var hero_choice_entry:Button
 var shared_hero_entry:Button
 var shared_hero_draft={}
 var shared_hero_pending=false
+var shared_hero_epoch=0 # Native room action scope; not a wire value.
 var shared_hero_pending_scope={}
 var shared_hero_starting=false
 var shared_hero_notice=""
@@ -2255,6 +2280,7 @@ var shared_rules_entry:Button
 # Match-local draft only. Never merged into profile, presets, room codes or
 # authored scenario files.
 var local_playtest_rules={}
+var local_match_options={}
 const LOCAL_STANDARD_DEFAULTS={"heroChoice":true,"finiteFarms":true,"unifiedRoads":true}
 # Seed once per eligible setup, not on redraw. An explicit Legacy choice
 # (including preset/share Apply) is a valid empty draft, not uninitialized.
@@ -2263,15 +2289,19 @@ var local_playtest_draft_initialized=false
 func local_playtest_setup_allowed():
  return page=="setup" and not watching and match_mode()==0
 
-func reset_local_playtest_rules(legacy=false):
+func local_match_setup_allowed():
+ return page=="setup" and not watching and match_mode() in [0,1,REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER]
+
+func reset_local_playtest_rules(legacy=false,keep_match_options=false):
  close_local_playtest_panel()
  local_playtest_rules={}
+ if not keep_match_options:local_match_options={}
  local_playtest_draft_initialized=legacy
  starting_hero_choice=-1
  starting_hero_confirmed=false
 
 func open_local_playtest_panel():
- if not local_playtest_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
+ if not local_match_setup_allowed() or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide):return
  local_playtest_panel=LocalPlaytestPanel.new(self)
  add_child(local_playtest_panel)
 
@@ -2288,8 +2318,15 @@ func close_local_playtest_panel():
  if page=="setup" and is_instance_valid(local_playtest_entry) and local_playtest_entry.is_inside_tree():local_playtest_entry.grab_focus()
  if page=="lobby" and is_instance_valid(shared_rules_entry) and shared_rules_entry.is_visible_in_tree() and shared_rules_entry.focus_mode!=Control.FOCUS_NONE and not shared_rules_entry.disabled:shared_rules_entry.grab_focus()
 
-func apply_local_playtest_rules(draft:Dictionary):
- if not local_playtest_setup_allowed():return
+func apply_local_playtest_rules(draft:Dictionary,match_draft=null):
+ if not local_match_setup_allowed():return
+ if match_draft is Dictionary:
+  local_match_options={}
+  for key in ["disableMagic","disableWildlife"]:
+   if match_draft.get(key,false)==true:local_match_options[key]=true
+ if not local_playtest_setup_allowed():
+  setup_ui()
+  return
  if status.begins_with("Playtest rules reset • "):status=status.trim_prefix("Playtest rules reset • ")
  local_playtest_draft_initialized=true
  local_playtest_rules={}
@@ -2312,15 +2349,39 @@ func local_playtest_packet():
 func shared_hero_room():
  if not in_room():return false
  var version=lobby.room.get("sharedRulesVersion",0);var mask=lobby.room.options.get("sharedRules",0)
- return (version is int or version is float) and float(version)==2. and (mask is int or mask is float) and float(mask)==float(int(mask)) and int(mask)>=8 and int(mask)<=15 and int(lobby.room.options.get("mode",-1))==0
+ return (version is int or version is float) and (float(version)==2. or float(version)==3.) and (mask is int or mask is float) and float(mask)==float(int(mask)) and bool(int(mask)&8) and (int(mask)<=15 if float(version)==2. else int(mask)>=16 and int(mask)<=63) and int(lobby.room.options.get("mode",-1))==0
 func shared_hero_setup_allowed():
  if not shared_hero_room() or shared_hero_pending or shared_hero_starting:return false
  var id=int(lobby.seat);var players=lobby.room.get("players",[])
  return id>=0 and id<players.size() and (id==0 or not players[id].get("ready",false))
+# Missing acknowledgement is not an explicitly confirmed Random choice.
+func shared_hero_confirmed_draft():
+ if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return false
+ var raw=shared_hero_draft.get("heroModel",-2)
+ return (raw is int or raw is float) and is_finite(float(raw)) and float(raw)==float(int(raw)) and (int(raw)==-1 or not hero_choice_model(int(raw)).is_empty())
 func shared_hero_current_draft():
- if not shared_hero_room() or shared_hero_draft.get("roomCode","")!=str(lobby.room.code) or int(shared_hero_draft.get("seat",-1))!=int(lobby.seat):return -1
- return int(shared_hero_draft.get("heroModel",-1))
+ return int(shared_hero_draft.heroModel) if shared_hero_confirmed_draft() else -1
+
+# Only native enabled-room controls require an explicit acknowledged
+# opening choice. The existing bridge, Ready proof and Random fallback
+# remain unchanged; confirming the portrait never queues Ready/Start.
+func shared_hero_room_action(action:String,args:Dictionary,code:String,seat:int,epoch:int):
+ if page!="lobby" or epoch!=shared_hero_epoch or not shared_hero_room() or str(lobby.room.code)!=code or int(lobby.seat)!=seat or shared_hero_pending or shared_hero_starting:return
+ var players=lobby.room.get("players",[])
+ if seat<0 or seat>=players.size() or players[seat].get("bot",false):return
+ if action=="start":
+  if seat!=0 or not room_ready() or setup_problem()!="":return
+ elif action=="ready":
+  var ready=args.get("ready")
+  if seat==0 or not ready is bool or ready==players[seat].get("ready",false):return
+  if not ready:request(action,args);return
+ else:return
+ if not shared_hero_confirmed_draft():
+  if shared_hero_setup_allowed():open_hero_choice()
+  return
+ request(action,args)
 func reset_shared_hero():
+ shared_hero_epoch+=1
  shared_hero_draft={};shared_hero_pending=false;shared_hero_pending_scope={};shared_hero_starting=false;shared_ready_notice={}
  if page=="lobby" and is_instance_valid(hero_choice_modal):close_hero_choice()
 func hero_choice_setup_allowed():
@@ -2346,7 +2407,7 @@ func shared_rule_active(bit:int):
  var init_flag=session.get("init",false)
  if not init_flag is bool or not init_flag or not report is Dictionary:return false
  var version=report.get("version",0);var mask=report.get("mask",0);var seat_number=session.get("seat",-1)
- if not (version is int or version is float) or float(version) not in [1.,2.] or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>(7 if float(version)==1. else 15):return false
+ if not (version is int or version is float) or float(version) not in [1.,2.,3.] or not (mask is int or mask is float) or float(mask)!=float(int(mask)) or int(mask)<1 or int(mask)>(7 if float(version)==1. else 15 if float(version)==2. else 63) or float(version)==3. and int(mask)<16:return false
  var players=session.get("players",[])
  if not players is Array:return false
  if not (seat_number is int or seat_number is float) or float(seat_number)!=float(int(seat_number)) or int(seat_number)<0 or int(seat_number)>=players.size():return false
@@ -2447,7 +2508,7 @@ func setup_ui():
   note.tooltip_text="Standard Solo begins with hero choice, finite farms and unified roads. Rules apply to this match only."
   local_playtest_entry=button("Playtest rules"+(" (%d)"%local_playtest_rules.size() if not local_playtest_rules.is_empty() else ""),size.x-188,14,166,36,open_local_playtest_panel)
   local_playtest_entry.focus_mode=Control.FOCUS_ALL
-  local_playtest_entry.tooltip_text="Review local match rules, or select Legacy defaults to disable all five."
+  local_playtest_entry.tooltip_text="Review local match rules, including disabling non-hero magic or wild animals."
   if hero_choice_setup_allowed():
    var selected_model=hero_choice_model(starting_hero_choice)
    hero_choice_entry=button("Choose hero",size.x-354,14,156,36,open_hero_choice)
@@ -2457,9 +2518,13 @@ func setup_ui():
    note.tooltip_text+=" "+hero_choice_entry.tooltip_text
   else:hero_choice_entry=null
  else:
-  reset_local_playtest_rules()
+  reset_local_playtest_rules(false,true)
   local_playtest_entry=null
   hero_choice_entry=null
+  if local_match_setup_allowed():
+   note.size.x=maxf(60,note.size.x-184)
+   local_playtest_entry=button("Match rules",size.x-188,14,166,36,open_local_playtest_panel)
+   local_playtest_entry.tooltip_text="Disable non-hero magic powers or wild animals for this match."
  seat_table()
  settings_panel()
  request_preview()
@@ -2491,7 +2556,7 @@ func changed():
   lobby_ui()
  else:setup_ui()
 func set_rule(key,value):
- if key=="mode" and in_room() and int(table.get("sharedRules",0))!=0:return
+ if key=="mode" and in_room() and bool(int(table.get("sharedRules",0))&15):return
  rules()[key]=value
  changed()
 
@@ -2699,7 +2764,7 @@ func swatch(c):
   swatches.append(ImageTexture.create_from_image(img))
  return swatches[c]
 
-const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"The most population any player can house.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction/training, full vision, maximum population, unlimited power points and instant power recharge. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
+const SETTING_TIPS={"Game mode":"Choose a starting position or a special victory objective. Wonder projects are available at Universities in both Wonder modes.","Map":"The battlefield. Desert maps are large, open and dry.","Map size":"The real size of the battlefield, sea and all. Small keeps everyone close, Huge gives twelve armies room. Many players on a small map stretch it until every base fits.","Difficulty":"Computer opponents: Peaceful never attacks, Veteran attacks early and often.","Resources":"Starting stockpiles: half, normal, double or four times.","Starting era":"Begin in a later era with its upgrades already researched.","Population limit":"Maximum reserved population for each player, not the map total. Squads can contain more members than their reserved population.","Victory":"Conquest: destroy every unit producer. Headquarters: lose your HQ and every town center and you lose. Time limit: the largest standing force and economy wins when time runs out. Prosperity: earn civilian income to reach the goal first; last surviving side can also win.","Time limit":"Length of a Time limit match.","Deadline":"Optional secondary game-time deadline. Primary victory or elimination wins first. Otherwise allies pool exact standing unit and building value; unspent supplies are excluded and the lowest active seat breaks ties. Local Standard and Conquest starts only.","Prosperity goal":"Genuine earned resources per original team seat. Gathering, fishing, freight, oil, taxes and local commission count; starting supplies, gifts, relief, refunds and market exchanges do not. God mode is disabled.","Reveal map":"Explored shows the terrain. All visible removes the fog of war.","Game speed":"Fast runs the match at double speed.","God mode":"Infinite resources, instant construction/training, full vision, maximum population, unlimited power points and instant power recharge. Solo only. Type /god in chat to toggle.","Allow Cheats":"Lets everyone in this match use God mode: type /god in the match chat to turn it on or off for yourself. Off unless someone ticks it."}
 const SETTING_ROW=54.
 # The room's conversation sits below its settings.
 func talk_height():return clampf(side_panel().size.y*.25,128.,240.) if in_room() else 0.
@@ -2780,7 +2845,7 @@ func settings_panel():
  # Conquest always opens in the 2000s; a later start is still possible.
  var floor_era=1 if mode==1 else 0
  var now=rules()
- var shared= in_room() and int(now.get("sharedRules",0))!=0
+ var shared= in_room() and bool(int(now.get("sharedRules",0))&15)
  var modes=[0,1,3] if viewer() else [0,1] if in_room() else [0,1,2,3,4]
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
@@ -2835,8 +2900,8 @@ func settings_panel():
  heading(db.maps[shown_map],r.position.x+16,r.position.y+5,r.size.x-32-(228 if shared_hero_room() else 106 if handicap_available or in_room() else 0),20)
  if in_room():
   var mask=int(now.get("sharedRules",0))
-  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))
-  shared_rules_entry=button("Rules %d/4"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
+  var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))+int(bool(mask&16))+int(bool(mask&32))
+  shared_rules_entry=button("Rules %d/6"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
   shared_rules_entry.focus_mode=Control.FOCUS_ALL
   shared_rules_entry.tooltip_text="Read the room-wide optional rules. Fixed at hosting."
   if shared_hero_room():
@@ -2844,7 +2909,7 @@ func settings_panel():
    shared_hero_entry=button("Choose hero",r.end.x-226,r.position.y+4,112,26,open_hero_choice)
    shared_hero_entry.focus_mode=Control.FOCUS_ALL
    shared_hero_entry.disabled=not shared_hero_setup_allowed()
-   shared_hero_entry.tooltip_text="Starting request: "+str(model.get("name","Random"))+" · confirmed when all seats agree. Duplicate requests resolve by seat order."
+   shared_hero_entry.tooltip_text=("Starting request confirmed locally: "+str(model.get("name","Random"))+" · resolved when all seats agree. Duplicate requests resolve by seat order.") if shared_hero_confirmed_draft() else "Starting request not chosen. Choose a hero or explicitly confirm Random before Ready or Start."
  if handicap_available:
   var active=advanced_override_count()
   var b=button("Advanced +%d"%active if active else "Advanced…",r.end.x-112,r.position.y+4,96,26,open_handicaps,active>0)
@@ -3228,7 +3293,8 @@ func host_room(shared_mask:int=0):
  var t={"cheats":false,"seats":profile.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":0,"bot":false})}
  for k in TABLE_KEYS:t[k]=int(profile[k])
  if not t.mode in SPECIAL_MODES:t.mode=clampi(t.mode,0,1)
- if shared_mask>0:t.mode=0;t.sharedRules=shared_mask
+ if bool(shared_mask&15):t.mode=0
+ if shared_mask>0:t.sharedRules=shared_mask
  var o=room_options(t)
  o.title=profile.name
  request("create",o)
@@ -3343,6 +3409,7 @@ func draw_home():
 func play(city,stress,conquest=false,front=false,mode=0):
  var viewing=viewer()
  var playtest=local_playtest_packet() if not city and not stress and not conquest and not front and mode==0 and not viewing else {}
+ var match_options=local_match_options.duplicate() if local_match_setup_allowed() and not city and not stress and not front and not viewing else {}
  var local_count=seat_count()
  var seed=local_map_seed() if page=="setup" else -1
  clear()
@@ -3356,6 +3423,9 @@ func play(city,stress,conquest=false,front=false,mode=0):
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed
  if not playtest.is_empty():options.localPlaytestRules=playtest
+ if not match_options.is_empty():
+  match_options.version=1
+  options.matchOptions=match_options
  if from_setup and not city and not stress and not front and secondary_deadline_allowed(mode,int(profile.victory)) and profile.secondaryDeadline in SECONDARY_DEADLINES.slice(1):
   options.secondaryDeadline=profile.secondaryDeadline
  # Seat nations and colours come only from the setup screen.
@@ -3564,6 +3634,7 @@ func request(action,args={}):
  if action=="set":table_base=args.options
  send({"op":"room","action":action,"args":args,"name":profile.name,"civ":profile.civ})
 func leave():
+ hud_owned_index.invalidate()
  squad_edges.clear()
  squad_reach.clear()
  visible_squads=null
@@ -3674,11 +3745,18 @@ func room_ui():
  button("Send",side.end.x-96,talk_y,80,36,talk)
  var by=size.y-LOBBY_BOTTOM+11
  var problem=setup_problem()
+ var shared_opening=shared_hero_room()
+ var needs_opening=shared_opening and not shared_hero_confirmed_draft()
  if id==0:
-  menu_button("Start Game",size.x-286,by,270,52,request.bind("start"),"Starts for everyone, with the settings shown here.").disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
+  var start_action=shared_hero_room_action.bind("start",{},str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("start")
+  var start_hint="Choose a hero or Random first; then click Start Game after your choice is accepted." if needs_opening else "Starts for everyone, with the settings shown here."
+  menu_button("Start Game",size.x-286,by,270,52,start_action,start_hint).disabled=not room_ready() or problem!="" or shared_hero_pending or shared_hero_starting
  else:
   var rdy=r.players[id].ready
-  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,request.bind("ready",{"ready":not rdy}),"Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else "").disabled=shared_hero_pending or shared_hero_starting
+  var ready_args={"ready":not rdy}
+  var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch) if shared_opening else request.bind("ready",ready_args)
+  var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
+  menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
  var reconfirm=shared_ready_notice.get("text","") if shared_ready_notice.get("roomCode","")==str(r.code) and int(shared_ready_notice.get("seat",-1))==id and not r.players[id].get("ready",false) else ""
@@ -3744,6 +3822,16 @@ func command_ids(ids):
    have[token]=true
    tokens.append(token)
  return tokens
+
+# Only the local selection page marker needs the first emitted token.
+# Actual commands still use the complete ordered command_ids stream.
+func display_command_prefix(ids):
+ for id in ids:
+  var u=units.get(id)
+  if not u or not own(u):continue
+  var sq=squad_of(u)
+  return [-sq if sq else int(id)]
+ return []
 
 func give(kind,what="",point=Vector2.ZERO,target=0,mark=0,queued=Input.is_key_pressed(KEY_SHIFT)):
  # A read-only neutral inspection cannot create an empty order packet.
@@ -5208,6 +5296,20 @@ func pipeline_caption(preview):
  elif result.linked:status="Refinery linked   ·   No extra oil"
  return status if preview.valid else "Need supplies   ·   "+status
 
+# Ordinary civilian quotes report geometry, not affordability. Keep the
+# server result intact and use the current visible stock only for this hint.
+func ordinary_placement_shortage(site:Vector2):
+ if pipe_start or not db.types.has(place) or db.types[place].get("category","")!="Economy" or state.get("god",false):return ""
+ if check.get("check","")!=place or not check.get("valid",false) or Vector2(check.x,check.y)!=site:return ""
+ var stock=state.get("stock",[])
+ var price=deck.prices(db.types[place])
+ if stock.size()<price.size():return ""
+ var missing=[]
+ for i in price.size():
+  var need=ceili(float(price[i])-float(stock[i]))
+  if need>0:missing.append("%d %s"%[need,db.res[i]])
+ return ", ".join(missing)
+
 func caption(txt,p,fs=16,c=LIGHT,width=-1):
  hud.draw_string(ThemeDB.fallback_font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,width,fs,c)
 func box(x,y,w,h,c):
@@ -5714,13 +5816,16 @@ func paint():
  if dragging:
   var corner=screen(drag_from)
   hud.draw_rect(Rect2(corner,mouse-corner).abs(),LIGHT,false,1.)
+ var placement_shortage=""
  if place and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
   var d=db.types[place]
   var s=snap_pos(at(on_field(mouse) if pipe_start else mouse))
   var ok=check.valid if check and s==Vector2(check.x,check.y) else null
   if place=="road" and unified_roads() and not RoadCorridorView.matches(check,s,pipe_start):ok=null
   var estimate=ok and check.get("uncertain",false)
-  var tint=Color("c4d2dc") if ok==null else (GOLD if estimate else (Color("71f890") if ok else Color("ff6550")))
+  placement_shortage=ordinary_placement_shortage(s)
+  var caution=estimate or not placement_shortage.is_empty()
+  var tint=Color("c4d2dc") if ok==null else (GOLD if caution else (Color("71f890") if ok else Color("ff6550")))
   if housing_planner(place) and pipe_start:
    var spots=housing_centers(s)
    var quoted=check.get("spots",[]) if check and s==Vector2(check.x,check.y) else []
@@ -5739,7 +5844,7 @@ func paint():
     var wide=int(d.size)
     var lift=.5 if wide==1 else 0.
     diamond(Vector2(int(j)%vis.mapn+lift,floori(j/float(vis.mapn))+lift),Vector2.ONE*wide,tint)
-  else:deck.ghost(s,ok,estimate)
+  else:deck.ghost(s,ok,caution)
  var note="Reconnecting…" if state.reconnecting else ("Place "+deck.name_for(place)+("    /    R to turn it" if can_turn(place) else "")+"    /    Shift to repeat" if place else "Choose rally point" if choosing_rally else deck.name_for(intent)+"   /   Right-click a destination" if intent.begins_with("sortie") else intent.capitalize()+"   /   Choose a target" if intent else "Choose attack destination" if attack else "Paused    /    Space to resume" if state.pause else state.note)
  if not state.reconnecting and FantasyVFX.id_from_order(intent)!="" and not chatting and desk.page=="" and results_tab<0:
   var prophet=ProphetPaint.selected(self)
@@ -5767,6 +5872,8 @@ func paint():
   elif pipe_start or check.has("pipeline"):note=line_price(check)
   elif check.get("check","")==place and not check.get("valid",false):
    note={"oil":"Place a pump directly on a marked oil reserve.","port":"Choose a clear shoreline with room for ships.","dock":"Choose a clear shoreline with room for ships.","airport":"Clear the entire runway or press R to rotate."}.get(place,"Site blocked. Check the terrain, resources and structures.")
+  elif placement_shortage:
+   note=("Estimate in fog · " if check.get("uncertain",false) else "")+"Need "+placement_shortage+" · "+deck.name_for(place)
   elif check.get("uncertain",false) and check.get("valid",false):note="Estimate in fog   ·   Scout to confirm placement"
  if repair_gap:
   var cost=db.types.pipe.prices[int(session.players[session.seat].civ)]
@@ -5785,6 +5892,7 @@ func paint():
   # A mixed quote has three resource prices instead of the old two. Keep
   # the full actual line readable at the ordinary native viewports.
   var note_width=minf(size.x-24.,maxf(470.,ThemeDB.fallback_font.get_string_size(forecast,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+30.)) if mixed_note else 470.
+  if placement_shortage and not mixed_note:note_width=minf(size.x-24.,maxf(note_width,ThemeDB.fallback_font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+30.))
   box(12,42,note_width,34+extra,INK)
   caption(note,Vector2(23,65),15,GOLD,note_width-20.)
   if forecast:caption(forecast,Vector2(23,86),14,LIGHT,note_width-20.)
@@ -6414,6 +6522,8 @@ func qa():
    return
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
   if test_stage==0:
+   hud_owned_index.invalidate()
+   deck.invalidate_marker_source()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -6556,6 +6666,8 @@ func qa():
   var d=db.types[k]
   var id=50000+test_stage
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
+  hud_owned_index.invalidate()
+  deck.invalidate_marker_source()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)

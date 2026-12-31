@@ -28,6 +28,7 @@ const SHAPES=["line","box","staggered","flank"]
 const CIVIC_POWERS=["civicRelief","civicSettlers","civicRenewal"]
 const CIVILIAN_PRODUCTION=["worker","trade","cargo","fishing"]
 const CIVILIAN_PRODUCER_MISSING="Select a completed own producer that offers this order."
+const BULK_RECRUITMENT_ORDERS=25
 const RECRUIT_TARGETS=[0,10,25,50,100]
 const DISTRICT_CHOICES=["districtHousing","districtExchange"]
 const DISTRICT_ORDERS=["districtHousing","districtExchange","districtCancel"]
@@ -143,6 +144,11 @@ var marker_batches=[]
 var marker_center=null
 var marker_mode=-1
 var marker_edge=0
+# Exact accepted source of the cached ordered dots, never simulation state.
+var marker_source:Dictionary={}
+var marker_seat=-1
+var marker_palette=[]
+var marker_reusable=false
 var supply_center=null
 var supply_edge=0
 var supply_revision=-1
@@ -206,6 +212,7 @@ func reset():
  map_shape.clear()
  marker_batches.clear()
  marker_center=null
+ invalidate_marker_source()
  supply_center=null
  supply_revision=-1
  supply_sight_id=0
@@ -490,11 +497,39 @@ func name_for(k,civ=-1):
  if k in ORDER_NAMES:return ORDER_NAMES[k]
  if k in SORTIES:return SORTIES[k][2]
  return db.types[k].names[faction if civ<0 else civ] if db.types.has(k) else NAMES.get(k,k)
-func update_data():
- # Unit markers can change on every snapshot. Resource geometry is
- # invalidated by the actual source changes, not a worker-only update.
- # Other callers without a source revision retain the legacy behavior.
- marker_center=null
+# Manual locate-idle intentionally includes a stopped worker holding cargo.
+# Explicit Assign Idle has its own stricter no-cargo/task/route eligibility.
+static func locator_alive(u)->bool:
+ return u is Array and u.size()>=32 and (u[7] is int or u[7] is float) and is_finite(float(u[7])) and u[7]>0
+
+static func locator_idle(u)->bool:
+ return u is Array and u.size()>=32 and u[1]=="worker" and u[15]=="idle" and not u[31] and not u[30] and locator_alive(u)
+
+# Field supplies have their own Workforce/Needs warning, not a route.
+static func locator_stalled(u)->bool:
+ return u is Array and u.size()>=32 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked")) and locator_alive(u)
+
+# Re-read the actual current rows at action time. The rendered deck cache
+# can be a packet behind while Main coalesces summary rebuilds.
+func live_worker_locators(k)->Array:
+ var subset=g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
+ var result=[]
+ for u in subset if subset!=null else g.units.values():
+  if (locator_idle(u) if k=="idle" else locator_stalled(u)) and g.own(u):result.append(u)
+ return result
+
+# Only the accepted snapshot path can opt into reuse. Direct/legacy callers
+# still invalidate the original cache, even if their dictionary is unchanged.
+func update_snapshot_data(owned_rows=null):
+ var reuse=marker_reusable and marker_source_matches()
+ marker_reusable=false
+ update_data(owned_rows,reuse)
+
+func update_data(owned_rows=null,reuse_markers=false):
+ # Resource geometry has its own source revision.
+ if not reuse_markers:
+  marker_center=null
+  invalidate_marker_source()
  if not g.has_method("minimap_supply_revision"):supply_center=null
  own=[]
  staff=[]
@@ -509,17 +544,19 @@ func update_data():
  held=[[],[],[]]
  var needs_collect=g.has_method("economy_needs_collecting") and g.economy_needs_collecting()
  var needs_summary=EconomyNeeds.summary() if needs_collect else {}
- for u in g.units.values():
-  if not g.own(u):continue
+ # The packet receiver may provide precisely ordered live owned rows.
+ # Direct callers and invalid/unknown sources retain the original scan.
+ for u in owned_rows if owned_rows!=null else g.units.values():
+  if owned_rows==null and not g.own(u):continue
   own.append(u)
   if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
   if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
-  if u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked"):stalled.append(u)
+  if locator_stalled(u):stalled.append(u)
   if u[1]=="worker":
    staff.append(u)
-   if u[15]=="idle" and not u[31] and not u[30]:idle.append(u)
+   if locator_idle(u):idle.append(u)
    var r=crew_resource(u)
    if r>=0:
     if u[15]=="blocked":held[r].append(u)
@@ -650,9 +687,9 @@ func queue_title(slot):
  var count=int(slot[4]) if slot.size()>4 else int(db.types[slot[0]].get("squad",1))
  return squad_title(slot[0]) if count>1 else name_for(slot[0])
 # The painted card can survive a selection or snapshot update until the
-# next native draw. Civilian training must use only the currently selected
+# next native draw. Civilian and bulk training must use only current selected
 # live own completed rows that also offered this action in that card.
-func civilian_producers(k):
+func live_recruitment_producers(k):
  var eligible=[]
  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return eligible
  for old in producers:
@@ -662,6 +699,13 @@ func civilian_producers(k):
   if not u or u.size()<19 or not g.own(u) or u[7]==null or u[7]<=0 or u[9] or not u[17].has(k):continue
   eligible.append(u)
  return eligible
+func civilian_producers(k):
+ return live_recruitment_producers(k)
+# Only ordinary repeatable recruitment can use the larger mouse batch.
+func bulk_recruitment(k):
+ if not db.types.has(k):return false
+ var d=db.types[k]
+ return not d.get("b",false) and not d.get("tech",false) and not d.get("magicLocal",false) and not d.get("limit",0) and k not in ["president","prophet","invoker"]
 
 # Alternative local recruitment is still a live authority-provided card.
 # Revalidate the selected completed civic rows at click/confirmation time.
@@ -670,7 +714,31 @@ func common_civic_recruitment(k):
 func civic_recruitment_producers(k):
  if k=="prophet" and (not ProphetPaint.local(g) or g.session.has("scenarioHash") or int(g.session.get("seat",-1))!=0):return []
  return civilian_producers(k).filter(func(u):return u[1] in ["hq","townCenter"])
-func blocked(k):
+# Mobile game producers can change ownership, position or berth count
+# between a rendered action and its click. Only a current selected
+# authoritative carrier row can submit the new fighter queue request.
+func carrier_producer_row(u):
+ return u and u.size()>34 and u[1]=="carrier" and g.own(u) and u[7]!=null and u[7]>0 and not u[9] and u[17] is Array and u[17].has("fighter") and u[34] is Dictionary and u[34].get("planes") is Array and u[34].has("limit") and u[34].has("reserved")
+func fighter_producers():
+ var eligible=[]
+ for old in producers:
+  if old[1]!="carrier":
+   eligible.append(old)
+   continue
+  var id=int(old[0])
+  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1 or not id in g.selected:continue
+  var u=g.units.get(id)
+  if carrier_producer_row(u):eligible.append(u)
+ return eligible
+# Bulk uses current rows, including the carrier's authoritative berth
+# report. Ordinary click keeps the existing carrier-aware selection route.
+func selected_recruitment_producers(k,live_bulk):
+ if not live_bulk:return fighter_producers() if k=="fighter" else producers
+ var current=live_recruitment_producers(k)
+ if db.types[k].get("facility","")=="airport":
+  current=current.filter(func(u):return (u[1]=="airport" or k=="fighter" and carrier_producer_row(u)) and u.size()>34 and u[34] is Dictionary and u[34].get("planes") is Array and u[34].has("limit") and u[34].has("reserved"))
+ return current
+func blocked(k,live_bulk=false):
  if k=="fieldRepair":return "Field repair stations are no longer available for construction."
  var d=db.types[k]
  if d.get("municipal",false) and not g.session.get("municipalWorks",false) or d.get("freightResearch",false) and not g.session.get("freightResearch",false):return "Local Standard Solo/Watch only."
@@ -680,11 +748,17 @@ func blocked(k):
   for u in production:
    for q in u[18]:
     if q[0]==k:return "Already researching"
+ var selected_producers=selected_recruitment_producers(k,live_bulk)
+ if live_bulk and selected_producers.is_empty():return "Select a completed owned carrier or airfield offering fighters." if k=="fighter" else CIVILIAN_PRODUCER_MISSING
  if d.get("facility","")=="airport" and not d.get("tech",false) and producers:
-  var bases=producers.filter(func(a):return a[1]=="airport" and a.size()>34 and a[34])
-  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
+  var current=selected_producers
+  if k=="fighter" and current.is_empty():return "Select a completed owned carrier or airfield offering fighters."
+  var bases=current.filter(func(a):return (a[1]=="airport" or k=="fighter" and a[1]=="carrier") and a.size()>34 and a[34])
+  if bases and bases.all(func(a):return a[34].planes.size()+a[34].reserved>=a[34].limit):
+   if bases.any(func(a):return a[1]=="carrier"):return "Carrier berths full. Choose an airfield or carrier with space."
+   return "Airfield full (%d/%d). Build another airfield."%[bases[0][34].limit,bases[0][34].limit]
  if not d.get("b",false):
-  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+  var eligible=civic_recruitment_producers(k) if common_civic_recruitment(k) else civilian_producers(k) if k in CIVILIAN_PRODUCTION else selected_producers
   if common_civic_recruitment(k) and eligible.is_empty():return "Select a completed owned Headquarters or Town center offering this recruit."
   if k in CIVILIAN_PRODUCTION and eligible.is_empty():return CIVILIAN_PRODUCER_MISSING
   if not d.get("tech",false) and g.state.used+g.state.pending+d.get("pop",1)>g.state.cap:return "Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Housing full. Build houses or apartments."
@@ -768,7 +842,7 @@ func selection_rows():
 func draw_panel():
  layout()
  selection_rows()
- var picked=g.command_ids(g.selected)
+ var picked=g.display_command_prefix(g.selected) if g.has_method("display_command_prefix") else g.command_ids(g.selected)
  var neutral=g.neutral_selection_row() if g.has_method("neutral_selection_row") else {}
  var marker=str([group.size(),picked.front() if picked else (g.selected.front() if g.selected else 0),neutral.get("id",0),neutral.get("k","")])
  if selection_tag!=marker:roster_page=0;selection_tag=marker;engineering=false;page=0
@@ -1054,9 +1128,10 @@ func actions():
    suffix="Shift  ×5"
   elif producers:
    slots=production_slots(producers[0])
-   if slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
+   if producers[0][1]!="carrier" and slots.any(func(k):return not db.types[k].get("tech",false)):slots.append("rally")
    if producers[0][1]=="fort":slots.append("unload")
-   if producers[0][1]=="airport":
+   if producers[0][1]=="carrier":slots.append_array(["stop","patrol","vision"])
+   if producers[0][1] in ["airport","carrier"]:
     slots.append_array(SORTIES.keys())
     slots.append("standDown")
    if slots.size()<15 and group.size()==1:slots.append("demolition")
@@ -1245,7 +1320,7 @@ func actions():
   elif group.size()>1:s="Ctrl + number saves a control group."
   line(21,top+99,277,top+99,Color("91866983"))
   txt(s,20,top+121,13,IVORY,258,TEXT)
-  txt("Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
+  txt("Right-click moves the carrier." if producers and unit[1]=="carrier" else "Right-click sets the rally point." if producers else "Double-click selects matching units.",20,top+145,12,Color("c0cdc8"),258,TEXT)
 
 # Only owner-provided finite field rows have this optional report. Legacy
 # fields, other seats and old scenarios retain their exact existing text.
@@ -1452,7 +1527,7 @@ func single(u):
   else:txt("Nobody is building right now." if g.watch.on() else "Assign a worker to resume building.",detail,y+120,14,RED,width)
  elif u[1]=="market" and friendly and g.state.has("market"):
   market_panel(u,detail,y,width)
- elif b and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
+ elif (b or u[1]=="carrier") and friendly and (u[18] or (not u[1] in ["farm","lumber","mine","refinery"] and (u[17] or d.get("train",[])))):
   queue_panel(u,detail,y,width)
  elif hero_rank_for(u):
   hero_leadership(hero_rank_for(u),detail,y,width,spec(u[1],civ).speed,u[27])
@@ -1497,8 +1572,13 @@ func market_panel(u,x,y,w,compact=false):
   if auto:
    var reserve=int(m.get("reserve",[0,0,0,0])[r])
    var bounds=Rect2(x+w*.65,yy,w*.17-2,19) if buying else Rect2(x+w*.82,yy,w*.18,19)
-   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell 100 every 5s above reserve. Replaces auto buy." if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
-   var over=pressable(bounds,["reserve",int(u[0]),r],["info","Automatic surplus sale",hint])
+   var hint="Click: Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one full %d-unit lot every 5s, only if the reserve remains intact. Replaces auto buy."%int(m.lot) if buying else "Click to cycle Off / 500 / 1k / 2k / 5k / 10k / 15k / 20k. Sell one lot every five seconds above this reserve."
+   var caption="Automatic surplus sale"
+   if buying and reserve>0:
+    if g.state.get("god",false):caption+=" · Paused in God mode"
+    elif g.state.get("stock",[0,0,0,0,0])[r]<reserve+int(m.lot):caption+=" · Waiting for full lot"
+    else:caption+=" · Full lot available"
+   var over=pressable(bounds,["reserve",int(u[0]),r],["info",caption,hint])
    frame(bounds,over,reserve>0)
    center(str(reserve) if reserve else "Off",bounds.position.x,yy+14,bounds.size.x,11,GOLD if reserve else IVORY)
   if buying:
@@ -1576,7 +1656,7 @@ func queue_panel(u,x,y,w,market_mode=false):
    center("×",r.position.x,r.get_center().y+8,r.size.x,27,IVORY)
   elif j==0:bar(Rect2(r.position.x,r.end.y-6,r.size.x,6),queue_share(slot),BLACK,GOLD)
  var info="Rally point set" if u[19] else "No rally point"
- if u[1]=="airport" and u.size()>34 and u[34]:
+ if u[1] in ["airport","carrier"] and u.size()>34 and u[34]:
   var t=u[34]
   var ready=t.planes.filter(func(a):return a[1]=="ready")
   var step=minf(29.,(w-150.)/maxf(1.,ready.size()))
@@ -1605,7 +1685,13 @@ func queue_panel(u,x,y,w,market_mode=false):
  elif q and q[0][1]<=0 and u[1]=="market":info="Clear a finished road beside the market."
  elif q and q[0][1]<=0:info="Clear a connected exit. Deployment resumes automatically."
  elif u[1] in ["armory","university","farm","lumber","mine","refinery"]:info="Research applies across your nation."
- elif not g.session.stress:info+="    ·    %d population reserved"%g.state.pending
+ elif not g.session.stress:
+  var rally="Rally set" if u[19] else "No rally"
+  var reserved=int(g.state.pending)
+  var available=w-117. if market_mode else w
+  info="%s · %d pop reserved nationwide"%[rally,reserved]
+  if TEXT.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>available:
+   info="%s · %d reserved nationwide"%[rally,reserved]
  var wing=site_district(u)
  if wing and wing.kind:
   info=name_for(wing.kind)+" · "+("%ds to open"%ceili(wing.left*.1) if wing.left>0 else "+%d pop · 60 Money/min"%wing.capacity if wing.capacity else "%d Money earned from local deliveries"%wing.earned)
@@ -1901,7 +1987,7 @@ func tooltip(fields):
   right("+%s delivered   /   last 60s"%resource_amount(s.delivered[r]),x+180,y+26,212,14,Color("a3edae"))
   rect(x+15,y+39,378,1,BRASS)
   txt("%d working     ·     %s in transit     ·     %d blocked"%[totals[r],resource_amount(hauling[r]),held[r].size()],x+16,y+61,14,OUT if held[r] else IVORY,376)
-  txt("%.1fs base labor     ·     %s per load     ·     F2  Gathering"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
+  txt("%.1fs current labor · %s/load · F2 Tech tree"%[s.gathering.ticks[r]*.1,resource_amount(s.gathering.load)],x+16,y+84,14,IVORY,376)
   txt("Click to select crew     ·     Shift-click to find blockages",x+16,y+108,13,GOLD,376)
   return
  if fields[0]=="flight":
@@ -1927,6 +2013,10 @@ func tooltip(fields):
  var k=fields[0]
  var detailed=db.types.has(k)
  var message=fields[2] if k=="info" else db.types[k].desc if detailed else ORDER_INFO.get(k,navigation_hint(k))
+ if k=="field":
+  var flag=g.session.get("finiteFarmRules",0)
+  var finite=(flag is int or flag is float) and float(flag)==1. and ((g.has_method("local_rule_active") and g.local_rule_active("finiteFarms")) or (g.has_method("shared_rule_active") and g.shared_rule_active(1)))
+  message="One farmer per plot. The assigned worker automatically replants at the current Field cost, or waits if you lack supplies." if finite else "One farmer per plot. Begins farming automatically; no paid replanting."
  if k=="road" and g.has_method("unified_roads") and g.unified_roads():message="Drag a road. Water needs expensive, slower bridge sections. Turn on dry land."
  if FantasyVFX.id_from_order(k)!="":message=ProphetPaint.effect_info(FantasyVFX.id_from_order(k))+" Moves into range before casting if needed. Shared 15-second recharge; God mode bypasses recharge."
  if k=="prophetPage":message="Switch between the two pages of eight visual effects."
@@ -1974,7 +2064,11 @@ func tooltip(fields):
  # Attach exact quote and current selection context, not example costs.
  # Keep the existing authoritative blocker string and existing action routing.
  var sections=[]
- if detailed:
+ var queued_research=detailed and db.types[k].get("tech",false) and note=="Already researching"
+ if queued_research:
+  sections.append({"text":"Research queued. No further payment required.","tone":"quote","bold":true})
+  sections.append({"text":"Cancel from the production queue to refund the original payment.","tone":"body"})
+ elif detailed:
   var d=db.types[k]
   var amounts=[]
   var short=[]
@@ -2009,7 +2103,7 @@ func tooltip(fields):
   sections.append({"text":"Off / 10 / 25 / 50 / 100 workers across your economy.","tone":"body"})
   sections.append({"text":"Paid, idle site, open exit. Shift-click off.","tone":"body"})
  elif message:sections.append({"text":message,"tone":"body"})
- if k!="info":
+ if k!="info" and not queued_research:
   var gesture=card_gesture(k,str(fields[2]))
   if gesture:sections.append({"text":gesture,"tone":"gesture","size":13,"bold":true})
  var card=CommandCard.layout(g.size,top,g.mouse,title,sections,TITLE,TEXT,BOLD)
@@ -2047,6 +2141,7 @@ func card_gesture(k,slot):
   elif k=="invoker":pieces.append("Click: queue one Invoker.")
   elif d.get("squad",0)>1:pieces.append("Click: train a squad of %d · Shift-click: queue up to five squads."%int(d.squad))
   else:pieces.append("Click: train one · Shift-click: queue up to five.")
+  if bulk_recruitment(k):pieces.append("Ctrl+Shift-click: up to 25 orders total across selected producers.")
  elif k=="production":pieces.append("Click: next active project · Shift-click: waiting queues.")
  elif k=="idle":pieces.append("Click: next idle worker · Shift-click: all idle workers.")
  elif k=="repeatWorkers":pieces.append("Click: cycle worker target · Shift-click off.")
@@ -2166,10 +2261,51 @@ func draw_supplies():
    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
+# Retain the ordered batches only across exact accepted source transitions.
+# A small set of existing civilian workers may change their non-marker
+# attributes or move within the same displayed pixel. Everything else uses
+# the original rebuild, including any unknown, new, or dense changed row.
+# A direct/legacy command deck can draw markers without a match session.
+# Only a known numeric seat may authorize accepted-snapshot reuse.
+func marker_session_seat():
+ var session=g.get("session")
+ var seat=session.get("seat",null) if session is Dictionary else null
+ return int(seat) if (seat is int or seat is float) and is_finite(float(seat)) else null
+
+func marker_basis_matches()->bool:
+ var seat=marker_session_seat()
+ return seat!=null and marker_center!=null and marker_center==map_center and marker_mode==mode and marker_edge==g.vis.mapn and marker_seat==seat and marker_palette==g.vis.palette
+
+func marker_source_matches()->bool:
+ return is_same(marker_source,g.units) and marker_basis_matches()
+
+func invalidate_marker_source():
+ marker_source={}
+ marker_palette=[]
+ marker_reusable=false
+
+func advance_marker_source(previous:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool):
+ if reset or not is_same(marker_source,previous) or not marker_basis_matches() or not gone.is_empty() or changed.size()>16 or fresh.size()!=previous.size():
+  invalidate_marker_source()
+  return
+ for id in changed:
+  var old=previous.get(id)
+  var row=changed[id]
+  if old==null or not is_same(fresh.get(id),row) or int(row[0])!=int(id) or old[1]!="worker" or row[1]!="worker" or old[2]!=row[2] or map_point(Vector2(old[3],old[4])).round()!=map_point(Vector2(row[3],row[4])).round():
+   invalidate_marker_source()
+   return
+ marker_source=fresh
+ marker_reusable=true
+
 func rebuild_unit_markers():
  marker_center=map_center
  marker_mode=mode
  marker_edge=g.vis.mapn
+ marker_source=g.units
+ marker_reusable=false
+ var seat=marker_session_seat()
+ marker_seat=seat if seat!=null else -1
+ marker_palette=g.vis.palette.duplicate()
  var scale=marker_scale()
  marker_batches.clear()
  var batch=null
@@ -2714,7 +2850,7 @@ func press(e):
      else:flash("No workers gathering this resource.")
    "do":
     if cmd[1]=="hero":focus_hero(e.double_click)
-    else:activate(cmd[1],e.shift_pressed)
+    else:activate(cmd[1],e.shift_pressed,e.button_index==MOUSE_BUTTON_LEFT and e.ctrl_pressed and e.shift_pressed)
    "prophet_portrait":focus_prophet(int(cmd[1]),e.double_click)
    "prophet_next":prophet_strip_page+=1;g.refresh()
    "jump":focus_id(cmd[1])
@@ -2750,7 +2886,7 @@ func press(e):
   elif e.button_index==MOUSE_BUTTON_RIGHT:g.order(mini_click(p),0)
  elif e.button_index==MOUSE_BUTTON_RIGHT:g.set_place("")
 
-func activate(k,batch):
+func activate(k,batch,bulk=false):
  if k=="bridge" and g.has_method("unified_roads") and g.unified_roads():k="road"
  if k=="prophetSurge":
   var why=ProphetPaint.surge_reason(g)
@@ -2863,11 +2999,14 @@ func activate(k,batch):
   g.intent={"guardUnit":"guard","layMine":"mine"}.get(k,k)
   return
  if db.types.has(k):
-  var reason=blocked(k)
+  var live_bulk=bulk and bulk_recruitment(k)
+  var reason=blocked(k,live_bulk)
   if reason!="":flash(reason);return
   if db.types[k].get("b",false):
    g.set_place("" if g.place==k else k)
-  else:train(k,5 if batch and not db.types[k].get("tech",false) else 1)
+  else:
+   var count=BULK_RECRUITMENT_ORDERS if live_bulk else 5 if batch and not bulk and not db.types[k].get("tech",false) else 1
+   train(k,count,-2,live_bulk)
   return
  g.set_place("")
  match k:
@@ -2878,7 +3017,7 @@ func activate(k,batch):
   "nation":toggle_nation()
   "menu":g.menu()
   "idle","stalled":
-   var matches=idle if k=="idle" else stalled
+   var matches=live_worker_locators(k)
    if not matches:
     flash("No idle workers" if k=="idle" else "No blocked routes")
     return
@@ -2888,10 +3027,10 @@ func activate(k,batch):
     g.refresh()
     return
    if k=="idle":
-    last_idle=choose_next(idle,last_idle)
+    last_idle=choose_next(matches,last_idle)
     focus_id(last_idle)
    else:
-    last_stalled=choose_next(stalled,last_stalled)
+    last_stalled=choose_next(matches,last_stalled)
     focus_id(last_stalled)
   "production":locate_production("waiting" if batch else "active")
   "homebase":g.headquarters()
@@ -2954,9 +3093,11 @@ func market_cancel_order(id,serial):
  g.dash_age=1.
 
 func market_policy_order(id,k):
- # A button can outlive a snapshot (defeat, sell a market or change
- # followed seat). Recheck the current own completed market before sending.
+ # A painted standing-policy button can survive the next selection,
+ # snapshot or queue-view switch. Never enable automatic spending or
+ # sales from a Market the player is no longer inspecting.
  if g.watch.on() or g.state.get("dead",false) or g.state.get("win",-1)!=-1:return
+ if g.selected.size()!=1 or int(g.selected[0])!=id or market_queue_site==id:return
  var site=g.units.get(id)
  if not site or not g.own(site) or site[1]!="market" or site[7]<=0 or site[9]:return
  order_for(id,"up",k,0)
@@ -2966,10 +3107,10 @@ func order_for(id,kind,k,target,hero_identity=-2):
  var data={"kind":kind,"what":k,"ids":[id],"x":0,"y":0,"target":target,"queue":false,"attack":false}
  if hero_identity>=0:data.heroModel=hero_identity
  g.send({"op":"command","data":data})
-func train(k,count,hero_identity=-2):
+func train(k,count,hero_identity=-2,live_bulk=false):
  var choosing=k=="president" and g.has_method("hero_choice_active") and g.hero_choice_active()
  var common=common_civic_recruitment(k)
- var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else producers
+ var eligible=civic_recruitment_producers(k) if common else civilian_producers(k) if k in CIVILIAN_PRODUCTION else selected_recruitment_producers(k,live_bulk)
  if common and eligible.is_empty():flash("Select a completed owned Headquarters or Town center offering this recruit.");return
  if choosing:
   var reason=blocked(k)
@@ -2983,7 +3124,8 @@ func train(k,count,hero_identity=-2):
  var times={}
  var slots={}
  var space={}
- if k in CIVILIAN_PRODUCTION and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
+ if k=="fighter" and eligible.is_empty():flash("Select a completed owned carrier or airfield offering fighters.");return
+ if (k in CIVILIAN_PRODUCTION or live_bulk) and eligible.is_empty():flash(CIVILIAN_PRODUCER_MISSING);return
  for old_unit in eligible:
   var u=old_unit
   if not u[17].has(k):continue
@@ -2991,7 +3133,7 @@ func train(k,count,hero_identity=-2):
   times[id]=0
   slots[id]=u[18].size()
   space[id]=db.queueLimit
-  if not d.get("tech",false) and u[1]=="airport" and u.size()>34 and u[34]:
+  if not d.get("tech",false) and u[1] in ["airport","carrier"] and u.size()>34 and u[34]:
    space[id]=u[34].limit-u[34].planes.size()-u[34].reserved
   for task in u[18]:times[id]+=task[1]
  var accepted=0
@@ -3002,7 +3144,7 @@ func train(k,count,hero_identity=-2):
   for key in times:
    if space[key]>0 and slots[key]<db.queueLimit and (id==-1 or times[key]<times[id]):id=key
   if id==-1:
-   if space and space.values().all(func(left):return left<=0):why="No aircraft slots. Build an airfield."
+   if space and space.values().all(func(left):return left<=0):why="No aircraft berths. Choose an airfield or carrier with space." if k=="fighter" and eligible.any(func(a):return a[1]=="carrier") else "No aircraft slots. Build an airfield."
    break
   if not d.get("tech",false) and g.state.used+g.state.pending+(j+1)*d.get("pop",1)>g.state.cap:
    why="Match population cap reached." if g.state.cap>=g.session.get("popLimit",2000) else "Build more housing."
@@ -3200,6 +3342,7 @@ func tree_producer(k,sites):
  if d.get("b",false):return k
  var site=d.get("facility","")
  if k=="worker" and not sites.has(site) and sites.has("townCenter") and worker_town_producer():return "townCenter"
+ if k=="fighter" and not sites.has(site) and sites.has("carrier"):return "carrier"
  if not sites.has(site) and sites.has("fort") and fortress_product(k):return "fort"
  return site
 
@@ -3219,6 +3362,7 @@ func tree_state(k,sites,queued={}):
  if not sites.has(tree_producer(k,sites)):
   var needed=name_for(d.facility)
   if k=="worker" and worker_town_producer():needed+=" or "+name_for("townCenter")
+  if k=="fighter":return ["Needs building","Build an airfield or train an aircraft carrier."]
   return ["Needs building","Build a "+needed]
  return ["Available",""]
 
@@ -3317,6 +3461,7 @@ func draw_tree():
  var queued={}
  for u in own:
   if not u[9] and db.types[u[1]].get("b",false):sites[u[1]]=int(u[0])
+  elif carrier_producer_row(u) and (not sites.has("carrier") or int(u[0])<sites.carrier):sites.carrier=int(u[0])
   for task in u[18]:queued[task[0]]=int(u[0])
  var W=g.size.x
  var H=g.size.y
@@ -3443,6 +3588,7 @@ func tree_footer(panel,sites,queued,k):
   if d.get("time",0):costs.append("%d s"%int(d.time))
   var where="Built by workers" if d.get("b",false) else tree_name(d.facility)
   if d.get("facility","")!="fort" and fortress_product(k):where+=" / "+tree_name("fort")
+  if k=="fighter":where+=" / "+tree_name("carrier")
   if k=="seaMine":
    where="Laid by "+", ".join(PackedStringArray(LAYERS.map(tree_name)))
    st=["Naval order",""]

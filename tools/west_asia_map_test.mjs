@@ -1,0 +1,162 @@
+// #609 exact authored scenario and World verification, not a mock map.
+// No external geography at match start. Run after build_west-asia.py.
+import assert from 'node:assert/strict'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+import {World} from '../engine/sim.mjs'
+import {clone} from '../engine/clone.mjs'
+import {encode,decode} from '../engine/save.mjs'
+import {canonicalScenario,scenarioRoom,scenarioTitle,readScenarioTitle,scenarioAnnouncement,announcedHash,hashPrefix} from '../engine/scenario_data.mjs'
+import {scenarioPreview} from '../engine/scenario_world.mjs'
+import {access} from '../engine/economy.mjs'
+const dir=process.argv[2]||'data',evidence=process.argv[3]||'/tmp/west-asia-evidence',canonicalize=process.argv.includes('--canonicalize')
+mkdirSync(evidence,{recursive:true})
+const meta=JSON.parse(readFileSync(join(dir,'west-asia-geography.json'),'utf8')),N=448
+const fingerprint=w=>{
+ const h=createHash('sha256')
+ for(const a of [w.terrain,w.land,w.block,w.fields,w.oilLand])h.update(Buffer.from(a.buffer,a.byteOffset,a.byteLength))
+ h.update(JSON.stringify([w.tick,w.win,w.random.state,w.bases,[...w.reserves.values()],w.players.map(p=>[p.civ,p.team,p.color,p.stock,p.era,p.used,p.cap,p.tech]),w.objs.map(o=>[o.id,o.k,o.i,o.x,o.y,o.hp,o.stock,o.job,o.resource,o.source,o.cargo,o.build]),w.scenarioLayout,w.scenarioTriggers]))
+ return h.digest('hex')
+}
+const at=(x,y)=>Math.floor(x)+Math.floor(y)*N
+function components(mask,value){
+ const labels=new Int32Array(N*N),queue=new Int32Array(N*N),counts=[0];let max=0
+ for(let seed=0;seed<labels.length;seed++){
+  if((mask[seed]?1:0)!==value||labels[seed])continue
+  const id=counts.length;labels[seed]=id;queue[0]=seed;let end=1
+  for(let j=0;j<end;j++){
+   const p=queue[j],x=p%N
+   for(const q of [p-N,p+N,x?p-1:-1,x<N-1?p+1:-1]){
+    if(q<0||q>=labels.length||labels[q]||(mask[q]?1:0)!==value)continue
+    labels[q]=id;queue[end++]=q
+   }
+  }
+  counts.push(end);if(!max||end>counts[max])max=id
+ }
+ return {labels,counts,max}
+}
+let four,common,all=[]
+for(const seats of [2,4,12]){
+ const file=join(dir,'west-asia-'+seats+'.json'),input=readFileSync(file,'utf8'),v=canonicalScenario(input)
+ if(canonicalize)writeFileSync(file,v.canonical)
+ else assert.equal(input,v.canonical,'Packaged scenario must contain authoritative canonical bytes.')
+ assert.equal(v.scenario.seats.length,seats)
+ assert(v.scenario.terrain.length<=16384&&v.scenario.resources.length<=2048)
+ assert(Buffer.byteLength(v.canonical)<=512*1024)
+ assert.equal(v.scenario.triggers.regions.length,16)
+ const title=scenarioTitle('AoN2027010105','716c',v.hash,v.scenario.name)
+ assert(readScenarioTitle(title,'AoN2027010105','716c'));assert.equal(announcedHash(['Host: '+scenarioAnnouncement(v.hash,5)],hashPrefix(v.hash),5),v.hash)
+ const start=performance.now(),members=Array.from({length:seats},(_,i)=>({name:'Seat '+i}))
+ const opts={server:{code:'west-asia-test',start:1},members}
+ const w=new World(scenarioRoom(v.canonical,opts)),loadMs=performance.now()-start
+ assert.equal(w.n,N);assert.deepEqual(w.bases,meta.starts.slice(0,seats))
+ const p=scenarioPreview(w)
+ assert.equal(p.n,N);assert.equal(Buffer.from(p.preview,'base64').length,N*N)
+ assert.equal(p.fairness.warnings.length,0)
+ assert(p.fairness.rows.every(r=>r.workerExit!==false&&r.stock.every(n=>n>0)&&r.oilStock>0))
+ assert.equal(p.authoredRegions.length,16)
+ // One common geography across seat variants, including exact water footprint.
+ const landHash=createHash('sha256').update(w.land).digest('hex')
+ if(common)assert.equal(landHash,common);else common=landHash
+ const a=components(w.land,1),b=components(w.land,0)
+ const rim=a.labels[0]
+ assert.equal(a.counts[rim],N*4-4,'Immutable border must remain isolated from the playable land.')
+ assert(w.bases.every(([x,y])=>a.labels[at(x,y)]!==rim))
+ assert(p.nodes.every(([x,y])=>a.labels[at(x,y)]!==rim))
+ const waterLabels={}
+ for(const [name,xy] of Object.entries(meta.waterReferences)){
+   const id=b.labels[at(...xy)]
+   assert(id,name+' source-water reference is not water in the actual World')
+   waterLabels[name]={id,tiles:b.counts[id]}
+ }
+ assert.equal(waterLabels["Red Sea"].id,waterLabels["Arabian Sea"].id,"Red Sea and Arabian Sea must have a connected opening")
+ assert.equal(waterLabels.Gulf.id,waterLabels["Arabian Sea"].id,"Gulf and Arabian Sea must connect")
+ assert.notEqual(waterLabels["Caspian Sea"].id,waterLabels["Arabian Sea"].id,"Caspian must remain landlocked")
+ // Exclude the engine edge gutter: these are genuine interior sea routes,
+ // not apparent connectivity around the outer map boundary.
+ const interior=w.land.slice()
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(x<3||x>=N-3||y<3||y>=N-3)interior[x+y*N]=1
+ const connected=components(interior,0)
+ const waterInterior=Object.fromEntries(Object.entries(meta.waterReferences).map(([k,xy])=>[k,connected.labels[at(...xy)]]))
+ assert(waterInterior["Mediterranean"]&&waterInterior["Mediterranean"]===waterInterior["Black Sea"],"Black Sea must connect inland to Mediterranean")
+ assert(waterInterior["Arabian Sea"]&&waterInterior["Arabian Sea"]===waterInterior["Red Sea"]&&waterInterior["Arabian Sea"]===waterInterior.Gulf&&waterInterior.Gulf===waterInterior["Upper Gulf"],"All Red Sea/Gulf portions must have internal water connectivity")
+ const landStarts=w.bases.map(xy=>({id:a.labels[at(...xy)],tiles:a.counts[a.labels[at(...xy)]]}))
+ assert(landStarts.every(x=>x.tiles>=1500),"Every regional starting seat needs a large contiguous building landscape")
+ assert(new Set(landStarts.map(x=>x.id)).size<=2,"Regional land connectivity was fragmented")
+
+ const islands=meta.islands.map(o=>a.labels[at(...o.center)])
+ assert.equal(new Set(islands).size,meta.islands.length,'Named islands cannot be connected by unintended land bridges.')
+ assert(islands.every(i=>i&&a.counts[i]>=280))
+ const state=fingerprint(w),other=new World(scenarioRoom(v.canonical,opts))
+ assert.equal(fingerprint(other),state,'Same-build matching peers have same exact World.')
+ const restored=decode(encode(clone(w)))
+ assert.equal(fingerprint(restored),state,'Exact binary save/rejoin World.')
+ for(let tick=0;tick<8;tick++){w.step();restored.step()}
+ assert.equal(fingerprint(w),fingerprint(restored),'Continuing real simulation after save agrees.')
+ const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,state,afterEight:fingerprint(w)}
+ all.push(row);console.log('Pass: Colossal actual World, '+seats+' seats',JSON.stringify(row))
+ if(seats===4){four={world:new World(scenarioRoom(v.canonical,{watch:false,seat:0})),land:a,sea:b};writeFileSync(join(evidence,'actual-4-preview.json'),JSON.stringify(p))}
+}
+// Test actual native World placement rules for substantive island towns on
+// disposable copies. This is legal geometry/exit/resource capacity, not a
+// claim that all buildings can be purchased immediately or in all eras.
+const expansion=[]
+for(const island of meta.islands){
+ const w=clone(four.world),owner=0,[cx,cy]=island.center,component=four.land.labels[at(cx,cy)]
+ const allowed=four.land.labels,sea=four.sea
+ const [wx,wy]=island.launchWater
+ const choices=(center,max=26)=>{
+  const list=[]
+  for(let y=Math.max(4,center[1]-max);y<Math.min(N-4,center[1]+max);y++)for(let x=Math.max(4,center[0]-max);x<Math.min(N-4,center[0]+max);x++){
+   list.push([x+.5,y+.5,Math.hypot(x+.5-center[0],y+.5-center[1])])
+  }
+  return list.sort((a,b)=>a[2]-b[2]||a[1]-b[1]||a[0]-b[0])
+ }
+ const place=(k,points,shore=false)=>{
+  for(const [x,y] of points){
+   const s=w.snap(k,x,y)
+   if(!w.site(k,s,owner))continue
+   let valid=true,dry=0
+   w.footprint(s,j=>{if(w.land[j]){dry++;if(allowed[j]!==component)valid=false}else if(!shore||sea.labels[j]!==sea.max)valid=false})
+   if(!dry||!valid)continue
+   // One free tile of separation where possible preserves work lanes.
+   if(!shore){
+    const z=s.size/2,span=(s.span||s.size)/2
+    for(let dy=Math.ceil(s.y-z-1);dy<=Math.floor(s.y+z);dy++)for(let dx=Math.ceil(s.x-span-1);dx<=Math.floor(s.x+span);dx++){
+     if(dx<=1||dy<=1||dx>=N-1||dy>=N-1)continue
+     const q=dx+dy*N,o=w.ids[w.block[q]]
+     if(o?.b&&o.i===owner&&o.k!=='port')valid=false
+    }
+    if(!valid)continue
+   }
+   if(shore&&!w.spawn({...s,i:owner,k:'port'},'fishing',true))continue
+   return w.add(owner,k,s.x,s.y,false,s)
+  }
+  return null
+ }
+ const port=place('port',choices([wx,wy],24),true)
+ assert(port,island.name+' lacks a valid island port.')
+ const tc=place('townCenter',choices([cx,cy],26))
+ assert(tc,island.name+' lacks a 5×5 legal town center.')
+ const buildings=['market','university','camp','farm','office','hospital','lumber','mine','home','home','home','home']
+ const built=[]
+ for(const k of buildings){
+  const o=place(k,choices([cx,cy],30));if(o)built.push(k)
+ }
+ w.recount()
+ assert(built.length>=10,island.name+' only fits '+built.join(','))
+ for(const k of ['market','farm','lumber','mine','home'])assert(built.includes(k),island.name+' lacks '+k)
+ assert(w.spawn(tc,'worker',true),island.name+' no worker exit.')
+ assert(w.spawn(port,'fishing',true),island.name+' no fishing exit.')
+ const worker=w.spawn(tc,'worker'),boat=w.spawn(port,'fishing')
+ assert(worker&&boat&&sea.labels[at(boat.x,boat.y)]===sea.max,island.name+' boat must launch into connected open-ocean surface water.')
+ const local=[0,0,0]
+ for(const o of w.objs)if(o.i===-1&&o.r!==undefined&&allowed[at(o.x,o.y)]===component&&access(w,worker,o))local[o.r]+=o.stock
+ assert(local.every(n=>n>0),island.name+' no connected finite supplies '+local)
+ assert(access(w,worker,port),island.name+' worker cannot reach its harbor.')
+ const result={name:island.name,tiles:four.land.counts[component],townCenter:1,port:1,variedBuildings:built.length,kinds:built,reachableStock:local,workerExit:true,fishingExit:true,openOcean:true}
+ expansion.push(result);console.log('Pass actual island development:',JSON.stringify(result))
+}
+writeFileSync(join(evidence,'west-asia-actual-checks.json'),JSON.stringify({worlds:all,expansion},null,2)+'\n')
+console.log('Pass: all three exact native-authored scenario variants plus actual island development capacity.')

@@ -220,7 +220,7 @@ function taxi(w,b,u){
 }
 export function commission(w,b,k,readyOnly=false){
  // The completing queue entry still holds its berth until spawn returns.
- if(!ready(b)||b.k!=='airport'||available(b)<0||b.berths?.size>=capacity(b.k))return null
+ if(!ready(b)||(b.k!=='airport'&&!(b.k==='carrier'&&k==='fighter'))||available(b)<0||b.berths?.size>=capacity(b.k))return null
  const u=w.add(b.i,k,b.x,b.y)
  assign(w,u,b)
  u.inside=b.id;u.landed=true;u.flight='ready'
@@ -230,7 +230,7 @@ export function commission(w,b,k,readyOnly=false){
  return u
 }
 export function dispatch(w,b,id){
- if(!ready(b)||b.k!=='airport'||!b.berths?.has(id))return
+ if(!ready(b)||!['airport','carrier'].includes(b.k)||!b.berths?.has(id))return
  b.standing=false
  const u=w.ids[id]
  if(u?.hp>0&&u.i===b.i&&u.home===b.id&&u.inside===b.id&&fixed(u.k)&&u.flight==='ready')

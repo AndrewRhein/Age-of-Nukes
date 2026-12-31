@@ -139,8 +139,6 @@ var flashes=[]
 var lights=[]
 var nuke_center=Vector3.ZERO
 var clock=0.
-var fireball_enabled=false
-var fireball_preview=preload("res://fireball_preview.gd").new()
 var fantasy=preload("res://fantasy_vfx.gd").new()
 var surge=preload("res://surge_visual.gd").new()
 var cap_puffs=1800
@@ -191,7 +189,6 @@ func layer(shader,count,priority,textured):
 func clear():
  surge.clear()
  fantasy.clear()
- fireball_preview.clear()
  rounds.clear()
  nuke_center=Vector3.ZERO
  puffs.clear()
@@ -250,16 +247,13 @@ func blast(at:Vector3,k,born=-1.):
  ensure()
  if born<0.:born=clock
  at.y=maxf(at.y,0.)
- if fireball_enabled and k=="arty":
-  fireball_preview.impact(self,at,born)
-  return
  var paint=ImpactPaint.for_event(k)
  match k:
   "silo":detonate(at,born)
   "mortar":boom(at,born,.75,paint)
   "mlrs":boom(at,born,1.,paint)
   "bomber":boom(at,born,1.55,paint)
-  "missileSub":boom(at,born,1.25,paint)
+  "missileSub":boom(at,born,1.25,paint,false)
   _:boom(at,born,1.15,paint)
 
 # A confirmed strike arrives as one public event, visible to every seat. Throw
@@ -311,13 +305,15 @@ func nuke(at,born):
 # out, fire that rolls up and cools into smoke, thrown earth, and burnt ground
 # that stays for a while. `s` is its size in tiles, about.
 const SCORCH=Color(.075,.062,.05,.78)
-func boom(at,born,s,paint=ImpactPaint.CINDER):
+func boom(at,born,s,paint=ImpactPaint.CINDER,show_ring=true):
  var ground=at.y<1.2
  flash(at+Vector3(0,.35*s,0),born,.13,2.*s,paint.flash,paint.shape)
  flash(at,born,.55,5.2*s,Color(1.,.40,.10,.60),5)
  if ground:
   mark(at,born,1.5*s,SCORCH)
-  ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
+  # The submarine effect keeps the existing fire, smoke and dust without
+  # the conspicuous decorative circle, which reads as a placeholder.
+  if show_ring:ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
   for j in 3:
    var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/3.+rng.randf()*1.6)
    puff(at+dir*.4*s+Vector3(0,.15*s,0),dir*2.1*s,born+.02*j,2.1+.5*j,.6*s,1.75*s,Color(paint.dust,.62),3.2,.12)
@@ -539,8 +535,6 @@ func advance(dt=0.):
   else:return
  var glows=lights
  lights=[]
- fireball_preview.begin()
- if fireball_enabled:fireball_preview.draw_impacts(self,clock)
  for j in range(rounds.size()-1,-1,-1):
   var r=rounds[j]
   var age=clock-r.born
@@ -561,7 +555,7 @@ func advance(dt=0.):
    if mark==null:r.to=0
    else:r.b=mark+r.off
   if age>=r.flight:
-   if not (fireball_enabled and r.k=="arty") and LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
+   if LOOKS[r.style].has("trail"):emit_trail(r,1.,pose_at(r,1.))
    if r.hit:impact(r)
    release(r)
    rounds.remove_at(j)
@@ -581,7 +575,6 @@ func advance(dt=0.):
  surge.advance(self,clock,root)
  glows.append_array(lights)
  lights=[]
- fireball_preview.flush(root)
  write_glow(glows)
  write_smoke()
 
@@ -592,10 +585,6 @@ func draw_round(r,age,glows):
  var w=where(r)
  var pos:Vector3=w[0]
  var dir:Vector3=w[1]
- if fireball_enabled and r.k=="arty":
-  release(r)
-  fireball_preview.flight(self,r,pos,age,rounds.size()>80)
-  return
  if p.has("body") or p.has("slug"):
   if not r.node:r.node=body_for(r)
   r.node.visible=true

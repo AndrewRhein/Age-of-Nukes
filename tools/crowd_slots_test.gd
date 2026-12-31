@@ -14,7 +14,7 @@ class Field:
  var decks=[]
  var objs={}
  var surge_reactions={} # Same empty/default reaction state as Visuals.
- var unit_defs={"rifle":{},"tank":{"armor":true}}
+ var unit_defs={"rifle":{},"mg":{},"rocket":{},"tank":{"armor":true}}
  func deck_height(_x,_y):return 0.
 
 func check_marks(crowd,seat):
@@ -55,12 +55,15 @@ func check_marks(crowd,seat):
 # A reaction-only snapshot may reuse identical actor rows. Verify the
 # actual batched draw path changes its pose and then restores idle while
 # keeping the stable batch handle and selection marker.
-func check_surge(crowd):
+func check_surge(crowd,role="rifle"):
  var id=42
- var row=[id,"rifle",0,5.,5.,0.,0.,86,100,0,0.,0,false,false,0,"idle",-100]
+ var row=[id,role,0,5.,5.,0.,0.,86,100,0,0.,0,false,false,0,"idle",-100]
  var p=crowd.Place.new()
  p.kind=crowd.SOLDIER
- p.clips={"idle":0.,"fall":20.,"fallFrames":11.}
+ var atlas=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ var authored=atlas.catalog[role].clips
+ if authored.fall!=20 or authored.fallFrames!=11:return false
+ p.clips={"idle":float(authored.idle),"fall":float(authored.fall),"fallFrames":float(authored.fallFrames)}
  var rig={"look":id,"model":{},"place":p}
  crowd.vis.objs[id]=rig
  crowd.choose([id],0)
@@ -180,8 +183,8 @@ func _init():
  if not check_pictures(crowd) and fail("photo queue or memory cap keeps a rejected request busy"):return
  for seat in [0,1]:
   if not check_marks(crowd,seat) and fail("selection bar missing or stale after panning for seat "+str(seat)):return
- if not check_surge(crowd) and fail("batched rifleman reaction failed to animate, clear or preserve selected handle"):return
- print("Pass: batched rifleman reaction changes and recovers pose on unchanged rows with stable selection")
+ if (not check_surge(crowd) or not check_surge(crowd,"mg") or not check_surge(crowd,"rocket")) and fail("batched infantry reaction failed to animate, clear or preserve selected handle"):return
+ print("Pass: batched rifleman and specialist reactions use authored clips, recover pose on unchanged rows and keep stable selection")
  print("Pass: selected friendly and enemy health bars survive panning, deselection releases them")
  print("Pass: empty places in the unit batches stand far off the map, never in its corner")
  print("Pass: 2,000-to-100 packed draw rows retain all stable handles, poses and colors; empty batches draw zero rows")

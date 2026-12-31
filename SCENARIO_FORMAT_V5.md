@@ -161,14 +161,14 @@ not conceal its authored definitions from players who import that file.
 
 ## Multiplayer versioning and verification
 
-V5 uses scenario-only room protocol **AoN2026123156** and full digest
-declaration `!scenario-v5 <sha256>`. V1–V4 use 3142–3145. Ordinary rooms use 3141.
+V5 uses scenario-only room protocol **AoN2027010116** and full digest
+declaration `!scenario-v5 <sha256>`. V1–V4 use AoN2027010112–AoN2027010115. Ordinary rooms use AoN2027010110.
 All six reject earlier builds with different deterministic gameplay rules.
 Matching canonical manual import, immutable title digest prefix and full
 on-wire confirmation, fixed setup, and historical replay/rejoin rules
 are the same as before. Old builds reject V5 instead of entering an
 unrecognized match. New builds can still host prior-version files with
-matching older peers. No scenario data or path is sent to the relay.
+matching current-build peers. No scenario data or path is sent to the relay.
 
 The desktop gate runs the actual V5 World and local TCP test files.
 For development, `tools/scenario_v5_legacy_compare.mjs <exact-pre-V5-backend>`

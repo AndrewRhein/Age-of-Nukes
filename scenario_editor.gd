@@ -62,6 +62,7 @@ var fairness_report={}
 var preview_raster_key=[]
 var map_setup_panel:Control
 var trigger_panel:Control
+var trigger_scope={}
 var batch_panel:Control
 var template_panel:Control
 var compare_panel:Control
@@ -142,6 +143,11 @@ var preview_due=.1
 var latest_preview=0
 var pending={}
 var room_pending=0
+# Existing native reset cancels a membership request; a bounded ordinary
+# room-list check waits for the bridge's prior handler to drain.
+var room_canceling=false
+var room_cancel_due=0.
+var room_cancel_until=0
 var import_pending=0
 var launch_pending=0
 # Explicit local Playtest/Watch intent survives an early acknowledgement
@@ -264,13 +270,25 @@ func _process(dt):
   room_poll-=dt
   if room_poll<=0. and not room_pending:room_poll=1.6;room_request("poll")
  var now=Time.get_ticks_msec()
+ if room_canceling:
+  if now>=room_cancel_until:
+   if room_pending and pending.get(room_pending,{}).get("kind","")=="room_cancel_check":pending.erase(room_pending);room_pending=0
+   room_canceling=false
+   set_notice("Room cancellation requested; lobby cleanup could not be confirmed. Draft unchanged. Refresh rooms before joining again.",WARN)
+  elif not room_pending:
+   room_cancel_due-=dt
+   if room_cancel_due<=0.:
+    room_pending=send_packet("scenario_room","room_cancel_check",{"action":"list","name":g.profile.name},model.revision)
  for id in pending.keys():
   var req=pending[id]
   if now-int(req.at)>20000:
    pending.erase(id)
    if id==latest_preview and req.kind=="preview":set_notice("Preview timed out. Select Validate to retry. Your edits are still here.",WARN)
    if id==import_pending:import_pending=0;set_notice("Import timed out. Current draft unchanged.",WARN)
-   if id==room_pending:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
+   if id==room_pending:
+    if req.kind=="room_cancel_check":room_pending=0;room_cancel_due=.6
+    elif membership_request(req) and not in_room():cancel_room_membership(id,req,true)
+    else:room_pending=0;set_notice("Scenario room request timed out. Try again.",WARN)
    if id==catalog_request:catalog_request=0;catalog_notice="Catalog timed out. Retry the object palette.";refresh_object_panel()
    if id==launch_pending:clear_playtest_request();set_notice("Playtest did not start. Retry after checking validation.",WARN)
    if req.kind=="region_preview" and region_active() and region_panel.get_instance_id()==int(req.get("panel_id",-1)):region_panel.reject(int(req.local_revision),"Region preview timed out. Draft unchanged.")
@@ -281,6 +299,7 @@ func _process(dt):
    if req.kind=="revision_compare" and is_instance_valid(compare_panel) and compare_panel.get_instance_id()==int(req.get("panel_id",-1)):compare_panel.reject(int(req.local_revision),"Comparison timed out. Current draft unchanged.")
    if req.kind=="template_options" and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject_options(str(req.template_id),int(req.local_revision),"Settings request timed out. Current draft unchanged.")
    if req.kind in ["template_preview","template_configure"] and is_instance_valid(template_panel) and template_panel.get_instance_id()==int(req.get("panel_id",-1)):template_panel.reject(str(req.template_id),int(req.local_revision),"Preview timed out. Current draft unchanged.")
+   if req.kind=="trigger_geometry" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_geometry_notice("Current map verification timed out. Original objectives and regions are retained read-only; close and reopen to retry.")
    if req.kind=="trigger_validate" and is_instance_valid(trigger_panel) and trigger_panel.get_instance_id()==int(req.get("panel_id",-1)):trigger_panel.reject_validation(int(req.trigger_local),"Validation timed out. Retry the exact JSON.")
  if playtest_hash!="" and now>playtest_expires:
   clear_playtest_request()
@@ -897,20 +916,56 @@ func adopt_authoritative(packet,result,message):
  map_canvas.load_preview(packet,result.raw)
  build_sidebar();refresh_v2_panels();refresh_controls()
  set_notice(message+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
+func trigger_scope_current():
+ return is_instance_valid(trigger_panel) and not setup_locked() and trigger_scope.get("panel_id",-1)==trigger_panel.get_instance_id() and trigger_scope.get("rev",-1)==model.revision and trigger_scope.get("geometry",[])==geometry() and trigger_scope.get("raster",[])==raster_key()
+func trigger_geometry_notice(message):
+ if not is_instance_valid(trigger_panel):return
+ trigger_panel.set_validator_available(false)
+ trigger_panel.backend_notice=message
+ trigger_panel._refresh_status()
 func open_triggers():
  if not model.v2() or draft_locked() or is_instance_valid(trigger_panel):return
  trigger_panel=Triggers.new();add_child(trigger_panel);trigger_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ trigger_scope={"panel_id":trigger_panel.get_instance_id(),"rev":model.revision,"geometry":geometry().duplicate(true),"raster":raster_key().duplicate(true)}
  var current=model.config.get("triggers")
- var region_geometry={"edge":model.n}
+ # A rejected map/seat change can leave model.n and the raster from the
+ # last successful draft. Never validate an existing regional document
+ # against those stale dimensions; establish the exact current edge.
+ var needs_geometry=model.v5() and current is Dictionary and current.get("version")==3 and not is_valid()
+ var region_geometry={"edge":0 if needs_geometry else model.n}
  if is_valid():
   var snapshot=batch_preview_snapshot()
   region_geometry.merge({"raw":snapshot.raw,"packet":snapshot.packet,"document":snapshot.document,"palette":g.db.get("colors",[]),"hash":validated.hash},true)
  trigger_panel.setup(current.duplicate(true) if current is Dictionary else {},model.config.seats.size(),int(model.config.version),region_geometry)
- trigger_panel.set_validator_available(true)
+ trigger_panel.set_validator_available(not needs_geometry)
  trigger_panel.validate_requested.connect(func(raw,seats,local_id):
-  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":model.n},model.revision)
+  if not trigger_scope_current():
+   trigger_panel.reject_validation(int(local_id),"Scenario changed; close and reopen Objectives & triggers.");return
+  var id=send_packet("scenario_triggers_validate","trigger_validate",{"document":raw,"seatCount":seats,"scenarioVersion":int(model.config.version),"mapEdge":trigger_panel.map_edge},model.revision)
   pending[id].trigger_local=int(local_id);pending[id].panel_id=trigger_panel.get_instance_id())
  trigger_panel.close_requested.connect(close_triggers)
+ if needs_geometry:
+  # This is a local authoring preview only, not a candidate to adopt.
+  # Removing triggers breaks the circular validation dependency and keeps
+  # every other authored object/settings/rule exactly as supplied.
+  var detached=model.serialized();detached.triggers=null
+  var id=send_packet("scenario_preview","trigger_geometry",{"scenario":detached},model.revision)
+  pending[id].panel_id=trigger_panel.get_instance_id()
+  pending[id].scope=trigger_scope.duplicate(true)
+  trigger_geometry_notice("Checking current map dimensions… Original objectives and regions are retained read-only.")
+func receive_trigger_geometry(p,req):
+ if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+ if req.get("scope",{})!=trigger_scope or not trigger_scope_current():
+  trigger_geometry_notice("Current scenario changed. Original objectives and regions are retained; close and reopen to verify dimensions.");return
+ var result=validated_packet(p);var edge=int(p.get("n",0))
+ if result.is_empty() or edge<184 or edge>448 or edge%8!=0 or float(edge)!=float(p.get("n",0)) or result.scenario.get("triggers","missing")!=null or result.scenario.template.map!=model.config.template.map or result.scenario.template.size!=model.config.template.size or result.scenario.seats.size()!=model.config.seats.size():
+  trigger_geometry_notice("Current map dimensions could not be verified. Original objectives and regions are retained read-only; restore valid map settings and reopen. "+str(p.get("error","")).left(180));return
+ var raster={}
+ for key in ["bases","nodes","oilFields","authoredSites","authoredUnits","authoredBerths","authoredRegions"]:raster[key]=p.get(key,[])
+ # The verified dimensions/raster belong only to this panel. The original
+ # model, history, validation digest and canvas are not adopted/modified.
+ trigger_panel.setup(model.config.triggers.duplicate(true),model.config.seats.size(),int(model.config.version),{"edge":edge,"raw":result.raw,"packet":raster,"document":result.scenario,"palette":g.db.get("colors",[]),"hash":p.hash})
+ trigger_panel.set_validator_available(true)
 func close_triggers():
  if not is_instance_valid(trigger_panel):return
  if not trigger_panel.is_locally_valid():ask("Objectives/triggers still have errors. Discard these unsaved changes?",func():finish_triggers(false));return
@@ -918,11 +973,13 @@ func close_triggers():
  finish_triggers(true)
 func finish_triggers(apply):
  if not is_instance_valid(trigger_panel):return
+ if apply and (not trigger_scope_current() or not trigger_panel.is_locally_valid()):
+  set_notice("Current scenario changed or objectives need repair. Original draft retained.",WARN);apply=false
  if apply:
   var doc=trigger_panel.get_document();var c=model.config.duplicate(true)
   c.triggers=null if doc.get("objectives",[]).is_empty() and doc.get("triggers",[]).is_empty() else doc
   change_config(c,false)
- trigger_panel.hide();trigger_panel.queue_free();trigger_panel=null
+ trigger_panel.hide();trigger_panel.queue_free();trigger_panel=null;trigger_scope.clear()
 func nation_names():return g.db.nations.map(func(item):return str(item[0]))
 func nation_keys():
  var ids=[];var custom=g.db.get("civ_keys",{})
@@ -950,7 +1007,7 @@ func set_rule(value,key):var c=model.config.duplicate(true);c.rules[key]=value;c
 func geometry():
  var t=model.config.template.duplicate(true);t.erase("fairStarts")
  return [t,model.config.seats.map(func(s):return [int(s.team),s.get("start")])]
-func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or playtest_hash!=""
+func setup_locked():return in_room() or import_pending!=0 or launch_pending!=0 or room_pending!=0 or room_canceling or playtest_hash!=""
 func draft_locked():return setup_locked() or authoring_open()
 func change_config(c,_geometry=false):
  if draft_locked() or authoring_open():
@@ -1094,8 +1151,7 @@ func validated_packet(p):
   if not value is String or value.length()>ceili(edge*edge*4./3.)+4:return {}
   var mask=Marshalls.base64_to_raw(value)
   if mask.size()!=edge*edge:return {}
-  for byte in mask:
-   if byte>1:return {}
+  if mask.count(0)+mask.count(1)!=mask.size():return {}
   masks.append(mask)
  var removal=PackedByteArray()
  if int(parsed.scenario.version)>=Draft.VERSION2:
@@ -1103,8 +1159,7 @@ func validated_packet(p):
   if not encoded_removal is String or encoded_removal.length()>ceili(edge*edge*4./3.)+4:return {}
   removal=Marshalls.base64_to_raw(encoded_removal)
   if removal.size()!=edge*edge:return {}
-  for byte in removal:
-   if byte>4:return {}
+  if removal.count(0)+removal.count(1)+removal.count(2)+removal.count(3)+removal.count(4)!=removal.size():return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
  if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
@@ -1201,8 +1256,11 @@ func receive(p):
    if template_panel.show_result(template_id,local,p.hash,result.scenario,result.raw,int(p.n),p.get("fairness",{}),p,g.db.get("colors",[])):
     template_candidate={"packet":p.duplicate(true),"result":result,"template_id":template_id,"rev":req.rev,"local_revision":local}
   "revision_compare":receive_compare(p,req)
+  "trigger_geometry":receive_trigger_geometry(p,req)
   "trigger_validate":
    if not is_instance_valid(trigger_panel) or trigger_panel.get_instance_id()!=int(req.get("panel_id",-1)):return
+   if not trigger_scope_current() or int(req.rev)!=model.revision:
+    trigger_panel.reject_validation(int(req.trigger_local),"Scenario changed; close and reopen Objectives & triggers.");return
    var local_id=int(req.trigger_local)
    if p.get("ok",false) and p.get("document") is Dictionary and p.get("canonical") is String and good_hash(p.get("hash")) and p.canonical.sha256_text()==p.hash:trigger_panel.apply_validated_document(p.document,local_id,p.hash)
    else:trigger_panel.reject_validation(local_id,str(p.get("error","Invalid trigger validation reply")))
@@ -1219,6 +1277,15 @@ func receive(p):
    if not p.get("ok",false) or p.get("hash")!=validated.get("hash") or int(req.rev)!=model.revision:
     set_notice(p.get("error","Exact scenario import did not match the current validated file."),WARN)
    else:room_request("join",{"code":req.code})
+  "room_cancel_check":
+   if id!=room_pending or not room_canceling:return
+   room_pending=0
+   var report=p.get("lobby",{})
+   if p.get("ok",false) and report is Dictionary and report.has("rooms") and not report.has("room"):
+    lobby=report;room_canceling=false
+    set_notice("Room request canceled. Your draft and history are unchanged.",GOOD)
+    if tab==3:build_rooms()
+   else:room_cancel_due=.6
   "room":
    if id!=room_pending:return
    room_pending=0
@@ -1233,20 +1300,50 @@ func receive(p):
     if in_room() and tab!=3:select_tab(3,false)
  refresh_controls()
 func is_dirty():return not is_valid() or validated.hash!=saved_hash
+func membership_request(req):
+ return req.get("kind","")=="cache_join" or req.get("kind","")=="room" and req.get("room_action","") in ["create","join"]
+func cancel_room_membership(id,req={},timed_out=false):
+ # A delayed confirmation must never leave an already known room or cancel
+ # a different request. Only the original pending membership is eligible.
+ if id!=room_pending or in_room():
+  set_notice("Room request already finished. Use Leave if the room opened. Your draft stays here.",WARN)
+  return
+ var current=req if timed_out else pending.get(id,{})
+ if not membership_request(current):return
+ pending.erase(id);room_pending=0
+ if current.kind=="cache_join":
+  set_notice("Join preparation timed out. Draft unchanged." if timed_out else "Join preparation canceled. Draft unchanged.",WARN)
+ else:
+  # The existing bridge reset invalidates the generation and leaves a
+  # known or late-created/joined lobby. Do not reset any known active room.
+  g.send({"op":"reset"})
+  room_canceling=true;room_cancel_due=.25;room_cancel_until=Time.get_ticks_msec()+20000
+  set_notice("Room request timed out; canceling… Draft unchanged." if timed_out else "Canceling room request… Draft unchanged.",WARN)
+ refresh_controls()
 func request_back():
  if authoring_open():return
+ if room_canceling:set_notice("Waiting for room cancellation. Your draft stays here.",WARN);return
+ if room_pending and not in_room() and membership_request(pending.get(room_pending,{})):
+  var id=room_pending
+  ask("Cancel the pending scenario room request? The editor and unsaved draft stay open.",func():cancel_room_membership(id))
+  return
  if playtest_hash!="":set_notice("Playtest starting; return to this editor from the match menu.",WARN);return
  if launch_pending:set_notice("Playtest is starting. Wait for the match service.",WARN);return
  if in_room():set_notice("Leave the scenario room before closing the editor.",WARN);select_tab(3);return
  if is_dirty() and (model.revision>1 or not model.terrain.is_empty() or not model.resources.is_empty()):ask("Leave without saving this scenario draft?",close)
  else:close()
-func close():stopped=true;g.close_scenario_editor()
+func close():
+ # An ordinary unsaved-draft confirmation must not close a room that
+ # became known or a cancellation that began while the dialog was open.
+ if in_room() or room_canceling or room_pending and membership_request(pending.get(room_pending,{})):request_back();return
+ stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
  back.disabled=authoring_open()
+ back.tooltip_text="Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
  validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
@@ -1379,16 +1476,17 @@ func host_room():
  select_tab(3,false)
  room_request("create",{"scenario":validated.canonical})
 func room_request(action,args={}):
- if room_pending or stopped:return
+ if room_pending or stopped or room_canceling:return
  var raw={"action":action,"name":g.profile.name,"args":args.duplicate(true)}
  for k in args:raw[k]=args[k]
  room_pending=send_packet("scenario_room","room",raw,model.revision)
+ pending[room_pending].room_action=action
  room_poll=1.6
  if action!="poll":set_notice("Scenario room: "+action+"…",MUTED)
  refresh_controls()
 func join_code(code):
  code=str(code).strip_edges().to_upper()
- if code=="" or room_pending:return
+ if code=="" or room_pending or room_canceling:return
  if not is_valid():set_notice("Import and validate the exact matching scenario JSON before joining a scenario room.",WARN);return
  for listed in lobby.get("rooms",[]):
   if str(listed.get("code",""))!=code:continue

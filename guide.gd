@@ -13,6 +13,17 @@ const BORDER=Color("94754b")
 const PAPER=Color("ead5ad")
 const COLORS=[Color("984a30"),Color("245c76"),Color("426249"),Color("654676")]
 const FILTERS=["All entries","Units","Research","National exclusives","Buildings"]
+# Verified fictional game-role pairs only. This catalogue does not infer
+# predictions from individual statistics, future tiers, or untested roles.
+const GAME_MATCHUPS={
+ "rifle":["Generalist squad","","Vehicle class; guard tower, bunker, fortress"],
+ "tank":["Vehicle class","Generalist squad","Vehicle-counter specialist"],
+ "rocket":["Vehicle-counter specialist","Vehicle class",""],
+ "mg":["Group specialist","",""],
+ "guard":["Static defense","Generalist squad",""],
+ "bunker":["Static defense","Generalist squad",""],
+ "fort":["Static defense","Generalist squad",""]}
+
 const SECTIONS={
  "Command":["hq","townCenter"],
  "Infantry":["camp","academy"],
@@ -59,6 +70,7 @@ var art_cache={}
 var tags={}
 var built={}
 var queued={}
+var worker_queued_by_site={}
 var selected_key=""
 var selected_site=""
 var pinned=false
@@ -117,7 +129,7 @@ func make_inspector():
  detail_scroll.add_child(detail_list)
  detail_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  detail_list.add_theme_constant_override("separation",5)
- for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
+ for pair in [["overview","National doctrine"],["legend","Card key"],["context","Availability"],["cost","Resource cost"],["matchup","Game matchup"],["stats","Game statistics"],["requires","Prerequisites"],["desc","Description"]]:
   var heading=details_label(detail_list,SEMI,12,GOLD)
   heading.text=pair[1]
   detail_headings[pair[0]]=heading
@@ -136,7 +148,11 @@ func arrange_inspector():
  rect(stage,13,65,w-26,model_height)
  var top=85. if selected_key=="" else stage.position.y+stage.size.y+9.
  rect(detail_scroll,14,top,w-28,maxf(24.,h-top-65.))
- for field in detail_fields.values():field.add_theme_font_size_override("font_size",13 if small else 15)
+ # Avoid re-queuing label/container layout when repeated native hover and
+ # live-status changes retain the same effective text size.
+ var field_size=13 if small else 15
+ for field in detail_fields.values():
+  if field.get_theme_font_size("font_size")!=field_size:field.add_theme_font_size_override("font_size",field_size)
  rect(detail_footer,13,h-22,w-26,19)
  rect(locate,14,sidebar.position.y+h-59,w-28,30)
 
@@ -518,6 +534,7 @@ func update_navigation():
 func sync_live():
  var prior_built=built
  var prior_queued=queued
+ var prior_worker_queued=worker_queued_by_site
  var prior_tags=tags
  var context=live_context()
  var context_changed=context!=last_live_context
@@ -525,22 +542,25 @@ func sync_live():
  var era=int(host.state.era) if live() else -1
  built={}
  queued={}
+ worker_queued_by_site={}
  tags={}
  if live():
   # This modal needs only completed own facilities and queued studies.
   # The current row dictionary is authoritative, including same-tick
   # corrections; do not trust the last draw's cached selection rows.
   for u in host.units.values():
-   if not host.own(u) or int(u[9])>0 or float(u[7])<=0 or not db.types.get(u[1],{}).get("b",false):continue
+   if not host.own(u) or int(u[9])>0 or float(u[7])<=0:continue
+   if not db.types.get(u[1],{}).get("b",false) and not host.deck.carrier_producer_row(u):continue
    var id=int(u[0])
    if not built.has(u[1]) or id<int(built[u[1]]):built[u[1]]=id
    for task in u[18]:
     if not queued.has(task[0]) or id<int(queued[task[0]]):queued[task[0]]=id
+    if task[0]=="worker" and (not worker_queued_by_site.has(u[1]) or id<int(worker_queued_by_site[u[1]])):worker_queued_by_site[u[1]]=id
   for k in visible_keys:tags[k]=host.deck.tree_state(k,built,queued)
  if context_changed:
   art_cache.clear()
   refresh_preview()
- if context_changed or prior_tags!=tags or prior_built!=built or prior_queued!=queued:
+ if context_changed or prior_tags!=tags or prior_built!=built or prior_queued!=queued or prior_worker_queued!=worker_queued_by_site:
   for col in groups:col.node.queue_redraw()
   sidebar.queue_redraw()
  if last_live_era!=era or context_changed:strip.queue_redraw()
@@ -788,6 +808,18 @@ func field(key,value,tint=PALE):
  if body.text!=value:body.text=value
  if body.get_theme_color("font_color")!=tint:body.add_theme_color_override("font_color",tint)
 
+func game_matchup(k):
+ if not GAME_MATCHUPS.has(k):return ""
+ var relation=GAME_MATCHUPS[k]
+ var lines=["Role · "+relation[0]]
+ if relation[1]!="":lines.append("Favored vs. · "+relation[1])
+ if relation[2]!="":lines.append("Less favored vs. · "+relation[2])
+ if k=="mg":lines.append("Budget-dependent · Game resource and population comparisons may differ.")
+ if k in ["guard","bunker","fort","rifle"]:
+  lines.append("Budget and mobility · Static sites use no unit population; game costs and layout affect comparisons.")
+ lines.append("Tested game-role tendencies only; not guaranteed or equal-cost outcomes.")
+ return "\n".join(lines)
+
 func refresh_details():
  if not db or not is_instance_valid(detail_scroll):return
  active_id=0
@@ -795,7 +827,7 @@ func refresh_details():
   locate.hide()
   field("overview",doctrine.tooltip_text if doctrine.tooltip_text!="" else "No additional national doctrine notes.")
   field("legend","Rust · Building\nBlue · Unit\nGreen · Research\nViolet · National exclusive"+("\n✓ Complete    ◆ Locked    × Unavailable" if live() else ""))
-  for key in ["context","cost","stats","requires","desc"]:field(key,"")
+  for key in ["context","cost","matchup","stats","requires","desc"]:field(key,"")
   detail_footer.text="Hover a card to inspect its model"
   return
  field("overview","")
@@ -805,47 +837,86 @@ func refresh_details():
  var state=tags.get(k,["",""])
  var site=k if d.get("b",false) else selected_site
  if live() and site:
-  if k=="worker" and not built.has(site):
+  if k in ["worker","fighter"] and not built.has(site):
    var alternate=host.deck.tree_producer(k,built)
    if built.has(alternate):site=alternate
-  active_id=queued.get(k,built.get(site,0))
+  active_id=worker_queued_by_site.get(site,built.get(site,0)) if k=="worker" else queued.get(k,built.get(site,0))
+  if k=="fighter" and active_id and host.deck.carrier_producer_row(host.units.get(active_id)):site="carrier"
  # Keep the native button focus stable on a paused or unchanged snapshot.
+ locate.text="Locate carrier" if site=="carrier" else "Locate building"
  locate.visible=active_id!=0 and not host.watch.on()
  var status=str(state[0])
+ var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
+ if live():cost=host.state.get("researchPrices",{}).get(k,cost)
+ var context_status=status
+ var funding=""
+ var funding_blocked=false
+ # Tree availability is an unlock state, not a claim that a new paid
+ # study is affordable. Preserve tags and report only current known costs.
+ if live() and d.get("tech",false) and status=="Available":
+  context_status="Unlocked"
+  var god=host.state.get("god",false)
+  var stock=host.state.get("stock",[])
+  if god is bool and god:funding="God active · No new payment required"
+  elif stock is Array and stock.size()>=cost.size():
+   var missing=[]
+   for i in cost.size():
+    var need=ceili(float(cost[i])-float(stock[i]))
+    if need>0:missing.append("%d %s"%[need,db.res[i]])
+   funding_blocked=not missing.is_empty()
+   funding="Need supplies · "+", ".join(missing) if funding_blocked else "Current quote affordable"
  var availability=title(site) if site and site!=k else d.get("category","Building")
- if status:availability+=" · "+status
+ if context_status:availability+=" · "+context_status
  else:availability+=" · Catalogue reference"
  if not live() and host and host.page=="game":availability+="\nLive status is shown only for the followed nation."
  if state[1]:availability+="\n"+str(state[1])
- field("context",availability,GOLD if status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
- var cost=d.get("prices",[])[selected_nation] if selected_nation<d.get("prices",[]).size() else d.get("cost",[])
- if live():cost=host.state.get("researchPrices",{}).get(k,cost)
- var values=[]
- for i in mini(db.res.size(),cost.size()):
-  if cost[i]>0:values.append("%d %s"%[cost[i],db.res[i]])
- if not values:values.append("No resource cost")
- field("cost","  ·  ".join(values))
+ if funding:availability+="\n"+funding
+ field("context",availability,GOLD if funding_blocked or status in ["Queued","Locked","Unavailable","Needs building"] else PALE)
  var base=spec(d.get("line",k))
  var age=int(d.get("tier",d.get("age",0)))
  if base.has("tiers") and age<base.tiers.size() and base.tiers[age] is Dictionary:base=base.merged(base.tiers[age],true)
- var stats=["Time  ·  "+str(d.get("time",0))+" game s"]
- if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append("Population  ·  "+str(int(base.pop)))
- for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"],["squad","Squad"]]:
-  if base.get(item[0],0)>0:stats.append(item[1]+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ var squad=int(base.get("squad",1)) if not d.get("tech",false) and not d.get("b",false) else 1
+ var values=[]
+ var averages=[]
+ for i in mini(db.res.size(),cost.size()):
+  if cost[i]>0:
+   values.append("%d %s"%[cost[i],db.res[i]])
+   if squad>1:averages.append("%.2f %s"%[float(cost[i])/squad,db.res[i]])
+ if not values:values.append("No resource cost")
+ var cost_text="  ·  ".join(values)
+ if squad>1:
+  cost_text="Squad order · "+str(squad)+" members\n"+cost_text
+  if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
+ field("cost",cost_text)
+ var port_work=k in ["fishing","cargo"]
+ var time_label="Queue work (before throughput)" if port_work else ("Time (order)" if squad>1 else "Time")
+ var stats=[time_label+"  ·  "+str(d.get("time",0))+" game s"]
+ if k in ["home","flats"]:stats.append("Housing capacity  ·  "+str(int(d.capacity)))
+ if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
+ if squad>1:stats.append("Squad members  ·  "+str(squad))
+ for item in [["hp","Health"],["damage","Attack"],["range","Range"],["speed","Speed"],["vision","Sight"]]:
+  if base.get(item[0],0)>0:
+   var label=item[1]+(" (per member)" if squad>1 else "")
+   stats.append(label+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ if port_work:stats.append("Actual production time may change with national production-speed bonuses.")
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))
  if d.get("facility","")!="" and db.types.has(d.facility):
   var producer=title(d.facility)
   if k=="worker" and db.types.has("townCenter") and k in products("townCenter") and offered(spec("townCenter"),selected_nation):producer+=" or "+title("townCenter")
+  if k=="fighter" and db.types.has("carrier"):producer+=" or "+title("carrier")
   needs.append("Producer · "+producer)
  for req in [d.get("requires",""),d.get("study","")]:
   if req and db.types.has(req):needs.append("Requires · "+title(req))
  field("requires","\n".join(needs) if needs else "")
  var desc=str(d.get("desc",""))
+ if k in ["home","flats"]:
+  desc="Base Money/min before bonuses · %d\nActual city income also depends on national modifiers and commercial support."%(30 if k=="home" else 90)
  var effect=str(d.get("effect",""))
  if effect and not desc.contains(effect):desc="Effect · "+effect+("\n"+desc if desc else "")
  field("desc",desc)
+ field("matchup",game_matchup(k))
  detail_footer.text=("Pinned · scroll details" if pinned else "Click card to pin & scroll")
  detail_footer.tooltip_text=("Rotating 3D model" if stage.active else "Illustration shown when a 3D model is unavailable")
 

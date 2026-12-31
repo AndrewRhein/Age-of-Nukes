@@ -49,7 +49,7 @@ func run():
  label.add_theme_color_override("font_shadow_color",Color("#202020"))
  label.add_theme_constant_override("shadow_offset_x",2)
  label.add_theme_constant_override("shadow_offset_y",2)
- label.text="AGE OF NUKES  |  EXPERIMENTAL FIREBALL"
+ label.text="AGE OF NUKES  |  STANDARD ARTILLERY PROJECTILE"
  var bearing=atan2(4.,9.)
  var gun=unit(3,"arty",100.,100.,bearing)
  vis.update(gun,.1,0.)
@@ -60,7 +60,6 @@ func run():
  var tip=vis.muzzle({"x":100.,"y":100.,"k":"arty","from":3,"angle":bearing})
  var target=Vector3(109.,.14,104.)
  var born=.65
- vis.fx.fireball_enabled=true
  vis.fx.fire(tip,target,"arty",{"born":born,"flight":1.25,"launcher":vis.launcher_length({"from":3})})
  vis.fx.blast(Vector3(target.x,0.,target.z),"arty",born+1.25)
  for i in 224:

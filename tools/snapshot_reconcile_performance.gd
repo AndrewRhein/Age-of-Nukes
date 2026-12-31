@@ -4,6 +4,7 @@ extends SceneTree
 const Game=preload("res://main.gd")
 const Deck=preload("res://command.gd")
 const ChartTest=preload("res://tools/unchanged_chart_test.gd")
+const ViewportVisuals=preload("res://visuals.gd")
 
 class RecordedArt extends ChartTest.Art:
  var removed=[]
@@ -133,6 +134,97 @@ func behavior(info,news):
  receive_pair(old,now,p,"no-gone replay after stable prune")
  old.dispose();now.dispose()
 
+
+# Independent original ordered viewport predicate, using the accepted rows
+# and known-rig dictionary from the actual native receive fixture.
+func viewport_ids(g):
+ return g.units_in_view.map(func(row):return int(row[0]))
+func viewport_check(g,why):
+ var expected=[];var removed=[];var known=g.vis.objs.duplicate()
+ var wide:float=(g.size.x*.5+170*g.zoom)/(20.*g.zoom)
+ var tall:float=(g.size.y*.5+170*g.zoom)/(10.*g.zoom)
+ var across:float=g.focus.x-g.focus.y
+ var down:float=g.focus.x+g.focus.y
+ for id in g.units:
+  var u=g.units[id]
+  var x:float=u[3]
+  var y:float=u[4]
+  var vertical=x+y-down
+  var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in ViewportVisuals.FIXED_WINGS and not u[13])
+  if not in_height and vertical>tall and vertical<=tall+20. and ViewportVisuals.Arrivals.active(u):in_height=true
+  if absf(x-y-across)<=wide and in_height:expected.append(u)
+  elif known.has(id):removed.append(id);known.erase(id)
+ var before=g.vis.removed.size()
+ g.update_units_in_view()
+ check(not g.view_dirty and is_same(g.steps,g.units_in_view),why+" dirty cadence and step-array identity")
+ check(g.units_in_view==expected,why+" ordered visible rows")
+ if g.units_in_view.size()==expected.size():
+  for i in expected.size():check(is_same(g.units_in_view[i],expected[i]) and is_same(g.units_in_view[i],g.units[int(expected[i][0])]),why+" current row identity")
+ check(g.vis.removed.slice(before)==removed and g.vis.objs.keys()==known.keys(),why+" original ordered rig removals")
+ for u in g.units_in_view:g.vis.objs[int(u[0])]=true
+
+func viewport_receive(g,p,why):
+ g.receive(p.duplicate(true))
+ check(g.view_dirty,why+" accepted dirty flag")
+ viewport_check(g,why)
+
+func viewport_behavior(info,news,deltas):
+ var view=info.duplicate(true);view.watch=false
+ var g=setup(view,news,false)
+ g.steps=g.units_in_view
+ # Real resource IDs are distinct from the accepted active rows.
+ for node in info.nodes.slice(0,12):g.vis.objs[int(node[0])]=true
+ viewport_check(g,"actual large opening")
+ check(g.viewport_index.valid,"large sparse viewport seeded")
+ for p in deltas:viewport_receive(g,p,"actual incremental viewport")
+ viewport_receive(g,packet(news,true,news.units,[]),"full opening viewport reset")
+ var anchor=g.units_in_view[0]
+ var visible=g.id_set(viewport_ids(g))
+ var off=null
+ for id in g.units:
+  if not visible.has(id) and g.units[id][1]=="worker":
+   off=g.units[id];break
+ check(off!=null,"actual offscreen worker")
+ if off==null:g.dispose();return
+ var id=int(off[0]);var stable=0
+ for key in g.units:stable=maxi(stable,int(key))
+ var entering=off.duplicate(true);entering[3]=anchor[3];entering[4]=anchor[4]
+ viewport_receive(g,packet(news,false,[entering],[]),"existing row enters in original order")
+ check(g.viewport_index.blocked and not g.viewport_index.valid,"entry churn latches off")
+ viewport_receive(g,packet(news,false,[off],[]),"existing row exits with ordered removal")
+ check(g.viewport_index.blocked and not g.viewport_index.valid,"nonempty repeated churn stays blocked")
+ g.units=g.units.duplicate()
+ viewport_receive(g,packet(news,false,[],[]),"empty mismatched source remains blocked")
+ check(g.viewport_index.blocked,"mismatched source cannot reopen")
+ viewport_receive(g,packet(news,false,[],[]),"accepted empty same-source resets")
+ check(not g.viewport_index.blocked and g.viewport_index.valid,"safe empty reseeds")
+ # An unchanged offscreen active rig must be removed by the full path.
+ g.vis.objs[id]=true
+ viewport_receive(g,packet(news,false,[],[]),"unexpected unchanged offscreen rig")
+ check(g.viewport_index.blocked and not g.vis.objs.has(id),"offscreen guard removes and blocks")
+ viewport_receive(g,packet(news,true,g.units.values(),[]),"explicit full reset")
+ check(not g.viewport_index.blocked and g.viewport_index.valid,"full reset safely reseeds")
+ var appended=entering.duplicate(true);appended[0]=stable+1
+ viewport_receive(g,packet(news,false,[appended],[]),"new visible row append")
+ check(int(g.units_in_view.back()[0])==int(appended[0]),"new visible ID stays last in merge order")
+ var owner=appended.duplicate(true);owner[2]=(int(owner[2])+1)%int(info.players.size())
+ for field in [17,18,19,24,30]:owner[field]=[]
+ viewport_receive(g,packet(news,false,[owner],[]),"ownership change keeps current visible pointer")
+ var first=owner.duplicate(true);first[10]=float(first[10])+.01
+ var second=first.duplicate(true);second[10]=float(second[10])+.02
+ g.receive(packet(news,false,[first],[]));g.receive(packet(news,false,[second],[]))
+ check(not g.viewport_index.valid,"coalesced accepted packets fall back")
+ viewport_check(g,"coalesced viewport full scan")
+ g.selected=[int(anchor[0]),int(appended[0])];g.groups={1:g.selected.duplicate()}
+ var replay=packet(news,true,g.units.values().filter(func(u):return int(u[0])<=stable),[])
+ replay.correction={"stable":stable,"restored":[]}
+ viewport_receive(g,replay,"stable replay viewport")
+ check(not g.viewport_index.blocked and not g.units.has(int(appended[0])) and not g.selected.has(int(appended[0])),"replay resets and discards unstable row")
+ g.focus+=Vector2(12.,-8.);g.size=Vector2(1600,900);g.view_dirty=true
+ viewport_check(g,"changed viewport geometry full scan")
+ g.dispose()
+ print("Pass: actual ordered native viewport index, same-source latch, removal, append, ownership, coalesced and replay geometry")
+
 func benchmark(fixture):
  var info=fixture.init;var news=fixture.news;var deltas=fixture.deltas
  check(deltas.size()==8 and deltas.all(func(p):return not p.full and p.gone.is_empty()),"actual no-gone delta series")
@@ -171,6 +263,7 @@ func benchmark(fixture):
  print(JSON.stringify({"map":info.n,"seats":info.players.size(),"workers":news.units.filter(func(u):return u[1]=="worker").size(),"rows":news.units.size(),"changedRows":deltas.map(func(p):return p.units.size()),"packets":deltas.size(),"oldScanned":scan_count[0],"newScanned":scan_count[1],"oldIntelMedianUsec":intel[0][reps/2],"newIntelMedianUsec":intel[1][reps/2],"oldFullReceiveMedianUsec":total[0][reps/2],"newFullReceiveMedianUsec":total[1][reps/2],"pairedReceiveRatio":ratios[reps/2]}))
  old.dispose();now.dispose()
  behavior(info,news)
+ if info.n>200:viewport_behavior(info,news,deltas)
 
 func _initialize():call_deferred("run")
 func run():

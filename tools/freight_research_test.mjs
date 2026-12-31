@@ -1,6 +1,6 @@
 // Genuine fictional civilian road/sea freight pickups and return receipts.
 import assert from 'node:assert/strict'
-import {World,types,cell} from '../engine/sim.mjs'
+import {World,types,cell,nations} from '../engine/sim.mjs'
 import {price} from '../engine/roster.mjs'
 import {trait} from '../engine/doctrine.mjs'
 import {FREIGHT_STUDIES,freightBonus,freightResearchRoom} from '../engine/freight_research.mjs'
@@ -64,9 +64,21 @@ for(const flags of [{code:'online'},{city:true},{front:true},{stress:true},{mode
  const w=arena({...flags,era:3}),p=w.players[0],a=w.add(0,'market',60,100),b=w.add(1,'market',140,100),s=w.add(0,'port',70,120);w.recount();assert(!freightResearchRoom(w.room));assert(!FREIGHT_STUDIES.some(k=>p.tech[k]));const stock=p.stock.slice();order(w,a,'train','roadFreight');order(w,s,'train','oceanManifests');assert(!a.q.length&&!s.q.length);assert.deepEqual(p.stock,stock);assert(!w.orders(a).includes('roadFreight')&&!w.orders(s).includes('oceanManifests'))
  p.tech.roadFreight=true;p.tech.oceanManifests=true;const u=w.add(0,'trade',65,100);u.home=a.id;assert(startTrade(w,u,b));assert.equal(u.trade.value,Math.round(baseFor('trade',80)*1.2));assert.equal(freightBonus(w,p,'cargo'),0)
 }
-// Neutral national value and local all-standard-tech start scope, no grant.
-{
- const w=arena({players:[{civ:3},{civ:3}],era:3}),p=w.players[0],[a,b]=terminals(w,'trade');assert(!FREIGHT_STUDIES.some(k=>p.tech[k]));study(w,a,'roadFreight');const u=w.add(0,'trade',65,100);u.home=a.id;assert(startTrade(w,u,b));assert.equal(u.trade.value,Math.round(baseFor('trade',80)*1.15))
+// Neutral France and the UK's new commerce bonus both remain eligible for
+// optional freight studies after a local all-standard-tech start. The study
+// adds to, rather than compounds, the independent national multiplier.
+for(const [name,national] of [['France',1],['United Kingdom',1.1]]){
+ const civ=nations.findIndex(n=>n[0]===name);assert(civ>=0,name)
+ const w=arena({players:[{civ},{civ}],era:3}),p=w.players[0],[a,b]=terminals(w,'trade')
+ assert.equal(trait(p,'trade')||1,national)
+ assert(!FREIGHT_STUDIES.some(k=>p.tech[k]))
+ const base=baseFor('trade',80),original=Math.round(base*national),expected=Math.round(base*(national+.15))
+ if(name==='United Kingdom')assert.notEqual(expected,Math.round(base*national*1.15))
+ const route=()=>{const u=w.add(0,'trade',65,100);u.home=a.id;assert(startTrade(w,u,b));assert.equal(u.trade.load,0);return u}
+ const prior=route();assert.equal(prior.trade.value,original)
+ study(w,a,'roadFreight');assert.equal(prior.trade.value,original)
+ assert.equal(freightBonus(w,p,'trade'),.15)
+ const studied=route();assert.equal(studied.trade.value,expected)
 }
 // Mature actual AI budgets only for a useful working civilian fleet, never
 // enough from mere parked or stalled vehicles or with essentials unfunded.

@@ -129,9 +129,19 @@ function dropBuildings(owned){
  return index.buildings
 }
 function haul(w,u,exclude){
- const sites=[]
+ const sites=[],worker=u.k==='worker'
+ // The ordered live scan below does not move the worker or change the
+ // layout. Only the same worker's region lookup is shared within it.
+ let labels,component
  for(const o of dropBuildings(w.owned)){
-  if(!o.b||o===exclude||!dropFor(u,o)||!access(w,u,o))continue
+  if(!o.b||o===exclude||!dropFor(u,o))continue
+  if(worker){
+   if(!labels){
+    labels=regions(w,u,N,false).labels
+    component=labels[cell(u.x,u.y)]
+   }
+   if(!touches(labels,component,o))continue
+  }else if(!access(w,u,o))continue
   if(w.gap(u,o)<=REACH)return {o}
   sites.push({o,wide:(o.span||o.size)/2+.5,half:o.size/2+.5})
  }
@@ -279,9 +289,7 @@ function patchClaims(w,u){
  }
  if(!index.rows&&++index.queries<=SCAN_FIRST)return claimsFor(w,u.i,new Set([u]))
  index=currentClaimIndex(w)
- const memo=new Map()
  return {get(id){
-  if(memo.has(id))return memo.get(id)
   let count=0
   const bucket=index.buckets.get(id)
   if(bucket)for(const [v,n] of bucket){
@@ -290,7 +298,6 @@ function patchClaims(w,u){
    // task since the index was built. Only source membership is cached.
    if(v!==u&&v.i===u.i&&v.k==='worker'&&v.hp>0&&v.task&&v.source===id)count+=n
   }
-  memo.set(id,count)
   return count
  }}
 }

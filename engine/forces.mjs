@@ -115,6 +115,15 @@ export function raiseForces(w,p,m,s){
  // Some answer to aircraft always travels with the army, more once seen.
  const air=foes(m,e=>types[e.k].air&&armed(e)).length
  if(p.era)for(const k of ['aa','manpad','sam'])if(options.has(k))plan.set(k,Math.max(plan.get(k)||0,air?Math.min(.16,.05+air*.015):.035))
+ // A stronger fictional vehicle roster can dominate the general budget
+ // rating and eliminate even the best infantry specialist. As with the
+ // existing air-counter floor, retain a small bounded option only after
+ // scouting a substantial, dominant game class. Existing prices, legality,
+ // queues, population and profitable mixed vehicle choices still apply.
+ const knownFoot=foes(m,e=>!e.b&&armed(e)&&types[e.k].category==='Infantry').length
+ const knownArmor=foes(m,e=>!e.b&&armed(e)&&types[e.k].armor).length
+ for(const [k,count,other] of [['flamer',knownFoot,knownArmor],['rocket',knownArmor,knownFoot]])
+  if(count>=4&&count>other*2&&count>air&&options.has(k))plan.set(k,Math.max(plan.get(k)||0,Math.min(.10,.035+count*.0015)))
  m.plan=plan
  let value=500
  for(const u of s.army)value+=worth(u.k)

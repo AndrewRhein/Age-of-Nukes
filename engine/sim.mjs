@@ -13,6 +13,7 @@ import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
 import * as battlePowers from './battle_powers.mjs'
+import {magicEnabled} from './match_options.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -52,7 +53,7 @@ import {buildHousing} from './housing_planner.mjs'
 import {fullUnloadMark} from './civilian_haul_reallocation.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
 import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
-import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
+import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
@@ -556,6 +557,7 @@ export class World{
  let p=this.players[o.i];if(o.inside){if(o.abilityOrder||o.route?.some(v=>v.ability)){abilityOrders.clear(o);o.route=(o.route||[]).filter(v=>!v.ability)}if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
+ if(o.k==='carrier')for(const q of o.q)if(!types[q.k].tech)p.pending+=queuePopulation(q)
  if(o.b){if(!o.build){if(types[o.k].producer&&(o.k!=='fort'||this.orders(o).length))p.producers++;p.sites[o.k]=(p.sites[o.k]||0)+1;p.residentialWings+=districts.residential(o);p.cap=Math.min(this.pop,p.cap+(spec(p,o.k).capacity||(isPiece(o.k)?0:trait(p,'crowd')||0))+districts.housing(o));if(o.k==='power'||o.k==='refinery')p[o.k]=true}for(const q of o.q)if(!types[q.k].tech){
    // Old saves can have part of the paid squad on the map. Count its
    // reservation only once, even if the exit is still obstructed.
@@ -613,8 +615,8 @@ export class World{
  note(i,text){this.notes.push({i,text,t:this.tick});if(this.notes.length>30)this.notes.shift()}
  pay(p,k){let priceList=price(p,k);if(p.god)return true;if(priceList.some((v,j)=>v>p.stock[j])){this.note(p.id,'Insufficient supplies');return false}priceList.forEach((v,j)=>{p.stock[j]-=v;p.record.spent+=v});return true}
  orders(a){
-  let p=this.players[a.i];if(a.build||!a.b)return []
-  let list=spec(p,a.k).train.slice()
+  let p=this.players[a.i];if(a.build||(!a.b&&a.k!=='carrier'))return []
+  let list=a.k==='carrier'?['fighter']:spec(p,a.k).train.slice()
   if(canSubmitEra(this,p,a)&&p.era<2)list.push(p.era?'avi':'ind')
   if(invoker.canTrain(this,p,a))list.push('invoker')
   // Preserve the literal roster facility/IDs and standard paid queue. These
@@ -703,7 +705,7 @@ export class World{
    if(a.patrol&&a.job==='idle')patrolWaiting=true
   }
   for(const [sq,m] of squads){
-   if(this.surgeEvents&&m.some(a=>a.surgeReaction?.end>this.tick))continue
+   if(m.some(a=>a.surgeReaction?.end>this.tick))continue
    if(!this.players[m[0].i].bot)releaseQueued(this,m)
    if(patrolWaiting)this.turnPatrol(m)
    if(m.length===1){m[0].rankPace=1;m[0].closeRanks=0;continue}
@@ -967,7 +969,7 @@ export class World{
   if(['/god','god mode'].includes(message.toLowerCase())){
    if(!this.allowGod||!this.room.code&&i!==0)return this.note(i,this.prosperity?'God mode is disabled for the Prosperity race.':'God mode is off. The lobby has to allow cheats before the match starts.')
    this.godMode(p,!p.god)
-   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision, maximum population, unlimited test power points and instant power recharge.':'disabled.'))
+   this.note(i,'God mode '+(p.god?'enabled: infinite resources, instant construction and training, full vision, maximum population, '+(magicEnabled(this.room)?'unlimited test power points and instant power recharge.':'hero power recharge; non-hero magic stays disabled.'):'disabled.'))
    return
   }
   dispatchMessage(this,p,message)
@@ -1025,7 +1027,7 @@ export class World{
  const choose=k==='president'&&c.heroModel!==undefined&&this.room.heroChoice===true;
  if(choose&&!replacementHero(this,p,a,c.heroModel))return this.note(i,'Choose an available hero identity.');
  if(this.pay(p,k)){a.q.push({k,paid,left:spec(p,k).time*T,serial:a.nextSlot=(a.nextSlot||0)+1,...d.specialistSquad?{members:d.squad}:{},...choose?{heroModel:c.heroModel}:{}});if(!d.tech)p.pending+=d.pop||1}
- }else if(kind==='cancel'&&a.b&&a.q.length){
+ }else if(kind==='cancel'&&(a.b||a.k==='carrier')&&a.q.length){
  let slot=c.target?a.q.findIndex(v=>v.serial===c.target):a.q.length-1;
  if(slot<0)return;
  const [q]=a.q.splice(slot,1);recruitment.canceled(this,a,q)
@@ -1154,6 +1156,7 @@ export class World{
     let u=slot.unit
     const cohort=cohorts.get(u.sq)
     if(u.job==='fuel'||cohort?.full)continue
+    if(!mode&&!c.attack&&!c.queue&&sameTradeAssignment(this,u,tar))continue
     const order={march,x:slot.x,y:slot.y,id:tar?.id,attack:c.attack||mode==='patrol',mode,facing:!tar&&!fields&&!patch&&(plan.length>1||plan.explicitFacing)?plan.heading:undefined}
     if(together&&!types[u.k].air)order.convoy=together[types[u.k].sea?'sea':'land']
     if(fields){
@@ -1783,7 +1786,26 @@ export class World{
  return true
  }
  gather(u){resumeGather(this,u)}
+ // A loaded human can be unable to unload precisely because their own
+ // explicitly queued new drop-off has not been built. Only run that
+ // single paid matching head project after ordinary delivery failed.
+ resumeQueuedDrop(u,p){
+  if(p.bot||p.god||u.k!=='worker'||u.inside||!u.task||!u.cargo||u.job!=='blocked')return false
+  const head=u.route[0],o=head?.sites?.length===1?this.ids[head.sites[0]]:null
+  if(!o||o.i!==u.i||o.hp<=0||!o.plan||!o.build||!Array.isArray(o.planPaid)||!o.planPaid.some(v=>v>0)||
+     !['farm','lumber','mine'].includes(o.k)||!types[o.k].drop?.includes(u.carry)||!access(this,u,o,buildDistance))return false
+  this.dispatch(u,u.route.shift())
+  if(u.job==='build'&&u.target===o.id&&u.project){u.project.queuedDrop=o.id;return true}
+  // Defensive fallback: a rejected dispatch does not erase the paid queue.
+  u.route.unshift(head);deliver(this,u);return false
+ }
  finishSite(u,done){
+  if(u.project?.queuedDrop){
+   // A rescued camp resolves the older held load before any later order.
+   // Ordinary deliver/idle also clears the marker if the site disappeared.
+   delete u.project.queuedDrop
+   if(u.cargo){deliver(this,u);return}
+  }
   if(u.follow?.length){
    // Spread crews across reachable, unclaimed panels. Start at the
    // drag origin for a single wall builder. Keep gates in queue order.
@@ -1838,6 +1860,9 @@ export class World{
  }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
+ if(u.project?.queuedDrop&&(!o||o.hp<=0||o.id!==u.project.queuedDrop||o.i!==u.i||!types[o.k]?.drop?.includes(u.carry))){
+  this.finishSite(u);return
+ }
  if(u.k==='worker'&&u.job==='gather'&&u.task?.carcass)
   return frontier.harvest(this,u,()=>u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u)?0:
    influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
@@ -2052,6 +2077,12 @@ export class World{
  if(transport.preStep(this,u))return
  if(d.sub)naval.tick(u,this)
  if(u.berths&&u.hp>0)air.service(this,u)
+ // Carrier production reserves a berth without turning the mobile unit into a building.
+ if(u.k==='carrier'&&u.q.length&&(u.q[0].left=p.god?0:u.q[0].left-factoryRate(p,u.k)*influence.workerTraining(this,p,u))<=0){
+  const k=u.q[0].k
+  if(k==='fighter'&&this.spawn(u,k)){u.q.shift();u.opened=this.tick}
+  else u.q[0].left=0
+ }
  if(d.repairs&&!u.build&&this.tick%10===0)for(const a of this.nearby(u,4+(u.size||1))){
   if(!a.b&&!a.inside&&a.i===u.i&&a!==u&&a.hp>0&&a.hp<a.max&&a.fixed!==this.tick&&(d.sea?types[a.k].sea:types[a.k].armor)&&this.gap(a,u)<=4){
    a.hp=Math.min(a.max,a.hp+d.repairs);a.fixed=this.tick
@@ -2147,7 +2178,7 @@ export class World{
  stepOrders(u,p,d,squadFire){
  if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
-  if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
+  if(u.cargo){if((this.tick>=u.waitDrop||this.layout!==u.retryLayout)&&!deliver(this,u))this.resumeQueuedDrop(u,p)}
   else if((this.tick>=u.retryAt||this.layout!==u.retryLayout)&&!keepFieldSupplyWait(this,u,p))this.gather(u)
   return
  }

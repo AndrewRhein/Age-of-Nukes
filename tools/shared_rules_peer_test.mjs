@@ -100,10 +100,10 @@ class Client{
  async stop(){if(this.socket)this.socket.destroy();if(!this.exited&&this.child){this.child.kill();await until(()=>this.exited,'bridge exit',5000)}}
 }
 const last=(c,pred)=>c.messages.findLast(pred)
-async function opened(mask,map,mode='',digest=0,heroChoices=null){
+async function opened(mask,map,mode='',digest=0,heroChoices=null,extra={}){
  const relay=makeRelay();await once(relay.server,'listening');relay.mode=mode
  const host=await new Client(relay,'Same',0).launch(digest),guest=await new Client(relay,'Same',1).launch(digest)
- const create=await host.room('create',options(mask,map));assert(create.lobby&&!create.error,create.error)
+ const create=await host.room('create',{...options(mask,map),...extra});assert(create.lobby&&!create.error,create.error)
  const code=create.lobby.room.code,join=await guest.room('join',{code});assert(join.lobby&&!join.error,join.error)
  const setup=create.lobby.room.setup
  if(mask){
@@ -192,7 +192,7 @@ if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
   // Save on the normal stable mark; reopen the same authenticated guest.
   p.relay.advance(23000)
   await until(()=>existsSync(join(p.guest.home,'match.json')),'ordinary persisted shared save',40000)
-  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2026123160')
+  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2027010110')
   const home=p.guest.home;await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
   p.guest.send({op:'rejoin',name:'Same'})
   const resumed=await p.guest.find(v=>v.init,'verified shared rejoin',0,35000)

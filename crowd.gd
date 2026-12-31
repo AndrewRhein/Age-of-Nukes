@@ -609,7 +609,7 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if b==null:b=u
  if a==null:a=b
  var reaction_key=-1.
- if u[1]=="rifle" and not vis.surge_reactions.is_empty() and vis.surge_reactions.has(id):reaction_key=float(vis.surge_reactions[id].x)
+ if p.kind==SOLDIER and p.clips.has("fall") and p.clips.has("fallFrames") and not vis.surge_reactions.is_empty() and vis.surge_reactions.has(id):reaction_key=float(vis.surge_reactions[id].x)
  # A soldier at rest glances aside now and then, each in his own time.
  var glance:bool=(int(t1)+id*53)%GLANCE_EVERY<GLANCE_LASTS
  var manner:bool=p.kind==SOLDIER and (glance or p.gazing or p.cheering or not heroes.is_empty() or not jubilant.is_empty()) and greet(p,a,b,id,t1,glance)
@@ -703,7 +703,7 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=6.
   pose=c.salute
   third=Vector3(p.greet_from,p.greet_to,p.fired)
- if b[1]=="rifle" and p.surge_key>=0. and vis.surge_reactions.has(id):
+ if p.surge_key>=0. and vis.surge_reactions.has(id):
   var reaction=vis.surge_reactions[id]
   mode=5.
   pose=c.fall

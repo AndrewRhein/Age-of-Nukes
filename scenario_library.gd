@@ -8,6 +8,19 @@ signal closed
 const FOLDER="user://scenarios"
 const MAX_BYTES=524288
 const MAX_SCAN=1024
+# Fixed, shipped portable scenarios. Never accept a res:// path from a
+# local file or room. The match service still validates every opened file.
+const BUNDLED={
+ "caribbean-2":{"path":"res://data/caribbean-2.json","title":"Florida & Caribbean · 2 seats"},
+ "caribbean-4":{"path":"res://data/caribbean-4.json","title":"Florida & Caribbean · 4 seats"},
+ "caribbean-12":{"path":"res://data/caribbean-12.json","title":"Florida & Caribbean · 12 seats"},
+ "west-asia-2":{"path":"res://data/west-asia-2.json","title":"West Asia & Middle East · 2 seats"},
+ "west-asia-4":{"path":"res://data/west-asia-4.json","title":"West Asia & Middle East · 4 seats"},
+ "west-asia-12":{"path":"res://data/west-asia-12.json","title":"West Asia & Middle East · 12 seats"},
+ "gaul-2":{"path":"res://data/gaul-2.json","title":"Ancient Gaul & Armorica · 2 seats"},
+ "gaul-4":{"path":"res://data/gaul-4.json","title":"Ancient Gaul & Armorica · 4 seats"},
+ "gaul-12":{"path":"res://data/gaul-12.json","title":"Ancient Gaul & Armorica · 12 seats"}
+}
 const MAX_ROWS=128
 const FILE_PATTERN="^[a-z0-9-]{1,48}-([0-9a-f]{16}|[0-9a-f]{64})\\.json$"
 const TEST_FOLDER_PATTERN="^user://scenario-library-test-[0-9]+$"
@@ -70,7 +83,7 @@ func _ensure_ui():
  refresh_button=_button(header,"Refresh",refresh)
  close_button=_button(header,"Close",close)
  var subtitle=Label.new()
- subtitle.text="Saved scenarios · newest first. Rename or duplicate by editing the scenario name and saving again."
+ subtitle.text="Packaged maps · Saved scenarios newest first. Edit and Save locally to create your own copy."
  subtitle.add_theme_font_size_override("font_size",13);subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  stack.add_child(subtitle)
  var body=HBoxContainer.new()
@@ -134,6 +147,20 @@ func _allowed(name: String)->bool:
  return name==name.get_file() and filename_pattern.search(name)!=null
 
 func _read(name: String)->Dictionary:
+ if folder==FOLDER and BUNDLED.has(name):
+  var packaged=FileAccess.open(BUNDLED[name].path,FileAccess.READ)
+  if packaged==null:return {"ok":false,"error":"The packaged map is unavailable."}
+  var length=packaged.get_length()
+  if length<1 or length>MAX_BYTES:
+   packaged.close()
+   return {"ok":false,"error":"Packaged map exceeds the scenario size limit."}
+  var bytes=packaged.get_buffer(length);packaged.close()
+  var raw=bytes.get_string_from_utf8()
+  if bytes.size()!=length or raw.to_utf8_buffer()!=bytes:return {"ok":false,"error":"Invalid packaged map bytes."}
+  var parsed=JSON.parse_string(raw)
+  if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or parsed.get("version")!=5 or not parsed.get("name") is String or not parsed.get("template") is Dictionary or not parsed.get("seats") is Array or not parsed.get("terrain") is Array or not parsed.get("resources") is Array:
+   return {"ok":false,"error":"Invalid packaged scenario."}
+  return {"ok":true,"name":name,"hash":raw.sha256_text(),"text":raw,"meta":parsed,"bundled":true}
  var directory=_dir()
  if directory==null or not _allowed(name) or directory.is_link(name) or not directory.file_exists(name):
   return {"ok":false,"error":"File is missing, unsafe, or no longer in the library."}
@@ -169,37 +196,41 @@ func refresh():
  list.clear()
  _clear_selection()
  var directory=_dir()
- if directory==null:
-  status.text="No local scenario files yet. Save a validated scenario to create the library."
-  return
- if directory.list_dir_begin()!=OK:
-  status.text="Unable to list the local scenario folder."
-  return
- var scan=0
  var capped=false
- while scan<MAX_SCAN:
-  var name=directory.get_next()
-  if name.is_empty():break
-  scan+=1
-  if directory.current_is_dir() or directory.is_link(name) or not _allowed(name):continue
-  rows.append({"name":name,"modified":FileAccess.get_modified_time(folder.path_join(name))})
- if scan==MAX_SCAN:capped=true
- directory.list_dir_end()
+ if directory!=null and directory.list_dir_begin()==OK:
+  var scan=0
+  while scan<MAX_SCAN:
+   var name=directory.get_next()
+   if name.is_empty():break
+   scan+=1
+   if directory.current_is_dir() or directory.is_link(name) or not _allowed(name):continue
+   rows.append({"name":name,"modified":FileAccess.get_modified_time(folder.path_join(name))})
+  if scan==MAX_SCAN:capped=true
+  directory.list_dir_end()
  rows.sort_custom(func(a,b):return a.modified>b.modified if a.modified!=b.modified else a.name<b.name)
  if rows.size()>MAX_ROWS:
   rows.resize(MAX_ROWS)
   capped=true
+ var local_count=rows.size()
+ if folder==FOLDER:
+  var packaged=[]
+  for key in BUNDLED:packaged.append({"name":key,"bundled":true})
+  rows=packaged+rows
  var at=-1
  for i in rows.size():
   var row=rows[i]
-  var suffix=filename_pattern.search(row.name).get_string(1)
-  var title=str(row.name).left(str(row.name).length()-suffix.length()-6).replace("-"," ").capitalize()
-  var timestamp=Time.get_datetime_string_from_unix_time(row.modified).replace("T"," ").left(16)
-  list.add_item("%s   ·   %s"%( [title,timestamp] ))
-  list.set_item_tooltip(i,str(row.name))
+  if row.get("bundled",false):
+   list.add_item(BUNDLED[row.name].title+"   ·   Packaged")
+   list.set_item_tooltip(i,"Read-only packaged scenario. Open, edit, and save a local copy.")
+  else:
+   var suffix=filename_pattern.search(row.name).get_string(1)
+   var title=str(row.name).left(str(row.name).length()-suffix.length()-6).replace("-"," ").capitalize()
+   var timestamp=Time.get_datetime_string_from_unix_time(row.modified).replace("T"," ").left(16)
+   list.add_item("%s   ·   %s"%( [title,timestamp] ))
+   list.set_item_tooltip(i,str(row.name))
   if row.name==keep:at=i
- if rows.is_empty():status.text="No saved scenarios. Save a validated scenario in the editor."
- else:status.text="%d saved file%s%s"%[rows.size(),"" if rows.size()==1 else "s"," (bounded list; additional files omitted)" if capped else ""]
+ if local_count==0:status.text="No local saves yet. Open a packaged map or save a validated scenario." if folder==FOLDER else "No saved scenarios. Save a validated scenario in the editor."
+ else:status.text="%d saved file%s%s"%[local_count,"" if local_count==1 else "s"," (bounded list; additional files omitted)" if capped else ""]
  if at>=0:
   list.select(at)
   _select(at)
@@ -218,14 +249,14 @@ func _select(index: int):
  if not result.ok:
   details.text="Cannot open this saved file.\n\n"+result.error
   return
- selected={"name":result.name,"hash":result.hash}
+ selected={"name":result.name,"hash":result.hash,"bundled":result.get("bundled",false)}
  var data=result.meta
  # Display bounded plain-text metadata, not arbitrary rich text or scripts.
  var title=str(data.name).left(72).replace("\n"," ").replace("\r"," ")
  var map_name=str(data.template.get("map","Unknown")).left(45)
  details.text="%s\nFormat version: %d\n\nMap: %s\nSize: %s\nPlayers: %d\nTerrain runs: %d\nResource nodes: %d\n\nExact SHA-256:\n%s\n%s"%[title,int(data.version),map_name,str(data.template.get("size","Unknown")).left(24),data.seats.size(),data.terrain.size(),data.resources.size(),result.hash.left(32),result.hash.right(32)]
  open_button.disabled=false
- delete_button.disabled=false
+ delete_button.disabled=selected.get("bundled",false)
 
 func _activate(index: int):
  _select(index)
@@ -252,7 +283,7 @@ func _open_selected():
  open_requested.emit(raw,hash)
 
 func _ask_delete():
- if not visible or not pending_delete.is_empty():return
+ if not visible or not pending_delete.is_empty() or selected.get("bundled",false):return
  var current=_current(selected)
  if current.is_empty():return
  pending_delete=selected.duplicate()
@@ -267,7 +298,7 @@ func _confirm_delete():
  var snapshot=pending_delete.duplicate()
  pending_delete={}
  confirmation.hide()
- if not visible:return
+ if not visible or snapshot.get("bundled",false):return
  var current=_current(snapshot)
  if current.is_empty():return
  var directory=_dir()

@@ -127,7 +127,7 @@ export const drag=(w,u)=>u.slowUntil>w.tick?u.slowRate:1
 
 // Six small drones leave the tubes in a fan and find their own way.
 export function launchSwarm(w,u,t){
- const d=spec(w.players[u.i],u.k),{n}=d.swarm,power=d.damage*(w.players[u.i].tech.guns?1.25:1)
+ const d=spec(w.players[u.i],u.k),{n,damage:each}=d.swarm,power=each*(w.players[u.i].tech.guns?1.25:1)
  for(let i=0;i<n;i++){
   const v=w.add(u.i,'fpv',u.x,u.y),a=u.angle+(i-(n-1)/2)*.5
   v.x+=Math.cos(a)*(.5+.12*i);v.y+=Math.sin(a)*(.5+.12*i)

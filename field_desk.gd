@@ -27,6 +27,11 @@ var channel=false
 var chart=1
 var regions=[]
 var objective_area=Rect2()
+var gift_draw_session=null
+var gift_draw_seat=-1
+var gift_draw_size=Vector2.ZERO
+var gift_notice=""
+var gift_notice_until=0
 var g
 var civic
 var budget
@@ -80,6 +85,7 @@ func reset():
  channel=false
  latest=-1
  regions.clear()
+ clear_gift_context()
  objective_area=Rect2()
  worker_source=null
  worker_seat=-1
@@ -107,6 +113,7 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or (gift_draw_seat>=0 and gift_draw_seat!=int(g.session.get("seat",-1))):clear_gift_context()
  journal.observe(packet)
  if page==CityJournal.PAGE and (packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or not journal.session_allowed()):toggle(CityJournal.PAGE)
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or (idle_assignment.seat>=0 and (idle_assignment.seat!=int(g.session.get("seat",-1)) or g.watch.on())):
@@ -220,6 +227,7 @@ func toggle(mode):
  if mode=="freight" and page!="freight":
   g.set_place("")
   if freight_seat!=int(g.session.seat):clear_freight(true)
+ if page=="teams" or mode=="teams":clear_gift_context()
  page="" if mode==page else mode
  if page!=CivicSites.PAGE:civic.closed()
  if page!=CivicBudget.PAGE:budget.closed()
@@ -315,6 +323,69 @@ func key(e):
 
 func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
+
+func clear_gift_context():
+ gift_draw_session=null
+ gift_draw_seat=-1
+ gift_draw_size=Vector2.ZERO
+ gift_notice=""
+ gift_notice_until=0
+
+# Gifts use an existing paid /give envelope. The UI only knows the
+# donor's current reported stock and whether the recipient is a visible,
+# living allied row. The server still decides execution and hidden state.
+func gift_recipient(i)->bool:
+ var seat=int(g.session.get("seat",-1))
+ var rows=g.state.get("statusRows",[])
+ var players=g.session.get("players",[])
+ if not rows is Array or not players is Array:return false
+ if i<0 or i==seat or seat<0 or seat>=players.size() or i>=players.size() or i>=rows.size() or not g.friendly(i):return false
+ var row=rows[i]
+ return row is Array and row.size()>=4 and row[0]==false
+
+func gift_stock(resource)->int:
+ var stock=g.state.get("stock",[])
+ if resource<0 or resource>=5 or not stock is Array or resource>=stock.size() or not EconomyNeeds.number(stock[resource]):return -1
+ return floori(stock[resource])
+
+func gift_reason(i,resource,amount)->String:
+ if page!="teams" or not is_same(gift_draw_session,g.session) or gift_draw_seat!=int(g.session.get("seat",-1)) or gift_draw_size!=g.size:
+  return "Gift selection changed. Choose again."
+ if g.over() or g.watch.on():return "Supply gifts are unavailable."
+ if g.state.get("god",false):return "Gifts are unavailable in God mode."
+ if not gift_recipient(i):return "Choose a living ally."
+ if not amount in [100,500] or resource<0 or resource>=5:return "Choose a supply amount."
+ var available=gift_stock(resource)
+ if available<0:return "Current supplies unavailable."
+ if available<amount:return "Need %d more %s"%[amount-available,g.db.res[resource]]
+ return ""
+
+func gift_action(i,resource,amount):
+ var why=gift_reason(i,resource,amount)
+ if why:
+  gift_notice="Not sent: "+why
+  gift_notice_until=Time.get_ticks_msec()+2500
+  return
+ gift_notice=""
+ gift_notice_until=0
+ send("/give %d %d %d"%[i,resource,amount])
+ cue.play(g,"order")
+
+func gift_button(r,i,resource)->String:
+ var name=str(g.db.res[resource])
+ var why=gift_reason(i,resource,100)
+ if not why:button(r,name,["give",i,resource])
+ else:
+  g.hud.draw_rect(r,Color("10222c"))
+  g.hud.draw_rect(r,LINE,false,1.)
+  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),name,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,DIM)
+ if not r.has_point(g.mouse):return ""
+ var stock=gift_stock(resource)
+ if stock<0 or g.state.get("god",false):return why
+ if why:return "%d %s available · %s to send 100"%[stock,name,why]
+ var shift=gift_reason(i,resource,500)
+ return "%d %s available · Click: 100 · Shift: %s"%[stock,name,shift if shift else "500"]
+
 
 func mouse(e):
  if civic.mouse(e):return true
@@ -436,9 +507,7 @@ func mouse(e):
     "chart":chart=action[1]
     "jump":jump(action[1])
     "objective":g.visit_objective()
-    "give":
-     send("/give %d %d %d"%[action[1],action[2],500 if e.shift_pressed else 100])
-     cue.play(g,"order")
+    "give":gift_action(int(action[1]),int(action[2]),500 if e.shift_pressed else 100)
    return true
  return page!=""
 
@@ -682,8 +751,8 @@ func choose_need(key):
   toggle("needs")
   g.deck.focus_id(id)
   return
- if not key in ["idle","blocked","exit","supplies"] or not info.get(key,0):return
- var bits={"idle":EconomyNeeds.IDLE,"blocked":EconomyNeeds.BLOCKED,"exit":EconomyNeeds.EXIT,"supplies":EconomyNeeds.SUPPLIES}[key]
+ if not key in ["idle","blocked","exit","supplies","field_supplies"] or not info.get(key,0):return
+ var bits={"idle":EconomyNeeds.IDLE,"blocked":EconomyNeeds.BLOCKED,"exit":EconomyNeeds.EXIT,"supplies":EconomyNeeds.SUPPLIES,"field_supplies":EconomyNeeds.FIELD_SUPPLIES}[key]
  var rows=EconomyNeeds.matching(g.units,int(g.session.seat),bits)
  if rows.is_empty():return
  if key=="idle":
@@ -703,8 +772,10 @@ func needs_panel():
   return
  if needs.current.is_empty() or needs.seat!=int(g.session.seat):refresh_needs()
  var info=needs.current
+ var field_wait=bool(g.session.get("finiteFarmRules",0)) or info.get("field_supplies",0)>0
+ var extra=47. if field_wait and g.session.get("civicReview",false) else 0.
  var w=minf(832.,g.size.x-32.)
- var height=354.
+ var height=354.+extra
  var x=floorf((g.size.x-w)*.5)
  var y=floorf((g.size.y-height)*.5)
  g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
@@ -734,6 +805,9 @@ func needs_panel():
   ["blocked","Blocked worker routes","%d worker%s need%s a route"%[info.blocked,"" if info.blocked==1 else "s","s" if info.blocked==1 else ""] if info.blocked else "No blocked field workers","Locate next" if info.blocked else "",info.blocked>0],
   ["exit","Worker production exits","%d government site%s blocked"%[info.exit,"" if info.exit==1 else "s"] if info.exit else "No blocked worker exits","Locate site" if info.exit else "",info.exit>0]]
  if g.session.get("civicReview",false):rows.append(["supplies","Repeat worker supplies",supplies,"Locate site" if info.supplies else "",info.supplies>0])
+ if field_wait:
+  var n=int(info.get("field_supplies",0))
+  rows.append(["field_supplies","Field replant supplies","%d farmer%s waiting for field supplies"%[n,"" if n==1 else "s"] if n else "No reported field shortage","Locate farmer" if n else "",n>0])
  for j in rows.size():
   var row=rows[j]
   var yy=y+82+j*47
@@ -747,19 +821,19 @@ func needs_panel():
   if FACE.get_string_size(row[2],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:text_size=12
   var message=str(row[2])
   if FACE.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x>room:
-   message="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if row[0]=="supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
+   message="%d site%s waiting for supplies"%[info.supplies,"" if info.supplies==1 else "s"] if row[0]=="supplies" else "%d farmer%s waiting"%[info.field_supplies,"" if info.field_supplies==1 else "s"] if row[0]=="field_supplies" else "%d/%d occupied · see capacity"%[info.used,info.cap]
   label(message,x+237,yy+26,room,TEXT if row[4] else DIM,text_size)
   if row[3]:button(Rect2(x+w-120,yy+7,112,28),row[3],["need",row[0]],false,12)
  var footer_right=w
  if budget.available():
-  button(Rect2(x+footer_right-146,y+315,146,27),"Civic Budget",["page",CivicBudget.PAGE])
+  button(Rect2(x+footer_right-146,y+315+extra,146,27),"Civic Budget",["page",CivicBudget.PAGE])
   footer_right-=152
  if journal.available():
-  button(Rect2(x+footer_right-159,y+315,159,27),"City Journal"+(" · %d"%journal.badge() if journal.badge() else ""),["page",CityJournal.PAGE],false,12)
+  button(Rect2(x+footer_right-159,y+315+extra,159,27),"City Journal"+(" · %d"%journal.badge() if journal.badge() else ""),["page",CityJournal.PAGE],false,12)
   footer_right-=165
  var footer_text="Population indicator: "+("On" if g.economy_needs_on else "Off")+" · change in Options or game menu."
  if FACE.get_string_size(footer_text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x>footer_right-8:footer_text="Population indicator: "+("On" if g.economy_needs_on else "Off")+" · Options"
- label(footer_text,x,y+337,footer_right-8,DIM,13)
+ label(footer_text,x,y+337+extra,footer_right-8,DIM,13)
 
 # The finder is a local worker menu, never a selection or construction order.
 # Recheck the first selected row, the seat, and a deployed live worker at
@@ -921,8 +995,10 @@ func worker_panel():
   worker_groups.clear()
   return
  var groups=current_workers()
+ var field_wait=bool(g.session.get("finiteFarmRules",0)) or not groups[WorkerBoard.FIELD_SUPPLIES].is_empty()
+ var extra=42. if field_wait else 0.
  var w=minf(874.,g.size.x-32.)
- var height=356.
+ var height=356.+extra
  var x=floorf((g.size.x-w)*.5)
  var y=floorf((g.size.y-height)*.5)
  g.box(0,0,g.size.x,g.size.y,Color("01090e80"))
@@ -939,11 +1015,12 @@ func worker_panel():
  label("Select a group with 1–0; Shift+number or Locate cycles one worker.",x,y+63,w,TEXT,14)
  label("Assignments include travel to a resource. Transported workers are not on the map.",x,y+85,w,DIM,13)
  var col=(w-12.)/2.
- for i in WorkerBoard.LABELS.size():
+ for i in (WorkerBoard.LABELS.size() if field_wait else WorkerBoard.FIELD_SUPPLIES):
   var xx=x+(i%2)*(col+12.)
   var yy=y+99+floori(i/2.)*42
   g.box(xx,yy,col,37,Color("172c37") if i<6 else Color("10222c"))
-  label("%d  %s"%[(i+1)%10,WorkerBoard.LABELS[i]],xx+8,yy+24,col-204,TEXT,14)
+  var title=WorkerBoard.LABELS[i] if i==WorkerBoard.FIELD_SUPPLIES else "%d  %s"%[(i+1)%10,WorkerBoard.LABELS[i]]
+  label(title,xx+8,yy+24,col-204,TEXT,14)
   var count=groups[i].size()
   label(str(count),xx+col-199,yy+24,41,GOLD if count else DIM,15)
   if count:
@@ -951,12 +1028,12 @@ func worker_panel():
    button(Rect2(xx+col-78,yy+5,71,27),"Locate",["worker_locate",i])
   else:label("—",xx+col-137,yy+24,113,DIM)
  if groups[WorkerBoard.ALL]:
-  button(Rect2(x,y+318,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
+  button(Rect2(x,y+318+extra,155,26),"Select all field workers",["worker_select",WorkerBoard.ALL],false,12)
  if idle_assignment.available():
-  button(Rect2(x+172,y+318,117,26),"Assign idle",["page",IdleAssignment.PAGE])
-  label("%s or Esc closes"%Hotkeys.label(g,"workforce"),x+300,y+336,w-460,DIM,13)
- else:label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336,w-330,DIM,13)
- if budget.available():button(Rect2(x+w-146,y+318,146,26),"Civic Budget",["page",CivicBudget.PAGE])
+  button(Rect2(x+172,y+318+extra,117,26),"Assign idle",["page",IdleAssignment.PAGE])
+  label("%s or Esc closes"%Hotkeys.label(g,"workforce"),x+300,y+336+extra,w-460,DIM,13)
+ else:label("Local view only • %s or Esc closes"%Hotkeys.label(g,"workforce"),x+172,y+336+extra,w-330,DIM,13)
+ if budget.available():button(Rect2(x+w-146,y+318+extra,146,26),"Civic Budget",["page",CivicBudget.PAGE])
 
 func current_freight():
  var seat=int(g.session.seat)
@@ -1187,6 +1264,11 @@ func panel():
   worker_panel()
   return
  var report=page=="results"
+ var gift_hover=""
+ if page=="teams":
+  gift_draw_session=g.session
+  gift_draw_seat=int(g.session.get("seat",-1))
+  gift_draw_size=g.size
  var n=g.session.players.size()
  var w=940
  var height=(267 if report else 154)+n*24
@@ -1242,21 +1324,25 @@ func panel():
    if row.size()>1:
     label("%d / %d"%[row[1],row[2]],x+387,sy+17,99,TEXT,13)
     if not g.state.has("prosperity"):label(row[3],x+490,sy+17,74,TEXT,13)
-    if i!=int(g.session.seat) and not row[0] and not g.over() and not g.watch.on():
-     for j in 5:button(Rect2(x+581+j*63,sy+1,61,21),g.db.res[j],["give",i,j])
+    if gift_recipient(i) and not g.over() and not g.watch.on():
+     for j in 5:
+      var hovered=gift_button(Rect2(x+581+j*63,sy+1,61,21),i,j)
+      if hovered:gift_hover=hovered
    if g.state.has("prosperity"):label("%d%%"%race_percent(i),x+490,sy+17,86,GOLD if not row[0] else DIM,13)
  var bottom=y+79+24*n
  if report:
   graph(x,bottom)
  else:
-  var hint=g.state.get("note","")
+  var hint=gift_notice if Time.get_ticks_msec()<gift_notice_until else g.state.get("note","")
+  if not hint:hint=gift_hover
   if not hint and g.state.has("prosperity"):
    var key=g.session.allies[int(g.session.seat)]
    for side in g.state.prosperity.sides:
     if side.key==key:
      hint="Your side earned %d / %d points. Lead %d%%. Select allies' supplies to transfer them; transfers do not count."%[floori(side.earned),int(side.goal),int(g.state.prosperity.leaderPercent)]
      break
-  label(hint if hint else "Send 100 with a click or 500 with Shift-click.    •    Enter for all chat   /   Shift+Enter for allies",x,bottom+26,882,GOLD)
+  var gift_help="Gifts unavailable in God mode." if g.state.get("god",false) else "Click: 100  ·  Shift-click: 500  ·  Grey: need 100  ·  Enter: chat  /  Shift+Enter: allies"
+  label(hint if hint else gift_help,x,bottom+26,882,GOLD)
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 
 func graph(x,y):
@@ -1282,7 +1368,7 @@ func finding_help():
  return "%s HQ • %s idle • %s all idle • %s blocked • %s workforce • %s hero"%[Hotkeys.label(g,"hq"),Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT),Hotkeys.label(g,"idle",Hotkeys.CTRL),Hotkeys.label(g,"workforce"),Hotkeys.label(g,"hero")]+(" • "+Hotkeys.label(g,"finder")+" build finder." if Hotkeys.bound(g,"finder") else " • Build finder button with selected workers.")
 
 func production_help():
- return "Shift-click: five. Queue click: refund. F2 research, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
+ return "F2 Tech tree, F5 nation. %s active • %s waiting • %s idle."%[Hotkeys.label(g,"production"),Hotkeys.label(g,"production",Hotkeys.SHIFT),Hotkeys.label(g,"production",Hotkeys.CTRL)]
 
 # The original short manual is now categorized, with actual controls and
 # local setup features. Key family labels are always live.
@@ -1307,7 +1393,7 @@ func manual_sections()->Array:
    ["POWERBOOK","In Standard Solo, open Powerbook beneath the match objective. Genuine raw worker deliveries earn Influence. Unlock powers permanently, then cast on game-time cooldowns. Advanced match settings offer Expanded Powerbook for every seat in Standard Solo/Watch; Watch is read-only."]]},
   {"name":"Production","rows":[
    ["PRODUCTION",production_help()],
-   ["QUEUES","Leave room for units to exit. Shift-click requests five units; click the specific queue entry to cancel and refund it."],
+   ["QUEUES","Train: click one; Shift-click up to five; Ctrl+Shift-click up to 25 total for eligible training across selected facilities. Research is one order. Leave exits clear. Click a paid queue entry to cancel and refund it."],
    ["CONSTRUCTION",(Hotkeys.label(g,"finder")+" opens the search and category finder with selected workers" if Hotkeys.bound(g,"finder") else "Use Find construction with selected workers")+"; choose a building, then place it normally. Paid plans can be crossed before work begins; builders need a cleared site. Select an unfinished civilian site and toggle Construction priority to prefer it when a free builder completes an assigned project."],
    ["ASSIGN IDLE","In Standard Solo, Workforce → Assign idle issues a one-time civilian gathering order. Choose Food, Timber or Steel and up to 5, 10, 25 or 50 currently idle workers. Only visible reachable nearby sources with an own drop-off are considered; other orders stay unchanged."],
    ["CIVIC BUDGET","Open Civic Budget from Workforce or Economy needs. Add future civilian purchases to compare normal prices against current stock. No resources are reserved, no orders are issued."],
