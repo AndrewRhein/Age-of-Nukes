@@ -44,6 +44,53 @@ func validate(g,e):
  var packet=g.sent.back();check(packet.op=="scenario_preview","Expected scenario preview request")
  var p=response(packet);g.receive(p);check(e.is_valid(),"Authoritative response not accepted: "+e.notice)
  return p
+# Validate the entire unsigned byte domain, independent of network framing.
+# Short masks keep the exhaustive test fast; the actual native TCP gates
+# separately exercise real V1–V5 map packets and validation history.
+func mask_domain_checks(g,e):
+ var data=Draft.blank(Draft.VERSION5)
+ var p=response({"scenario":data,"requestId":0})
+ p.n=3;p.preview=Marshalls.raw_to_base64(PackedByteArray([173,173,173,173,173,173,173,173,173]))
+ p.authoredBerths=[];p.authoredRegions=[]
+ var binary=PackedByteArray([0,1,0,1,0,1,0,1,0])
+ var removal=PackedByteArray([0,1,2,3,4,0,1,2,3])
+ p.editMask=Marshalls.raw_to_base64(binary);p.resourceMask=p.editMask
+ p.removalMask=Marshalls.raw_to_base64(removal)
+ var accepted=e.validated_packet(p)
+ check(not accepted.is_empty() and accepted.edit==binary and accepted.resource==binary and accepted.removal==removal,"Valid mixed mask domain or exact decoded bytes changed")
+ for key in ["editMask","resourceMask","removalMask"]:
+  var values=removal if key=="removalMask" else binary
+  var limit=4 if key=="removalMask" else 1
+  for at in [0,4,8]:
+   for value in 256:
+    var changed=values.duplicate();changed[at]=value
+    var q=p.duplicate(false);q[key]=Marshalls.raw_to_base64(changed)
+    var result=e.validated_packet(q)
+    check(result.is_empty()==(value>limit),"Mask domain mismatch "+key+" "+str(at)+" "+str(value))
+    if value<=limit:
+     var decoded_key={"editMask":"edit","resourceMask":"resource","removalMask":"removal"}[key]
+     check(result.get(decoded_key)==changed,"Mask decoded order changed")
+  for length in [8,10,20]:
+   var changed=values.duplicate();changed.resize(length)
+   var q=p.duplicate(false);q[key]=Marshalls.raw_to_base64(changed)
+   check(e.validated_packet(q).is_empty(),"Malformed mask length accepted: "+key)
+  for value in [null,17,[],{}]:
+   var q=p.duplicate(false);q[key]=value
+   check(e.validated_packet(q).is_empty(),"Wrong mask type accepted: "+key)
+ # A malformed current reply must invalidate play but not mutate the native
+ # draft, history, map masks or existing raster. A later valid reply recovers.
+ var doc=e.model.serialized();var revision=e.model.revision
+ var past=e.model.past.duplicate(true);var future=e.model.future.duplicate(true)
+ var raster=e.map_canvas.base_texture;var terrain_mask=e.model.edit_mask;var resource_mask=e.model.resource_mask
+ e.preview_due=-1.;e.request_preview()
+ var invalid=response(g.sent.back());var raw=Marshalls.base64_to_raw(invalid.editMask)
+ raw[raw.size()-1]=2;invalid.editMask=Marshalls.raw_to_base64(raw)
+ g.receive(invalid)
+ check(not e.is_valid() and e.play_button.disabled and e.notice=="Invalid scenario preview from match service. Try Validate.","Native malformed mask rejection diagnostic or play guard changed")
+ check(e.model.serialized()==doc and e.model.revision==revision and e.model.past==past and e.model.future==future,"Malformed mask altered draft/history")
+ check(e.map_canvas.base_texture==raster and e.model.edit_mask==terrain_mask and e.model.resource_mask==resource_mask,"Malformed mask replaced accepted raster or masks")
+ validate(g,e)
+
 func model_test():
  var d=Draft.new();d.n=8
  d.begin_stroke();d.line(Vector2i(1,1),Vector2i(6,1),"land");check(d.finish_stroke(),"Model drag failed")
@@ -87,6 +134,7 @@ func run():
  var p=validate(g,e);await process_frame
  check(e.model.n==184 and e.map_canvas.base_texture!=null and e.map_canvas.restricted_terrain!=null and e.model.edit_mask.size()==184*184 and not e.play_button.disabled and e.host_button.disabled,"First preview/play/host validation incorrect")
  check_bounds(g,e)
+ mask_domain_checks(g,e)
  # Navigation is a read-only control on the real editor; clicking the overview
  # or jumping must not paint, issue a packet or change the authoritative draft.
  var canonical=e.model.serialized()
