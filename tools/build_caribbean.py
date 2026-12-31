@@ -283,7 +283,7 @@ def overview(path,brush,original,resources,places,infos,starts,river_features):
   a,b=pix(x+.5,y+.5);rr=2 if k!="oil" else 3;draw.ellipse((a-rr,b-rr,a+rr,b+rr),fill=cols[k])
  occupied=[]
  # Prioritize major labels, then smaller modern places if legible.
- for name in CITY_NAMES+ALL_CITY_NAMES:
+ for name in dict.fromkeys(CITY_NAMES+ALL_CITY_NAMES):
   if name not in places:continue
   x,y=places[name];a,b=pix(x,y)
   draw.ellipse((a-3,b-3,a+3,b+3),fill=(245,233,195),outline=(14,25,30),width=1)
