@@ -27,6 +27,11 @@ var channel=false
 var chart=1
 var regions=[]
 var objective_area=Rect2()
+var gift_draw_session=null
+var gift_draw_seat=-1
+var gift_draw_size=Vector2.ZERO
+var gift_notice=""
+var gift_notice_until=0
 var g
 var civic
 var budget
@@ -80,6 +85,7 @@ func reset():
  channel=false
  latest=-1
  regions.clear()
+ clear_gift_context()
  objective_area=Rect2()
  worker_source=null
  worker_seat=-1
@@ -107,6 +113,7 @@ func clear_freight(reset_cursor=false):
   freight_offset=0
 
 func receive(packet,previous):
+ if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or (gift_draw_seat>=0 and gift_draw_seat!=int(g.session.get("seat",-1))):clear_gift_context()
  journal.observe(packet)
  if page==CityJournal.PAGE and (packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or not journal.session_allowed()):toggle(CityJournal.PAGE)
  if packet.has("correction") or packet.get("dead",false) or int(packet.get("win",-1))!=-1 or packet.get("report",[]) or (idle_assignment.seat>=0 and (idle_assignment.seat!=int(g.session.get("seat",-1)) or g.watch.on())):
@@ -220,6 +227,7 @@ func toggle(mode):
  if mode=="freight" and page!="freight":
   g.set_place("")
   if freight_seat!=int(g.session.seat):clear_freight(true)
+ if page=="teams" or mode=="teams":clear_gift_context()
  page="" if mode==page else mode
  if page!=CivicSites.PAGE:civic.closed()
  if page!=CivicBudget.PAGE:budget.closed()
@@ -315,6 +323,69 @@ func key(e):
 
 func send(text):
  g.send({"op":"command","data":{"kind":"chat","what":text,"ids":[],"x":0,"y":0,"target":0}})
+
+func clear_gift_context():
+ gift_draw_session=null
+ gift_draw_seat=-1
+ gift_draw_size=Vector2.ZERO
+ gift_notice=""
+ gift_notice_until=0
+
+# Gifts use an existing paid /give envelope. The UI only knows the
+# donor's current reported stock and whether the recipient is a visible,
+# living allied row. The server still decides execution and hidden state.
+func gift_recipient(i)->bool:
+ var seat=int(g.session.get("seat",-1))
+ var rows=g.state.get("statusRows",[])
+ var players=g.session.get("players",[])
+ if not rows is Array or not players is Array:return false
+ if i<0 or i==seat or seat<0 or seat>=players.size() or i>=players.size() or i>=rows.size() or not g.friendly(i):return false
+ var row=rows[i]
+ return row is Array and row.size()>=4 and row[0]==false
+
+func gift_stock(resource)->int:
+ var stock=g.state.get("stock",[])
+ if resource<0 or resource>=5 or not stock is Array or resource>=stock.size() or not EconomyNeeds.number(stock[resource]):return -1
+ return floori(stock[resource])
+
+func gift_reason(i,resource,amount)->String:
+ if page!="teams" or not is_same(gift_draw_session,g.session) or gift_draw_seat!=int(g.session.get("seat",-1)) or gift_draw_size!=g.size:
+  return "Gift selection changed. Choose again."
+ if g.over() or g.watch.on():return "Supply gifts are unavailable."
+ if g.state.get("god",false):return "Gifts are unavailable in God mode."
+ if not gift_recipient(i):return "Choose a living ally."
+ if not amount in [100,500] or resource<0 or resource>=5:return "Choose a supply amount."
+ var available=gift_stock(resource)
+ if available<0:return "Current supplies unavailable."
+ if available<amount:return "Need %d more %s"%[amount-available,g.db.res[resource]]
+ return ""
+
+func gift_action(i,resource,amount):
+ var why=gift_reason(i,resource,amount)
+ if why:
+  gift_notice="Not sent: "+why
+  gift_notice_until=Time.get_ticks_msec()+2500
+  return
+ gift_notice=""
+ gift_notice_until=0
+ send("/give %d %d %d"%[i,resource,amount])
+ cue.play(g,"order")
+
+func gift_button(r,i,resource)->String:
+ var name=str(g.db.res[resource])
+ var why=gift_reason(i,resource,100)
+ if not why:button(r,name,["give",i,resource])
+ else:
+  g.hud.draw_rect(r,Color("10222c"))
+  g.hud.draw_rect(r,LINE,false,1.)
+  g.hud.draw_string(FACE,Vector2(r.position.x,r.get_center().y+5),name,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,13,DIM)
+ if not r.has_point(g.mouse):return ""
+ var stock=gift_stock(resource)
+ if stock<0 or g.state.get("god",false):return why
+ if why:return "%d %s available · %s to send 100"%[stock,name,why]
+ var shift=gift_reason(i,resource,500)
+ return "%d %s available · Click: 100 · Shift: %s"%[stock,name,shift if shift else "500"]
+
 
 func mouse(e):
  if civic.mouse(e):return true
@@ -436,9 +507,7 @@ func mouse(e):
     "chart":chart=action[1]
     "jump":jump(action[1])
     "objective":g.visit_objective()
-    "give":
-     send("/give %d %d %d"%[action[1],action[2],500 if e.shift_pressed else 100])
-     cue.play(g,"order")
+    "give":gift_action(int(action[1]),int(action[2]),500 if e.shift_pressed else 100)
    return true
  return page!=""
 
@@ -1195,6 +1264,11 @@ func panel():
   worker_panel()
   return
  var report=page=="results"
+ var gift_hover=""
+ if page=="teams":
+  gift_draw_session=g.session
+  gift_draw_seat=int(g.session.get("seat",-1))
+  gift_draw_size=g.size
  var n=g.session.players.size()
  var w=940
  var height=(267 if report else 154)+n*24
@@ -1250,21 +1324,25 @@ func panel():
    if row.size()>1:
     label("%d / %d"%[row[1],row[2]],x+387,sy+17,99,TEXT,13)
     if not g.state.has("prosperity"):label(row[3],x+490,sy+17,74,TEXT,13)
-    if i!=int(g.session.seat) and not row[0] and not g.over() and not g.watch.on():
-     for j in 5:button(Rect2(x+581+j*63,sy+1,61,21),g.db.res[j],["give",i,j])
+    if gift_recipient(i) and not g.over() and not g.watch.on():
+     for j in 5:
+      var hovered=gift_button(Rect2(x+581+j*63,sy+1,61,21),i,j)
+      if hovered:gift_hover=hovered
    if g.state.has("prosperity"):label("%d%%"%race_percent(i),x+490,sy+17,86,GOLD if not row[0] else DIM,13)
  var bottom=y+79+24*n
  if report:
   graph(x,bottom)
  else:
-  var hint=g.state.get("note","")
+  var hint=gift_notice if Time.get_ticks_msec()<gift_notice_until else g.state.get("note","")
+  if not hint:hint=gift_hover
   if not hint and g.state.has("prosperity"):
    var key=g.session.allies[int(g.session.seat)]
    for side in g.state.prosperity.sides:
     if side.key==key:
      hint="Your side earned %d / %d points. Lead %d%%. Select allies' supplies to transfer them; transfers do not count."%[floori(side.earned),int(side.goal),int(g.state.prosperity.leaderPercent)]
      break
-  label(hint if hint else "Send 100 with a click or 500 with Shift-click.    •    Enter for all chat   /   Shift+Enter for allies",x,bottom+26,882,GOLD)
+  var gift_help="Gifts unavailable in God mode." if g.state.get("god",false) else "Click: 100  ·  Shift-click: 500  ·  Grey: need 100  ·  Enter: chat  /  Shift+Enter: allies"
+  label(hint if hint else gift_help,x,bottom+26,882,GOLD)
   label("Alt + left click   Attack     /     Alt + right click   Defend     /     Alt + Shift + click   Help     /     F4   Latest attack",x,bottom+52,885,TEXT)
 
 func graph(x,y):
