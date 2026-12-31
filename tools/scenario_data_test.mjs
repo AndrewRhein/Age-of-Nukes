@@ -67,6 +67,22 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  }
  assert.equal(announcedHash(['Host: '+scenarioAnnouncement(digest)],hashPrefix(digest)),digest)
  assert.equal(announcedHash(['Host: hello'],hashPrefix(digest)),null)
+ // Historical examples above stay unchanged. The current scenario
+ // tokens reject all immediately previous builds, even with equal civ mark.
+ const fresh=Array.from({length:5},(_,i)=>'AoN202701010'+(i+1))
+ const previous=['AoN202612319','AoN202612320'].flatMap(prefix=>Array.from({length:5},(_,i)=>prefix+(i+2)))
+ for(const current of fresh){
+  const next=scenarioTitle(current,'cafe',digest,s.name)
+  assert(next.length<=48&&readScenarioTitle(next,current,'cafe'))
+  assert(!readScenarioTitle(next,current,'aadd'))
+  for(const retired of previous)assert(!readScenarioTitle(next,retired,'cafe'))
+  for(const other of fresh.filter(b=>b!==current))assert(!readScenarioTitle(next,other,'cafe'))
+  assert(!readRoomTitle(next,'AoN2027010100','cafe'))
+ }
+ for(const retired of previous){
+  const title=scenarioTitle(retired,'cafe',digest,s.name)
+  for(const current of fresh)assert(!readScenarioTitle(title,current,'cafe'))
+ }
  const conflict=digest.slice(0,40)+(digest.slice(40)==='0'.repeat(24)?'1':'0').repeat(24)
  assert.throws(()=>announcedHash(['Host: '+scenarioAnnouncement(digest),'Guest: '+scenarioAnnouncement(conflict)],hashPrefix(digest)),/Conflicting/)
  console.log('Pass: strict keys/types/duplicate JSON/seat/map/size/stock/brush/limits, separate immutable digest titles and conflicting full announcements')

@@ -18,12 +18,13 @@ const bombers=new Set(['bomber','heavyBomber'])
 const wheels=new Set(['humvee','lav','apc','lightTank','destroyer','arty','radar','truck','trade'])
 const plane=d=>d.air&&d.facility==='airport'
 const foot=d=>d.category==='Infantry'
+const britishServices=new Set(['farm','lumber','mine','university'])
 
 const DOCTRINES={
  'United States':{
   title:'Air power and industry',
-  text:['Every building earns 10 Money per minute','Trade and market sales pay 20% more','Planes fly 10% faster','Bombers: +10% damage and blast','Heavy bomber: one concentrated run, two runs per sortie','Submarines: +15% range, nuclear powered, never have to surface'],
-  units:['heavyBomber'],building:10,trade:1.2,nuclear:true,
+  text:['Each completed building (except fields and building pieces) earns 5 Money per minute','Trade and market sales pay 20% more','Planes fly 10% faster','Bombers: +10% damage and blast','Heavy bomber: one concentrated run, two runs per sortie','Submarines: +15% range, nuclear powered, never have to surface'],
+  units:['heavyBomber'],building:5,trade:1.2,nuclear:true,
   change:d=>({speed:plane(d)?1.1:1,damage:bombers.has(d.k)?1.1:1,splash:bombers.has(d.k)?1.1:1,range:d.sub?1.15:1})
  },
  'Russia':{
@@ -34,18 +35,23 @@ const DOCTRINES={
  },
  'China':{
   title:'Numbers',
-  text:['Infantry costs 20% less and trains 25% faster','Homes hold 25% more people, other buildings add 2 population','Research another country already has costs half'],
-  crowd:2,copies:.5,
+  text:['Infantry costs 20% less and trains 25% faster','Homes hold 25% more people; completed buildings without housing (except fields and building pieces) add 2 population','Non-era research another country already has costs 30% less'],
+  crowd:2,copies:.7,
   change:d=>({cost:foot(d)?.8:1,time:foot(d)?.8:1,capacity:1.25})
  },
  'Japan':{
   title:'High efficiency',
-  text:['All factories, airfields and shipyards produce 25% faster'],
-  factory:1.25,change:()=>({})
+  text:['Factories, airfields, helipads and naval yards produce 25% faster','Those production sites cost 10% less to build'],
+  factory:1.25,change:d=>({cost:factories.has(d.k)?.9:1})
+ },
+ 'United Kingdom':{
+  title:'Commercial networks',
+  text:['Trade and market sales pay 10% more','Barns, lumberyards, mining camps and universities cost 10% less'],
+  trade:1.1,change:d=>({cost:britishServices.has(d.k)?.9:1})
  },
  'Germany':{
   title:'Blitzkrieg',
-  text:['All factories, airfields and shipyards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle or mortar','Weak air force: planes 15% weaker, no modern bomber'],
+  text:['Factories, airfields, helipads and naval yards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle, mortar or silo','Weak air force: planes 15% weaker, no modern bomber'],
   units:['superTank','superArty'],banned:['lightTank','lav','mortar'],
   factory:1.2,caps:{bomber:1},
   change:d=>({speed:foot(d)?1.1:tanks.has(d.k)?1.15:1,cost:guns.has(d.k)?1.15:1,delay:guns.has(d.k)?.7:1,
@@ -55,14 +61,14 @@ const DOCTRINES={
  'France':{
   title:'Scorpion program',
   // No automatic dodging: units hold their course under fire.
-  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Everything on wheels drives 20% faster','Infantry is 10% better at everything'],
+  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Recon vehicles, light armored vehicles, APCs, light tanks, tank destroyers, self-propelled artillery, mobile radar and trade trucks move 20% faster','Infantry: +10% health, attack, movement, reach and sight'],
   net:true,
   change:d=>foot(d)?{hp:1.1,damage:1.1,speed:1.1,range:1.1,vision:1.1}:{speed:wheels.has(d.k)?1.2:1}
  },
  'Israel':{
   title:'Iron Dome',
-  text:['Foreign aid: all Money income is 30% higher','SAM launchers and batteries: 20% cheaper, +20% range, missile speed and damage','Can buy the American heavy bomber at a high price'],
-  units:['heavyBomber'],income:1.3,
+  text:['Foreign aid: building tax and enabled civic commissions earn 20% more Money','SAM launchers and batteries: 20% cheaper, +20% range, missile speed and damage','Can buy the American heavy bomber at a high price'],
+  units:['heavyBomber'],income:1.2,
   change:d=>({cost:sams.has(d.k)?.8:1,range:sams.has(d.k)?1.2:1,damage:sams.has(d.k)?1.2:1,rush:sams.has(d.k)?1.2:1,
    ...d.k==='heavyBomber'?{extra:[0,0,0,0,3500]}:{}})
  },

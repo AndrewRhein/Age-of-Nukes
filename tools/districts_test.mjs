@@ -204,6 +204,10 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
  hand(w,5)
  assert.equal(p.stock[4],initial[4])
  const firstCarry=a.district.carry
+ // Israel now earns 20% more game tax and exchange commission. A 100
+ // resource delivery earns 10 base Money; the first 5 carries 6 weighted.
+ const nationalRate=1.2,expectedCommission=12
+ assert.equal(firstCarry,5*nationalRate)
  assert.equal(p.heroXp,5)
  const restored=decode(encode(w)),copy=clone(w)
  for(const v of [w,restored,copy]){
@@ -211,11 +215,11 @@ const findWorker=(w,p)=>w.army.find(u=>u.i===p.id&&u.k==='worker')
   command(v,q,site,'civicRelief') // cooldown: no repeated grant
   assert.deepEqual(q.stock,balance)
   hand(v,95)
-  assert.equal(q.stock[4]-initial[4],13,'National all-Money income perk applies to local exchange commission')
-  assert.equal(v.results.rows[0].income[4]-initialIncome,13)
-  assert.equal(site.district.earned,13)
-  assert.equal(report(q,site).commissionRate,1.3)
-  assert.equal(firstCarry,6.5)
+  assert.equal(q.stock[4]-initial[4],expectedCommission,'National tax/commission perk applies to local exchange commission')
+  assert.equal(v.results.rows[0].income[4]-initialIncome,expectedCommission)
+  assert.equal(site.district.earned,expectedCommission)
+  assert.equal(report(q,site).commissionRate,nationalRate)
+  assert.equal(firstCarry,6)
   assert.equal(site.district.carry,0)
   assert.equal(q.heroXp,100,'Leadership records raw delivered cargo, not bonus income')
   command(v,q,site,'civicSettlers')
