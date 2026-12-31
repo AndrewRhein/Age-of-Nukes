@@ -1,0 +1,29 @@
+name: Dot exact V1-V5 prior build peer compatibility
+on:
+  push:
+    branches: ['dot/qa-v6-legacy-peers-exact-jan01']
+jobs:
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 3
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          set -eux
+          test "$(git rev-parse HEAD^)" = 'c59731446c189634ecfe0f16fac39406022abffb'
+          test "$(git rev-parse HEAD^1^{tree})" = '5169dae874d0c3768e20573477b79d62c37b18c7'
+          git diff --exit-code HEAD^ HEAD -- engine/ '*.gd' '*.gdshader'
+          git worktree add --detach "$RUNNER_TEMP/old" d4abdaa792878898d90f554236ba7bb492eb237a
+          for n in 1 2 3 4 5; do export "AON_SCENARIO_V${n}_BACKEND=$RUNNER_TEMP/old"; done
+          for n in 1 2 3 4 5; do AON_SCENARIO_CASE="v5-legacy-v${n}-peer" node tools/scenario_multiplayer_qa.mjs; done
