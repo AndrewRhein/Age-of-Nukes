@@ -44,6 +44,7 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict'
           import {readFileSync} from 'node:fs'
+          import {canonicalScenario} from './engine/scenario_data.mjs'
           const dir=process.env.RUNNER_TEMP+'/gaul-generated/'
           const read=(path)=>JSON.parse(readFileSync(path,'utf8'))
           const old=read('data/gaul-geography.json'),now=read(dir+'gaul-geography.json')
@@ -51,7 +52,7 @@ jobs:
           const paint=rows=>{const a=new Int8Array(448*448);for(const [x,y,n,k] of rows)for(let i=0;i<n;i++)a[x+i+y*448]=k==='water'?1:k==='deep-water'?2:0;return a}
           const expected=paint(now.rivers.waterRuns)
           for(const seats of [2,4,12]){
-           const a=read('data/gaul-'+seats+'.json'),b=read(dir+'gaul-'+seats+'.json')
+           const a=canonicalScenario(JSON.stringify(read('data/gaul-'+seats+'.json'))).scenario,b=canonicalScenario(JSON.stringify(read(dir+'gaul-'+seats+'.json'))).scenario
            for(const key of Object.keys(a))if(key!=='terrain'&&key!=='resources')assert.deepEqual(a[key],b[key],'Existing gaul field changed '+key)
            const x=paint(a.terrain),y=paint(b.terrain);let changed=0
            for(let j=0;j<x.length;j++)if(x[j]!==y[j]){assert.equal(x[j],0);assert.equal(y[j],1);assert.equal(expected[j],1);changed++}
