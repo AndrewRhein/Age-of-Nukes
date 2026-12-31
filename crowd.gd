@@ -299,6 +299,7 @@ func _init(owner_vis,local_benchmark=false):
   team_colors.append(Vector3(c.r,c.g,c.b))
  var shade_mat=ShaderMaterial.new()
  shade_mat.shader=preload("res://crowd_shadow.gdshader")
+ shade_mat.set_shader_parameter("sight",vis.fog)
  shade_mat.render_priority=-5
  shadows=Batch.new(self,vis.shadow_plane,shade_mat,true,1)
  var mark_mat=ShaderMaterial.new()

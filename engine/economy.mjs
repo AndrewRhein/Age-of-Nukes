@@ -302,8 +302,8 @@ function patchClaims(w,u){
  }}
 }
 
-function pick(w,u,nodes,origin,claims,exclude,reachable=access){
- let best,score=Infinity
+function pick(w,u,nodes,origin,claims,exclude,reachable){
+ let best,score=Infinity,labels,component
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
   const base=(v.x-origin.x)**2+(v.y-origin.y)**2
@@ -311,7 +311,21 @@ function pick(w,u,nodes,origin,claims,exclude,reachable=access){
   // cannot win the existing strict comparison, even with zero claims.
   if(base>=score)continue
   const rank=base+9*(claims.get(v.id)||0)
-  if(rank<score&&reachable(w,u,v)){score=rank;best=v}
+  if(!(rank<score))continue
+  if(reachable){
+   if(!reachable(w,u,v))continue
+  }else{
+   // Reassignment ranks a single stationary worker. Resolve its region
+   // only where access() first would, preserving lazy World state. With
+   // no component, touches() rejects every source in this search.
+   if(!labels){
+    labels=regions(w,u,N,false).labels
+    component=labels[cell(u.x,u.y)]
+    if(!component)return
+   }
+   if(!touches(labels,component,v))continue
+  }
+  score=rank;best=v
  }
  return best
 }
