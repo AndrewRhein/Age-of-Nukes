@@ -135,7 +135,8 @@ export function applyScenario(input,expectedHash,rawOps){
  const atomKey=r=>r[0]+':'+r[2]+':'+r[3]
  const placement=(r,field)=>{
   const site=field==='sites',berth=field==='berths',extra=site?v>=VERSION4:!berth&&v>=VERSION3
-  row(r,extra?5:4,'Placement row')
+  const facing=v===VERSION7&&!site&&!berth&&Array.isArray(r)&&r.length===6
+  row(r,facing?6:extra?5:4,'Placement row')
   const i=seatIndex(r[0]),[x,y]=xy(r[2],r[3])
   const allowed=site?v>=VERSION4?V4_SITES:v===VERSION3?ROSTER_SITES:CIVILIAN_SITES:berth?BERTH_UNITS:v>=VERSION4?V4_UNITS:v===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS
   const k=choice(r[1],allowed,'placement kind')
@@ -144,7 +145,16 @@ export function applyScenario(input,expectedHash,rawOps){
   const group=r[4]
   if(types[k].squad){if(group!==null||!types[k].specialistSquad)int(group,1,MAX_UNITS,'Squad group ID')}
   else if(group!==null)fail('An individual unit must have a null group.')
+  if(facing){if(k!=='worker'||group!==null)fail('Only individual authored V7 civilian workers support an initial heading.');return [i,k,x,y,null,int(r[5],0,3,'Worker initial heading')]}
   return [i,k,x,y,group]
+ }
+ // The explicit initial worker direction transforms with the region. An
+ // omitted direction stays omitted, retaining legacy default semantics.
+ const transferSuffix=(r,field,transform)=>{
+  const suffix=r.slice(4)
+  if(v!==VERSION7||field!=='units'||r[1]!=='worker'||r.length!==6)return suffix
+  const q=r[5],next=transform==='mirror-x'?(6-q)%4:transform==='mirror-y'?(4-q)%4:transform==='rotate-90'?(q+1)%4:transform==='rotate-180'?(q+2)%4:transform==='rotate-270'?(q+3)%4:q
+  return [null,next]
  }
  const append=(field,rows,limit)=>{
   has(field==='berths'?VERSION4:VERSION2,'Authored '+field)
@@ -260,7 +270,7 @@ export function applyScenario(input,expectedHash,rawOps){
     occupied.add(key)
     // Eligible civilian unit group is always null; V4 eligible civilian
     // site turn is always zero. Preserve exact versioned row suffix.
-    return [owners.get(r[0]),r[1],x,y,...r.slice(4)]
+    return [owners.get(r[0]),r[1],x,y,...transferSuffix(r,field,transform)]
    })
   }
   if(siteCopy)sites=assets('sites',CIVILIAN_SITES)
@@ -340,7 +350,7 @@ export function applyScenario(input,expectedHash,rawOps){
     if(field==='sites'&&v>=VERSION4&&s.berths.some(b=>atomKey(b)===atomKey(r)))fail('A site with authored facility berths cannot be moved.')
     const [x,y]=project(r[2],r[3]),key=x+':'+y
     if(occupied.has(key))fail('Unrelated authored '+field+' overlap at destination tile ('+x+', '+y+').')
-    occupied.add(key);return [r[0],r[1],x,y,...r.slice(4)]
+    occupied.add(key);return [r[0],r[1],x,y,...transferSuffix(r,field,transform)]
    })
    return {retained,moved}
   }

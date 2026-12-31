@@ -182,7 +182,7 @@ export function compareScenarioRevisions(prepared,left,right){
   resources:rowsDiff(a.resources,b.resources,tileKey,tile0,edge,detailLimit),
   removals:rowsDiff(a.removals??[],b.removals??[],tileKey,tile0,edge,detailLimit),
   sites:rowsDiff((a.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),(b.sites??[]).map(r=>[...r.slice(0,4),r[4]??0]),anchorKey,tile2,edge,detailLimit),
-  units:rowsDiff((a.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),(b.units??[]).map(r=>[...r.slice(0,4),r[4]??null]),anchorKey,tile2,edge,detailLimit),
+  units:rowsDiff((a.units??[]).map(r=>[...r.slice(0,4),r[4]??null,...r.length===6?[r[5]]:[]]),(b.units??[]).map(r=>[...r.slice(0,4),r[4]??null,...r.length===6?[r[5]]:[]]),anchorKey,tile2,edge,detailLimit),
   berths:berthDiff(a.berths??[],b.berths??[],edge,detailLimit),
   triggerDocument:{beforeVersion:a.triggers?.version??null,afterVersion:b.triggers?.version??null,changed:(a.triggers?.version??null)!==(b.triggers?.version??null)},
   objectives:keyedDiff(oldObjectives,newObjectives,detailLimit),objectiveOrder:orderDiff(oldObjectives,newObjectives),
