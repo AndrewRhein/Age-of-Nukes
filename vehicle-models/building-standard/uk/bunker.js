@@ -1,0 +1,37 @@
+// British pillbox (gb-bunker), 2 × 2 tiles, finished building only: the same plan as `bunker`. Kept: low concrete casemate dug into a turf bank at the back, the long
+// machine gun slot under its visor on the sunny side, slots in the cheeks, the raised side door with steps in a short trench, roof kit.
+// British: a six-sided pillbox of concrete cast against brick shutters, turf on the bank, an entrance between two red-brick piers, a dry-stone rubble wall round the front.
+{
+const HX=1.5, HR=5.7, CH=3.5, RT=4.35;                                       // hexagon: middle x, radius to its corners; wall height, top of the lid
+const PT=(r,y)=>[...Array(6)].map((_,k)=>{ const a=(k*60-30)*Math.PI/180; return [HX+Math.cos(a)*r,y,Math.sin(a)*r]; });   // edge 0 faces +X, then towards +Z
+const SL=[1.6,2.35], DX=[-.6,1.5], DZ1=6.5, SILL=.9, DH=3.3, TZ1=8.4;         // slot band; door portal, sill
+const MB=[[-8.4,-8.3],[-1.2,-8.3],[-1.2,8.0],[-8.4,8.0]], MT=[[-5.4,-4.4],[-2.4,-4.4],[-2.4,4.4],[-5.4,4.4]], MH=4.9, PR=[[0,0],[.24,.15],[.5,.34],[.72,.56],[.88,.78],[1,1]];
+const DK=[52,60,66], LT=[255,226,160];
+registerBuilding({ id:'gb-bunker', name:'British Pillbox', role:'Suppresses infantry, holds four soldiers · 2 × 2 tiles', dist:44, ty:2.6, seed:521,
+build(H){
+  const C=GB(H), {flip}=C, {THREE,m,mesh,bb,bg,at,cy,GEO,shade,pick,add,merge,group,face,block,frustum,sandbags,PI,R}=H, L=[], B=[], Q=[], T=[];
+  const GRASS=m._berm||(m._berm=m.W(0xffffff,{t:'grass',occ:.3,amb:.5,gain:1.02})), CB=[[152,148,136],[143,139,127],[162,158,146],[134,130,120],[156,146,130]];
+  // ---------- turf bank ----------
+  { const lay=f=>MB.map((p,i)=>[p[0]+(MT[i][0]-p[0])*f,p[1]+(MT[i][1]-p[1])*f]); for(let k=0;k<5;k++) frustum(lay(PR[k][1]),lay(PR[k+1][1]),PR[k][0]*MH,PR[k+1][0]*MH,GRASS); frustum([[-1.5,-8.0],[4.6,-8.0],[4.6,-4.6],[-1.5,-4.6]],[[-1.5,-5.9],[3.5,-5.9],[3.5,-4.4],[-1.5,-4.4]],0,1.3,GRASS);
+    for(let k=0;k<60;k++){ const x=-8+R()*6.2,z=-7.8+R()*15.4,f=Math.max(0,Math.min(1,(x+8.4)/3,(8.1-Math.abs(z))/3.7)); let y=MH; for(let q=0;q<5;q++) if(f<=PR[q+1][1]){ y=MH*(PR[q][0]+(PR[q+1][0]-PR[q][0])*(f-PR[q][1])/(PR[q+1][1]-PR[q][1])); break; } const G=[]; for(let j=0;j<6;j++){ const b=R()*6.28; G.push([bg([x+Math.cos(b)*.2,Math.max(.02,y-.05),z+Math.sin(b)*.2],[x+Math.cos(b)*.4,y+.3+R()*.35,z+Math.sin(b)*.4],.11,.02,4),shade([64,112,36],.6)]); } add(merge(G),m.leaf); } }
+  // ---------- hexagon: brick-shuttered concrete, a slot in every free face, thick lid ----------
+  const P0=PT(HR,0), P1=PT(HR-.25,CH), sm=PT(HR-.2,0).map(p=>[p[0],p[2]]), st=PT(HR-.42,0).map(p=>[p[0],p[2]]), len=HR; frustum(sm,st,0,CH,m.black);
+  P0.forEach((a,i)=>{ const j=(i+1)%6, long=i===0, u0=long?.1:.3, u1=1-u0, fire=[0,1,5].includes(i), v0=SL[0]/CH, v1=SL[1]/CH, door=i===1; const mx=(a[0]+P0[j][0])/2-HX, mz=(a[2]+P0[j][2])/2, l=Math.hypot(mx,mz), nx=mx/l, nz=mz/l, turn=Math.atan2(nx,nz), map=C.quadmap(a,P0[j],P1[j],P1[i]);
+    C.surf(map,8,11,{cols:CB,stag:1,v:.2,gap:.035,t:.1,mid:p=>[HX,p[1],0],on:(u,v)=>!(fire&&u>u0-.03&&u<u1+.03&&v>v0-.02&&v<v1+.02),back:0});
+    if(!fire) return; const y=(SL[0]+SL[1])/2,w=len*(u1-u0),p=(d,yy,s=0)=>[HX+nx*(l+d)+nz*s,yy,nz*(l+d)-nx*s], box=(LL,w,h,t,d,yy,q,s=0)=>LL.push([at(GEO(w,h,t),...p(d,yy,s),0,turn,0),q]);
+    box(B,w,SL[1]-SL[0],.3,-.28,y,[10,10,12]); box(L,w+.5,.28,.75,.12,SL[1]+.2,shade(C.BOARD[2],.05)); for(let k=0;k<4;k++) box(L,w/4-.05,.08,.72,.15,SL[1]+.4,shade(pick(CB),.14),-w/2+w*(k+.5)/4); box(L,w+.4,.2,.45,.05,SL[0]-.1,shade(C.BOARD[2],.05)); [-1,1].forEach(e=>box(L,.22,SL[1]-SL[0]+.1,.5,-.08,y,shade(C.BOARD[2],.06),e*(w/2+.06))); if(long) [-.25,.25].forEach(e=>box(L,.12,SL[1]-SL[0],.12,-.1,y,DK,w*e*1.2)); });
+  { const a=PT(HR+.15,CH), b=PT(HR+.1,CH+.6), c=PT(HR-.7,RT), f=q=>q.map(p=>[p[0],p[2]]); frustum(f(PT(HR,0)),f(PT(HR,0)),CH,CH+.55,m.slab); frustum(f(PT(HR,0)),f(PT(HR-.8,0)),CH+.55,RT-.08,m.black); a.forEach((p,i)=>{ const j=(i+1)%6; C.surf(C.quadmap(p,a[j],b[j],b[i]),4,1,{cols:C.BOARD,mid:q=>[HX,q[1],0],v:.12,back:0}); C.surf(C.quadmap(b[i],b[j],c[j],c[i]),4,1,{cols:C.BOARD,mid:q=>[HX,q[1]-3,0],v:.14}); C.surf(C.quadmap(c[i],c[j],[HX,RT+.05,0],[HX,RT+.05,0]),k=>[4,3,2,1][k],4,{cols:C.BOARD,mid:()=>[HX,0,0],v:.16});
+      if([5,0,1,2].includes(i)){ const n=6; for(let k=0;k<n;k++){ const g=(k+.5)/n,x=p[0]+(a[j][0]-p[0])*g,z=p[2]+(a[j][2]-p[2])*g,mx=(p[0]+a[j][0])/2-HX,mz=(p[2]+a[j][2])/2,l=Math.hypot(mx,mz); T.push(at(GEO(len/n-.08,.28,.12),x+mx/l*.1,CH+.3,z+mz/l*.1,0,Math.atan2(mx,mz),0)); } } }); add(merge(T),m.team); }
+  // the gun in the front slot
+  { const y=(SL[0]+SL[1])/2, x=HX+HR*.866; L.push([at(GEO(.12,.7,1.2),x-.35,y,0),[48,70,54]],[at(cy(.12,.12,1.3,10),x+.35,y+.02,0,0,0,-PI/2),[46,54,48]],[at(cy(.07,.07,1.1,8),x+1.35,y+.02,0,0,0,-PI/2),[34,36,34]],[at(cy(.11,.11,.24,8),x+1.9,y+.02,0,0,0,-PI/2),[24,26,24]]); }
+  // ---------- entrance between two brick piers, steps, brick trench walls ----------
+  { const Z=face('z',DZ1); block(DX[0]-.1,DX[1]+.1,3.4,DZ1,0,DH,m.slab); C.wall(Z,DX[0]-.1,DX[1]+.1,SILL,DH,C.BOARD,{holes:[[DX[0]+.3,DX[1]-.3,SILL,SILL+2.1]]}); Z.bb(B,DX[0]+.3,DX[1]-.3,SILL,SILL+2.1,0,.04,[10,10,10]); for(let i=0;i<4;i++) Z.bb(L,DX[0]+.34+i*.36,DX[0]+.67+i*.36,SILL+.03,SILL+2.05,.04,.14,shade(C.DGREEN,.14)); [.4,1.6].forEach(y=>Z.bb(L,DX[0]+.36,DX[1]-.36,SILL+y,SILL+y+.1,.14,.2,DK)); for(let i=0;i<4;i++) Z.bb(L,DX[0]-.35+i*.7+.02,DX[0]+.35+i*.7-.02,DH,DH+.28,-2,.45,shade(C.BOARD[2],.1)); Z.bb(L,.1,.8,3.02,3.2,0,.55,DK); Z.bb(Q,.16,.74,2.94,3.02,.1,.5,LT);
+    for(let k=0;k<3;k++) bb(L,DX[0]+.1,DX[1]-.1,0,SILL-k*.3,DZ1+k*.32,DZ1+(k+1)*.32,shade(C.PORT[3],.1)); [DX[0]-.55,DX[1]+.55].forEach(x=>{ const e=.48,o={x0:x-e,x1:x+e,z0:DZ1-.3,z1:DZ1+.66}; block(o.x0,o.x1,o.z0,o.z1,0,3.0,m.slab); C.faces(o).forEach(([F,a,b])=>C.wall(F,a,b,0,3.0,'red',{len:.42,h:.2,gap:.03,d1:.07})); bb(L,x-e-.16,x+e+.16,3.0,3.24,o.z0-.16,o.z1+.16,C.PORT[1]); bb(L,x-e*.6,x+e*.6,3.24,3.42,DZ1-.12,DZ1+.48,C.PORT[2]);
+      const w={x0:x-.22,x1:x+.22,z0:DZ1+.6,z1:TZ1}; block(w.x0,w.x1,w.z0,w.z1,0,1.0,m.slab); C.faces(w).forEach(([F,a,b])=>C.wall(F,a,b,0,1.0,'red',{len:.42,h:.2,gap:.03,d1:.07})); for(let k=0;k<3;k++) bb(L,x-.32,x+.32,1.0,1.16,DZ1+.68+k*.42,DZ1+1.07+k*.42,shade(C.PORT[1],.08)); }); }
+  // ---------- low rubble wall round the front ----------
+  { const run=(x0,x1,z0,z1,h)=>{ block(x0,x1,z0,z1,0,h-.05,m.slab); C.faces({x0,x1,z0,z1}).forEach(([F,a,b])=>C.wall(F,a,b,0,h,'castle',{len:.62,h:.3,gap:.05,d1:.14})); const lx=x1-x0>z1-z0,n=Math.round((lx?x1-x0:z1-z0)/.42); for(let i=0;i<n;i++){ const t=i/n,e=1/n; lx?bb(L,x0+(x1-x0)*t+.03,x0+(x1-x0)*(t+e)-.03,h,h+.28+R()*.1,z0-.06,z1+.06,shade(pick(C.CASTLE),.2)):bb(L,x0-.06,x1+.06,h,h+.28+R()*.1,z0+(z1-z0)*t+.03,z0+(z1-z0)*(t+e)-.03,shade(pick(C.CASTLE),.2)); } }; run(7.75,8.35,1.7,8.3,1.05); run(3.4,7.75,7.7,8.3,1.05); run(7.75,8.35,-7.9,-1.7,1.05); run(4.6,7.75,-7.9,-7.3,1.05); }
+  // ---------- roof kit: periscope, brick vent stack, hatch, aerial, sandbags ----------
+  { const y=RT; L.push([at(cy(.16,.18,1.2,10),3.6,y+.6,-1.8),C.DGREEN],[at(GEO(.42,.36,.3),3.68,y+1.3,-1.8),C.DGREEN]); Q.push([at(GEO(.04,.16,.24),3.9,y+1.32,-1.8),[60,110,126]]); C.chim(-.8,1.4,y-.1,y+1.35,{w:.62,d:1.15,pots:2,kind:'red'}); bb(L,1.5,2.7,y,y+.3,-3.0,-1.8,[70,96,78]); bb(L,1.45,2.75,y+.3,y+.38,-3.05,-1.75,DK); L.push([bg([1.2,y,-.6],[1.2,y+2.9,-.6],.035,.02,4),[60,60,60]]); sandbags(4.6,.6,1.9,2,PI/2,y); }
+  mesh(L); mesh(B,m.black); mesh(Q,m.sign);
+} });
+}

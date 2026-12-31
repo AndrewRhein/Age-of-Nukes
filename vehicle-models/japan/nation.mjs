@@ -1,8 +1,9 @@
 // What Japan looks like in the game, read by tools/bake_nation.mjs.
-// Numbers are file numbers in vehicle-models/japan/vehicles. Japan keeps the
-// shared buildings, the scout dog and the drone 'fpv'.
+// Numbers are file numbers in vehicle-models/japan/vehicles. Japan keeps
+// the shared scout dog and the drone 'fpv'. Of its buildings only the finished
+// ones are drawn; construction and ruins are shared.
 export default {
- name:'Japan',folder:'japan/vehicles',
+ name:'Japan',folder:'japan/vehicles',buildings:'japan',prefix:'jp-',kits:['china','japan'],
  // soldiers drawn with the artifact's light and grain
  photo:true,
  // [file, tiles per metre, turret, socket, muzzle] as in tools/kit.mjs
@@ -12,9 +13,10 @@ export default {
   heavyTank:[7,.33,'T','GN','muzzle'],destroyer:[8,.265,'T','GN','muzzle'],flameTank:[9,.31,'T','B','muzzle'],
   arty:[10,.285,'T','GN','muzzle'],mlrs:[11,.28,'T','B','muzzle'],aa:[12,.265,'T','GN',[4.45,0,0]],
   sam:[13,.24,'T','B','muzzle'],radar:[14,.21],recovery:[15,.29],truck:[16,.24],
+  shoreMissile:[92,.235,'T','GN',[5.09,1.58,0]],fiberMissile:[93,.36,'T','GN',[1.62,.06,0]],
  },
  // [file, tiles]: every aircraft is drawn at the size of its role
- planes:{drone:[21,2.05],strikeDrone:[22,2.75],apache:[24,4.7],lift:[25,4.95],fighter:[26,3.55],jet:[27,3.45],cas:[28,3.8],bomber:[29,5.3],airlift:[30,5.4],awacs:[31,5.55]},
+ planes:{drone:[21,2.05],strikeDrone:[22,2.75],apache:[24,4.7],lift:[25,4.95],fighter:[26,3.55],jet:[27,3.45],cas:[28,3.8],bomber:[29,5.3],airlift:[30,5.4],awacs:[31,5.55],seaplane:[91,5.5]},
  domes:{awacs:'DISH'},
  // where rounds leave, in the model's metres
  sockets:{strikeDrone:[.5,.82,-1.65],apache:[6.79,.53,0],fighter:[.75,1.6,3.24],jet:[.76,1.42,2.55],cas:[.33,1.8,4.02],bomber:[9.15,1.25,0]},
@@ -29,7 +31,7 @@ export default {
  trades:[[61,'work'],[62,'chop'],[63,'mine'],[64,'farm']],
  freight:[['trade',65,3.2],['cargo',67,7.5]],
  // [folder, file, length in tiles]
- navy:Object.fromEntries(Object.entries({fishing:[66,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['japan/vehicles',id,length]])),
+ navy:Object.fromEntries(Object.entries({fishing:[66,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],carrier:[50,7.4],railgunShip:[94,6.2]}).map(([k,[id,length]])=>[k,['japan/vehicles',id,length]])),
  // [role, file, length in tiles, metres raised out of the water, hatches, hatch centre inboard of its hinge]
  submarines:[['sub',48,4.94,1.2],['missileSub',49,6.12,1.4,12,1.14]],
 }

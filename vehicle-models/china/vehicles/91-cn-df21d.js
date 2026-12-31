@@ -2,7 +2,9 @@
 // T: erector base at the tail, origin on the turning axis at deck height. GN: canister and cradle, origin at the erector hinge.
 // Axes: +X front, +Y up, +Z right. Units = metres.
 registerVehicle({ id:'cn-df21d', nation:'China', name:'DF-21D', role:'Anti-ship ballistic missile launcher (10×10)', build(K){
-  const {THREE, add, box, extrude, frustum, group, paint, M, mats} = K;
+  const {THREE, box, paint, M, mats} = K; let ROOT = K.root;   // default parent of every part below
+  const add = (g,m,x=0,y=0,z=0,p) => K.add(g,m,x,y,z,p||ROOT), group = (x=0,y=0,z=0,p) => K.group(x,y,z,p||ROOT);
+  const extrude = (a,d,m,z=0,p,b=.05) => K.extrude(a,d,m,z,p||ROOT,b), frustum = (a,b,y0,y1,m,p) => K.frustum(a,b,y0,y1,m,p||ROOT);
   const PI = Math.PI, HP = PI/2, SIDES = [-1, 1];
   const V = (x,y,z) => new THREE.Vector3(x,y,z);
 
@@ -200,9 +202,9 @@ registerVehicle({ id:'cn-df21d', nation:'China', name:'DF-21D', role:'Anti-ship 
     // folding steps under the front door
     fuse([at(bx(.5,.025,.2),5.0,.56,sd*1.4),at(bx(.03,.36,.03),4.78,.73,sd*1.36),at(bx(.03,.36,.03),5.22,.73,sd*1.36),at(bx(.5,.03,.05),5.0,.9,sd*1.36)],BLK); fuse(row(-.2,.2,6,k=>at(bx(.012,.012,.18),5+k,.578,sd*1.4)),STEEL);
     rod([5.72,1.84,sd*1.46],[5.95,1.9,sd*1.7],.013,STEEL); rod([5.45,2.6,sd*1.36],[5.95,2.48,sd*1.7],.013,STEEL); rod([5.95,1.86,sd*1.7],[5.95,2.52,sd*1.7],.012,STEEL); add(bx(.05,.4,.22,.016),BLK,5.965,2.27,sd*1.7); add(bx(.006,.36,.19),GLASS,5.938,2.27,sd*1.7); add(bx(.05,.16,.22,.016),BLK,5.965,1.96,sd*1.7); add(bx(.006,.13,.19),GLASS,5.938,1.96,sd*1.7);
-    add(bx(2.88,.06,.016),TEAM,4.48,1.575,sd*(HW+.004)); number('326',4.98,1.36,sd*(HW+.006),sd,undefined,.2); });
+    add(bx(2.88,.06,.016),TEAM,4.48,1.575,sd*(HW+.004)); number('217',4.98,1.36,sd*(HW+.006),sd,undefined,.2); });
   // roof: two hatches, sensors, conditioner, recognition panel
-  hatch(4.95,CR+.14,-.62,.26,G,undefined,PI); hatch(3.7,CR+.14,.66,.26,G,undefined,PI); add(bx(.62,.14,.78,.03),P1,3.72,CR+.215,-.62); grille(3.72,CR+.285,-.62,.46,.6,8,P1); add(bx(.62,.014,.72),TEAM,4.62,CR+.153,.36);
+  hatch(4.95,CR+.14,-.62,.26,G,undefined,PI); hatch(3.7,CR+.14,.66,.26,G,undefined,PI); add(bx(.62,.14,.78,.03),P1,3.72,CR+.215,-.62); grille(3.72,CR+.285,-.62,.46,.6,8,P1);
   put(cy(.12,.13,.05,24),P1,5.12,CR+.15,.1); put(lathe([[.11,0],[.115,.06],[.08,.11],[0,.125]],24),PALE,5.12,CR+.17,.1).material=BAG; [-1.0,-.5,.5,1.0].forEach(z=>add(bx(.07,.045,.1,.01),AMB,5.38,CR+.09,z)); SIDES.forEach(sd=>{ whip(3.2,CR+.12,sd*1.16,sd>0?1.7:1.3); [5.0,3.5].forEach(x=>put(tor(.04,.012,6,14),STEEL,x,CR+.15,sd*1.2,undefined,0,HP)); });
   bolts(row(3.35,5.1,10,x=>[x,CR+.153,1.12]).concat(row(3.35,5.1,10,x=>[x,CR+.153,-1.12])),'y',STEEL,undefined,.011);
 

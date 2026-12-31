@@ -7,6 +7,7 @@ export default {
  photo:true,
  // [file, tiles per metre, turret, socket, muzzle] as in tools/kit.mjs
  vehicles:{
+  carrierKiller:[91,.215,'T','GN','muzzle'],swarmTruck:[92,.265,'T','GN','muzzle'],robotWolf:[93,.95,'T','GN','muzzle'],
   humvee:[1,.283,'T','GN','muzzle'],lav:[2,.232,'T','GN','muzzle'],apc:[3,.255,'T','GN','muzzle'],
   bradley:[4,.272,'T','GN','muzzle'],lightTank:[5,.258,'T','GN','muzzle'],tank:[6,.29,'T','GN','muzzle'],
   heavyTank:[7,.33,'T','GN','muzzle'],destroyer:[8,.25,'T','GN','muzzle'],flameTank:[9,.30,'T','B','muzzle'],
@@ -29,7 +30,7 @@ export default {
  trades:[[61,'work'],[62,'chop'],[63,'mine'],[64,'farm']],
  freight:[['trade',65,3.2],['cargo',67,7.5]],
  // [folder, file, length in tiles]
- navy:Object.fromEntries(Object.entries({fishing:[66,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['china/vehicles',id,length]])),
+ navy:Object.fromEntries(Object.entries({fishing:[66,2.8],boat:[41,3],corvette:[43,3.6],landing:[42,3],frigate:[44,4.6],ship:[45,5.2],tender:[51,5],cruiser:[46,5.8],battleship:[47,6.6],militia:[94,4],carrier:[50,7.4]}).map(([k,[id,length]])=>[k,['china/vehicles',id,length]])),
  // [role, file, length in tiles, metres raised out of the water, hatches, hatch centre inboard of its hinge]
  submarines:[['sub',48,4.94,1.2],['missileSub',49,6.12,1.4,12,1.14]],
 }

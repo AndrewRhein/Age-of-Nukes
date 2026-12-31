@@ -9,6 +9,7 @@ export default {
  kits:['russia','france','israel'],
  // [file, tiles per metre, turret, socket, muzzle, folder] as in tools/kit.mjs
  vehicles:{
+  ironBeam:[91,.255,'T','GN','muzzle'],
   humvee:[1,.33,'T','GN','muzzle'],
   lav:[2,.235,'T','GN','muzzle'],
   apc:[3,.33,'T','GN','muzzle'],

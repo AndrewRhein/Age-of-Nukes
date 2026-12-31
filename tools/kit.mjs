@@ -1178,9 +1178,10 @@ function gunSite(k,e,tile,encode){
  const bounds=new THREE.Box3()
  m.root.traverseVisible(o=>{if(o.isMesh)bounds.union(new THREE.Box3().setFromObject(o))})
  const center=bounds.getCenter(new V()).setY(bounds.min.y)
- // The nations' forts are still drawn taller than they were modelled. The shared
- // fortress is modelled at its true height, so its building stages match it.
- const tall=k==='fort'&&own?1.62:1
+ // The old national forts, which have their own building stages, are drawn taller
+ // than they were modelled. The shared fortress and the finished-only national
+ // ones are modelled at their true height.
+ const tall=k==='fort'&&own&&e.variants[0].frames.build1!==undefined?1.62:1
  m.root.scale.y*=tall
  gun.rotation.y=0
  gun.userData.part='turret'
