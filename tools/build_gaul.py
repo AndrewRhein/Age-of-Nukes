@@ -201,6 +201,296 @@ def resources(land,starts,infos,zones,labels):
  assert len(out)==1880,len(out)
  return sorted(out,key=lambda a:(a[1],a[0]))
 
+
+# Native river brush revision (#626). These are generalized game water cells
+# from the pinned geographic data, not a survey or a reconstruction of
+# contemporary navigational facilities.
+RIVER_NAMES={
+ "loire":"Loire","seine":"Seine","garonne":"Garonne","rhone":"Rhône","rhine":"Rhine",
+ "rhein":"Rhine","saone":"Saône","meuse":"Meuse","marne":"Marne","moselle":"Moselle",
+ "dordogne":"Dordogne","allier":"Allier","vienne":"Vienne","cher":"Cher",
+ "oise":"Oise","vilaine":"Vilaine","tarn":"Tarn","lot":"Lot"
+}
+def river_norm(value):
+ return "".join(c for c in unicodedata.normalize("NFKD",str(value or "").lower()) if not unicodedata.combining(c)).strip()
+def river_name(feature):
+ p=feature["properties"]
+ for key in ("name","name_en","name_alt","name_ascii","nameascii","name_fr"):
+  v=river_norm(p.get(key))
+  if v in RIVER_NAMES:return RIVER_NAMES[v]
+  for part in re.split(r"[/;|]",v):
+   if part.strip() in RIVER_NAMES:return RIVER_NAMES[part.strip()]
+ return None
+def grid_walk(a,b):
+ x,y=map(lambda v:int(round(v)),a);ex,ey=map(lambda v:int(round(v)),b)
+ dx,dy=abs(ex-x),abs(ey-y);sx=1 if ex>x else -1;sy=1 if ey>y else -1;ix=iy=0
+ yield x,y
+ while ix<dx or iy<dy:
+  if ix<dx and (iy>=dy or (2*ix+1)*dy<=(2*iy+1)*dx):
+   x+=sx;ix+=1
+  else:y+=sy;iy+=1
+  yield x,y
+
+def add_playable_rivers(land,brush,starts,zones,labels,features):
+ from heapq import heappush,heappop
+ yy,xx=np.indices((N,N));main=labels[starts[0][1],starts[0][0]]
+ dry_land=land.copy();domain=land&(labels==main)
+ safe=domain.copy();apron=np.zeros_like(land)
+ for x,y in starts:apron|=((xx-x)**2+(yy-y)**2<=19.5**2)
+ # Keep the village's exact established starter kit untouched. A short
+ # local bend around a protected start retains a coherent source course.
+ for z in zones:
+  if z["name"]=="Armorican Village":
+   x,y,w,h=z["rect"];apron[y:y+h,x:x+w]=True
+ safe&=~apron
+ source_coast=distance_transform_edt(domain)
+ def reroute(a,b):
+  ax,ay=a;bx,by=b
+  if not (0<=ax<N and 0<=ay<N and 0<=bx<N and 0<=by<N and domain[ay,ax] and domain[by,bx]):return None
+  if not (safe[ay,ax] and safe[by,bx]):return None
+  # Restrict to local neighborhood; no continent-wide invented courses.
+  x0=max(2,min(ax,bx)-23);x1=min(N-3,max(ax,bx)+23)
+  y0=max(2,min(ay,by)-23);y1=min(N-3,max(ay,by)+23)
+  heap=[(abs(ax-bx)+abs(ay-by),0,ax,ay)];best={(ax,ay):0};prev={}
+  while heap:
+   _,d,x,y=heappop(heap)
+   if best[(x,y)]!=d:continue
+   if (x,y)==b:
+    path=[b]
+    while path[-1]!=a:path.append(prev[path[-1]])
+    return path[::-1]
+   for qx,qy in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+    if not(x0<=qx<=x1 and y0<=qy<=y1 and safe[qy,qx]):continue
+    # Prefer medial dry land rather than turning river into a coast notch.
+    nd=d+1+(0.4 if source_coast[qy,qx]<2 else 0)
+    if nd<best.get((qx,qy),math.inf):
+     best[(qx,qy)]=nd;prev[(qx,qy)]=(x,y);heappush(heap,(nd+abs(qx-bx)+abs(qy-by),nd,qx,qy))
+  return None
+ paths={};source_paths={};seen_names=set();bends=0;dry_breaks=0
+ for f in features:
+  name=river_name(f)
+  if not name:continue
+  g=f["geometry"];lines=[g["coordinates"]] if g["type"]=="LineString" else g["coordinates"] if g["type"]=="MultiLineString" else []
+  for line in lines:
+   if len(line)<2:continue
+   coords=[project(*q[:2]) for q in line]
+   if not any(1<x<N-1 and 1<y<N-1 for x,y in coords):continue
+   path=[]
+   for a,b in zip(coords,coords[1:]):
+    for xy in grid_walk(a,b):
+     if not path or path[-1]!=xy:path.append(xy)
+   # Protect the immutable rim and existing coast; split off non-mainland
+   # segments, retaining near-source river termini at their actual coastline.
+   local=[];chunks=[]
+   for x,y in path:
+    if 2<=x<N-2 and 2<=y<N-2 and domain[y,x]:local.append((x,y))
+    elif local:chunks.append(local);local=[]
+   if local:chunks.append(local)
+   for chunk in chunks:
+    if len(chunk)<3:continue
+    source_paths.setdefault(name,[]).append(chunk)
+    # Replace only masked stretches bracketed by real dry endpoints.
+    fixed=[];i=0
+    while i<len(chunk):
+     x,y=chunk[i]
+     if safe[y,x]:fixed.append((x,y));i+=1;continue
+     a=i
+     while i<len(chunk) and not safe[chunk[i][1],chunk[i][0]]:i+=1
+     alt=reroute(chunk[a-1],chunk[i]) if a>0 and i<len(chunk) else None
+     if alt and len(alt)<=max(12,4*(i-a)+20):
+      fixed.extend(alt[1:-1]);bends+=1
+     else:dry_breaks+=i-a
+    # Re-split deliberate opening-apron gaps; never silently paint across them.
+    local=[]
+    for xy in fixed:
+     if local and abs(local[-1][0]-xy[0])+abs(local[-1][1]-xy[1])>1:
+      if len(local)>=3:paths.setdefault(name,[]).append(local)
+      local=[]
+     if not local or xy!=local[-1]:local.append(xy)
+    if len(local)>=3:paths.setdefault(name,[]).append(local)
+    seen_names.add(name)
+ # Reconnect source-polyline joins interrupted at feature boundaries by
+ # the same opening apron. This also handles source mouths at an apron
+ # edge without painting into an existing legal starting settlement.
+ from scipy.ndimage import binary_dilation
+ source_masks={}
+ for name,segs in source_paths.items():
+  mask=np.zeros_like(land)
+  for seg in segs:
+   for x,y in seg:mask[y,x]=True
+  source_masks[name]=mask
+ source_all=np.logical_or.reduce(list(source_masks.values()))
+ current=np.zeros_like(land)
+ for segs in paths.values():
+  for seg in segs:
+   for x,y in seg:current[y,x]=True
+ gaps,ngaps=label(source_all&apron)
+ repaired=0;repaired_gap_cells=0;unresolved=0
+ for k in range(1,ngaps+1):
+  gap=gaps==k;count=int(gap.sum())
+  if count<2:continue
+  # Find current painted endpoints near the source gap. Restrict search
+  # to the same river family at the intersection, and preserve safe mask.
+  near=binary_dilation(gap,iterations=3)&current
+  found=np.argwhere(near);cc,_=label(current)
+  ids=sorted(set(int(cc[y,x]) for y,x in found if cc[y,x]))
+  name=max(source_masks,key=lambda n:int((gap&source_masks[n]).sum()))
+  best=None
+  if len(ids)>1:
+   for ia,i in enumerate(ids):
+    apts=found[np.array([cc[y,x]==i for y,x in found])]
+    for j in ids[ia+1:]:
+     bpts=found[np.array([cc[y,x]==j for y,x in found])]
+     distance=((apts[:,None,:]-bpts[None,:,:])**2).sum(axis=2)
+     for ix in np.argsort(distance.ravel())[:4]:
+      ii,jj=np.unravel_index(int(ix),distance.shape)
+      a=tuple(map(int,apts[ii][::-1]));b=tuple(map(int,bpts[jj][::-1]))
+      alt=reroute(a,b)
+      if alt and len(alt)<=max(18,4*count+35) and (best is None or len(alt)<len(best)):best=alt
+  # Source mouth at real water (or lake), but protected apron omitted the
+  # short terminal section. Generalize only this local mouth if a dry bank
+  # outside the apron is available; do not draw a new far-away river.
+  elif len(ids)==1 and np.any(gap&(source_coast<=1.5)):
+   mouth=np.argwhere(gap&(source_coast<=1.5))
+   nearest=np.full(land.shape,np.inf)
+   for y,x in mouth:nearest=np.minimum(nearest,(xx-x)**2+(yy-y)**2)
+   opt=np.argwhere(safe&(source_coast<=1.5)&(nearest<=22**2))
+   if len(opt):
+    opt=opt[np.argsort(nearest[opt[:,0],opt[:,1]])[:12]]
+    apts=found
+    for by,bx in opt:
+     b=(int(bx),int(by))
+     i=int(np.argmin((apts[:,0]-by)**2+(apts[:,1]-bx)**2));a=tuple(map(int,apts[i][::-1]))
+     alt=reroute(a,b)
+     if alt and len(alt)<=max(22,4*count+32) and (best is None or len(alt)<len(best)):best=alt
+  if best:
+   paths.setdefault(name,[]).append(best)
+   for x,y in best:current[y,x]=True
+   repaired+=1;repaired_gap_cells+=count
+  elif len(ids)>1:unresolved+=count
+ raw=np.zeros_like(land);masks={}
+ for name,segments in sorted(paths.items()):
+  mask=np.zeros_like(land)
+  for path in segments:
+   for x,y in path:mask[y,x]=True
+  if mask.sum()<10:continue
+  masks[name]=mask;raw|=mask
+ assert all(name in masks for name in ("Loire","Seine","Garonne","Rhône","Rhine")),("Missing major rivers",sorted(masks))
+ # Periodic short dry fords: 2-3 river cells per crossing, spaced enough
+ # that the channel remains visibly continuous otherwise. Avoid using
+ # source-site features as crossing locations.
+ openford=np.zeros_like(land);candidates=[]
+ for name in sorted(masks):
+  existing=[]
+  allpaths=sorted(paths[name],key=lambda p:(-len(p),p[0]))
+  for path in allpaths:
+   if len(path)<8:continue
+   for step in range(34,len(path)-3,115):
+    for i in range(step,min(step+7,len(path)-3)):
+     x,y=path[i]
+     if source_coast[y,x]<3 or apron[y,x] or any(math.hypot(x-a,y-b)<70 for a,b in existing):continue
+     # Clear a compact 3x3 subset of the original course (not adjacent land).
+     patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
+     if patch.sum()<2 or patch.sum()>5:continue
+     openford|=patch;candidates.append({"river":name,"center":[x,y],"kind":"periodic"});existing.append((x,y));break
+ wet=raw&~openford
+ # The mainland should remain strongly connected. Restore the minimum
+ # compact local river cells that actually join disconnected large land
+ # components if the periodic crossings did not cover a ridge.
+ for _ in range(5):
+  now=dry_land&~wet;cl,_=label(now);counts=np.bincount(cl.ravel())
+  mainid=cl[starts[0][1],starts[0][0]]
+  wanted={int(cl[z["center"][1],z["center"][0]]) for z in zones}
+  other=wanted-{int(mainid)}
+  if not other:break
+  option=None
+  for y,x in zip(*np.where(wet)):
+   ids={int(cl[y-1,x]),int(cl[y+1,x]),int(cl[y,x-1]),int(cl[y,x+1])}
+   if mainid in ids and ids&other and any(math.hypot(x-z["center"][0],y-z["center"][1])<40 for z in zones):
+    option=(int(x),int(y));break
+  if option is None:break
+  x,y=option;patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
+  openford|=patch;wet=raw&~openford
+  name=next(k for k,v in masks.items() if v[y,x]);candidates.append({"river":name,"center":[x,y],"kind":"connectivity"})
+ land&=~wet;brush[wet]=1
+ final,_=label(land);m=final[starts[0][1],starts[0][0]]
+ assert all(final[y,x]>0 for x,y in starts),("River flooded a seat")
+ assert all(final[z["center"][1],z["center"][0]]==m for z in zones),("River disconnected local zone")
+ # Other mainland portions may be separated by long water courses: player bridges are intended.
+ ids=np.unique(final[domain&land]);mainland_parts=[int((final==i).sum()) for i in ids if i and (final==i).sum()>=100]
+ for x,y in starts:assert int((final==final[y,x]).sum())>=1000,("Isolated starting apron",x,y)
+ assert len(candidates)<=22,("Too many natural fords",len(candidates))
+ # Actual path-test candidates: select dry points on opposite sides of a
+ # restored course tile. Use broad gameplay grid only.
+ accepted=[]
+ for f in candidates:
+  x,y=f["center"];best=None
+  for dx,dy in ((1,0),(0,1)):
+   a=(x-dx*4,y-dy*4);b=(x+dx*4,y+dy*4)
+   if not (0<a[0]<N-1 and 0<a[1]<N-1 and 0<b[0]<N-1 and 0<b[1]<N-1):continue
+   if not all(land[y+dy*t,x+dx*t] for t in range(-4,5)):continue
+   if raw[a[1],a[0]] or raw[b[1],b[0]]:continue
+   across=sum(1 for t in range(-4,5) if openford[y+dy*t,x+dx*t])
+   if not across:continue
+   # Prefer a transverse path, intersecting fewer course cells.
+   if best is None or across<best[0]:best=(across,a,b)
+  if best:
+   _,a,b=best;accepted.append({**f,"bankA":list(a),"bankB":list(b)})
+ # Keep all planned crossings and actual passable path-test samples. The
+ # full map still uses ordinary existing game terrain/path semantics.
+ stats=[]
+ for name,mask in sorted(masks.items()):
+  water=mask&wet;ford=mask&openford
+  stats.append({"name":name,"courseCells":int(mask.sum()),"waterCells":int(water.sum()),"fordCells":int(ford.sum()),
+  "segments":len(paths[name]),"waterRuns":terrain_runs(np.where(water,1,0)),"fordRuns":terrain_runs(np.where(ford,1,0))})
+ assert int(wet.sum())>=350,("Insufficient playable channel",int(wet.sum()))
+ assert len(accepted)>=3,("Insufficient verifiable ford samples",len(accepted))
+ info={"names":stats,"waterCells":int(wet.sum()),"fordCells":int(openford.sum()),"logicalCourseCells":int(raw.sum()),
+ "fordCount":len(candidates),"mainlandPartsOver100":sorted(mainland_parts,reverse=True),"fordSpacingTarget":115,"crossingSamples":accepted,"protectedBends":bends,"boundaryJoinRepairs":repaired,"repairedOpeningSourceCells":repaired_gap_cells,"unresolvedCrossApronGapCells":unresolved,"unpaintedOpeningGapCells":dry_breaks,
+ "waterRuns":terrain_runs(np.where(wet,1,0)),"fordRuns":terrain_runs(np.where(openford,1,0))}
+ return wet,openford,accepted,info
+
+def relocate_for_rivers(rows,land,wet,ford,samples,starts,zones,infos):
+ yy,xx=np.indices((N,N));d=distance_transform_edt(land);blocked=wet.copy()
+ # Keep explicit crossings clear, including several tiles on each bank.
+ for f in samples:
+  ax,ay=f["bankA"];bx,by=f["bankB"]
+  for x,y in grid_walk((ax,ay),(bx,by)):blocked[max(0,y-1):y+2,max(0,x-1):x+2]=True
+ blocked|=ford
+ allclear=land&(d>=2)&~blocked
+ for x,y in starts:allclear&=(np.hypot(xx-x,yy-y)>27)
+ for z in zones:
+  x,y,w,h=z["rect"];allclear[max(0,y-2):min(N,y+h+2),max(0,x-2):min(N,x+w+2)]=False
+ for p in infos:
+  x,y=p["center"];allclear&=(np.hypot(xx-x,yy-y)>8)
+ # Preserve every original node that is still legal; only move conflict
+ # rows locally with their original type/stock. Reserve energy footprints.
+ copy=[list(r) for r in rows];move=[]
+ for i,(x,y,k,stock) in enumerate(copy):
+  bad=blocked[y,x] or not land[y,x]
+  if k=="oil":bad|=not np.all(land[y-2:y+3,x-2:x+3]) or np.any(blocked[y-2:y+3,x-2:x+3])
+  if bad:move.append(i)
+ move=set(move);occ={(x,y) for i,(x,y,k,stock) in enumerate(copy) if i not in move}
+ energies=[(x,y) for i,(x,y,k,_) in enumerate(copy) if i not in move and k=="oil"]
+ evidence=[]
+ for i in sorted(move,key=lambda i:(copy[i][2]!="oil",i)):
+  x,y,k,stock=copy[i];options=[]
+  for dy in range(-18,19):
+   for dx in range(-18,19):
+    a,b=x+dx,y+dy
+    if not(2<=a<N-2 and 2<=b<N-2 and allclear[b,a]):continue
+    if (a,b) in occ or any(abs(a-c)<=2 and abs(b-e)<=2 for c,e in energies):continue
+    if k=="oil":
+     if d[b,a]<3 or any(math.hypot(a-c,b-e)<14 for c,e in energies):continue
+     if any((a+qx,b+qy) in occ for qx in range(-2,3) for qy in range(-2,3)):continue
+    options.append((dx*dx+dy*dy,b,a))
+  assert options,("No nearby fictional resource relocation",x,y,k)
+  _,b,a=min(options);occ.add((a,b));copy[i]=[a,b,k,stock]
+  if k=="oil":energies.append((a,b))
+  evidence.append({"kind":k,"from":[x,y],"to":[a,b],"stock":stock})
+ assert len(copy)==len(rows)
+ return sorted(copy,key=lambda r:(r[1],r[0])),evidence
+
 def key(s):return re.sub(r"[^a-z0-9]+","_",unicodedata.normalize("NFKD",s).encode("ascii","ignore").decode().lower()).strip("_")
 def doc(n,starts,brush,rs,places,zones):
  regions=[]
@@ -221,7 +511,7 @@ def doc(n,starts,brush,rs,places,zones):
  "triggers":{"format":"age-of-nukes-scenario-triggers","version":3,"regions":regions,"objectives":[],
  "triggers":[{"id":"welcome","name":"Geography note","when":[{"kind":"start"}],"effects":[{"kind":"message","audience":"all","title":"Gaul & Armorica","text":"Seat 1 opens in the Armorican village, surrounded by four fictional camp areas. Historical names mark the map; game resources are fictional."}]}]}}
 
-def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
+def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features,river_wet,river_ford):
  from PIL import Image
  colors=np.array([[86,116,70],[40,117,135],[21,63,87]],dtype=np.uint8)
  rgb=colors[brush].copy();yy,xx=np.indices((N,N));lat=NORTH-yy/N*(NORTH-SOUTH);lon=WEST+xx/N*(EAST-WEST)
@@ -230,6 +520,8 @@ def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
  for i,c in enumerate((132,136,102)):
   rgb[:,:,i]=np.where(brush==0,np.round(colors[0,i]+alpine*(c-colors[0,i])).astype(np.uint8),rgb[:,:,i])
  rgb[(brush==0)&~orig]=[128,151,86]
+ rgb[river_wet]=[47,130,155]
+ rgb[river_ford]=[167,160,114]
  raw=Image.fromarray(rgb)
  font=lambda n,b=False:ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans"+("-Bold" if b else "")+".ttf",n)
  def render(out,crop,scale,title,subtitle,detail=False):
@@ -240,14 +532,15 @@ def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
   draw.text((pad,55),subtitle,font=font(16),fill=(176,202,193))
   def pix(x,y):return (pad+(x-x0)*scale,80+(y-y0)*scale)
   def inside(x,y):return x0+1<=x<x1-1 and y0+1<=y<y1-1
-  # Reference rivers only; do not invent impassable full-width channels.
+  # The bold shallow-water channels are actual terrain. Remaining source
+  # tributaries are faint geographic reference lines only.
   for f in river_features:
    g=f["geometry"];lines=[g["coordinates"]] if g["type"]=="LineString" else g["coordinates"] if g["type"]=="MultiLineString" else []
-   if (f["properties"].get("scalerank") or 9)>5:continue
+   if river_name(f) or (f["properties"].get("scalerank") or 9)>5:continue
    for line in lines:
     pts=[project(*q[:2]) for q in line]
     for a,b in zip(pts,pts[1:]):
-     if inside(*a) and inside(*b):draw.line([pix(*a),pix(*b)],fill=(89,155,174),width=1 if not detail else 2)
+     if inside(*a) and inside(*b):draw.line([pix(*a),pix(*b)],fill=(105,141,139),width=1)
   cols={"food":(242,209,88),"timber":(35,80,39),"steel":(219,222,222),"oil":(180,132,89)}
   for x,y,k,_ in rs:
    if not inside(x,y):continue
@@ -292,10 +585,10 @@ def atlas(path,detail_path,brush,orig,rs,places,zones,starts,river_features):
    put("CHANNEL",*project(-2.7,49.0),font(17,True),(168,208,214))
   draw.rectangle((pad,80,pad+w,80+h),outline=(180,207,193),width=2)
   pos=pad
-  legend=[("Land",(86,116,70)),("Shelf",(40,117,135)),("Deep water",(21,63,87)),("Village/camp region",(245,213,121)),*[(k.capitalize(),v) for k,v in cols.items()]]
+  legend=[("Land",(86,116,70)),("Shelf",(40,117,135)),("Deep",(21,63,87)),("River",(47,130,155)),("Dry ford",(167,160,114)),("Camp region",(245,213,121)),*[(k.capitalize(),v) for k,v in cols.items()]]
   for name,col in legend:
-   draw.rectangle((pos,80+h+19,pos+15,80+h+34),fill=col,outline=(173,192,177));draw.text((pos+20,80+h+16),name,font=font(13),fill=(221,230,211));pos+=int(font(13).getlength(name))+43
-  note="Natural Earth v5.1.2 public domain · Hills/rivers reference only · Fictional game resources and camp region locations"
+   draw.rectangle((pos,80+h+19,pos+15,80+h+34),fill=col,outline=(173,192,177));draw.text((pos+20,80+h+16),name,font=font(13),fill=(221,230,211));pos+=int(font(13).getlength(name))+35
+  note="Natural Earth public domain · Blue channels playable; dry gaps are fords · Faint tributary lines and hills reference only"
   draw.text((pad,80+h+59),note,font=font(14),fill=(164,190,193))
   img.save(out,optimize=True)
  render(path,(0,0,N,N),3,"ANCIENT GAUL & ARMORICA","COLOSSAL  /  448 × 448 tiles  /  Circa 50 BCE geographic inspiration")
@@ -309,15 +602,18 @@ def main():
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:data=dict(pool.map(lambda x:load(x,args.cache),HASHES))
  orig,land,brush,starts,infos,zones,labels=geography(data);places=names(data["populated_places_simple"]["features"])
  rs=resources(land,starts,infos,zones,labels)
+ river_wet,river_ford,crossings,river_info=add_playable_rivers(land,brush,starts,zones,labels,data['rivers_lake_centerlines']['features'])
+ rs,moved=relocate_for_rivers(rs,land,river_wet,river_ford,crossings,starts,zones,infos)
+ river_info['relocations']=moved;river_info['detailCrop']=[158,125,301,269]
  for n in (2,4,12):
   scenario=doc(n,starts,brush,rs,places,zones);raw=json.dumps(scenario,separators=(",",":"),ensure_ascii=False)
   assert len(raw.encode())<512*1024
   (args.out/("gaul-"+str(n)+".json")).write_text(raw,encoding="utf-8")
- crop=atlas(args.out/"gaul-overview.png",args.out/"gaul-armorica-detail.png",brush,orig,rs,places,zones,starts,data["rivers_lake_centerlines"]["features"])
+ crop=atlas(args.out/"gaul-overview.png",args.out/"gaul-armorica-detail.png",brush,orig,rs,places,zones,starts,data["rivers_lake_centerlines"]["features"],river_wet,river_ford)
  meta={"edge":N,"bounds":[WEST,SOUTH,EAST,NORTH],"source":"Natural Earth 1:10m v5.1.2","sourceSHA256":HASHES,"projection":"local equirectangular standard parallel approximately 46.7°N",
  "sourceLandTiles":int(orig.sum()),"playableLandTiles":int(land.sum()),"resources":{k:sum(r[2]==k for r in rs) for k in ("food","timber","steel","oil")},"starts":starts,"cities":places,"islands":infos,"zones":zones,"detailCrop":crop,
- "waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Atlantic",-5.2,46.3),("Channel",-2.3,50.0),("Mediterranean",5.0,42.0)]},
- "limits":"Original 50 BCE-inspired geography from modern coastline vectors, not an ancient coastline reconstruction. Reference rivers and mountain bands only; no continuous elevation brush. Fictional resources and four fictional region locations. Standard existing game roster. Edge-water gutter isolates immutable outer land."}
+ "rivers":river_info,"waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Atlantic",-5.2,46.3),("Channel",-2.3,50.0),("Mediterranean",5.0,42.0)]},
+ "limits":"Original 50 BCE-inspired geography from modern coastline vectors, not an ancient coastline reconstruction. Selected thin shallow-water river channels with abstract dry fords; other minor river lines and mountain bands reference only. No continuous elevation brush. Fictional resources and four fictional region locations. Standard existing game roster. Edge-water gutter isolates immutable outer land."}
  (args.out/"gaul-geography.json").write_text(json.dumps(meta,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
  print(json.dumps(meta,ensure_ascii=False))
 if __name__=="__main__":main()

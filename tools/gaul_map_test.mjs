@@ -59,6 +59,33 @@ for(const seats of [2,4,12]){
  // One common geography across seat variants, including exact water footprint.
  const landHash=createHash('sha256').update(w.land).digest('hex')
  if(common)assert.equal(landHash,common);else common=landHash
+ // Exact native shallow-water terrain and logical water/ford course coverage.
+ const river=meta.rivers
+ const fromRuns=runs=>{
+  const mask=new Uint8Array(N*N)
+  for(const [x,y,len,k] of runs){assert.equal(k,"water");for(let i=0;i<len;i++)mask[x+i+y*N]=1}
+  return mask
+ }
+ const wet=fromRuns(river.waterRuns),ford=fromRuns(river.fordRuns)
+ assert.equal(wet.reduce((a,b)=>a+b),river.waterCells)
+ assert.equal(ford.reduce((a,b)=>a+b),river.fordCells)
+ const actualPreview=Buffer.from(p.preview,'base64')
+ for(let j=0;j<wet.length;j++){
+  assert(!(wet[j]&&ford[j]),"Ford cannot simultaneously be wet")
+  if(wet[j]){assert.equal(w.land[j],0,"Authored river is not actual native water");assert(actualPreview[j]>=99&&actualPreview[j]<128,"River must be shallow water in native preview")}
+  if(ford[j])assert.equal(w.land[j],1,"Actual ford must be traversable dry terrain")
+ }
+ const riverCoverage=[]
+ for(const r of river.names){
+  const rw=fromRuns(r.waterRuns),rf=fromRuns(r.fordRuns),course=new Uint8Array(N*N)
+  let count=0
+  for(let j=0;j<course.length;j++){if(rw[j])assert(wet[j]);if(rf[j])assert(ford[j]);course[j]=rw[j]|rf[j];count+=course[j]}
+  assert.equal(count,r.courseCells)
+  assert.equal(r.waterCells+r.fordCells,r.courseCells)
+  assert(r.waterCells>=10&&r.waterCells/r.courseCells>.65,r.name+" insufficient continuous wet course")
+  const c=components(course,1);assert(c.counts[c.max]>=Math.min(12,r.courseCells),r.name+" fragmented logical channel")
+  riverCoverage.push({name:r.name,wet:r.waterCells,ford:r.fordCells,longestCourse:c.counts[c.max]})
+ }
  const a=components(w.land,1),b=components(w.land,0)
  const rim=a.labels[0]
  assert.equal(a.counts[rim],N*4-4,'Immutable border must remain isolated from the playable land.')
@@ -83,8 +110,15 @@ for(const seats of [2,4,12]){
   assert(region,"Missing native named local region "+z.name)
  }
  const landStarts=w.bases.map(xy=>({id:a.labels[at(...xy)],tiles:a.counts[a.labels[at(...xy)]]}))
- assert(landStarts.every(x=>x.tiles>=1500),"Every regional starting seat needs a large contiguous building landscape")
- assert(new Set(landStarts.map(x=>x.id)).size<=2,"Regional land connectivity was fragmented")
+ assert(landStarts.every(x=>x.tiles>=1000),"Every regional starting seat needs a large contiguous building landscape")
+ // Each opening must remain substantial and supplied; broad rivers may separate regions until players build bridges.
+ assert(river.fordCount<=22,"Too many automatic dry fords")
+ for(const [seat,xy] of w.bases.entries()){
+  const worker=w.objs.find(o=>o.i===seat&&o.k==="worker")
+  assert(worker,"Starting worker missing")
+  const nearby=[0,0,0];for(const o of w.objs)if(o.i===-1&&o.r!==undefined&&Math.hypot(o.x-xy[0],o.y-xy[1])<=36&&access(w,worker,o))nearby[o.r]+=o.stock
+  assert(nearby.every(n=>n>0),"Starting seat "+seat+" has inaccessible nearby resources")
+ }
 
  const islands=meta.islands.map(o=>a.labels[at(...o.center)])
  assert.equal(new Set(islands).size,meta.islands.length,'Named islands cannot be connected by unintended land bridges.')
@@ -95,7 +129,7 @@ for(const seats of [2,4,12]){
  assert.equal(fingerprint(restored),state,'Exact binary save/rejoin World.')
  for(let tick=0;tick<8;tick++){w.step();restored.step()}
  assert.equal(fingerprint(w),fingerprint(restored),'Continuing real simulation after save agrees.')
- const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,state,afterEight:fingerprint(w)}
+ const row={seats,sha256:v.hash,canonicalBytes:Buffer.byteLength(v.canonical),runs:v.scenario.terrain.length,resources:v.scenario.resources.length,landHash,loadMs:Math.round(loadMs),fairness:p.fairness,waterTiles:b.counts[b.max],waterLabels,waterInterior,landStarts,riverCoverage,riverCells:river.waterCells,fordCells:river.fordCells,state,afterEight:fingerprint(w)}
  all.push(row);console.log('Pass: Colossal actual World, '+seats+' seats',JSON.stringify(row))
  if(seats===4){four={world:new World(scenarioRoom(v.canonical,{watch:false,seat:0})),land:a,sea:b};writeFileSync(join(evidence,'actual-4-preview.json'),JSON.stringify(p))}
 }
@@ -210,5 +244,77 @@ for(const a of localBases){
  const row=local.find(z=>z.name===a.name);row.reachableStock=stocks;row.connectedRegions=localBases.length
  console.log('Pass actual simultaneous Armorican development:',JSON.stringify(row))
 }
-writeFileSync(join(evidence,'gaul-actual-checks.json'),JSON.stringify({worlds:all,expansion,local},null,2)+'\n')
+// Actual World path search across compact dry fords, not merely a raster
+// component test. Use a disposable, real spawned worker at each dry bank.
+const crossings=[],nav=clone(four.world),hq=nav.players[0].hq
+const worker=nav.spawn(hq,'worker')
+assert(worker)
+const fordMask=new Uint8Array(N*N)
+for(const [x,y,len] of meta.rivers.fordRuns)for(let i=0;i<len;i++)fordMask[x+i+y*N]=1
+for(const f of meta.rivers.crossingSamples){
+ const [ax,ay]=f.bankA,[bx,by]=f.bankB
+ worker.x=ax+.5;worker.y=ay+.5;worker.path=null;worker.fallback=undefined
+ assert(nav.walkable(worker,at(worker.x,worker.y))&&nav.walkable(worker,at(bx+.5,by+.5)),f.river+" ford banks blocked")
+ const path=nav.route(worker,{x:bx+.5,y:by+.5},.1,true)
+ assert(path.length>0&&path[0]===at(bx+.5,by+.5),f.river+" worker could not route to far bank")
+ assert(path.length<=16&&path.some(j=>fordMask[j]),f.river+" worker did not traverse the actual nearby ford")
+ assert(path.every(j=>nav.walkable(worker,j)),f.river+" route contains blocked terrain")
+ const row={river:f.river,kind:f.kind,pathCells:path.length,fordCells:path.filter(j=>fordMask[j]).length}
+ crossings.push(row)
+}
+assert(crossings.length===meta.rivers.crossingSamples.length&&crossings.length>=3)
+// Use the actual existing scenario Bridge command, not a free prebuilt
+// object. Choose a legal local channel site whose far bank is genuinely
+// inaccessible by a short path before construction. Then pay, construct
+// with workers and verify the resulting direct route.
+const bridgeWorld=new World(scenarioRoom(readFileSync(join(dir,'gaul-4.json'),'utf8'),{server:{code:'river-bridge-test',start:1},members:[{name:'One'},{name:'Two'},{name:'Three'},{name:'Four'}]})),builder=bridgeWorld.spawn(bridgeWorld.players[0].hq,'worker')
+assert(builder)
+const wetMask=new Uint8Array(N*N)
+for(const [x,y,len] of meta.rivers.waterRuns)for(let i=0;i<len;i++)wetMask[x+i+y*N]=1
+let choice=null;const seen=new Set()
+for(let j=0;j<wetMask.length&&!choice;j++)if(wetMask[j]){
+ const x=j%N,y=Math.floor(j/N),spot=bridgeWorld.snap('bridge',x+.5,y+.5),key=spot.x+','+spot.y
+ if(seen.has(key))continue;seen.add(key)
+ if(!bridgeWorld.site('bridge',spot,0))continue
+ const covered=[];bridgeWorld.footprint(spot,k=>covered.push(k))
+ if(!covered.some(k=>wetMask[k]))continue
+ const left=Math.floor(spot.x-spot.size/2),top=Math.floor(spot.y-spot.size/2)
+ // Two opposing banks on a straight 2×2 bridge deck.
+ for(const horizontal of [true,false]){
+  if(choice)break
+  for(let i=0;i<2;i++){
+   const a=horizontal?[left-1,top+i]:[left+i,top-1]
+   const b=horizontal?[left+2,top+i]:[left+i,top+2]
+   const ai=at(...a),bi=at(...b)
+   if(!bridgeWorld.land[ai]||!bridgeWorld.land[bi])continue
+   const mid=horizontal?[at(left,top+i),at(left+1,top+i)]:[at(left+i,top),at(left+i,top+1)]
+   if(!mid.some(k=>wetMask[k]))continue
+   builder.x=a[0]+.5;builder.y=a[1]+.5
+   if(!bridgeWorld.walkable(builder,ai)||!bridgeWorld.walkable(builder,bi))continue
+   const before=bridgeWorld.route(builder,{x:b[0]+.5,y:b[1]+.5},.1,false)
+   const reached=before.length>0&&before[0]===bi
+   if(reached&&before.length<15)continue
+   choice={spot,a,b,before:reached?before.length:null,covered,coarseLandSeparated:four.land.labels[ai]!==four.land.labels[bi]}
+   break
+  }
+ }
+}
+assert(choice,"No legal existing bridge site across a genuinely separating/detouring channel")
+const {spot,a,b,covered}=choice,player=bridgeWorld.players[0],stockBefore=player.stock.slice()
+builder.x=a[0]+.5;builder.y=a[1]+.5;builder.path=null
+bridgeWorld.command(0,{kind:'build',what:'bridge',ids:[builder.id],x:Math.round(spot.x*100),y:Math.round(spot.y*100),target:0,queue:false})
+const bridge=bridgeWorld.objs.find(o=>o.k==='bridge'&&o.i===0&&o.x===spot.x&&o.y===spot.y)
+assert(bridge&&bridge.build>0,"Actual normal paid bridge command rejected")
+const cost=stockBefore.map((v,i)=>v-player.stock[i]);assert(cost.some(v=>v>0),"Bridge did not incur actual resource payment")
+let ticks=0
+while(bridge.build&&ticks<1600){bridgeWorld.step();ticks++}
+assert.equal(bridge.build,0,"Worker did not complete the ordinary paid bridge")
+builder.x=a[0]+.5;builder.y=a[1]+.5;builder.path=null;builder.fallback=undefined
+const after=bridgeWorld.route(builder,{x:b[0]+.5,y:b[1]+.5},.1,true)
+assert(after.length<=7&&after[0]===at(...b)&&after.some(j=>covered.includes(j)&&wetMask[j]),"Completed player bridge did not provide short actual worker route across wet channel")
+const bridgeEvidence={beforePathCells:choice.before,afterPathCells:after.length,coarseLandSeparated:choice.coarseLandSeparated,paid:cost,constructionTicks:ticks,actualCompleted:true}
+console.log("Pass actual player-built bridge on river:",JSON.stringify(bridgeEvidence))
+
+console.log("Pass actual worker routes through native dry river fords:",JSON.stringify(crossings))
+writeFileSync(join(evidence,'gaul-actual-checks.json'),JSON.stringify({worlds:all,expansion,local,crossings,bridgeEvidence},null,2)+'\n')
 console.log('Pass: all three exact native-authored scenario variants plus actual island development capacity.')

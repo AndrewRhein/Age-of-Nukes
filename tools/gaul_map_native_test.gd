@@ -49,6 +49,18 @@ func run():
     check(Rect2i(Vector2i.ZERO,raster).encloses(rect),"Requested detail exceeds actual native raster.")
     var detail=rendered.image.get_region(rect);detail.resize(rect.size.x*8,rect.size.y*8,Image.INTERPOLATE_NEAREST)
     check(detail.save_png(evidence.path_join("gaul-native-armorica.png"))==OK,"Could not save native Armorica detail.")
+    # Full-resolution actual World raster, using the native preview palette.
+    # This avoids hiding one-tile channels in the ordinary 288px thumbnail.
+    var raw=Marshalls.base64_to_raw(packet.preview)
+    var river_crop=metadata.rivers.detailCrop
+    var cw=int(river_crop[2]-river_crop[0]);var ch=int(river_crop[3]-river_crop[1])
+    var channels=Image.create(cw,ch,false,Image.FORMAT_RGB8)
+    for y in ch:
+     for x in cw:
+      var tile=(int(river_crop[1])+y)*int(packet.n)+int(river_crop[0])+x
+      channels.set_pixel(x,y,Preview.terrain_color(raw[tile]))
+    channels.resize(cw*6,ch*6,Image.INTERPOLATE_NEAREST)
+    check(channels.save_png(evidence.path_join("gaul-native-rivers.png"))==OK,"Could not save full-resolution actual river raster.")
  host.queue_free();await frames()
  if not failures:print("Pass: packaged Gaul library entries open exact canonical bytes, cannot delete, and render actual World tile/resource/region preview.")
  quit(int(failures>0))
