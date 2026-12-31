@@ -266,7 +266,7 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
     if nd<best.get((qx,qy),math.inf):
      best[(qx,qy)]=nd;prev[(qx,qy)]=(x,y);heappush(heap,(nd+abs(qx-bx)+abs(qy-by),nd,qx,qy))
   return None
- paths={};seen_names=set();bends=0;dry_breaks=0
+ paths={};source_paths={};seen_names=set();bends=0;dry_breaks=0
  for f in features:
   name=river_name(f)
   if not name:continue
@@ -288,6 +288,7 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
    if local:chunks.append(local)
    for chunk in chunks:
     if len(chunk)<3:continue
+    source_paths.setdefault(name,[]).append(chunk)
     # Replace only masked stretches bracketed by real dry endpoints.
     fixed=[];i=0
     while i<len(chunk):
@@ -308,6 +309,65 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
      if not local or xy!=local[-1]:local.append(xy)
     if len(local)>=3:paths.setdefault(name,[]).append(local)
     seen_names.add(name)
+ # Reconnect source-polyline joins interrupted at feature boundaries by
+ # the same opening apron. This also handles source mouths at an apron
+ # edge without painting into an existing legal starting settlement.
+ from scipy.ndimage import binary_dilation
+ source_masks={}
+ for name,segs in source_paths.items():
+  mask=np.zeros_like(land)
+  for seg in segs:
+   for x,y in seg:mask[y,x]=True
+  source_masks[name]=mask
+ source_all=np.logical_or.reduce(list(source_masks.values()))
+ current=np.zeros_like(land)
+ for segs in paths.values():
+  for seg in segs:
+   for x,y in seg:current[y,x]=True
+ gaps,ngaps=label(source_all&apron)
+ repaired=0;repaired_gap_cells=0;unresolved=0
+ for k in range(1,ngaps+1):
+  gap=gaps==k;count=int(gap.sum())
+  if count<2:continue
+  # Find current painted endpoints near the source gap. Restrict search
+  # to the same river family at the intersection, and preserve safe mask.
+  near=binary_dilation(gap,iterations=3)&current
+  found=np.argwhere(near);cc,_=label(current)
+  ids=sorted(set(int(cc[y,x]) for y,x in found if cc[y,x]))
+  name=max(source_masks,key=lambda n:int((gap&source_masks[n]).sum()))
+  best=None
+  if len(ids)>1:
+   for ia,i in enumerate(ids):
+    apts=found[np.array([cc[y,x]==i for y,x in found])]
+    for j in ids[ia+1:]:
+     bpts=found[np.array([cc[y,x]==j for y,x in found])]
+     distance=((apts[:,None,:]-bpts[None,:,:])**2).sum(axis=2)
+     for ix in np.argsort(distance.ravel())[:4]:
+      ii,jj=np.unravel_index(int(ix),distance.shape)
+      a=tuple(map(int,apts[ii][::-1]));b=tuple(map(int,bpts[jj][::-1]))
+      alt=reroute(a,b)
+      if alt and len(alt)<=max(18,4*count+35) and (best is None or len(alt)<len(best)):best=alt
+  # Source mouth at real water (or lake), but protected apron omitted the
+  # short terminal section. Generalize only this local mouth if a dry bank
+  # outside the apron is available; do not draw a new far-away river.
+  elif len(ids)==1 and np.any(gap&(source_coast<=1.5)):
+   mouth=np.argwhere(gap&(source_coast<=1.5))
+   nearest=np.full(land.shape,np.inf)
+   for y,x in mouth:nearest=np.minimum(nearest,(xx-x)**2+(yy-y)**2)
+   opt=np.argwhere(safe&(source_coast<=1.5)&(nearest<=22**2))
+   if len(opt):
+    opt=opt[np.argsort(nearest[opt[:,0],opt[:,1]])[:12]]
+    apts=found
+    for by,bx in opt:
+     b=(int(bx),int(by))
+     i=int(np.argmin((apts[:,0]-by)**2+(apts[:,1]-bx)**2));a=tuple(map(int,apts[i][::-1]))
+     alt=reroute(a,b)
+     if alt and len(alt)<=max(22,4*count+32) and (best is None or len(alt)<len(best)):best=alt
+  if best:
+   paths.setdefault(name,[]).append(best)
+   for x,y in best:current[y,x]=True
+   repaired+=1;repaired_gap_cells+=count
+  elif len(ids)>1:unresolved+=count
  raw=np.zeros_like(land);masks={}
  for name,segments in sorted(paths.items()):
   mask=np.zeros_like(land)
@@ -386,7 +446,7 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
  assert int(wet.sum())>=350,("Insufficient playable channel",int(wet.sum()))
  assert len(accepted)>=3,("Insufficient verifiable ford samples",len(accepted))
  info={"names":stats,"waterCells":int(wet.sum()),"fordCells":int(openford.sum()),"logicalCourseCells":int(raw.sum()),
- "fordCount":len(candidates),"mainlandPartsOver100":sorted(mainland_parts,reverse=True),"fordSpacingTarget":115,"crossingSamples":accepted,"protectedBends":bends,"unpaintedOpeningGapCells":dry_breaks,
+ "fordCount":len(candidates),"mainlandPartsOver100":sorted(mainland_parts,reverse=True),"fordSpacingTarget":115,"crossingSamples":accepted,"protectedBends":bends,"boundaryJoinRepairs":repaired,"repairedOpeningSourceCells":repaired_gap_cells,"unresolvedCrossApronGapCells":unresolved,"unpaintedOpeningGapCells":dry_breaks,
  "waterRuns":terrain_runs(np.where(wet,1,0)),"fordRuns":terrain_runs(np.where(openford,1,0))}
  return wet,openford,accepted,info
 
