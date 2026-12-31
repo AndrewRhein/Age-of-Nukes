@@ -99,14 +99,14 @@ jobs:
               timeout 1000s node tools/civilian_claim_buckets_test.mjs "$a/engine"
               # Additional QA-only V6 authored exact graph on genuine scenario surface.
               python - <<'PY'
-              from pathlib import Path
-              s=Path('tools/civilian_claim_buckets_test.mjs').read_text()
-              a=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n return s"
-              b=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n if(version>=6)s.surfaces=[[25,25,4,'grass']]\n return s"
-              assert s.count(a)==1 and s.count("for(let v=1;v<=5;v++){")==1
-              s=s.replace(a,b).replace("for(let v=1;v<=5;v++){","for(let v=6;v<=6;v++){")
-              Path('tools/qa_claim_v6_graph.mjs').write_text(s)
-              PY
+          from pathlib import Path
+          s=Path('tools/civilian_claim_buckets_test.mjs').read_text()
+          a=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n return s"
+          b=" if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}\n if(version>=6)s.surfaces=[[25,25,4,'grass']]\n return s"
+          assert s.count(a)==1 and s.count("for(let v=1;v<=5;v++){")==1
+          s=s.replace(a,b).replace("for(let v=1;v<=5;v++){","for(let v=6;v<=6;v++){")
+          Path('tools/qa_claim_v6_graph.mjs').write_text(s)
+          PY
               timeout 1000s node tools/qa_claim_v6_graph.mjs "$a/engine"
               timeout 1000s node tools/depleted_patch_test.mjs "$a/engine"
               timeout 1000s node tools/cargo_estimate_memo_test.mjs "$a/engine"
