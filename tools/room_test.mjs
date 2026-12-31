@@ -27,7 +27,7 @@ const late=5200
 for(let i=0;i<late;i++)reference.step()
 const depleted=bushes.filter(a=>!reference.ids[a.id])
 const mock=`
-let name,exits=0,crewed=0
+let name,exits=0,crewed=0,leaves=0
 globalThis.fetch=async(_,options)=>{
  let {op,title,code,q,after,map,cap}=JSON.parse(options.body)
  let data
@@ -37,10 +37,10 @@ globalThis.fetch=async(_,options)=>{
  if(op==='create'){
   if(map>2||!(cap>=2&&cap<=12))throw Error('Invalid relay options')
   if(title.length>48||!title.isWellFormed())throw Error('Relay title limit exceeded')
-  name=title.slice(0,title.endsWith(' Cut')?28:48);data={room:{name},seat:0}
+  name=title.slice(0,title.endsWith(' Cut')?28:48);data={room:{name,code:'current'},seat:0}
  }
- else if(op==='list')data={rooms:[old,{name},{name:'Another game'},{name:'AoN46 '+'X'.repeat(9)+' Game'}]}
- else if(op==='peek')data={room:code==='old'?old:{name}}
+ else if(op==='list')data={rooms:[old,{name,code:'current'},{name:'Another game'},{name:'AoN46 '+'X'.repeat(9)+' Game'}],fixtureLeaves:leaves}
+ else if(op==='peek')data={room:{...(code==='old'?old:{name}),code}}
  else if(op==='join'&&code==='teams')data={room:{name,code,start:1000,seed:42,map:0,
   players:[0,1,2,3].map(civ=>({name:'Seat '+civ,civ}))},seat:0}
  else if(op==='join'&&code==='match')data={room:{name,code,start:1000,seed:42,map:0,players:[{name:'Same',civ:0},{name:'Same',civ:1}]},seat:0}
@@ -79,7 +79,8 @@ globalThis.fetch=async(_,options)=>{
   // More than one 50-step slice must be replayed before the reply.
   data={orders,clock:q.length?13200:13000}
  }
- else if(op==='join')data={room:code==='race'?legacy:{name},seat:0}
+ else if(op==='join')data={room:{...(code==='race'?legacy:{name}),code},seat:0}
+  else if(op==='leave'){if(code!=='current')throw Error('Left the wrong fixture room');leaves++;data={}}
  else throw Error('Unexpected request')
  // Use otherwise valid rooms to exercise each compatibility check alone.
  if(op==='list'||op==='peek'||op==='join'){
@@ -87,9 +88,9 @@ globalThis.fetch=async(_,options)=>{
   const previous={name:version+' 0'+setup.slice(1)+' Previous'}
   const foreign={name:'AoN0 '+setup+' Foreign'}
   if(op==='list')data.rooms.push(previous,foreign)
-  if(op==='peek'&&code==='previous')data.room=previous
-  if(op==='peek'&&code==='foreign')data.room=foreign
-  if(op==='join'&&code==='swapped')data.room=previous
+  if(op==='peek'&&code==='previous')data.room={...previous,code}
+  if(op==='peek'&&code==='foreign')data.room={...foreign,code}
+  if(op==='join'&&code==='swapped')data.room={...previous,code}
   if(op==='join'&&(code==='previous'||code==='foreign'))throw Error('Joined incompatible room')
  }
  return {ok:true,json:async()=>data}
@@ -114,36 +115,53 @@ try{
  assert.equal((await read()).token,'rooms')
  // What a room says about itself, whichever way it is read.
  const people=n=>Array.from({length:n},(_,i)=>({civ:0,team:0,color:i,bot:false}))
- const described=(name,o)=>({name,...decode(encode(o)),setup:encode(o),options:parse(encode(o))})
+ const described=(name,o)=>({name,code:'current',...decode(encode(o)),setup:encode(o),options:parse(encode(o))})
+ // A fake external host continues advertising the observed title after we
+ // leave our own real bridge membership. This is not a match giveup.
+ const leaveLobby=async()=>{
+  const before=await request('list');assert(!before.error,before.error)
+  socket.write(JSON.stringify({op:'reset'})+'\n')
+  const after=await request('list');assert(!after.error,after.error)
+  assert.equal(after.lobby.fixtureLeaves,before.lobby.fixtureLeaves+1)
+ }
  // The Host button always sends all twelve seats, including open ones.
  const full={seats:people(12).map((s,i)=>({...s,civ:i%9,color:11-i}))}
  assert.match((await request('create',{title:'Cut',...full})).error,/lobby service changed/)
  const opened=await request('create',{title:'Full',...full})
  assert.deepEqual(opened.lobby.room,described('Full',full))
+ await leaveLobby()
  assert.deepEqual((await request('join',{code:'current'})).lobby.room,opened.lobby.room)
+ await leaveLobby()
  const unicode=await request('create',{title:'都市🚀王国abcdefghij',...full})
  assert.deepEqual(unicode.lobby.room,described('都市🚀王国abcde',full))
+ await leaveLobby()
  assert.deepEqual((await request('join',{code:'current'})).lobby.room,unicode.lobby.room)
+ await leaveLobby()
 
  for(const mode of [0,1,5,6,7,8,9]){
   const o={mode,seats:people(2)},room=described('Game',o)
   const created=await request('create',{title:'Game',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
+  await leaveLobby()
   for(const code of ['old','race','previous','foreign','swapped'])assert.match((await request('join',{code})).error,/version/)
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
+  await leaveLobby()
  }
  for(const map of [3,4,5,6,7]){
   const o={map,mode:1,size:map%4,seats:people(2)},room=described('Harbor',o)
   const created=await request('create',{title:'Harbor',...o})
   assert.deepEqual(created.lobby.room,room)
   assert.deepEqual((await request('list')).lobby.rooms,[room])
+  await leaveLobby()
   assert.deepEqual((await request('join',{code:'current'})).lobby.room,room)
+  await leaveLobby()
  }
  // Launch each special mode through the same room path as a remote peer.
  for(const mode of [5,6,7,8,9]){
   let created=await request('create',{title:'Special',mode,victory:'time',minutes:15,seats:people(2)})
   while(!created.lobby){assert(!created.error,created.error);created=await read()}
+  await leaveLobby()
   const init=await request('join',{code:'match'})
   assert(init.online&&init.init)
   assert.equal(init.victory,({5:'regicide',6:'time',7:'hill',8:'wonder',9:'defend'})[mode])
@@ -170,6 +188,7 @@ try{
  }
  let standard=await request('create',{title:'Game',seats:people(2)})
  while(!standard.lobby){assert(!standard.error,standard.error);standard=await read()}
+ await leaveLobby()
  console.log('Pass: current PC rooms, older versions and a room change between peek and join')
  const match=await request('join',{code:'match'})
  assert(match.online&&match.init)
@@ -206,6 +225,7 @@ try{
  let squads=await request('create',{title:'Squads',...o})
  while(!squads.lobby){assert(!squads.error,squads.error);squads=await read()}
  assert.deepEqual(squads.lobby.room,described('Squads',o))
+ await leaveLobby()
  const squad=await request('join',{code:'teams'})
  assert(squad.init&&squad.online&&squad.teams)
  assert.deepEqual(squad.allies,[101,101,102,102,102])
@@ -217,6 +237,7 @@ try{
  socket.write(JSON.stringify({op:'reset'})+'\n')
  let created=await request('create',{title:'Isles',mode:7,map:7,size:2,seats:people(4)})
  while(!created.lobby){assert(!created.error,created.error);created=await read()}
+ await leaveLobby()
  const team=await request('join',{code:'teams'})
  assert(team.init&&team.online&&team.teams)
  displayed=0
