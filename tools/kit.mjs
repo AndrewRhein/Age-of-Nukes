@@ -4,6 +4,7 @@ import {photo} from './photo.mjs'
 import {raster} from './raster.mjs'
 import {drawSheet} from './sheets.mjs'
 import {poseFigure} from './figure_pose.mjs'
+import {lighter} from './lighter.mjs'
 import {wildlife,poseWild,wildClips,wildScale,wildStride} from './wildlife.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import fs from 'node:fs'
@@ -523,7 +524,7 @@ function characters(catalog){
    const frame=frameOf(frames,.94,1.08,.77),portrait=next++,look={meters:1/scale,grime:.4,gain:1.2}
    if(id===files[0])retainStudy(k,frames[0].body)
    photo(atlas,portrait,side,frames[clips.idle],{},0,null,look)
-   fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look}))
+   fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('photo',frames,{n,dirs,frame,look})))
    console.log('Baked',k,base.spec.id,dirs*poses)
    return {kit:true,marine:true,source:base.spec.id,name:base.spec.name,texture,tip:null,turret:false,tips:{},clips,footprint:[.68,.51],portrait,...frame,dirs,poses}
   })
@@ -557,7 +558,7 @@ function neutrals(catalog){
     frames.push(collect({root,team:{},real:true,tinted:true},scale,new V(),{},()=>'body',.004))
    }
    const frame=frameOf(frames,.3,.3,.2),texture='infantry_'+k+'_'+v
-   fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look}))
+   fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('photo',frames,{n,dirs,frame,look})))
    skins.push({kit:true,neutral:true,source:'tools/wildlife.mjs '+k+' '+v,name:k,texture,...frame,dirs,poses})
    console.log('Baked wild',k,v,dirs*poses)
   }
@@ -653,7 +654,8 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
- fs.writeFileSync('art/'+texture+'.png',pictures)
+ // The modelled heroes keep their sheets exactly as drawn.
+ fs.writeFileSync('art/'+texture+'.png',hero?pictures:lighter(pictures))
  console.log('Baked',k,spec.id,dirs*poses)
 }
 // The comparison uses the exact posed meshes that the regular benchmark's
@@ -756,7 +758,7 @@ export function workerSprite(catalog){
  for(const [index,{base,frames}] of people.entries()){
   const texture='infantry_worker'+(index||'')+(own?'_'+own.key:'')
   if(!index)photo(atlas,portrait,side,frames[0],{},0,null,{meters:1/scale,gain:1.2})
-  fs.writeFileSync('art/'+texture+'.png',drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2}}))
+  fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2}})))
   looks.push({texture,source:base.spec.id})
   console.log('Baked',k,base.spec.id,dirs*poses)
  }
@@ -857,7 +859,7 @@ function dogSprite(types,catalog){
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
  catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
- fs.writeFileSync('art/'+texture+'.png',drawSheet('raster',frames,{n,dirs,frame,look:1.33}))
+ fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('raster',frames,{n,dirs,frame,look:1.33})))
  console.log('Baked',k,'placeholder',dirs*poses)
 }
 // A truck drops the entire trailer, including the frame and rear axles.
