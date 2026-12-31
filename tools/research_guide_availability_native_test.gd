@@ -211,7 +211,11 @@ func run():
  if not f is Dictionary:
   printerr("Actual paid research fixture unavailable");quit(1);return
  var g=make_game()
- for res in [Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]:
+ var sizes=[Vector2i(1024,600),Vector2i(1600,900),Vector2i(1920,1080)]
+ var requested=OS.get_environment("AON_RESEARCH_AVAILABILITY_VIEWPORT")
+ if requested!="":sizes=sizes.filter(func(s):return s.x==int(requested))
+ check(not sizes.is_empty(),"Invalid requested native viewport")
+ for res in sizes:
   root.content_scale_size=res;root.size=res;g.size=Vector2(res)
   g.page="lobby";setup_actual(g,f,f.before);g.open_guide(int(g.session.players[0].civ));await settle()
   var guide=g.guide
