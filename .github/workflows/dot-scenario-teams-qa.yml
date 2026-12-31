@@ -1,0 +1,72 @@
+name: Dot scenario Teams native and fixed peer QA
+on:
+  push:
+    branches: ['dot/qa-scenario-teams-first-jan01']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = '36f305e52ff788f627c0578c1bcb8e9066cd52c9'
+          test "$(git rev-parse HEAD^1^{tree})" = '171c4bf6e2adfd553ab86353f125453fcb8bb380'
+      - run: |
+          set -eux
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          for t in scenario_players_test scenario_editor_test scenario_v2_editor_test scenario_shell_native_tcp_qa scenario_teams_native_tcp_qa; do
+            timeout 700s godot --headless --script tools/$t.gd > /tmp/$t.log 2>&1 || { cat /tmp/$t.log; exit 1; }
+            cat /tmp/$t.log
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$t.log; then exit 1; fi
+          done
+
+  peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 10
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = '36f305e52ff788f627c0578c1bcb8e9066cd52c9'
+          test "$(git rev-parse HEAD^1^{tree})" = '171c4bf6e2adfd553ab86353f125453fcb8bb380'
+      - run: |
+          set -eux
+          export AON_SCENARIO_V6_QA=1
+          for map in heartland team-islands; do AON_SCENARIO_CASE="v6-teams-$map" node tools/scenario_multiplayer_qa.mjs; done

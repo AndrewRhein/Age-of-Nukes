@@ -96,6 +96,27 @@ export async function registerV6Cases(h){
    console.log('V6 exact appearance and deterministic digest: two independent peers,',count,'total authored seats')
   }finally{await dispose(p)}
  })
+ for(const map of ['heartland','team-islands'])await runCase('v6-teams-'+map,async()=>{
+  const p=await pair({digestAt:80,maxCap:12})
+  try{
+   const s=fixture();s.template.map=map;s.template.size='colossal';s.template.kind='generated';s.template.opening='minimal';s.sites=[];s.units=[];s.triggers=null;s.surfaces=[]
+   s.seats.forEach(seat=>seat.start=null)
+   for(let i=2;i<12;i++)s.seats.push({...s.seats[0],bot:true,start:null})
+   s.seats.forEach((seat,i)=>{seat.color=i;seat.team=[1,1,0,0,3,3,6,5,6,4,2,0][i]})
+   const parsed=canonicalScenario(s);await prepareMatch(p,parsed.canonical)
+   const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,100)
+   const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+   for(const init of [a,b]){
+    assert.equal(init.scenarioHash,parsed.hash);assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team));assert.equal(init.allies.length,12)
+    for(let i=0;i<12;i++)for(let j=0;j<12;j++){
+     const ti=map==='team-islands'?i%2+1:s.seats[i].team,tj=map==='team-islands'?j%2+1:s.seats[j].team
+     assert.equal(init.allies[i]===init.allies[j],i===j||ti>0&&ti===tj,'actual effective team relation '+i+':'+j)
+    }
+   }
+   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'host team digest'),first(p.guest,v=>v.digest&&v.at===80,'guest team digest')]);assert.equal(da.digest,db.digest)
+   console.log('Actual fixed teams across two independent peers:',map,'12 total seats; saved stored assignments, effective alliances and peer digest80',da.digest)
+  }finally{await dispose(p)}
+ })
  await runCase('v6-surface-old-client',async()=>{
   const old=process.env.AON_SCENARIO_V5_BACKEND;assert(old,'Exact prior V5 backend')
   const p=await pair({guestBackend:resolve(old)})
