@@ -97,7 +97,7 @@ func run():
  validate(g,e);e.asset_layer="site";e.asset_erase=true;await tile(e,Vector2i(97,96));check(e.model.sites.is_empty() and e.model.units.size()==1,"Snap-aware site erase removed wrong/no row")
  e.undo();check(e.model.sites.size()==1,"Site history not undoable");validate(g,e)
  # Actual native V2 Map Setup receives current service fairness only.
- await button(e.tabs[2]);await process_frame
+ await button(e.map_button);await process_frame
  check(e.map_setup_panel!=null and e.map_setup_panel.context.current and e.map_setup_panel.context.fairness.rows.size()==2,"Current fairness panel not bound")
  # Safe trigger modal JSON route, parent maps request/response IDs and
  # commits nested document as one undoable config change only on Close.
@@ -119,7 +119,7 @@ func run():
  var original=Draft.blank(1);original.rules.era=2;original.rules.pop=750
  e.import_text(JSON.stringify(original));var imp=g.sent.back();g.receive(response(imp))
  check(not e.model.v2() and e.model.serialized()==original and e.model.sites.is_empty() and e.model.config.rules.era==2 and e.is_valid(),"V1 file silently upgraded or integer choices changed")
- e.new_draft(2);validate(g,e);e.select_tab(2)
+ e.new_draft(2);validate(g,e);e.select_workspace("map")
  if e.map_setup_panel:
   var picker=e.map_setup_panel.kind;picker.select(1);picker.item_selected.emit(1)
   var opening=e.map_setup_panel.opening;opening.select(1);opening.item_selected.emit(1)

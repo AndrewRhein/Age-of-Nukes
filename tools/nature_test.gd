@@ -138,6 +138,7 @@ func check_canopies():
  field.grove=grove
  field.crowd=preload("res://crowd.gd").new(field)
  field.scene.add_child(field.crowd)
+ check(field.crowd.shadows.paint.get_shader_parameter("sight")==field.fog,"Crowd nature shadows lost the battlefield sight mask")
  var masks=[]
  for kind in [1,5,11]:
   var mat=grove.canopy(kind)

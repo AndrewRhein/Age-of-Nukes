@@ -50,7 +50,7 @@ func run():
  var original=e.model.serialized().duplicate(true);var original_history=e.model.past.duplicate(true);var original_hash=p.hash;var original_edge=e.model.n
  var backend_home=ProjectSettings.globalize_path("user://scenario-native-tcp-home")
  var before_disk=disk_tree(backend_home);var local_library=disk_tree(ProjectSettings.globalize_path("user://scenarios"))
- await button_click(e.tabs[2]);await process_frame;await process_frame
+ await button_click(e.tools_button);await process_frame;await process_frame
  await button_click(named_button(e.sidebar_items,"Quick-start templates…"))
  if not await until(func():return is_instance_valid(e.template_panel) and e.template_panel.catalog.size()==7,"actual reviewed template catalog"):g.queue_free();quit(1);return
  var tp=e.template_panel
@@ -96,7 +96,7 @@ func run():
  var blocked=await direct_apply(g,base,JSON.stringify([{"op":"set_metadata","changes":{"name":"Must not persist"}},{"op":"add_sites","rows":[[0,"home",bx,by,0]]}]),base.hash)
  check(not blocked.get("ok",false) and blocked.get("stage")=="world" and not blocked.has("canonical") and not blocked.has("preview"),"Illegal World formation returned partial data")
  check(e.model.serialized()==template_doc and e.model.past==template_history and e.validated.hash==template_hash and disk_tree(backend_home)==before_disk,"Failed direct edits changed native draft or persisted backend data")
- await button_click(e.tabs[2]);await process_frame;await process_frame
+ await button_click(e.tools_button);await process_frame;await process_frame
  await button_click(named_button(e.sidebar_items,"Apply edit batch…"));await process_frame;await process_frame
  var bp=e.batch_panel
  if not is_instance_valid(bp):check(false,"Actual native edit batch panel missing");g.queue_free();quit(1);return
@@ -127,7 +127,7 @@ func run():
  e.undo();p=await validate(g,e);check(p.hash==template_hash and e.model.serialized()==template_doc and e.model.past==template_history,"Undo atomic batch changed prior template/draft history")
  e.redo();p=await validate(g,e);check(p.hash==result_hash and e.model.serialized()==result and e.model.past==result_history,"Redo atomic batch did not restore exact multi-layer document")
  # Same-content transaction has no extra history step after explicit Apply.
- await button_click(e.tabs[2]);await process_frame;await process_frame;await button_click(named_button(e.sidebar_items,"Apply edit batch…"));await process_frame
+ await button_click(e.tools_button);await process_frame;await process_frame;await button_click(named_button(e.sidebar_items,"Apply edit batch…"));await process_frame
  bp=e.batch_panel;var noop=await batch_preview(g,e,JSON.stringify([{"op":"set_metadata","changes":{"name":result.name}}]))
  check(noop.get("ok",false) and noop.hash==result_hash,"No-op batch changed exact canonical digest")
  await button_click(bp.apply_button);await process_frame

@@ -10,6 +10,7 @@ import {encode,decode} from '../engine/save.mjs'
 import {roomTitle,readRoomTitle} from '../engine/lobby.mjs'
 import {canonicalScenario,scenarioRoom,checkScenarioRoom,scenarioOptions,scenarioTitle,readScenarioTitle,scenarioAnnouncement,announcedHash,hashPrefix,FORMAT,MAP_KEYS,SIZE_KEYS,BUILTIN_KEYS,MAX_BYTES,MAX_CELLS,MAX_RESOURCES} from '../engine/scenario_data.mjs'
 import {scenarioPreview} from '../engine/scenario_world.mjs'
+import {prepareIslandTerrain,terrainAt} from '../engine/maps.mjs'
 import {scenarioStore} from '../engine/scenario_store.mjs'
 
 const base=(map='sapphire-coast',size='small',count=2)=>({format:FORMAT,version:1,name:'Shared valley',template:{map,size,seed:42},rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},
@@ -26,7 +27,7 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  const s=base()
  assert.equal(canonicalScenario(s).scenario.template.seed,42)
  assert.equal(canonicalScenario({...s,template:{...s.template,seed:0}}).scenario.template.seed,0)
- invalid({...s,version:6},/version/)
+ invalid({...s,version:7},/version/)
  invalid({...s,version:3},/unexpected/)
  invalid({...s,version:2},/unexpected/)
  invalid({...s,extra:true},/unexpected/)
@@ -87,8 +88,29 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  assert.throws(()=>announcedHash(['Host: '+scenarioAnnouncement(digest),'Guest: '+scenarioAnnouncement(conflict)],hashPrefix(digest)),/Conflicting/)
  console.log('Pass: strict keys/types/duplicate JSON/seat/map/size/stock/brush/limits, separate immutable digest titles and conflicting full announcements')
 }
+// Independent original point-wise mask oracle. The preview may optimize
+// its geometry raster, but both strict radii, interior bounds and all live
+// tile predicates must agree for every cell of a real generated World.
+function assertPreviewMasks(w,p){
+ const n=w.n,units=new Uint8Array(n*n),edit=new Uint8Array(n*n),resource=new Uint8Array(n*n)
+ for(const a of [...w.owned.filter(o=>!o.b),...(w.wild||[])]){
+  const cx=Math.floor(a.x),cy=Math.floor(a.y)
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const x=cx+dx,y=cy+dy;if(x>=0&&y>=0&&x<n&&y<n)units[x+y*n]=1
+  }
+ }
+ const near=(x,y,r)=>w.bases.some(([a,b])=>(x-a)**2+(y-b)**2<r*r)
+ for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){
+  const j=x+y*n
+  edit[j]=+(!units[j]&&!w.block[j]&&!w.fields[j]&&!w.oilLand[j]&&!near(x,y,18))
+  resource[j]=+(!units[j]&&!near(x,y,6)&&w.free(x,y))
+ }
+ assert.deepEqual(Buffer.from(p.editMask,'base64'),Buffer.from(edit),'exact terrain protection')
+ assert.deepEqual(Buffer.from(p.resourceMask,'base64'),Buffer.from(resource),'exact resource protection')
+}
 function editablePair(w){
  const p=scenarioPreview(w),mask=Buffer.from(p.editMask,'base64')
+ assertPreviewMasks(w,p)
  for(let y=1;y<w.n-1;y++)for(let x=1;x<w.n-2;x++)if(mask[x+y*w.n]&&mask[x+1+y*w.n])return {p,x,y}
  throw Error('Template has no editable adjacent tiles')
 }
@@ -111,7 +133,7 @@ function editablePair(w){
  assert.deepEqual(wa.players[1].stock,[5,6,7,8,9]);assert.equal(wa.players[1].era,2)
  assert(wa.objs.some(o=>Math.floor(o.x)===x&&Math.floor(o.y)===y&&o.r===0&&o.stock===175))
  assert(wa.objs.some(o=>Math.floor(o.x)===x+1&&Math.floor(o.y)===y&&o.r===2&&o.stock===300))
- const q=scenarioPreview(wa)
+ const q=scenarioPreview(wa);assertPreviewMasks(wa,q)
  assert.equal(Buffer.from(q.preview,'base64')[x+y*w.n],173)
  assert.equal(Buffer.from(q.editMask,'base64')[x+y*w.n],0)
  assert.equal(Buffer.from(q.resourceMask,'base64')[x+y*w.n],0)
@@ -156,6 +178,51 @@ for(const [map,size,count] of [...MAP_KEYS.map(k=>[k,'small',2]),...SIZE_KEYS.ma
  maxMs=Math.max(maxMs,performance.now()-started);generated++
 }
 console.log('Pass:',generated,'actual templates/size cases including all 14 maps and all six sizes with twelve seats, slowest paired preview+play World '+maxMs.toFixed(0)+'ms (not frame rate)')
+{
+ const s=base('heartland','small',4)
+ s.version=2;Object.assign(s.template,{kind:'blank',opening:'minimal',fairStarts:false})
+ Object.assign(s,{description:'',tags:[],removals:[],sites:[],units:[],triggers:null})
+ const starts=[[18,18],[50,18],[18,50],[165,165]]
+ s.seats.forEach((seat,i)=>{seat.start=starts[i]})
+ const w=new World(scenarioRoom(s,{watch:true})),p=scenarioPreview(w)
+ assert.deepEqual(w.bases,starts);assertPreviewMasks(w,p)
+ console.log('Pass: exact legacy and custom edge/overlapping opening apron masks, all cells')
+}
+// Ring Islands computes one exact immutable radius context for the whole
+// terrain pass. Check standalone per-tile formula and generated World bytes,
+// including an explicit shifted start and unchanged non-ring/template paths.
+{
+ for(const [size,count,custom] of [['small',3,false],['colossal',12,false],['colossal',6,true]]){
+  const s=base('islands',size,count)
+  if(custom){
+   s.version=2;Object.assign(s.template,{kind:'generated',opening:'standard',fairStarts:false})
+   Object.assign(s,{description:'',tags:[],removals:[],sites:[],units:[],triggers:null})
+   s.seats.forEach(seat=>seat.start=null)
+   const generated=new World(scenarioRoom(s,{watch:true}))
+   s.seats.forEach((seat,i)=>seat.start=generated.bases[i].slice());s.seats[0].start[0]+=2
+  }
+  const w=new World(scenarioRoom(s,{watch:true})),n=w.n,mid=n/2
+  const context=prepareIslandTerrain(w.room,mid,w.bases)
+  assert(context&&Object.isFrozen(context)&&Object.isFrozen(context.homes)&&context.homes.every(Object.isFrozen))
+  assert(!Object.hasOwn(w,'islandTerrain'),'Terrain context must not be retained in World state')
+  const terrain=new Float32Array(n*n),land=new Uint8Array(n*n)
+  for(let j=0;j<n*n;j++){
+   const x=j%n+.5,y=(j/n|0)+.5
+   const expected=terrainAt(w.room,x,y,mid,w.bases,null)
+   assert(Object.is(expected,terrainAt(w.room,x,y,mid,w.bases,null,context)),'Prepared ring island formula changed')
+   terrain[j]=expected;land[j]=+(expected>=0)
+  }
+  assert.deepEqual(w.terrain,terrain);assert.deepEqual(w.land,land)
+  assertPreviewMasks(w,scenarioPreview(w))
+ }
+ for(const [map,count] of [['islands',2],['islands',4],['team-islands',6],['heartland',6]]){
+  const w=new World(scenarioRoom(base(map,'small',count),{watch:true}))
+  assert.equal(prepareIslandTerrain(w.room,w.n/2,w.bases),null,'Non-ring map must use original terrain path')
+ }
+ console.log('Pass: exact immutable ring island terrain pass, custom start, original standalone and non-ring paths')
+}
+
+
 {
  const folder=mkdtempSync(join(tmpdir(),'aon-scenario-cache-'))
  try{

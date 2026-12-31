@@ -6,16 +6,12 @@ func show_control(e,node):
  if not is_instance_valid(node):return
  if is_instance_valid(e.map_setup_panel) and e.map_setup_panel.is_ancestor_of(node):e.map_setup_panel.scroll.ensure_control_visible(node)
  if is_instance_valid(e.player_panel) and e.player_panel.is_ancestor_of(node):e.player_panel.scroll.ensure_control_visible(node)
- e.sidebar.ensure_control_visible(node)
+ if e.sidebar.is_ancestor_of(node):e.sidebar.ensure_control_visible(node)
  await process_frame;await process_frame
 func side_click(e,node):
  await show_control(e,node);await button_click(node)
 func switch_mode(e,want):
- await button_click(e.tabs[0]);await process_frame
- if e.paint_mode!=want:
-  var button=named_button(e.sidebar_items,"Object palette" if want==1 else "Terrain / nodes")
-  await side_click(e,button)
- await process_frame
+ await button_click(e.objects_button if want==1 else e.tabs[0]);await process_frame
 func palette_row(g,e,seat,layer,kind):
  var panel=e.object_panel
  if not is_instance_valid(panel):check(false,"Missing native V4 palette");return {}
@@ -70,15 +66,17 @@ func run():
  p=await change_version(g,e,7)
  check(e.model.v4() and e.model.sites.is_empty(),"New V4 draft retained previous content")
  e.name_box.text="Terminal QA";e.name_box.text_changed.emit(e.name_box.text)
- await button_click(e.tabs[2]);await process_frame
+ await button_click(e.map_button);await process_frame
  var setup=e.map_setup_panel
  await choose(setup.map_picker,Draft.MAP_KEYS.find("heartland"))
  await choose(setup.kind,1);await choose(setup.opening,1);setup.seed.value=42
+ await button_click(e.tabs[2]);await process_frame
  await choose(option_tooltip(e.sidebar_items,"Difficulty"),0)
  await choose(option_tooltip(e.sidebar_items,"Map visibility"),2)
  p=await validate(g,e)
  check(e.model.config.template.kind=="blank" and e.model.config.template.opening=="minimal" and int(p.n)==184,"Actual V4 blank/minimal map not generated")
  var before=p.duplicate(true)
+ await button_click(e.map_button);await process_frame;setup=e.map_setup_panel
  setup.tabs.current_tab=1;await process_frame
  setup.desc.text="Owned civilian transports and authored facilities";setup.desc.text_changed.emit()
  await side_click(e,setup.desc_apply)
