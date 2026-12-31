@@ -20,7 +20,7 @@ project,geo,load,raster,gutter,terrain_runs=common.project,common.geo,common.loa
 # Ordinary, public geographical island names; no actual facilities or extractive sites.
 ISLANDS=[
  ("Crete",24.8,35.22,8,16,320),("Cyprus",33.1,35.05,9,16,340),
- ("Socotra",53.9,12.5,9,18,320),("Bahrain",50.56,26.03,8,20,300)]
+ ("Socotra",53.9,12.5,9,18,320),("Bahrain",50.56,26.03,7,23,300)]
 # Regional fictional start anchors are deliberately away from actual facilities.
 START_REGIONS=[(33,39.4),(55,32.5),(44.1,24.2),(30.0,24.5),
  (37.4,31.5),(49.0,17.4),(52.5,44.4),(43.1,42.4),
@@ -60,11 +60,19 @@ def geography(data):
  grown=land.copy(); infos=[]
  for k,(name,target,cap,area) in selected.items():
   orig=labels==k;other=protected&~orig
-  dist=distance_transform_edt(~orig); otherdist=distance_transform_edt(~other);allowed=dist+4<=otherdist;gutter(allowed)
+  dist=distance_transform_edt(~orig); otherdist=distance_transform_edt(~other)
+  # A close-to-shore island may expand farther into the available shelf
+  # rather than being limited to its nearest-source Voronoi cell.
+  allowed=(otherdist>=3) if name=="Bahrain" else (dist+4<=otherdist)
+  gutter(allowed)
   for r in range(cap+1):
-   candidate=orig|((dist<=r)&allowed);dry=distance_transform_edt(candidate);mx=float(dry.max())
+   candidate=orig|((dist<=r)&allowed)
+   if name=="Bahrain":
+    cl,_=label(candidate);keep=np.unique(cl[orig]);candidate=np.isin(cl,keep[keep>0])
+   dry=distance_transform_edt(candidate);mx=float(dry.max())
    enough=True
    if enough and mx>=target and candidate.sum()>=area:break
+  assert int(candidate.sum())>=area and mx>=target,("Not enough playable island land",name,int(candidate.sum()),float(mx))
   grown|=candidate
   y,x=map(int,np.unravel_index(np.argmax(dry),dry.shape))
   infos.append({"name":name,"center":[x,y],"sourceTiles":int(orig.sum()),"adaptedTiles":int(candidate.sum()),"growthTiles":r,
@@ -273,7 +281,7 @@ def main():
   assert len(raw.encode())<512*1024
   (args.out/("west-asia-"+str(n)+".json")).write_text(raw,encoding="utf-8")
  metadata={"edge":N,"bounds":[WEST,SOUTH,EAST,NORTH],"source":"Natural Earth 1:10m v5.1.2","sourceSHA256":HASHES,"projection":"local equirectangular, standard parallel approximately 28.25°N",
- "waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Mediterranean",25,32),("Black Sea",34,43),("Red Sea",38,20),("Gulf",52.0,26),("Arabian Sea",65,13),("Caspian Sea",51,42)]},
+ "waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Mediterranean",26.8,33.0),("Black Sea",34,43),("Red Sea",38,20),("Gulf",54.3,26.7),("Arabian Sea",65,13),("Caspian Sea",51,42)]},
  "sourceLandTiles":int(orig.sum()),"playableLandTiles":int(land.sum()),"resources":{k:sum(r[2]==k for r in rs) for k in ("food","timber","steel","oil")},
  "starts":starts,"cities":places,"islands":infos,"limits":"One immutable perimeter tile isolated by an inner water gutter. No continuous elevation brush. Shallow shelf threshold 200m with local abstract boat-launch basins. Modern place names presentation-only. Selected significant islands intentionally enlarged; actual peninsulas and major waterways retained; small decorative islands not guaranteed buildable. Fictional game resource clumps, not actual locations."}
  (args.out/"west-asia-geography.json").write_text(json.dumps(metadata,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
