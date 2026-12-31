@@ -508,6 +508,8 @@ function bakePresidents(catalog){
 // The Prophet and the Invoker, and one figure per type of dress for leaders who
 // only have a portrait. Same 24-way sheet as the hero models, drawn with the
 // realistic light. The aim and fire rows are a raised-arm cast.
+// Leaders and gun crews have no peacetime rows.
+const {salute:_s,saluteFrames:_sf,cheer:_c,cheerFrames:_cf,all:_a,...fieldClips}=clips
 const figures={prophet:[10],invoker:[11],commander:[12,13,14,15,16,17]}
 function characters(catalog){
  for(const [k,files] of Object.entries(figures)){
@@ -526,7 +528,7 @@ function characters(catalog){
    photo(atlas,portrait,side,frames[clips.idle],{},0,null,look)
    fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('photo',frames,{n,dirs,frame,look})))
    console.log('Baked',k,base.spec.id,dirs*poses)
-   return {kit:true,marine:true,source:base.spec.id,name:base.spec.name,texture,tip:null,turret:false,tips:{},clips,footprint:[.68,.51],portrait,...frame,dirs,poses}
+   return {kit:true,marine:true,source:base.spec.id,name:base.spec.name,texture,tip:null,turret:false,tips:{},clips:fieldClips,footprint:[.68,.51],portrait,...frame,dirs,poses}
   })
   // `neutral` keeps an entry that isn't a unit of its own out of the 3D viewer's list.
   catalog[k]=skins.length>1?{...skins[0],neutral:true,skins}:skins[0]
@@ -571,7 +573,9 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  const texture=hero&&portraitId!==189?'infantry_president_'+portraitId:own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
- const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,poses=clips.fall+clips.fallFrames
+ const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,
+  // Gun and mortar crews stay at their work. Everyone else can salute and cheer.
+  peace=!hero&&!mortar,poses=peace?clips.all:clips.fall+clips.fallFrames
  const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
  const look=own?.looks?.[k]
@@ -579,7 +583,7 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  const tips={},frames=[]
  let radius=.94,top=1.08,bottom=.77
  for(let i=0;i<poses;i++){
-  const aim=i>=clips.aim&&i<clips.fall
+  const aim=i>=clips.aim&&i<clips.fall||i>=clips.salute
   const base=models[Number(aim)]
   const root=base.root.clone(true),hips=root.getObjectByName('hips')
   const running=i>=clips.run&&i<clips.aim
@@ -625,7 +629,8 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
   if(mortar&&!running){root.rotation.y=Math.PI/2;root.position.set(.13,0,.32)}
   root.updateMatrixWorld(true)
   const batches=collect({...base,root:look?sized(root,look):root},scale,new V(),{},()=> 'body',legacy?.006:.009)
-  if(!hero){
+  if(i>=clips.salute)tips[i]=tips[clips.idle]
+  else if(!hero){
    const tip=mortar&&!running?world(root,[.66,.075+1.15*Math.sin(55*Math.PI/180),-.5+1.15*Math.cos(55*Math.PI/180)]):
     world(root.getObjectByName(joint),[bore,k==='operator'?.015:0,0])
    tips[i]=arr(tip.multiplyScalar(scale))
@@ -651,7 +656,7 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
  const portrait=next++,spec=models[0].spec
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
- catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips,
+ catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips:peace?clips:fieldClips,
   footprint:[.68,.51],portrait,...frame,dirs,poses}
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  // The modelled heroes keep their sheets exactly as drawn.

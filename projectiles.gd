@@ -184,6 +184,7 @@ func clear():
  rounds.clear()
  nuke_center=Vector3.ZERO
  puffs.clear()
+ marks.clear()
  flashes.clear()
  lights.clear()
  pool.clear()
@@ -263,44 +264,88 @@ func detonate(at:Vector3,born,radius=16.):
   var spot=at+Vector3(r*sin(j*2.4),0.,r*cos(j*2.4))
   var delay=r*.045
   dust(spot,born+delay,rng.randf_range(1.6,2.6),rng.randf_range(3.,4.6),rng.randf_range(3.,5.),Color(.5,.43,.35,.72))
-  if rng.randf()<.35:cell(spot+Vector3(0,.6,0),born+delay,rng.randf_range(.7,1.2),1.2,rng.randf_range(2.,3.2),Color(1,1,1,.9),1,3)
+  if rng.randf()<.35:fire_puff(spot+Vector3(0,.5,0),Vector3(0,1.1,0),born+delay,rng.randf_range(1.6,2.8),.9,rng.randf_range(2.2,3.4),Color(.24,.21,.19,.8))
 
 # Ground zero: a white flash, a rising fireball, a stem and a spreading cap,
 # and a dust shockwave racing out across the field.
 func nuke(at,born):
+ # Firelight on the ground, then the flash itself.
+ flash(at,born,1.9,46.,Color(1.,.55,.22,.85),5)
+ flash(at,born+.5,4.5,26.,Color(1.,.34,.10,.55),5)
  flash(at+Vector3(0,3.,0),born,.8,42.,Color(1.,.95,.85,1.),0)
  flash(at+Vector3(0,3.,0),born,.45,26.,Color(1.,.9,.7,1.),2)
- cell(at+Vector3(0,2.5,0),born,1.1,7.,12.,Color(1,1,1,1),1,2)
- for j in 3:
-  puff(at+Vector3(rng.randf_range(-1,1),3.+j,rng.randf_range(-1,1)),Vector3(0,3.4,0),born+.3+j*.15,3.2,7.,11.,Color(1,1,1,1),.35,.2,2)
+ mark(at,born,13.,Color(.07,.058,.048,.85),90.)
+ ring(at,born+.05,5.,44.,2.6,Color(.80,.72,.60,.75))
+ ring(at,born+.45,3.,32.,3.4,Color(.62,.53,.42,.65))
+ # The fireball: overlapping rolls of fire that climb, dim and turn to smoke.
+ var soot=Color(.30,.25,.22,.92)
+ for j in 7:
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/6.)*(1. if j else 0.)
+  puff(at+dir*1.9+Vector3(0,2.6+(j%2)*.8,0),dir*1.2+Vector3(0,3.6 if j else 4.6,0),born+.05+.03*j,4.6+(j%3)*.5,5.5,10.5 if j else 12.5,soot,.42,.25,-2)
  for j in 12:
   var h=j*1.05
   puff(at+Vector3(rng.randf_range(-.4,.4),h,rng.randf_range(-.4,.4)),Vector3(0,.8,0),born+.4+j*.08,rng.randf_range(9.,12.),2.4,4.6,Color(.46,.39,.33,.85),.5,.25)
  for j in 16:
   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/16.+rng.randf()*.3)
   puff(at+Vector3(0,12.5+rng.randf_range(-1,1),0)+dir*rng.randf_range(1.,3.),dir*1.4+Vector3(0,.5,0),born+1.+rng.randf()*.4,rng.randf_range(10.,13.),5.,9.,Color(.4,.34,.3,.88),.4,.25)
- for j in 4:
-  puff(at+Vector3(rng.randf_range(-2,2),12.+rng.randf_range(-1,1),rng.randf_range(-2,2)),Vector3(0,.6,0),born+1.2,3.,6.,9.,Color(1,1,1,.85),.4,.2,3)
+ for j in 6:
+  # The underside of the cap still glows as it rolls outward.
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/6.+.4)
+  puff(at+dir*1.8+Vector3(0,11.4,0),dir*1.3+Vector3(0,.7,0),born+1.05+.06*j,5.6,4.6,8.,Color(.36,.30,.27,.9),.4,.22,-2)
  for j in 44:
   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/44.+rng.randf()*.15)
   puff(at+Vector3(0,.6,0)+dir*2.,dir*rng.randf_range(10.,13.),born+.15,rng.randf_range(6.,8.),3.,7.5,Color(.64,.57,.47,.82),.8,.15)
 
+# An explosion on the ground: a flash that lights the grass, a dust ring running
+# out, fire that rolls up and cools into smoke, thrown earth, and burnt ground
+# that stays for a while. `s` is its size in tiles, about.
+const SCORCH=Color(.075,.062,.05,.78)
 func boom(at,born,s,paint=ImpactPaint.CINDER):
- # Palette, painted cells and flash silhouette distinguish the looks.
- # All existing effect positions, durations, scales and particle counts
- # remain fixed, including the ordinary low-detail render budgets.
- flash(at+Vector3(0,.35*s,0),born,.16,2.2*s,paint.flash,paint.shape)
- cell(at+Vector3(0,.55*s,0),born,.42,1.1*s,1.9*s,paint.fire,paint.first,paint.first+1)
- cell(at+Vector3(0,.8*s,0),born+.12,.7,1.4*s,2.4*s,paint.after,paint.second,paint.second+1)
- var dust_tint:Color=paint.dust
- var debris_tint:Color=paint.debris
- for j in 3:
-  var off=Vector3(rng.randf_range(-.5,.5),0,rng.randf_range(-.5,.5))*s
-  dust(at+off,born+.05*j,.7*s,1.9*s,1.6+.4*j,dust_tint)
- puff(at+Vector3(0,.9*s,0),Vector3(.25,.9,.15),born+.35,2.2,.8*s,1.9*s,paint.smoke,.8,.6)
+ var ground=at.y<1.2
+ flash(at+Vector3(0,.35*s,0),born,.13,2.*s,paint.flash,paint.shape)
+ flash(at,born,.55,5.2*s,Color(1.,.40,.10,.60),5)
+ if ground:
+  mark(at,born,1.5*s,SCORCH)
+  ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
+  for j in 3:
+   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/3.+rng.randf()*1.6)
+   puff(at+dir*.4*s+Vector3(0,.15*s,0),dir*2.1*s,born+.02*j,2.1+.5*j,.6*s,1.75*s,Color(paint.dust,.62),3.2,.12)
  for j in 5:
-  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.6,2.8),rng.randf_range(-1,1))*s*1.6
-  puff(at+Vector3(0,.2,0),dir,born,.55,.09*s,.06*s,debris_tint,.01,-2.6)
+  # The core goes straight up, the rest roll outward around it.
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/4.+rng.randf()*.9)*(1. if j else 0.)
+  var up=1.9 if j==0 else rng.randf_range(.5,1.3)
+  fire_puff(at+dir*.30*s+Vector3(0,(.28+.07*j)*s,0),(dir*1.05+Vector3(0,up,0))*s,born+.018*j,rng.randf_range(1.5,2.1)+(.9 if j==0 else 0.),.60*s,(2.0 if j==0 else 1.45)*s,paint.smoke)
+ # The column that stays and leans with the wind.
+ for j in 3:puff(at+Vector3(rng.randf_range(-.2,.2)*s,(.5+.55*j)*s,0),Vector3(.25,(.7+.35*j)*s,.1),born+.25+.12*j,3.4+.7*j,(.8+.15*j)*s,(1.9+.5*j)*s,Color(paint.smoke,.80-.12*j),.8,.40)
+ for j in 6:
+  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.7,3.1),rng.randf_range(-1,1))*s*1.6
+  puff(at+Vector3(0,.2,0),dir,born,.85,.10*s,.07*s,paint.debris,.01,-2.6)
+ for j in 3:
+  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.2,2.4),rng.randf_range(-1,1))*s*1.9
+  puff(at+Vector3(0,.3,0),dir,born,.6,.07*s,.03*s,Color(1.,.72,.30,1.),.01,-2.4)
+
+# A smaller burst where a round strikes armor, a wall or an aircraft.
+func burst(at,born,s,smoke_tint=Color(.25,.23,.22,.7),lit=true):
+ if lit:flash(at,born,.32,3.*s,Color(1.,.42,.12,.5),5)
+ for j in 3:
+  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(.3,1.4),rng.randf_range(-1,1))
+  fire_puff(at+dir*.12*s,dir*1.1*s,born+.015*j,rng.randf_range(1.,1.6),.40*s,1.05*s,smoke_tint)
+
+func fire_puff(at,vel,born,life,s0,s1,smoke_tint):
+ puff(at,vel,born,life,s0,s1,Color(smoke_tint,maxf(.86,smoke_tint.a)),2.6,.5,-2)
+
+func ring(at,born,s0,s1,life,color):
+ puff(at,Vector3.ZERO,born,life,s0,s1,color,1.,0.,-3)
+
+# Burnt earth. Close hits share one patch instead of piling up.
+var marks=[]
+func mark(at,born,s,color,life=26.):
+ marks=marks.filter(func(m):return m[1]>born and m[1]-born<=life*2.)
+ for m in marks:
+  if Vector2(m[0].x-at.x,m[0].z-at.z).length()<.45*s:return
+ marks.append([at,born+life*.5])
+ if marks.size()>90:marks.pop_front()
+ puff(at,Vector3.ZERO,born,life,s*1.35,s*1.6,color,1.,0.,-4)
 
 # ---------------------------------------------------------- particles
 # puff: [origin, velocity, born, life, size0, size1, color, cell, rotation, spin, drag, rise, seed]
@@ -320,7 +365,7 @@ func dust(at,born,s0,s1,life,color):
  puff(at+Vector3(0,s0*.2,0),dir*1.4+Vector3(0,.4,0),born,life,s0,s1,color,2.2,.12)
 
 # flash: [at, born, life, size, color, shape, axis, width, rotation]
-# shapes: 0 soft glow, 1 streak along axis, 2 star, 3 flame along axis
+# shapes: 0 soft glow, 1 streak along axis, 2 star, 3 flame along axis, 5 light on the ground
 func flash(at,born,life,s,color,shape=0,axis=Vector3.ZERO,width=0.):
  flashes.append([at,float(born),float(life),s,color,shape,axis,width,rng.randf()*TAU])
 
@@ -341,6 +386,9 @@ func muzzle(r):
    var s=1.3 if p.muzzle=="naval" else 1.
    flash(a+dir*.2*s,born,.09,1.5*s,Color(1.,.78,.42),2)
    flash(a+dir*.5*s,born,.07,.9*s,Color(1.,.62,.25),1,dir*1.1*s,.45*s)
+   if p.muzzle=="cannon":
+    flash(Vector3(a.x,0.,a.z)+dir*.5,born,.16,2.6,Color(1.,.66,.30,.45),5)
+    ring(Vector3(a.x,0.,a.z)+dir*.35,born,.4,1.7,.55,Color(.66,.58,.45,.34))
    for j in 4:
     var v=dir*(2.6 if j<2 else .8)+side*(.5 if j<2 else 1.7)*(1. if j%2 else -1.)+Vector3(0,.25,0)
     puff(a+dir*.25,v*s,born,.8+.3*j,.3*s,1.05*s,Color(.74,.7,.62,.6),3.,.25)
@@ -364,6 +412,8 @@ func muzzle(r):
    for j in 6:
     puff(a+dir*.4,dir*rng.randf_range(1.,3.)+side*rng.randf_range(-1.4,1.4)+Vector3(0,.5,0),born+j*.03,1.6+.25*j,.5,1.7,Color(.72,.68,.61,.66),2.2,.35)
    dust(Vector3(a.x,0.,a.z),born,.8,2.,1.6,Color(.6,.53,.42,.5))
+   flash(Vector3(a.x,0.,a.z)+dir*.4,born,.2,4.2,Color(1.,.66,.30,.5),5)
+   ring(Vector3(a.x,0.,a.z),born,.6,2.8,.7,Color(.64,.56,.44,.42))
   "mortar":
    flash(a,born,.07,.6,Color(1.,.75,.4),2)
    puff(a,Vector3(0,1.4,0),born,1.,.3,1.,Color(.76,.73,.67,.6),2.,.4)
@@ -384,13 +434,14 @@ func impact(r):
  match p.get("hit",""):
   "armor":
    flash(at,born,.1,1.3,Color(1.,.85,.5),2)
-   cell(at+Vector3(0,.25,0),born,.35,.7,1.1,Color(1,1,1,1),1,2)
-   puff(at,Vector3(0,.8,0)-dir*.6,born+.08,1.4,.4,1.2,Color(.25,.23,.22,.65),1.5,.4)
+   burst(at,born,.85)
+   puff(at,Vector3(0,.8,0)-dir*.6,born+.12,2.,.4,1.3,Color(.25,.23,.22,.5),1.5,.4)
    for j in 4:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.4,1.4),rng.randf_range(-1,1)))*2.,born,.35,.07,.04,Color(1.,.75,.35,1.),.01,-2.)
   "shell":
    flash(at,born,.12,1.6,Color(1.,.8,.45),2)
-   cell(at+Vector3(0,.4,0),born,.5,1.,1.7,Color(1,1,1,1),1,3)
-   dust(at,born,.5,1.4,1.4,Color(.55,.48,.38,.6))
+   burst(at+Vector3(0,.25,0),born,1.25,Color(.34,.30,.26,.75))
+   if at.y<.6:ring(at,born,.4,2.,.6,Color(.60,.53,.42,.5))
+   dust(at,born,.5,1.5,1.9,Color(.55,.48,.38,.6))
   "sparks":
    flash(at,born,.05,.45,Color(1.,.78,.4),2)
    if rng.randf()<.5:puff(at,Vector3(0,.6,0),born,.5,.15,.45,Color(.62,.56,.46,.55),2.,.2)
@@ -401,12 +452,13 @@ func impact(r):
    # fireball, a puff of smoke and flying debris, sized to the round.
    var m=clampf(float(r.get("scale",1.))*1.4,.6,1.3)
    flash(at,born,.12,1.5*m,Color(1.,.82,.5),2)
-   cell(at+Vector3(0,.25*m,0),born,.45,.8*m,1.5*m,Color(1,1,1,1),1,3)
+   burst(at+Vector3(0,.15*m,0),born,1.15*m)
+   if at.y<.6:ring(at,born,.35*m,1.7*m,.5,Color(.60,.53,.42,.45))
    puff(at,Vector3(0,.9,0)-dir*.4,born+.1,1.6,.4*m,1.3*m,Color(.27,.25,.23,.62),1.4,.45)
    for j in 5:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.5,1.5),rng.randf_range(-1,1)))*2.2*m,born,.4,.07*m,.04*m,Color(1.,.75,.35,1.),.01,-2.)
   "air":
    flash(at,born,.12,1.4,Color(1.,.8,.45),0)
-   cell(at,born,.45,.7,1.3,Color(1,1,1,1),1,3)
+   burst(at,born,1.05,Color(.30,.28,.26,.7),false)
    puff(at,Vector3(.1,.3,.05),born+.12,1.4,.3,.9,Color(.3,.28,.26,.5),1.2,.2)
   "splash":
    cell(Vector3(at.x,.05,at.z),born,.9,.9,1.8,Color(1,1,1,.95),12,15)

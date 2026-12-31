@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 // Additive light for projectiles.gd: muzzle stars, tracers and rocket flames.
-// CUSTOM.x picks the shape: 0 soft glow, 1 streak, 2 star, 3 flame, 4 decorative ring.
+// CUSTOM.x picks the shape: 0 soft glow, 1 streak, 2 star, 3 flame, 4 decorative ring,
+// 5 firelight falling on the ground.
 // Streaks and flames run from the instance origin back along basis X, the
 // width is the length of basis Y; glows, stars and rings face the camera.
 varying vec4 tint;
@@ -18,6 +19,9 @@ void vertex(){
   lat=length(lat)<1e-3?INV_VIEW_MATRIX[0].xyz:normalize(lat);
   float w=length(MODEL_MATRIX[1].xyz);
   world=c+axis*(VERTEX.x-.5)+lat*VERTEX.y*w;
+ }else if(info.x>4.5){
+  float s=length(MODEL_MATRIX[0].xyz);
+  world=vec3(c.x,.016,c.z)+vec3(VERTEX.x,0.,VERTEX.y)*s;
  }else{
   float s=length(MODEL_MATRIX[0].xyz);
   float r=info.y;
@@ -32,7 +36,9 @@ void fragment(){
  vec2 p=UV*2.-1.;
  float a=0.;
  vec3 col=tint.rgb;
- if(info.x<.5){
+ if(info.x>4.5){
+  a=pow(max(0.,1.-length(p)),1.7);
+ }else if(info.x<.5){
   a=pow(max(0.,1.-length(p)),2.2);
  }else if(info.x<1.5){
   float along=UV.x;

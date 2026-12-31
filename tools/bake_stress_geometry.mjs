@@ -44,7 +44,8 @@ await cached('stress-geometry',{},async()=>{
  const samples=[0,1,3,5,7,9,11,13,14,15,16,17,18,19,20,22,24,26,28,30]
  const poses=Object.fromEntries(Object.entries(benchmarkInfantry()).map(([role,frames])=>{
   const ids=new Map(samples.map(i=>[i,encode(frames[i])]))
-  return [role,frames.map((_,i)=>ids.get(ids.has(i)?i:i-1))]
+  // Salutes and cheers (clips.salute on) stand still in the benchmark.
+  return [role,frames.slice(0,31).map((_,i)=>ids.get(ids.has(i)?i:i-1))]
  }))
  const chunks=[]
  for(let i=0;i<blobs.length;i+=2){

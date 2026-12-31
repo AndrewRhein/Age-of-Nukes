@@ -94,4 +94,5 @@ func prepare()->bool:
 
 func frame(role,pose:int):
  var list=poses.get(role,[])
- return list[clampi(pose,0,list.size()-1)] if not list.is_empty() else null
+ # Salutes and cheers come after the baked poses: stand instead.
+ return list[pose if pose>=0 and pose<list.size() else 0] if not list.is_empty() else null

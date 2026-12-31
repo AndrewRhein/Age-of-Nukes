@@ -230,7 +230,7 @@ async function jobs() {
   list.push({ key: 'road', game: 'road', fit: lot('road'), states: ['build'], variants: [{ id: 'road', turn: 0 }, { id: 'road-x', turn: 0 },
     ...four('road-corner'), ...four('road-tee'), { id: 'road-cross', turn: 0 }, ...four('road-end'), { id: 'road-stub', turn: 0 }] });
   list.push({ key: 'bridge', game: 'bridge', fit: lot('bridge'), states: ['build'], variants: [{ id: 'bridge', turn: 0 }, { id: 'bridge-x', turn: 0 },
-    ...four('bridge-end'), { id: 'bridge-short', turn: 0 }, { id: 'bridge-short', turn: 1 }] });
+    ...four('bridge-end'), { id: 'bridge-short', turn: 0 }, { id: 'bridge-short', turn: 1 }, ...four('bridge-bend')] });
   list.push({ key: 'runway', game: 'runway', fit: lot('runway'), states: ['build'], variants: [{ id: 'runway', turn: 0 }] });
   // The oil field is ground art under every oil reserve, the size of the pump's lot. It is not a game type.
   list.push({ key: 'oilfield', game: 'oilfield', fit: lot('oil'), states: ['build'], variants: [{ id: 'oilfield', turn: 0 }] });

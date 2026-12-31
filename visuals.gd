@@ -462,7 +462,9 @@ func wildlife(rows,dt,time):
    scene.add_child(node)
    node.position=at
    var look=wild_look(v.k,id)
-   var shadow=add_shadow(node,2.5 if v.k=="cave" else 1.15,2.1 if v.k=="cave" else .44)
+   # The den's picture includes its own worn ground, so its shade stays behind it.
+   var shadow=add_shadow(node,1.5 if v.k=="cave" else 1.15,1.1 if v.k=="cave" else .44)
+   if v.k=="cave":shadow.position=Vector3(-.75,.006,-.35)
    var sprite=piece(node,quad,sheet(look.texture,0,int(look.dirs),int(look.poses),0,look.anchor))
    sprite.scale=Vector3.ONE*look.span
    animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
@@ -534,6 +536,7 @@ func reset():
 
  Atmosphere.apply("daylight")
  animals.clear()
+ falling.clear()
  studying=false
  outlines=null
  crowd=null
@@ -784,6 +787,7 @@ var detailed_nature=true
 # hidden roots attached to the scene so those strips can reuse their nodes.
 const SPARE_PLANT_LIMIT=128
 var spare_plants=[]
+var falling=preload("res://tree_fall.gd").new()
 var nature_mask=BitMap.new()
 var nature_frame:Vector2i
 func load_nature():
@@ -897,7 +901,7 @@ func deck_height(x,y):
  var f=int(decks[at])
  var lx=(x-at.x)*.5-.5
  var lz=(y-at.y)*.5-.5
- if f<2:return .72
+ if f<2 or f>=8:return .72
  if f>=6:return .044+.28*pow(cos(PI*(lz if f==6 else lx)),2.)
  var t=[lz+.5,.5-lx,.5-lz,lx+.5][f-2]
  return .044+.676*clampf(t,0.,1.)
@@ -1568,6 +1572,46 @@ func update_diagonal(rig,u,d,seat,frame):
   base=sheets[tag]
  rig.sprite.material_override=damaged_material(base,rig.tile,frame,seat,level,d.size)
 
+# Work going on at a site: welding arcs, falling sparks and a little dust while
+# its timer runs down, and a ring of dust the moment it is finished.
+# Straight toward the camera: moves an effect in front of a drawing without
+# moving it on the screen.
+const NEARER=Vector3(.6124,.5,.6124)
+const NO_WELDING=["farm","field","home","lumber","oilfield"]
+func site_life(rig,u,d):
+ var now=fx.clock
+ var left=float(u[9])
+ var before=float(rig.get("left",left))
+ rig.left=left
+ var size=Vector2(d.size[0],d.size[1]) if d.size is Array else Vector2(float(d.size),float(d.size))
+ var at=Vector3(u[3],0.,u[4])
+ if left<=0.:
+  # Not for a jump through a replay, only for the last stretch of work.
+  if before>0. and before<30. and not throttle:
+   var wide=maxf(size.x,size.y)
+   fx.ring(at,now,wide*1.05,wide*2.3,1.3,Color(.76,.68,.53,.75))
+   for i in 6+int(wide)*2:
+    var way=TAU*i/(6.+int(wide)*2)
+    var out=Vector3(cos(way)*size.x,0.,sin(way)*size.y)*.5
+    fx.puff(at+out+Vector3(0.,.12,0.)+NEARER*wide*.35,out.normalized()*1.1+Vector3(0.,.25,0.),now+.02*(i%3),1.9,.45,1.5,Color(.76,.69,.56,.62),1.6,.14)
+  return
+ if left<before:rig.working=now+.7
+ if throttle or now>float(rig.get("working",-1.)) or float(rig.get("working",-1.))-now>1.:return
+ var next=float(rig.get("spark",-1.))
+ if now<next and next-now<3.:return
+ rig.spark=now+randf_range(.18,1.3)
+ var spot=at+Vector3(randf_range(-.36,.36)*size.x,0.,randf_range(-.36,.36)*size.y)
+ var part=1.-left/maxf(d.time*10.,1.)
+ if u[1] in NO_WELDING or randf()<.3:
+  fx.puff(spot+Vector3(0.,.12,0.)+NEARER*size.x,Vector3(randf_range(-.2,.2),.35,randf_range(-.2,.2)),now,1.4,.18,.62,Color(.74,.67,.54,.42),1.4,.2)
+  return
+ spot.y=.25+randf()*(.25+.75*part)
+ spot+=NEARER*size.x*1.1
+ for i in randi_range(2,4):
+  fx.flash(spot,now+i*.085,.055,randf_range(.75,1.25),Color(.78,.90,1.),2)
+  fx.flash(spot,now+i*.085,.08,2.1,Color(.42,.60,1.,.62),0)
+ for i in 6:fx.puff(spot,Vector3(randf_range(-.8,.8),randf_range(.1,.9),randf_range(-.8,.8)),now+randf()*.25,.6,.07,.03,Color(1.,.76,.34,1.),.01,-1.6)
+
 func update_kit(rig,u,d,seat,air,time,action):
  var model=rig.model
  var body=rig.body
@@ -1605,8 +1649,10 @@ func update_kit(rig,u,d,seat,air,time,action):
    rig.sprite.scale=Vector3.ONE*stage.span
    rig.sprite.material_override=frame_sheet(stage,seat,depth_lot(u[1],model,variant))
    rig.work=slot
+  site_life(rig,u,d)
   return
  if rig.has("work"):
+  site_life(rig,u,d)
   rig.erase("work")
   rig.frame=-1
   if not model.get("flat",false):
@@ -1877,7 +1923,7 @@ func leave_trail(rig,moving,sea,at,back):
   for side in [-1.,1.]:
    var out=Vector3(-back.z,0.,back.x)*side
    fx.puff(at-back*.25+out*beam*.22,back*.1+out*.22,now,2.1,.28+beam*.22,.75+beam*.5,Color(.86,.95,.97,.34),1.1,0.)
- else:fx.puff(at+aside+Vector3(0.,.07,0.),back*.2+Vector3(0.,.1,0.),now,1.15,.16,.52,Color(.62,.55,.43,.38),1.2,.12)
+ else:fx.puff(at+back*.12+aside+Vector3(0.,.08,0.),back*.45+Vector3(0.,.14,0.),now,1.7,.22,.92,Color(.68,.59,.44,.46),1.2,.10)
 
 class Wake extends MeshInstance3D:
  var emitting:bool:
@@ -2494,6 +2540,7 @@ func blow_up(rig,t):
  var size=clampf(float(rig.get("length",2.))/2.4,.55,1.2)
  emit_smoke(rig,t,WRECK_SECONDS-2.,.16,func(s,born,left):
   var j=Vector3(sin(s*13.)*.15,0.,cos(s*17.)*.15)*size
+  if left>.45 and int(s/.16)%2==0:fx.fire_puff(at+j*1.6+Vector3(0.,-.08,0.),Vector3(.08,.65,.04),born,.95,.16*size,(.30+.34*left)*size,Color(.13,.12,.11,.5))
   fx.puff(at+j,Vector3(.12,.5,.06),born,2.8,.28*size,1.25*size,Color(.13,.12,.11,.2+.42*left),.7,.42))
 
 # An aircraft out of control: a fixed wing noses over and rolls into a
@@ -2567,6 +2614,7 @@ func crash(rig,t,tick):
  if t<T+1.6:fx.light(at+Vector3.UP*.15,.55*size*(1.-(t-T)/1.6),Color(1.,.6,.28,.7),0)
  emit_smoke(rig,t,T+CRASH_SECONDS-2.,.15,func(s,born,left):
   var j=Vector3(sin(s*11.)*.2,0.,cos(s*7.)*.2)*size
+  if left>.4 and int(s/.15)%2==0:fx.fire_puff(at+j*1.3,Vector3(.08,.7,.04),born,1.,.18*size,(.34+.36*left)*size,Color(.13,.12,.11,.5))
   fx.puff(at+j,Vector3(.12,.5,.06),born,2.8,.26*size,1.2*size,Color(.13,.12,.11,.2+.45*left),.7,.42))
 
 # A ship takes on water: it lists, settles by the bow, smokes and goes under,

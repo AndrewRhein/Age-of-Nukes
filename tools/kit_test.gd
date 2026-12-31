@@ -687,7 +687,9 @@ func test():
     vis.update(u,.05,3.,true)
    var start=rig.root.position
    var high=rig.body.position.y
-   var smoke=vis.fx.puffs.size()
+   # Earlier deaths may have filled the smoke to its cap.
+   vis.fx.puffs.clear()
+   var smoke=0
    vis.retire({"from":id,"t":9,"seat":0,"k":k,"sky":sky})
    vis.advance_remains(12)
    if vis.objs.has(id) or vis.remains.is_empty() or vis.remains.back()!=rig:

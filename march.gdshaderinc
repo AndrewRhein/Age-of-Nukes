@@ -23,7 +23,8 @@ void vertex(){
  team=colors[int(INSTANCE_CUSTOM.b+.5)];
  float pose=floor(INSTANCE_CUSTOM.r+.5),mode=floor(INSTANCE_CUSTOM.g+.5);
  float fire=(battle_clock-MODEL_MATRIX[3].z)*.1,low=0.;
- // 0 stand, 1 walk, 2 work, 3 stand but strike back, 4 kneel
+ // 0 stand, 1 walk, 2 work, 3 stand but strike back, 4 kneel, 5 surge,
+ // 6 salute from one tick to another, 7 cheer (real time: the match is over)
  if(mode==1.)pose+=mod(floor(mix(MODEL_MATRIX[3].x,MODEL_MATRIX[3].y,t)*strides/stride_length),strides);
  else if(mode==2.)pose+=mod(floor(battle_clock*.9)+MODEL_MATRIX[3].x,work_frames);
  else if(mode==3.){if(fire>=0.&&fire<.6)pose=MODEL_MATRIX[3].x+min(work_frames-1.,floor(fire/.6*work_frames));}
@@ -34,7 +35,12 @@ void vertex(){
   float fall=u<.32?clamp(u/.32,0.,1.):u<.53?1.:1.-clamp((u-.53)/.47,0.,1.);
   pose=battle_clock<first||battle_clock>=last?0.:pose+clamp(floor(fall*(frames-1.)+.5),0.,frames-1.);
  }
- if(shots.x>=0.&&mode!=2.&&mode!=3.&&mode!=5.&&fire>=0.){
+ else if(mode==6.){
+  // Raise the arm, hold, and lower it again.
+  float since=battle_clock-MODEL_MATRIX[3].x,left=MODEL_MATRIX[3].y-battle_clock;
+  pose=since<0.||left<=0.?0.:pose+(min(since,left)<1.3?0.:1.);
+ }else if(mode==7.)pose+=mod(floor(TIME*3.2+MODEL_MATRIX[3].x*.31),2.);
+ if(shots.x>=0.&&mode<6.&&mode!=2.&&mode!=3.&&mode!=5.&&fire>=0.){
   if(fire<.105)pose=low>.16?shots.z:shots.y;
   else if(mode==0.&&fire<.64)pose=shots.x;
  }

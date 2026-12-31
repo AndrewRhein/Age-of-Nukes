@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import {loadModel,collectModel,simplifyModel} from './kit.mjs'
 import {photo} from './photo.mjs'
 import {poseFigure} from './figure_pose.mjs'
+import {poseInfantry} from './infantry_motion.mjs'
 const require=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))
 const THREE=require('three'),{PNG}=require('pngjs')
 const [folder,id,out,size='260',poses='0,3,7,14,30',dirs='0,3,6,12,18,21']=process.argv.slice(2)
@@ -13,7 +14,8 @@ const model=loadModel(folder==='special'?'special/vehicles':folder,+id),scale=.4
 const sheet=new PNG({width:n*D.length,height:n*P.length})
 P.forEach((pose,row)=>{
  const root=model.root.clone(true)
- poseFigure(THREE,root,pose,model.root.userData)
+ if(root.getObjectByName('accessory')||model.root.userData.raise||model.root.userData.hold||folder==='special')poseFigure(THREE,root,pose,model.root.userData)
+ else poseInfantry(THREE,root,pose)
  root.updateMatrixWorld(true)
  const batches=collectModel({...model,root},scale,new THREE.Vector3(),{},()=>'body',.004)
  if(!row)console.log('triangles',batches.body.paint.length,'after simplify',simplifyModel(batches.body,.009).paint.length)
