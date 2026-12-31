@@ -55,7 +55,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
 import {install as installScenarioTriggers} from './scenario_triggers.mjs'
@@ -151,8 +151,9 @@ export class World{
  const generated=startPoints(room,basepoints,mid)
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
+ const islandTerrain=!blank&&this.islands?prepareIslandTerrain(room,mid,bases):null
  for(let j=0;j<N*N;j++){
- const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan)
+ const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
