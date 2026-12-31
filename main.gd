@@ -2195,7 +2195,7 @@ func options_ui():
   terrain_surface=Ground.SURFACES[i]
   preview_key=""
   save_profile())
- ground_choice.tooltip_text="Your map's surface and minimap colors only. Applied to the next match; terrain, vegetation and other players are unchanged."
+ ground_choice.tooltip_text="Your map's unpainted ground appearance and minimap colors only. Scenario-authored tiles keep their painted appearance. Terrain, vegetation and other players are unchanged."
  y+=38
  label("Field atmosphere",x+40,y,220,38,17,LIGHT)
  var atmosphere_choice=choice(Atmosphere.NAMES,Atmosphere.index(field_atmosphere),x+280,y,220,func(i):
@@ -3445,7 +3445,7 @@ func show_preview(p):
  var raw=Marshalls.base64_to_raw(p.preview)
  var terrain_style=Ground.style(p,terrain_surface)
  var n=int(p.n)
- var img=Ground.preview(raw,n,terrain_style)
+ var img=Ground.preview(raw,n,terrain_style,Ground.surface_mask(p,n))
  if not img:return
  Ground.cliff_marks(img,p.get("cliffs",[]))
  preview_n=n

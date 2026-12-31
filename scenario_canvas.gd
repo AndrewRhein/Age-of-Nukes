@@ -12,6 +12,8 @@ const RESOURCE_COLORS={"food":Color("d8b64f"),"timber":Color("a66a3b"),"steel":C
 var editor
 var model
 var raw=PackedByteArray()
+const SurfaceTerrain=preload("res://terrain.gd")
+var accepted_surface=PackedByteArray()
 var base_texture:ImageTexture
 var edit_texture:ImageTexture
 var restricted_terrain:ImageTexture
@@ -134,17 +136,19 @@ func visible_markers(bounds):
   for x in range(lo.x,hi.x+1):rows.append_array(marker_buckets.get(Vector2i(x,y),[]))
  return rows
 func remember_world():
- world_values={"terrain":model.terrain.duplicate(true),"resources":model.resources.duplicate(true),"removals":model.removals.duplicate(true),"sites":model.sites.duplicate(true),"units":model.units.duplicate(true)}
+ world_values={"terrain":model.terrain.duplicate(true),"surfaces":model.surfaces.duplicate(true),"resources":model.resources.duplicate(true),"removals":model.removals.duplicate(true),"sites":model.sites.duplicate(true),"units":model.units.duplicate(true)}
  world_revision=model.revision
  pending_image=Image.create_empty(model.n,model.n,false,Image.FORMAT_RGBA8)
  pending_image.fill(Color.TRANSPARENT);pending_texture=ImageTexture.create_from_image(pending_image)
 func update_world_pending(p):
  if not pending_image or pending_image.get_width()!=model.n:return
  var c=Color.TRANSPARENT
- for key in ["terrain","resources","removals","sites","units"]:
+ for key in ["terrain","surfaces","resources","removals","sites","units"]:
   var old=world_values.get(key,{}).get(p);var current=model.get(key).get(p)
   if current==old:continue
   if key=="terrain" and current!=null:c=Color(color_for(current),.65)
+  elif key=="surfaces":
+   if model.effective(p,raw)=="land":c=Color(SurfaceTerrain.appearance_color(model.SURFACES.find(current)+1),.65) if current!=null else Color(SurfaceTerrain.style(latest_world_packet,editor.g.terrain_surface)[1],.65)
   elif key=="resources" and current!=null:c=Color(RESOURCE_COLORS.get(current[0],GOLD),.7)
   elif key in ["sites","units"] and current!=null:c=Color(GOLD,.45)
   else:c=Color("ed746e99")
@@ -225,13 +229,18 @@ func load_preview(packet,bytes):
  authored_sites=packet.get("authoredSites",[]);authored_units=packet.get("authoredUnits",[]);authored_berths=packet.get("authoredBerths",[]);authored_regions=packet.get("authoredRegions",[]);oil_fields=packet.get("oilFields",[])
  actual_sites=index_actual(authored_sites);actual_units=index_actual(authored_units)
  var edge=int(packet.n)
- var next_overhead=[edge,raw,nodes,oil_fields]
+ accepted_surface=SurfaceTerrain.surface_mask(packet,edge)
+ var default_paint=SurfaceTerrain.style(packet,editor.g.terrain_surface) if model.v6() else []
+ var next_overhead=[edge,raw,nodes,oil_fields,accepted_surface,default_paint]
  if base_texture==null or overhead_signature!=next_overhead:
   var pixels=PackedByteArray();pixels.resize(edge*edge*3)
   # Preserve terrain readability in the overhead editing view, including a
   # distinct deep-water class that the ordinary setup thumbnail combines.
   for j in bytes.size():
    var v=int(bytes[j]);var c=DEEP if v<=98 else WATER if v<128 else LAND.darkened(.15) if v<=150 else LAND
+   if v>=128 and model.v6():
+    c=default_paint[2] if v<=150 else default_paint[1]
+    if accepted_surface.size()==bytes.size() and accepted_surface[j]>0:c=SurfaceTerrain.appearance_color(accepted_surface[j],v<=150)
    pixels[j*3]=roundi(c.r*255);pixels[j*3+1]=roundi(c.g*255);pixels[j*3+2]=roundi(c.b*255)
   var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
   # Generated resource dots are informative only; authors may erase their
@@ -257,7 +266,7 @@ func load_preview(packet,bytes):
  marker_revision=-1;refresh_markers()
  overlay_image=null
  if is_instance_valid(world_view):
-  latest_world_packet={"n":edge,"map":packet.get("map",-1),"biome":packet.get("biome",""),"hash":packet.get("hash",""),"editorVisual":packet.get("editorVisual")}
+  latest_world_packet={"n":edge,"map":packet.get("map",-1),"biome":packet.get("biome",""),"hash":packet.get("hash",""),"editorVisual":packet.get("editorVisual"),"surfaceMask":packet.get("surfaceMask","")}
   latest_world_bytes=bytes
   world_failed=not world_view.accepts(latest_world_packet,bytes)
   if world_failed:world_view.valid=false;world_view.suspend()
@@ -300,12 +309,18 @@ func update_overlay():
   overlay_image=Image.create_empty(model.n,model.n,false,Image.FORMAT_RGBA8)
   overlay_image.fill(Color.TRANSPARENT)
   for p in model.terrain:model.dirty_points[p]=true
+  for p in model.surfaces:model.dirty_points[p]=true
   for p in model.resources:model.dirty_points[p]=true
   for p in model.removals:model.dirty_points[p]=true
  for p in model.dirty_points:
   if not model.in_bounds(p):continue
   var c=Color.TRANSPARENT
   if model.terrain.has(p):c=Color(color_for(model.terrain[p]),.8)
+  var index=p.x+p.y*model.n
+  var current=model.SURFACES.find(model.surfaces.get(p))+1
+  var before=int(accepted_surface[index]) if accepted_surface.size()==model.n*model.n else 0
+  if model.v6() and model.effective(p,raw)=="land" and (current>0 or before>0):
+   c=Color(SurfaceTerrain.appearance_color(current),.85) if current>0 else Color(LAND,.85)
   if model.removals.has(p):c=Color("ed746e")
   if model.resources.has(p):c=RESOURCE_COLORS.get(model.resources[p][0],GOLD)
   overlay_image.set_pixelv(p,c)
@@ -327,7 +342,7 @@ func _draw():
  var src=Rect2((visible.position-r.position)*model.n/r.size.x,visible.size*model.n/r.size.x)
  draw_texture_rect_region(base_texture,visible,src)
  if edit_texture:draw_texture_rect_region(edit_texture,visible,src)
- if show_mask and editor.brush!="erase" and editor.tab==0 and editor.paint_mode==0:
+ if show_mask and editor.brush!="erase" and not model.surface_brush(editor.active_brush()) and editor.tab==0 and editor.paint_mode==0:
   var mask=removable_texture if editor.brush=="remove" else restricted_resources if editor.brush in model.V2_RESOURCES else restricted_terrain
   if mask:draw_texture_rect_region(mask,visible,src)
  draw_rect(visible,Color("7e8f8f"),false,1.)
@@ -361,7 +376,7 @@ func _draw():
 func draw_rendered():
  draw_texture_rect(world_view.texture(),Rect2(Vector2.ZERO,size),false)
  if pending_texture and (model.revision!=world_revision or model.painting):world_texture(pending_texture)
- if show_mask and editor.brush!="erase" and editor.tab==0 and editor.paint_mode==0:
+ if show_mask and editor.brush!="erase" and not model.surface_brush(editor.active_brush()) and editor.tab==0 and editor.paint_mode==0:
   world_texture(removable_texture if editor.brush=="remove" else restricted_resources if editor.brush in model.V2_RESOURCES else restricted_terrain)
  var bounds=world_view.visible_bounds()
  if grid and world_view.scale>=.42:
@@ -447,6 +462,7 @@ func draw_shape_guides(r,pitch):
  if shape_guide.is_empty():
   draw_string(FACE,Vector2(12,28),"Release inside the map · outside cancels",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ff7768"));return
  var color=Color("c7eae3") if shape_capture[4]=="erase-terrain" else Color("a9def4") if shape_capture[4]!="land" else Color("d0e8a7")
+ if model.surface_brush(shape_capture[4]):color=Color("c7eae3") if shape_capture[4]=="erase-surface" else SurfaceTerrain.appearance_color(model.SURFACES.find(shape_capture[4].trim_prefix("surface-"))+1).lightened(.3)
  for span in shape_guide.spans:
   var row=Rect2(r.position+Vector2(span.y,span.x)*pitch,Vector2(span.z-span.y+1,1)*pitch).intersection(viewport)
   if row.size.x>0 and row.size.y>0:draw_rect(row,Color(color,.22))

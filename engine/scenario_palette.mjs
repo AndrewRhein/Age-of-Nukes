@@ -1,14 +1,14 @@
 // Authoritative existing-game placement palette. It exposes names, legal
 // footprint, grouping and population/era metadata only, not weapon stats,
 // orders, targeting, equipment modifications or simulation behavior.
-import {VERSION2,VERSION3,VERSION4,VERSION5,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,civIndex} from './scenario_data.mjs'
+import {VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,CIVILIAN_SITES,CIVILIAN_UNITS,ROSTER_SITES,ROSTER_UNITS,V4_SITES,V4_UNITS,BERTH_UNITS,civIndex} from './scenario_data.mjs'
 import {types} from './roster.mjs'
 import {label,offered,spec} from './doctrine.mjs'
 import {nationLimits,unavailable} from './rules.mjs'
 import {fixed,capacity} from './airfields.mjs'
 
 export function scenarioPalette(version,civ,era){
- if(![VERSION2,VERSION3,VERSION4,VERSION5].includes(version))throw Error('Unsupported scenario palette version.')
+ if(![VERSION2,VERSION3,VERSION4,VERSION5,VERSION6].includes(version))throw Error('Unsupported scenario palette version.')
  const id=civIndex(civ)
  if(id<0)throw Error('Choose an installed civilization for the palette.')
  if(!Number.isInteger(era)||era<0||era>3)throw Error('Palette era must be 0–3.')

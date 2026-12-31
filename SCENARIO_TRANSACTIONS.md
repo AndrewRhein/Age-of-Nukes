@@ -542,3 +542,9 @@ The permanent actual native/TCP gate is
 file-size failure during either the stage or backup write leaves the
 original exact scenario bytes intact. It uses only private temporary
 fixtures and does not modify any user export.
+
+## V6 authored ground appearance
+ 
+V6 only: `paint_surface` requires `x,y,width,height,surface` (one of grass, dead_grass, desert, snow); `erase_surface` requires `x,y,width,height`. They author or clear the independent visual-only surface layer, not gameplay terrain. Actual coordinates and existing brush work limits apply. The canonical result retains both layers.
+ 
+`copy_region`, `paste_region`, and `move_region` permit the additional explicit layer `"surfaces"` in V6. Copy uses the existing `terrainMode` overlay/replace setting for the chosen paint layer(s); without either terrain or surfaces it must remain null. Paste and move reject unrelated existing destination appearance and remain all-or-nothing. The independent appearance layer will be retained unless explicitly selected; clearing all authored geometry clears it too. Older scenario versions reject these new operations/layer and retain old behavior.
