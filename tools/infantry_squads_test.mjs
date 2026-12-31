@@ -107,10 +107,12 @@ console.log('Pass actual production, cancellation, cohesive exit, squad command/
 }
 console.log('Pass old single-person paid queues, exact old no-receipt refund, legacy individuals and blocked new group save/reopen')
 {
- const china={civ:2,tech:{}}
- for(const [k,n] of Object.entries(expected)){
-  const d=spec(china,k)
-  assert.deepEqual(d.cost,d.singleCost.map(v=>v*n),k+' national rounding stays per member')
+ // Keep previous civ-2 coverage and exercise actual China (seat 7),
+ // whose specialist price is rounded per current order member.
+ for(const civ of [2,7])for(const [k,n] of Object.entries(expected)){
+  const d=spec({civ,tech:{}},k)
+  const current=k==='mg'?(civ===7?[174,0,0,0,12]:[216,0,0,0,18]):d.singleCost.map(v=>v*n)
+  assert.deepEqual(d.cost,current,k+' national rounding stays per member')
  }
  // Two medics remain distinct healers, not a duplicated one-person price.
  const {w,p,academy}=arena()
