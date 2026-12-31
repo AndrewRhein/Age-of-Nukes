@@ -97,6 +97,8 @@ var last_wonder=null
 var objective_names={}
 var state={}
 var units={}
+# Local, derived HUD membership; never used for orders, visibility or simulation.
+var hud_owned_index=preload("res://hud_owned_rows.gd").new()
 var units_in_view=[]
 # Those in view that need a pose every frame.
 var others=[]
@@ -612,6 +614,7 @@ func receive(p):
   clear()
   state={}
   visible_squads=null
+  hud_owned_index.invalidate()
   units.clear()
   units_in_view.clear()
   others=[]
@@ -735,6 +738,7 @@ func receive(p):
    if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
+  hud_owned_index.advance(previous_units,fresh,changed,gone,session.seat,full)
   visible_squads=null
   view_dirty=true
   lap("  scenery")
@@ -761,7 +765,10 @@ func receive(p):
 # A coalesced panel rebuild invalidates its unit marker cache after a packet
 # may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():
- deck.update_data()
+ var owner=session.get("seat")
+ var rows=hud_owned_index.rows(units,owner)
+ deck.update_data(rows)
+ if rows==null:hud_owned_index.seed(units,owner,deck.own)
  chart_dirty=true
 
 func invalidate_minimap_supplies():
@@ -800,6 +807,7 @@ func restore_resource(id):
 # Replaying remote orders corrects the existing match. Never rebuild the
 # map or reset camera, chat and hotkeys as if the player had just joined.
 func reconcile_replay(correction):
+ hud_owned_index.invalidate()
  # Ordinary correction.stable is not the neutral identity namespace.
  clear_neutral_selection()
  if correction.restored:
@@ -6423,6 +6431,7 @@ func qa():
    return
   var hq=units.values().filter(func(u):return own(u) and u[1]=="hq")[0]
   if test_stage==0:
+   hud_owned_index.invalidate()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -6565,6 +6574,7 @@ func qa():
   var d=db.types[k]
   var id=50000+test_stage
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
+  hud_owned_index.invalidate()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)
