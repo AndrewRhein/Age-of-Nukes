@@ -467,7 +467,7 @@ func observe_prophet_events(events):
   if int(e.seat)!=int(session.get("seat",-1)):continue
   if vis.fx.play_fantasy(str(e.kind),Vector3(e.fromX,1.1,e.fromY),Vector3(e.x,0.,e.y),float(e.start)*.1):
    prophet_seen[key]=true
-   vis.prophet_cast(Vector3(e.fromX,0.,e.fromY))
+   if vis.has_method("prophet_cast"):vis.prophet_cast(Vector3(e.fromX,0.,e.fromY))
  for key in prophet_seen.keys():
   if not present.has(key):prophet_seen.erase(key)
 
