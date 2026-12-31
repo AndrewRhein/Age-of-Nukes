@@ -1,0 +1,59 @@
+name: Dot scenario removed player reference repair native verification
+on:
+  push:
+    branches: ['dot/qa-scenario-trigger-seat-repair3-dec31']
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and native runtime
+        run: |
+          git log -1 --format='%H %P %T'
+          git rev-parse HEAD^1^{tree}
+          test "$(git rev-parse HEAD^)" = '187d39ca0988eecef6fc8dfdc4f1ea59f7e69a97'
+          test "$(git rev-parse "HEAD^1^{tree}")" = '7895dca3eca90abfc1d3c8bc1011cb8de467fa2f'
+          git diff --exit-code HEAD^ HEAD -- main.gd command.gd engine/
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c -
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo '/tmp/godot' >> "$GITHUB_PATH"
+      - name: Actual native player removal and safe repair
+        run: |
+          ln -sf /tmp/godot/Godot_v4.8-stable_linux.x86_64 /tmp/godot/godot
+          godot --headless --editor --import --path . --quit > /tmp/import.log 2>&1
+          set -o pipefail
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_trigger_seat_repair_native_tcp_qa.gd 2>&1 | tee /tmp/scenario-back.log
+          ! grep -E '(^ERROR:|SCRIPT ERROR)' /tmp/scenario-back.log
+      - name: Existing exact canonical batch, native triggers and scenario setup
+        run: |
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_native_room_tcp_qa.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_playtest_return_test.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_export_durable_native_tcp_qa.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_native_tcp_qa.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_trigger_editor_test.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_v5_trigger_editor_test.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_trigger_reference_native_tcp_qa.gd
+          godot --headless --audio-driver Dummy --path . --script tools/scenario_append_trigger_rows_native_tcp_qa.gd
+          node tools/scenario_trigger_reference_edits_test.mjs
+          node tools/scenario_append_trigger_rows_test.mjs
+          node tools/scenario_v5_regions_test.mjs
+          node tools/scenario_triggers_test.mjs
