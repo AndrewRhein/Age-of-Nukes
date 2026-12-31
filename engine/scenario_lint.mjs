@@ -48,7 +48,8 @@ export function scenarioLint(w){
 // predicts whether a timer, stock, site or region goal will be achieved.
 function objectiveDependencies(document,add){
  if(!document)return
- const {objectives,triggers}=document,producers=new Set(),reachable=new Set()
+ const {objectives,triggers}=document,producers=new Set(),reachable=new Set(),flow=document.version===4
+ const enabled=flow?new Set(triggers.filter(t=>t.initiallyEnabled).map(t=>t.id)):null
  const rows=triggers.map(t=>({trigger:t,requires:[...new Set(t.when.filter(c=>c.kind==='objectiveComplete').map(c=>c.objective))],completes:[...new Set(t.effects.filter(e=>e.kind==='complete').map(e=>e.objective))]}))
  for(const row of rows)for(const id of row.completes)producers.add(id)
  // A trigger may have an alternative producer for the same objective. Use
@@ -57,7 +58,15 @@ function objectiveDependencies(document,add){
  let changed=true
  while(changed){
   changed=false
-  for(const row of rows)if(row.requires.every(id=>reachable.has(id)))for(const id of row.completes)if(!reachable.has(id)){reachable.add(id);changed=true}
+  for(const row of rows)if((!flow||enabled.has(row.trigger.id))&&row.requires.every(id=>reachable.has(id))){
+   for(const id of row.completes)if(!reachable.has(id)){reachable.add(id);changed=true}
+   // Optimistic activation graph: ignore disabling and actual event timing.
+   if(flow)for(const e of row.trigger.effects)if(e.kind==='setTriggerEnabled'&&e.enabled&&!enabled.has(e.trigger)){enabled.add(e.trigger);changed=true}
+  }
+ }
+ if(flow)for(const row of rows)if(!enabled.has(row.trigger.id)){
+  const t=row.trigger
+  add('trigger-never-enabled','warning',null,null,'Trigger "'+t.name+'" ['+t.id+'] has no reachable initially enabled activation path.','Enable it at the start or add a reachable Enable trigger effect. This is an optimistic structural check, not a timing prediction.',{triggerId:t.id},row.completes)
  }
  for(const o of objectives)if(!producers.has(o.id)){
   const audience=o.audience==='all'?'all players':'Player '+(o.audience+1)

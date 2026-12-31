@@ -14,6 +14,7 @@ import {resolve,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {deserialize,serialize} from 'node:v8'
 import {registerV6Cases} from './scenario_v6_peer_cases.mjs'
+import {registerV7Cases} from './scenario_v7_peer_cases.mjs'
 import {registerV5Cases,scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 import {registerConfiguredTemplateCase} from './scenario_template_config_peer_case.mjs'
 
@@ -158,7 +159,7 @@ class Client{
  async launch(digestAt=this.digestAt??650){
   this.digestAt=digestAt;this.messages=[];this.stderr=[];this.exited=false;clients.add(this)
   const server=tcp().listen(0,'127.0.0.1');await once(server,'listening')
-  const processEnv={...process.env,AON_DIGEST_AT:String(digestAt),...process.env.AON_SCENARIO_V6_QA==='1'?{AON_SCENARIO_V6_QA_RELAY:'http://127.0.0.1:'+this.relay.server.address().port+'/'}:{}}
+  const processEnv={...process.env,AON_DIGEST_AT:String(digestAt),...process.env.AON_SCENARIO_V6_QA==='1'?{AON_SCENARIO_V6_QA_RELAY:'http://127.0.0.1:'+this.relay.server.address().port+'/'}:{},...process.env.AON_SCENARIO_V7_QA==='1'?{AON_SCENARIO_V7_QA_RELAY:'http://127.0.0.1:'+this.relay.server.address().port+'/'}:{}}
   this.child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(shim(this.relay.server.address().port)),
    join(this.backendPath,'engine/bridge.mjs'),String(server.address().port),this.tag,this.home],{cwd:this.backendPath,stdio:['ignore','ignore','pipe'],env:processEnv})
   this.child.stderr.on('data',d=>this.stderr.push(String(d)))
@@ -617,14 +618,19 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    const groups=s.units.filter(u=>u[4]!==null).map(u=>[u[0],u[4]])
    assert.deepEqual(reference.authoredUnits.filter(u=>u[6]!==null).map(u=>[u[0],u[6]]),groups,'Actual native exported group identity absent in backend preview')
   }
+  if(s.version===7){
+   const headings=s.units.filter(u=>u.length===6).map(u=>[u[0],u[2],u[3],u[5]])
+   assert.deepEqual(reference.authoredUnits.filter(u=>u.length===8).map(u=>[u[0],u[2],u[3],u[7]]),headings,'Native authored worker heading missing in backend preview')
+  }
   if(s.version>=4){
    assert.deepEqual(reference.authoredSites.map(u=>[u[0],u[1],u[2],u[3],u[6]]),s.sites,'Actual native V4 site orientation absent in backend preview')
    assert.deepEqual(reference.authoredBerths.map(u=>u.slice(0,4)),s.berths,'Actual native V4 ready facility placements absent in backend preview')
    assert(reference.authoredBerths.every(u=>['inside-ready','at-helipad'].includes(u[7])))
   }
-  if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version===3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
+  if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version>=3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
+  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010138',civMark)+' '),'native exported V7 uses production identity')
   await awaitConfirmations(r)
   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,s.version),scenarioAnnouncement(expected.hash,s.version)])
   p.relay.advance(r,95)
@@ -632,7 +638,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   for(const init of [a,b]){
    assert(init.online&&!init.watch);assert.equal(init.scenarioHash,expected.hash)
    assert.equal(init.scenarioName,s.name);assert.equal(init.terrain,reference.preview)
-   if(s.version===6){assert.equal(init.surfaceMask,reference.surfaceMask);assert(reference.surfaceMask,'Native V6 exact canonical surface mask absent')}
+   if(s.version>=6){assert.equal(init.surfaceMask,reference.surfaceMask);assert(reference.surfaceMask,'Native V6 exact canonical surface mask absent')}
    if(s.version>=2){assert.equal(init.scenarioVersion,s.version);assert.equal(init.scenarioDescription,s.description);assert.deepEqual(init.scenarioTags,s.tags)}
    assert.deepEqual(init.players.map(x=>x.team),s.seats.map(x=>x.team))
    assert.deepEqual(init.players.map(x=>x.color),s.seats.map(x=>x.color))
@@ -642,6 +648,10 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
    }
   }
   assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  if(s.version===7&&s.units.some(u=>u.length===6))for(const client of [p.host,p.guest]){
+   const opening=await first(client,v=>v.tick===0&&v.units?.length,'actual native headed civilian opening')
+   for(const row of s.units.filter(u=>u.length===6)){const unit=opening.units.find(u=>u[1]==='worker'&&u[2]===row[0]&&u[3]===row[2]+.5&&u[4]===row[3]+.5);assert(unit&&Math.abs(unit[5]-row[5]*Math.PI/2)<.0011,'Native exported opening pose missing')}
+  }
   if(s.version>=2&&s.triggers){
    const reports=await Promise.all([p.host,p.guest].map(c=>first(c,v=>v.tick>=5&&v.scenarioObjectives,'native trigger report')))
    // Privacy depends on the canonical audience, not fixed fixture IDs;
@@ -1131,6 +1141,7 @@ if(only==='configured-template-peers')await registerConfiguredTemplateCase({runC
 
 if(only.startsWith('v5-'))await registerV5Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no,legacyFixtures:[[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4]]})
 if(only.startsWith('v6-'))await registerV6Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no})
+if(only.startsWith('v7-'))await registerV7Cases({runCase,pair,dispose,canonicalScenario,scenarioAnnouncement,hostFile,importFile,joinFile,ready,prepareMatch,launchMatch,awaitConfirmations,confirmations,initFor,tickFor,first,readCheckpoint,restart,waitFor,ok,no})
 
 await runCase('ordinary-room',async()=>{
  const frozen=process.env.AON_ORDINARY_PEER_BACKEND
@@ -1180,16 +1191,18 @@ if(only==='ordinary-previous-build')await runCase('ordinary-previous-build',asyn
 // Actual preceding desktop release with SAME installed civ mark, not a
 // fabricated title. Both directions reject before relay join or World.
 if(only==='civilization-previous-build')await runCase('civilization-previous-build',async()=>{
- const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207, PC212, civilization-calibration or PC231 backend')
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact PC207, PC212, civilization-calibration, PC231/237/247/254/Gaul or V6 backend')
  const text=readFileSync(join(resolve(old),'engine/bridge.mjs'),'utf8')
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
- const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116']]
+ const previousV6=text.match(/^const scenarioProtocolV6='([^']+)'$/m)?.[1];if(previousV6)previousTokens.push(previousV6)
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127']]
  const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
- assert(known,'expected exact PC207, PC212, civilization-calibration or PC231 protocol block, got '+previousTokens.join(','))
- const currentTokens=['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127']
+ assert(known,'expected exact known previous desktop protocol block, got '+previousTokens.join(','))
+ const currentTokens=['AoN2027010130','AoN2027010132','AoN2027010133','AoN2027010134','AoN2027010135','AoN2027010136','AoN2027010137','AoN2027010138']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
+ if(previousV6)cases.push([6,()=>({...scenarioV5RegionFixture(),version:6,surfaces:[[25,25,4,'grass']]})])
  for(const [version,make] of cases){
   const p=await pair({guestBackend:resolve(old)})
   try{

@@ -1,7 +1,7 @@
 // Actual World-based scenario overlay. V1 is the unchanged generated
 // template overlay. V2 adds explicitly authored starts, blank canvases,
 // neutral removal and completed civilian opening assets, never scripts.
-import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,surfaceBytes,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
+import {BRUSHES,RESOURCES,VERSION2,VERSION3,VERSION4,VERSION5,VERSION7,surfaceBytes,CIVILIAN_SITES,CIVILIAN_UNITS} from './scenario_data.mjs'
 import {islandShore} from './islands.mjs'
 import {biomes} from './maps.mjs'
 import {types} from './roster.mjs'
@@ -137,7 +137,7 @@ function authoredAssets(w,s,units){
   }
   return true
  }
- for(const [i,k,x,y,group] of s.units){
+ for(const [i,k,x,y,group,heading] of s.units){
   const p=w.players[i],d=types[k],j=x+y*w.n
   if(!d||d.b||placed.has(j)||!w.walkable({k,i},j))throw Error('Seat '+(i+1)+' '+k+' cannot occupy tile ('+x+', '+y+').')
   if(v3&&!d.sea&&!clearGround(d,x,y))throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+') needs the ordinary ground-unit starting clearance.')
@@ -146,13 +146,16 @@ function authoredAssets(w,s,units){
   const why=requirement(p,d,types)
   if(why)throw Error('Seat '+(i+1)+' '+k+' at ('+x+', '+y+'): '+why)
   const o=w.add(i,k,x+.5,y+.5)
+  // Only the explicit V7 civilian opening pose. Ordinary movement/gathering
+  // owns all subsequent facing; no route, order, collision or stat change.
+  if(s.version===VERSION7&&k==='worker'&&heading!==undefined)o.angle=heading*Math.PI/2
   if(v3&&group!==null){
    const key=i+':'+group
    if(!sq.has(key))sq.set(key,w.newSquad())
    o.sq=sq.get(key)
   }
   placed.add(j);if(v3)remember(o)
-  people.push([i,k,x,y,o.x,o.y,...v3?[group]:[]])
+  people.push([i,k,x,y,o.x,o.y,...v3?[group]:[],...heading!==undefined?[heading]:[]])
  }
  if(s.units.length)w.recount()
  if(v4){

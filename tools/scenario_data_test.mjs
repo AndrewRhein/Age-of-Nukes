@@ -27,7 +27,8 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  const s=base()
  assert.equal(canonicalScenario(s).scenario.template.seed,42)
  assert.equal(canonicalScenario({...s,template:{...s.template,seed:0}}).scenario.template.seed,0)
- invalid({...s,version:7},/version/)
+ invalid({...s,version:8},/version/)
+ invalid({...s,version:7},/missing|unexpected/i)
  invalid({...s,version:3},/unexpected/)
  invalid({...s,version:2},/unexpected/)
  invalid({...s,extra:true},/unexpected/)
@@ -70,15 +71,15 @@ const invalid=(s,part)=>assert.throws(()=>canonicalScenario(s),part)
  assert.equal(announcedHash(['Host: hello'],hashPrefix(digest)),null)
  // Historical examples above stay unchanged. The current scenario
  // tokens reject all immediately previous builds, even with equal civ mark.
- const fresh=['AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127']
- const previous=[...['AoN202612319','AoN202612320'].flatMap(prefix=>Array.from({length:5},(_,i)=>prefix+(i+2))),...Array.from({length:5},(_,i)=>'AoN202701010'+(i+1)),'AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116']
+ const fresh=['AoN2027010132','AoN2027010133','AoN2027010134','AoN2027010135','AoN2027010136','AoN2027010137','AoN2027010138']
+ const previous=[...['AoN202612319','AoN202612320'].flatMap(prefix=>Array.from({length:5},(_,i)=>prefix+(i+2))),...Array.from({length:5},(_,i)=>'AoN202701010'+(i+1)),'AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127']
  for(const current of fresh){
   const next=scenarioTitle(current,'cafe',digest,s.name)
   assert(next.length<=48&&readScenarioTitle(next,current,'cafe'))
   assert(!readScenarioTitle(next,current,'aadd'))
   for(const retired of previous)assert(!readScenarioTitle(next,retired,'cafe'))
   for(const other of fresh.filter(b=>b!==current))assert(!readScenarioTitle(next,other,'cafe'))
-  for(const ordinary of ['AoN2027010120','AoN2027010110','AoN2027010100'])assert(!readRoomTitle(next,ordinary,'cafe'))
+  for(const ordinary of ['AoN2027010130','AoN2027010120','AoN2027010110','AoN2027010100'])assert(!readRoomTitle(next,ordinary,'cafe'))
  }
  for(const retired of previous){
   const title=scenarioTitle(retired,'cafe',digest,s.name)
