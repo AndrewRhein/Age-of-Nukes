@@ -4,10 +4,11 @@
 // stiffeners and cross frames. Under the middle of the bay stands a wall pier with pointed cutwaters (facing the
 // water flowing across the bridge), a pier cap, bearings, a drain pipe and a pile cap. Concrete safety barriers with
 // a steel rail run along both edges; a thin segmented team band runs along each barrier's outer face.
-// Pieces (engine/barriers.mjs tileFrame picks them, bake.cjs bakes them in that order). Bridges are straight only:
+// Pieces (engine/barriers.mjs tileFrame picks them, bake.cjs bakes them in that order):
 //   bridge / bridge-x   a span bay along Z / along X (both neighbours along the axis are bridge)
 //   bridge-end          the approach: the deck ramps from road level at -Z (where it meets the road or the bank) up to
 //                       the span at +Z, on a precast concrete abutment with wing walls (the bake turns it four ways)
+//   bridge-bend         a level corner: the span bay bent a quarter turn, open at -Z and +X (the bake turns it four ways)
 //   bridge-short        a lone bridge tile: a short hump-backed slab span on two abutments, road level at both ends
 // Joins: the carriageway is the road's (asphalt to |x| = 3.4, edge lines 0.24 to 0.42 inside it, centre dashes 1 m
 // short of each tile edge), and at a low end the asphalt top is the road's (y = 0.22), so road and bridge meet on one
@@ -29,7 +30,7 @@ const tone=(L,a,b,v=.07)=>{ const q=L[Math.floor(hash(a,b+91)*L.length)], k=1-v/
 const run=(u,o,f,z0=-HL,z1=HL)=>{ const n=Math.round(10/u); for(let k=-1;k<=n;k++){ const a=-HL+o+k*u, b=a+u, a1=Math.max(z0,a), b1=Math.min(z1,b); if(b1-a1<.02) continue; f(a1,b1,((k%n)+n)%n,a1===a,b1===b); } };
 
 // Deck height along the bay for each piece: how far the deck sits below the span's YD at z.
-const DROP={ mid:()=>0, end:z=>(YR-YD)*(HL-z)/(2*HL), short:z=>YR+HUMP*Math.cos(Math.PI*z/(2*HL))**2-YD };
+const DROP={ mid:()=>0, bend:()=>0, end:z=>(YR-YD)*(HL-z)/(2*HL), short:z=>YR+HUMP*Math.cos(Math.PI*z/(2*HL))**2-YD };
 // Bend a list of [geometry, colour] to the deck profile: cut every triangle until it spans at most 0.5 m along z,
 // lower it by drop(z), and keep it above the water.
 function warp(H,L,drop){ const {THREE}=H;
@@ -40,6 +41,13 @@ function warp(H,L,drop){ const {THREE}=H;
     for(let i=0;i<p.length;i+=9) tri([p[i],p[i+1],p[i+2]],[p[i+3],p[i+4],p[i+5]],[p[i+6],p[i+7],p[i+8]],0);
     for(let i=0;i<out.length;i+=3) out[i+1]=Math.max(0,out[i+1]+drop(out[i+2]));
     const w=new THREE.BufferGeometry(); w.setAttribute('position',new THREE.Float32BufferAttribute(out,3)); w.computeVertexNormals(); e[0]=w; } }
+// Carry a straight bay round the corner at (+HL, -HL): z along the bay becomes the angle, x the distance from the corner.
+function round(H,L){ warp(H,L,()=>0);
+  for(const e of L){ const p=e[0].attributes.position; for(let i=0;i<p.count;i++){ const r=HL-p.getX(i), q=(p.getZ(i)+HL)/(2*HL)*Math.PI/2; p.setX(i,HL-r*Math.cos(q)); p.setZ(i,-HL+r*Math.sin(q)); } e[0].computeVertexNormals(); } }
+// The pier keeps its shape and stands across the middle of the bend.
+function swing(H,L){ const M=new H.THREE.Matrix4().makeRotationY(Math.PI/4), c=Math.SQRT1_2*HL;
+  M.setPosition(HL-c,0,-HL+c);
+  for(const e of L) e[0].applyMatrix4(M); }
 // a box from the water up to a top that follows top(z) (exact for a straight ramp, close enough on the hump in 1 m units)
 function wedge(H,L,x0,x1,z0,z1,top,q,y0=0){ const g=new H.THREE.BoxGeometry(x1-x0,1,z1-z0), p=g.attributes.position;
   for(let i=0;i<p.count;i++){ const z=p.getZ(i)+(z0+z1)/2; p.setXYZ(i,p.getX(i)+(x0+x1)/2,p.getY(i)>0?Math.max(y0+.01,top(z)):y0,z); }
@@ -47,7 +55,7 @@ function wedge(H,L,x0,x1,z0,z1,top,q,y0=0){ const g=new H.THREE.BoxGeometry(x1-x
 
 function bridge(H,mode='mid'){
   const {bb,mesh,m,at,THREE,GEO,cy,bg}=H, D=[], A=[], P=[], C=[], G=[], T=[], K=[];
-  const drop=DROP[mode], end=mode==='end', short=mode==='short';
+  const drop=DROP[mode], end=mode==='end', short=mode==='short', bend=mode==='bend';
   // where the rails stop: one post short of a low end, so the barrier runs out alone onto the road's kerb line
   const r0=end||short?-4.375:-HL, r1=short?4.375:HL;
   // deck slab and the asphalt laid on it in the same strips as the road
@@ -68,21 +76,23 @@ function bridge(H,mode='mid'){
       bb(C,...X(XO,XO+.04),YS-.38,YS-.3,a1,b1,[198,196,190]);                                                                             // drip edge
       const [d0,d1]=X(XO,XO+.025); bb(K,d0,d1,YD+.02,YD+.2,a1+.06,b1-.06,[20,20,20]); bb(T,...X(XO+.005,XO+.03),YD+.05,YD+.17,a1+.1,b1-.1,[255,255,255]); });
     const RX=s*(XO-.2);
-    run(1.25,.625,(a,b,k)=>{ const z=(a+b)/2; if(b-a<1.2||z<r0-.01||z>r1+.01) return; bb(G,RX-.06,RX+.06,YD+.42,YD+1.32,z-.06,z+.06,RAIL[0]); bb(G,RX-.11,RX+.11,YD+.42,YD+.46,z-.1,z+.1,[120,126,130]); });
+    run(1.25,.625,(a,b,k)=>{ const z=(a+b)/2; if(b-a<1.2||z<r0-.01||z>r1+.01||bend&&s>0&&k%4!==1) return; bb(G,RX-.06,RX+.06,YD+.42,YD+1.32,z-.06,z+.06,RAIL[0]); bb(G,RX-.11,RX+.11,YD+.42,YD+.46,z-.1,z+.1,[120,126,130]); });
     for(const [y,w] of [[YD+1.3,.07],[YD+.92,.04],[YD+.56,.04]]) bb(G,RX-w,RX+w,y-.04,y+.04,r0,r1,y>YD+1.2?[198,204,206]:RAIL[1]);
-    run(.25,.125,(a,b)=>{ if(b-a<.24) return; const z=(a+b)/2; if(z<r0||z>r1) return; bb(G,RX-.015,RX+.015,YD+.56,YD+1.28,z-.015,z+.015,[150,158,162]); });
+    run(.25,.125,(a,b)=>{ if(b-a<.24||bend&&s>0) return; const z=(a+b)/2; if(z<r0||z>r1) return; bb(G,RX-.015,RX+.015,YD+.56,YD+1.28,z-.015,z+.015,[150,158,162]); });
     for(const z of [-2.5,2.5]){ const x=s*(XE-.15); bb(K,x-.12,x+.12,YD-.11,YD-.004,z-.2,z+.2,[24,24,24]); }                    // scupper grates
   }
-  if(mode!=='mid') for(const L of [D,A,P,C,G,T,K]) warp(H,L,drop);
-  const SD=[], SC=[], SG=[];
-  if(mode==='mid'){
+  if(bend) for(const L of [D,A,P,C,G,T,K]) round(H,L);
+  else if(mode!=='mid') for(const L of [D,A,P,C,G,T,K]) warp(H,L,drop);
+  const SD=[], SC=[], SG=[], KB=[];
+  if(mode==='mid'||bend){
   // steel plate girders: web, flanges, stiffeners every 1.25 m, cross frames at the quarter points and over the pier
   for(const [i,x] of GX.entries()){ const q=tone(GIRD,i,3,.04);
     bb(SG,x-.05,x+.05,YGT+.06,YS-.06,-HL,HL,q); bb(SG,x-.28,x+.28,YGT,YGT+.06,-HL,HL,q.map(c=>c*.92)); bb(SG,x-.25,x+.25,YS-.06,YS,-HL,HL,q.map(c=>c*.92));
     run(1.25,.625,(a,b,k)=>{ const z=(a+b)/2; if(b-a<1.2) return; for(const d of [-1,1]) bb(SG,d>0?x+.05:x-.2,d>0?x+.2:x-.05,YGT+.06,YS-.06,z-.025,z+.025,q.map(c=>c*1.06)); });
-    bb(SG,x-.32,x+.32,YBR,YGT,-.35,.35,[60,64,68]); bb(K,x-.36,x+.36,YBR-.04,YBR+.05,-.4,.4,[30,30,30]); }
+    bb(SG,x-.32,x+.32,YBR,YGT,-.35,.35,[60,64,68]); bb(KB,x-.36,x+.36,YBR-.04,YBR+.05,-.4,.4,[30,30,30]); }
   for(let g=0;g<3;g++) for(const z of [-2.5,0,2.5]){ const x0=GX[g]+.05, x1=GX[g+1]-.05, q=[110,118,124];
     SG.push([bg([x0,YGT+.15,z],[x1,YS-.15,z],.05,.05,4),q],[bg([x0,YS-.15,z],[x1,YGT+.15,z],.05,.05,4),q]); bb(SG,x0,x1,YGT+.08,YGT+.16,z-.04,z+.04,q); bb(SG,x0,x1,YS-.16,YS-.08,z-.04,z+.04,q); }
+  const girders=SG.splice(0); if(bend) round(H,girders);
   // wall pier with pointed cutwaters, cap beam, pile cap; drain pipe down its +X nose
   { const W=.5, L=3.3, n=Math.round(2*L/1.32);
     bb(SD,-L-1.3,L+1.3,0,.3,-1.0,1.0,[146,144,138]); for(let i=0;i<8;i++){ const w=(2*L+2.3)/8, x=-L-1.15+i*w; bb(SC,x+.02,x+w-.02,.3,.34,-.96,.96,tone(CONC,22,i,.05)); }
@@ -93,6 +103,8 @@ function bridge(H,mode='mid'){
     bb(SC,-XO+.21,XO-.21,YBR-.06,YBR-.02,-.74,.74,[198,196,190]);
     for(const [a,b] of [[[3.62,YS-.25,.3],[3.62,YPC+.1,.3]],[[3.62,YPC+.1,.3],[3.62,.4,.62]]]) SG.push([bg(a,b,.06,.06,6),[60,64,68]]);
     for(const y of [YPC+.6,.6]) bb(SG,3.56,3.7,y-.04,y+.04,.24,.36,[90,94,98]); }
+  if(bend) for(const L of [SD,SC,SG,KB]) swing(H,L);
+  SG.push(...girders); K.push(...KB);
   } else {
   // Abutments: precast concrete walls from the water up to the deck soffit, standing on a footing, closing the space
   // under the approach (end) or the two ends of the lone tile's opening (short).
@@ -126,5 +138,6 @@ const V={dist:26, ty:2, seed:49};
 registerBuilding({ id:'bridge', name:'Bridge', role:'Carries ground units over water, runs along Z · 1 × 1 tile', ...V, build(H){ bridge(H); } });
 registerBuilding({ id:'bridge-x', name:'Bridge (along X)', role:'Carries ground units over water, runs along X · 1 × 1 tile', ...V, build(H){ bridge(H); turn(H); } });
 registerBuilding({ id:'bridge-end', name:'Bridge (approach)', role:'Ramps from road level at -Z up to the span · 1 × 1 tile', ...V, build(H){ bridge(H,'end'); } });
+registerBuilding({ id:'bridge-bend', name:'Bridge (bend)', role:'A level corner, open at -Z and +X · 1 × 1 tile', ...V, build(H){ bridge(H,'bend'); } });
 registerBuilding({ id:'bridge-short', name:'Bridge (lone tile)', role:'Short hump span, road level at both ends, along Z · 1 × 1 tile', ...V, build(H){ bridge(H,'short'); } });
 }

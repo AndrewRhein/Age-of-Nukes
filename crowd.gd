@@ -232,6 +232,7 @@ class Place:
  var raise:float=0.
  var recoil:float=0.
  var half:float=0.
+ var wide:float=0.
  var clips:Dictionary
  # The step in the batches now: rows at both ends, and its ticks.
  var a=null
@@ -257,6 +258,20 @@ class Place:
  var base_pose:float=0.
  var pose_mode:int=0
  var surge_key=-1.
+ # A hero is passing: the tick the salute begins and ends, and where to look.
+ var greet_from:float=-1.
+ var greet_to:float=-1.
+ var gaze:float=0.
+ var gazing:bool=false
+ var cheering:bool=false
+ var look0:float=0.
+ var look1:float=0.
+ var look_tick:float=-1.
+ # A parked turret looking around: its turn at both ends of the step.
+ var scans:bool=false
+ var scan0:float=0.
+ var scan1:float=0.
+ var tracks:bool=false
  var geometry:Batch
  var geometry_slot:int=-1
 
@@ -333,8 +348,11 @@ func adopt(rig,u,d):
   p.lean=.05 if u[1] in vis.WHEELED else .022
   p.armor=rig.model.turret and u[1] in vis.ARMOR
   p.carry=d.get("carry",0)>0
+  p.scans=fixed and p.turret>=0 and p.armor
+  p.tracks=vis.treads.tracked(str(rig.model.get("source","")),u[1] in vis.WHEELED)
   p.raise=float(vis.ELEVATE.get(u[1],0.))
   p.half=float(rig.model.footprint[0])*.5
+  p.wide=float(rig.model.footprint[1])*float(rig.model.get("s",1.))
   for i in rig.parts.size():
    var part=rig.parts[i]
    var role=0 if not fixed else 1 if i==p.turret else 2 if i==p.barrel else 0
@@ -403,6 +421,7 @@ func drop(rig):
  var p=rig.get("place")
  if p==null:return
  rig.erase("place")
+ vis.treads.forget(int(rig.look))
  followers.erase(rig.look)
  if benchmark:
   benchmark_soldiers.erase(rig.look)
@@ -493,6 +512,82 @@ func present(u,dt:float,time:float):
  if rig.has("place"):feed(rig)
  elif rig.model and rig.model.get("flat",false) and rig.has("tile") and not rig.tile.has("anim") and not rig.has("mount") and u[9]<=0:rig.row=u
 
+# ---- Peacetime: soldiers with nothing to do follow a passing hero with their
+# eyes and salute the leader. Drawn only: no order, target or stance changes, and
+# every PC may show it differently.
+const GREET_RANGE=3.6
+const GLANCE_EVERY=230
+const GLANCE_LASTS=26
+# Parked turrets sweep the horizon, one vehicle after another.
+const SCAN_EVERY=420
+const SCAN_LASTS=130
+const GREET_KINDS={"president":true,"prophet":false,"invoker":false}
+# [position, seat, salute, tick it last walked] by hero id.
+var heroes={}
+# Seats whose soldiers cheer: the winners, once the match is over.
+var jubilant={}
+func watch_heroes(rows,following,tick:float):
+ var seen={}
+ for u in rows:
+  if not GREET_KINDS.has(u[1]) or u[7]<=0 or u[9]:continue
+  var id=int(u[0])
+  var b=following.get(id)
+  if b==null:b=u
+  var old=heroes.get(id)
+  var walked=tick if int(b[11])==1 or (old!=null and old[0].distance_squared_to(Vector2(b[3],b[4]))>.0004) else (old[3] if old!=null else -99.)
+  seen[id]=[Vector2(b[3],b[4]),int(b[2]),GREET_KINDS[u[1]],walked]
+ heroes=seen
+
+# Answers true when this soldier's manner changed and it must be drawn again.
+func greet(p:Place,a,b,id:int,t1:float,glance:bool=false)->bool:
+ var c=p.clips
+ # Gun crews stay on the tube. Workers look up but have no salute.
+ var worker:bool=b[1]=="worker"
+ if not c.has("salute") and not worker:return false
+ var idle:bool=int(b[11])==0 and not (b.size()>28 and b[28]=="stand") and t1-p.fired>45. and b[16]==a[16]
+ var cheer:bool=not worker and jubilant.has(int(b[2]))
+ var before=[p.gazing,p.cheering,p.greet_from,p.greet_to,p.gaze]
+ p.cheering=cheer
+ if cheer:
+  # Everyone faces out of the screen for the final picture.
+  p.gazing=true
+  p.gaze=PI*.25+(id%5-2)*.22
+  return true
+ var near=null
+ var best=GREET_RANGE*GREET_RANGE
+ if idle and not cheer:
+  var at=Vector2(b[3],b[4])
+  for h in heroes.values():
+   if h[1]!=int(b[2]) or t1-h[3]>14.:continue
+   var d=at.distance_squared_to(h[0])
+   if d<best and d>.01:
+    best=d
+    near=h
+ if near!=null:
+  var want=atan2(near[0].y-float(b[4]),near[0].x-float(b[3]))
+  if not p.gazing:p.gaze=b[5]
+  # Heads and shoulders come round at a walking hero's pace.
+  p.gaze+=clampf(angle_difference(p.gaze,want),-.55,.55)
+  if near[2] and not worker:
+   if p.greet_to<t1:p.greet_from=t1+float(id*7%5)
+   p.greet_to=t1+9.
+  p.gazing=true
+ elif glance and idle and t1>=p.greet_to:
+  if not p.gazing:p.gaze=b[5]
+  var aside=float(b[5])+(.75 if (id+int(t1)/GLANCE_EVERY)%2 else -.75)
+  p.gaze+=clampf(angle_difference(p.gaze,aside),-.16,.16)
+  p.gazing=true
+ elif p.gazing:
+  # Finish the salute, then turn back to where he was looking.
+  var home=angle_difference(p.gaze,float(b[5]))
+  if not idle:
+   p.gazing=false
+   p.greet_to=-1.
+  elif t1>=p.greet_to:
+   p.gaze+=clampf(home,-.4,.4)
+   p.gazing=absf(home)>.4
+ return p.gazing or before!=[p.gazing,p.cheering,p.greet_from,p.greet_to,p.gaze]
+
 # Soldiers and hulls: one unit, one step of the match, from row a to row b.
 # Answers false for a unit that needs present() instead.
 func plot(u,a,b,t0:float,t1:float,time:float)->bool:
@@ -514,10 +609,14 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  if a==null:a=b
  var reaction_key=-1.
  if u[1]=="rifle" and not vis.surge_reactions.is_empty() and vis.surge_reactions.has(id):reaction_key=float(vis.surge_reactions[id].x)
+ # A soldier at rest glances aside now and then, each in his own time.
+ var glance:bool=(int(t1)+id*53)%GLANCE_EVERY<GLANCE_LASTS
+ var manner:bool=p.kind==SOLDIER and (glance or p.gazing or p.cheering or not heroes.is_empty() or not jubilant.is_empty()) and greet(p,a,b,id,t1,glance)
  var same_rows:bool=is_same(p.a,a) and is_same(p.b,b) and p.surge_key==reaction_key
  p.surge_key=reaction_key
  var deck_changed:bool=p.deck_version!=vis.deck_version
- if same_rows and not deck_changed and (not p.busy or t0==p.t0 and t1==p.t1):return true
+ var sweep:bool=p.scans and (int(t1)+id*97)%SCAN_EVERY<SCAN_LASTS
+ if same_rows and not manner and not sweep and not deck_changed and (not p.busy or t0==p.t0 and t1==p.t1):return true
  p.deck_version=vis.deck_version
  var fresh:bool=p.a==null
  if fresh:
@@ -528,6 +627,7 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
   p.pitch0=p.pitch1
   p.roll0=p.roll1
   p.lift0=p.lift1
+  p.scan0=p.scan1
  p.t0=t0
  p.t1=t1
  p.a=a
@@ -549,10 +649,17 @@ func plot(u,a,b,t0:float,t1:float,time:float)->bool:
  var first:=Vector3(x0,z0,a[5])
  var last:=Vector3(x1,z1,b[5])
  if p.kind==SOLDIER:
+  if p.gazing:
+   first.z=p.look0 if p.look_tick==t0 else p.look1
+   last.z=p.gaze
+   p.look0=first.z
+   p.look1=last.z
+   p.look_tick=t0
+  else:p.look1=b[5]
   p.frame=Transform3D(first,last,Vector3(t0,t1,p.ground1),Vector3.ZERO)
   dress(rig,p,a,b,id,t0)
  else:
-  roll(rig,p,a,b,first,last,t0,t1)
+  roll(rig,p,a,b,first,last,t0,t1,id)
  if p.shade>=0:p.caster.set_transform(p.shade,p.frame)
  # A selected unit can enter the view without a selection change.
  if p.mark>=0 or (fresh and picked.has(id)):mark(rig,b)
@@ -587,6 +694,14 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   pose=c.kneel
   third.x=p.knelt
  if mode!=4.:p.knelt=-1.
+ if p.cheering:
+  mode=7.
+  pose=c.cheer
+  third.x=id*5%7
+ elif mode==0. and p.gazing and p.greet_to>=t0:
+  mode=6.
+  pose=c.salute
+  third=Vector3(p.greet_from,p.greet_to,p.fired)
  if b[1]=="rifle" and p.surge_key>=0. and vis.surge_reactions.has(id):
   var reaction=vis.surge_reactions[id]
   mode=5.
@@ -604,23 +719,32 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
  sheet.set_transform(p.spot,p.frame)
  sheet.set_custom(p.spot,Color(pose,mode,int(b[2]),0.))
 
-func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
+func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float,id:int=0):
  var seconds:=maxf((t1-t0)*.1,.02)
  # The hull squats when it pulls away, dips when it stops and leans in turns.
  var now:=((last.x-first.x)*cos(last.z)+(last.y-first.y)*sin(last.z))/seconds
  var turning:=clampf(angle_difference(first.z,last.z)/seconds,-3.,3.)
  var pitch:=clampf(.016*clampf((now-p.speed)/maxf(seconds,.1),-6.,6.),-.06,.06)
  var side:=clampf(-p.lean*turning*absf(now)*.35,-.07,.07)
+ var away:bool=now>.25 and p.speed<.05 and t1-t0<5.
  p.speed=now
+ if p.scans:
+  # Only with the engine idling and the gun at rest over the bow.
+  var look:=0.
+  var phase:=(int(t1)+id*97)%SCAN_EVERY
+  if now==0. and phase<SCAN_LASTS and int(b[11])==0 and t1-p.fired>60. and a[6]==b[6]:
+   look=sin(TAU*float(phase)/float(SCAN_LASTS))*(.75 if id%2 else -.75)
+  # Orders and targets bring the gun back in a hurry, a shot at once.
+  p.scan1=0. if p.fired==t1 else move_toward(p.scan0,look,(.55 if look!=0. else 2.4)*seconds)
  p.pitch1=lerpf(p.pitch0,pitch,.5) if absf(p.pitch0)>.002 or pitch!=0. else 0.
  p.roll1=lerpf(p.roll0,side,.5) if absf(p.roll0)>.002 or side!=0. else 0.
  if p.raise>0.:
   # Raise the gun as the shot comes up; lower it a while after the last.
   var want:=p.raise if t1-p.fired<45. else 0.
   p.lift1=p.raise if p.fired==t1 else move_toward(p.lift0,want,1.6*seconds)
- p.busy=p.pitch1!=0. or p.roll1!=0. or p.lift1!=0. or p.lift0!=0. or p.speed!=0.
+ p.busy=p.pitch1!=0. or p.roll1!=0. or p.lift1!=0. or p.lift0!=0. or p.speed!=0. or p.scan0!=0. or p.scan1!=0.
  var ground:=floorf(p.lift1*64.)*64.+floorf(p.lift0*64.)+clampf((p.ground0+p.ground1)*.5,0.,.98)
- p.frame=Transform3D(first,last,Vector3(t0,t1,ground),Vector3(a[6],b[6],p.fired))
+ p.frame=Transform3D(first,last,Vector3(t0,t1,ground),Vector3(a[6]+p.scan0,b[6]+p.scan1,p.fired))
  var tilt:=Color(p.pitch0,p.pitch1,p.roll0,p.roll1)
  for i in p.slots.size():
   var batch:=p.slots[i]
@@ -628,6 +752,13 @@ func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float):
   batch.set_custom(p.spots[i],tilt)
  # Dust and cabin lights are nodes of their own.
  var dusty:bool=absf(p.speed)>.35 and not vis.throttle
+ if not vis.throttle:
+  if away:
+   # Black diesel smoke as the driver opens the throttle.
+   var stern:=Vector3(first.x-cos(last.z)*p.half*.95,p.ground0+.28,first.y-sin(last.z)*p.half*.95)
+   for i in 3:vis.fx.puff(stern,Vector3(-cos(last.z)*.35,.55+.15*i,-sin(last.z)*.35),vis.fx.clock+.11*i,1.9,.18,.85,Color(.15,.14,.13,.58),1.4,.34)
+  if absf(now)>.15 and p.ground1==0. and p.ground0==0.:
+   vis.treads.roll(vis,id,Vector2(last.x,last.y),p.wide,p.tracks,vis.fx.clock)
  if dusty or rig.has("trail"):
   var back:=Vector3(-cos(last.z),0.,-sin(last.z))
   vis.leave_trail(rig,dusty,false,Vector3(first.x,p.ground0,first.y)+back*p.half,back)
@@ -646,8 +777,8 @@ func sync(rig):
  var a=p.a
  var b=p.b
  var t:=clampf((clock-p.t0)/maxf(p.t1-p.t0,.001),0.,1.4)
- rig.yaw=lerp_angle(a[5],b[5],t)
- rig.gun=lerp_angle(a[6],b[6],t)
+ rig.yaw=lerp_angle(p.look0,p.look1,t) if p.gazing else lerp_angle(a[5],b[5],t)
+ rig.gun=lerp_angle(a[6],b[6],t)+lerpf(p.scan0,p.scan1,t)
  var since:float=(clock-p.fired)*.1
  rig.fire=maxf(0.,since)
  var height:float=p.ground1 if p.kind==SOLDIER else (p.ground0+p.ground1)*.5
@@ -681,6 +812,10 @@ func soldier_pose(p:Place,t:float,since:float)->int:
    pose=mini(int(c.low),pose+floori(minf(low,.26)/.065))
   5:
    return preload("res://surge_animation.gd").frame(data.x,data.y,clock,int(c.fall),int(c.fallFrames))
+  6:
+   var held:=minf(clock-data.x,data.y-clock)
+   return int(c.idle) if held<0. else pose+int(held>=1.3)
+  7:return pose+posmod(floori(Time.get_ticks_msec()*.0032+data.x*.31),2)
  if not c.has("work") and since>=0.:
   if since<.105:pose=int(c.lowFire if low>.16 else c.fire)
   elif p.pose_mode==0 and since<.64:pose=int(c.aim)
@@ -786,4 +921,5 @@ func plant(o,kind:int,stage:int,s:float,spread:Vector2,offset:float,canopy:Mater
  return rig
 
 func uproot(rig):
+ rig.gone=true
  for spot in rig.spots:spot[0].give(spot[1])

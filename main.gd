@@ -670,6 +670,9 @@ func receive(p):
    for id in units:
     if enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:reset_preview()
+  # What this seat could see before this update, to tell a tree that was
+  # watched as it fell from one that is found lying there.
+  var watched=vis.visibility
   if p.fog.is_empty():
    # The bridge omits unchanged frames. Preserve the last pair for
    # inspection while leaving the textures and visibility image alone.
@@ -727,9 +730,12 @@ func receive(p):
    if not nodes.has(nid):continue
    var node=nodes[nid].duplicate()
    node.resize(7)
+   var stood=int(node[5])==1 and (node[6]==null or int(node[6])==0) and int(d[1])==1
    node[6]=int(d[1])
    nodes[nid]=node
-   if vis.objs.has(nid):vis.plant(node)
+   if not vis.objs.has(nid):continue
+   vis.plant(node)
+   if stood and not full and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),watched) and WildlifeInfo.visible_cell(Vector2(node[1],node[2]),vis.visibility):vis.falling.begin(vis,vis.objs[nid],node,vis.fx.clock)
   var previous_units=units
   units=fresh
   visible_squads=null
@@ -942,6 +948,18 @@ func dispatch_effects():
   vis.fx.fire(start,end,f.k,opts)
  # Drop the consumed prefix once, even when hundreds of weapons fire together.
  if due:waiting_fx=waiting_fx.slice(due)
+
+# The winning side cheers over the last battlefield.
+var cheered=-1
+func jubilant_seats()->Dictionary:
+ var seats={}
+ var winner=int(state.get("win",-1))
+ if winner<0:return seats
+ seats[winner]=true
+ var allies=session.get("allies",[])
+ for i in allies.size():
+  if winner<allies.size() and allies[i]==allies[winner]:seats[i]=true
+ return seats
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
@@ -1292,6 +1310,10 @@ func _process(dt):
   if view_dirty:update_units_in_view()
   # Soldiers and hulls move by the match clock between steps. Everything else
   # is posed each frame.
+  if cheered!=int(state.win):
+   # The clock stops with the match, so ask for one more step.
+   cheered=int(state.win)
+   motion.stepped=true
   if view_changed or motion.stepped or rendered_decks!=vis.deck_version:
    rendered_decks=vis.deck_version
    # A big army takes its next step over two or three frames. The shaders
@@ -1300,6 +1322,9 @@ func _process(dt):
    step_at=0
    others_next=[]
    step_share=maxi(300,ceili(steps.size()/(1. if view_changed else 3.)))
+   if motion.stepped:
+    vis.crowd.watch_heroes(steps,motion.following,motion.to_tick)
+    vis.crowd.jubilant=jubilant_seats()
    motion.stepped=false
   if step_at<steps.size():
    var last=mini(steps.size(),step_at+step_share)
@@ -1329,6 +1354,8 @@ func _process(dt):
   vis.update_strikes(state.get("strikes",[]),motion.cursor)
   if state.has("discoveries"):vis.sync_discoveries(state.discoveries)
   battle_flights.advance(vis,state.get("battleEvents",[]),units)
+  vis.falling.advance(vis,vis.fx.clock)
+  vis.treads.advance(vis.fx.clock)
   vis.fx.advance()
   lap("effects")
   if place and not showing_menu and not deck.tree_open and not chatting and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
@@ -1356,6 +1383,8 @@ func _process(dt):
   if demo_windup>0.:
    demo_windup=maxf(0.,demo_windup-dt)
    launch_demo(k,1.-smoothstep(0.,.36,demo_windup),demo_windup==0.)
+  vis.falling.advance(vis,vis.fx.clock)
+  vis.treads.advance(vis.fx.clock)
   vis.fx.advance(dt)
   hud.queue_redraw()
  if page in ["inspect","game"]:

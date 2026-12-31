@@ -37,8 +37,8 @@ for(let mask=0;mask<16;mask++){
 console.log('Pass: a road piece for all 16 neighbour masks, matching the baked rows')
 
 // Bridge rows: span, approach low toward one side, or a lone tile.
-const B=sprites.bridge.variants.map(v=>v.id==='bridge'?'span-z':v.id==='bridge-x'?'span-x':v.id==='bridge-end'?'low'+v.turn:'lone'+v.turn)
-assert.deepEqual(B,['span-z','span-x','low0','low1','low2','low3','lone0','lone1'])
+const B=sprites.bridge.variants.map(v=>v.id==='bridge'?'span-z':v.id==='bridge-x'?'span-x':v.id==='bridge-end'?'low'+v.turn:v.id==='bridge-bend'?'bend'+v.turn:'lone'+v.turn)
+assert.deepEqual(B,['span-z','span-x','low0','low1','low2','low3','lone0','lone1','bend0','bend1','bend2','bend3'])
 const water=(x,y)=>{for(const d of [0,1,N,N+1])w.land[cell(2*x,2*y)+d]=0}
 for(const along of [[1,0],[0,1]]){
  reset()
@@ -67,4 +67,19 @@ assert.equal(frame(put('bridge',50,50)),7)
 reset()
 for(let x=40;x<45;x++)for(const y of [50,51]){water(x,y);put('bridge',x,y)}
 for(const y of [50,51])assert.deepEqual([40,41,42,43,44].map(x=>frame(w.ids[w.fields[cell(2*x,2*y)]])),[5,1,1,1,3])
-console.log('Pass: bridges stay straight, ramp down at both ends to meet the road, and lone tiles hump')
+// A bridge that turns bends on the corner tile, whichever way it goes, and the
+// tiles beside the bend stay level and keep their own direction.
+for(const [i,[a,b]] of [[[0,-1],[1,0]],[[1,0],[0,1]],[[0,1],[-1,0]],[[-1,0],[0,-1]]].entries()){
+ reset()
+ const lay=(x,y)=>{water(x,y);return put('bridge',x,y)}
+ const corner=lay(50,50),arms=[a,b].map(d=>[1,2,3].map(s=>lay(50+d[0]*s,50+d[1]*s)))
+ assert.equal(B[frame(corner)],'bend'+i)
+ for(const [k,d] of [a,b].entries()){
+  const span=d[0]?'span-x':'span-z',low='low'+[[0,-1],[1,0],[0,1],[-1,0]].findIndex(v=>v[0]===d[0]&&v[1]===d[1])
+  assert.deepEqual(arms[k].map(u=>B[frame(u)]),[span,span,low])
+ }
+ // Filling the inside of the corner makes it a wide deck again.
+ lay(50+a[0]+b[0],50+a[1]+b[1])
+ assert(!B[frame(corner)].startsWith('bend'))
+}
+console.log('Pass: bridges run straight, bend at a corner, ramp down at both ends to meet the road, and lone tiles hump')

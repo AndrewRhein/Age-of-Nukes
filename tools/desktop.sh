@@ -11,6 +11,8 @@ npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
 cp data/models.json "$out/models-before-bake.json"
 node tools/bake.mjs
 node tools/model_index_test.mjs "$out/models-before-bake.json"
+# The packed game has to fit the launcher. Only here: it rewrites tracked pictures.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then node tools/lighter.mjs art/buildings; fi
 # Everything below runs side by side; tools/checks.mjs explains the lines. It also
 # imports the art and packs the game into game.pck, which the last check starts.
 node tools/checks.mjs "$out" <<'CHECKS'
@@ -53,6 +55,9 @@ node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
 node tools/operations_test.mjs
 node tools/leader_profiles_test.mjs
+60 godot --headless --audio-driver Dummy --script tools/greet_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/tree_fall_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/vehicle_life_test.gd | ^Pass: | no errors
 node tools/hero_strike_test.mjs
 node tools/power_progression_test.mjs
 node tools/power_progression_bridge_test.mjs | real time

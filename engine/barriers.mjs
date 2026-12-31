@@ -36,7 +36,7 @@ function pavedAround(w,u,j,n){
   return v&&v.i===u.i&&v.hp>0&&paved(v.k)?v:null
  })
 }
-// Bridges are straight: the axis with the longer run of bridge tiles through
+// Straight bridge tiles: the axis with the longer run of bridge tiles through
 // this one (looking up to four tiles each way), then the one with more road
 // neighbours, then Z. 0 along Z, 1 along X.
 export function bridgeAxis(w,u,j,n){
@@ -52,9 +52,18 @@ export function bridgeAxis(w,u,j,n){
  return Number(roads([1,-1])>roads([n,-n]))
 }
 // Bridge frames: 0/1 span along Z/X, 2-5 approach ramping down toward -Z, +X,
-// +Z, -X (where the bridge meets road or bank), 6/7 a lone tile along Z/X.
+// +Z, -X (where the bridge meets road or bank), 6/7 a lone tile along Z/X,
+// 8-11 a level bend (-Z/+X turned clockwise). A bend joins exactly two bridge
+// tiles around a corner that is itself open, so a bridge two tiles wide keeps
+// its straight lanes.
 function bridgeFrame(w,u,j,n){
- const axis=bridgeAxis(w,u,j,n),around=pavedAround(w,u,j,n)
+ const axis=bridgeAxis(w,u,j,n),around=pavedAround(w,u,j,n),N=[-2*n,2,2*n,-2]
+ for(let i=0;i<4;i++){
+  const o=(i+1)%4
+  if(around[i]?.k!=='bridge'||around[o]?.k!=='bridge'||around[(i+2)%4]||around[(i+3)%4])continue
+  const inner=w.ids[w.fields[j+N[i]+N[o]]]
+  if(inner?.k!=='bridge'||inner.i!==u.i||inner.hp<=0)return 8+i
+ }
  const low=[axis,axis+2].filter(i=>around[i]?.k!=='bridge')
  if(!low.length)return axis
  return low.length===2?6+axis:2+low[0]

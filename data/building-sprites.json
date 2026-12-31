@@ -283,7 +283,7 @@
   "texture": "bridge",
   "side": 160,
   "cols": 1,
-  "rows": 8,
+  "rows": 12,
   "scale": 0.2,
   "states": [
    "build"
@@ -364,6 +364,42 @@
     "anchor": 0.53795,
     "frames": {
      "build": 7
+    }
+   },
+   {
+    "id": "bridge-bend",
+    "turn": 0,
+    "span": 2.80625,
+    "anchor": 0.72721,
+    "frames": {
+     "build": 8
+    }
+   },
+   {
+    "id": "bridge-bend",
+    "turn": 1,
+    "span": 2.80625,
+    "anchor": 0.57455,
+    "frames": {
+     "build": 9
+    }
+   },
+   {
+    "id": "bridge-bend",
+    "turn": 2,
+    "span": 2.80625,
+    "anchor": 0.72721,
+    "frames": {
+     "build": 10
+    }
+   },
+   {
+    "id": "bridge-bend",
+    "turn": 3,
+    "span": 2.80625,
+    "anchor": 0.72544,
+    "frames": {
+     "build": 11
     }
    }
   ]

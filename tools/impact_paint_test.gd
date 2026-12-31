@@ -74,24 +74,33 @@ func run():
   var fx=make_fx()
   var at=Vector3(5.,0.,7.)
   fx.boom(at,2.,1.25,paint)
-  check(fx.puffs.size()==13 and fx.flashes.size()==1,"Palette changed the existing cosmetic particle budget")
-  check(fx.puffs[0][7]==paint.first and fx.puffs[2][7]==paint.second,"Palette did not select its painted atlas cells")
+  check(fx.puffs.size()==22 and fx.flashes.size()==2,"Palette changed the existing cosmetic particle budget")
+  var kinds={}
+  for q in fx.puffs:kinds[int(q[7])]=int(kinds.get(int(q[7]),0))+1
+  check(kinds.get(-4)==1 and kinds.get(-3)==1 and kinds.get(-2)==5,"Explosion lost its scorched earth, dust ring or fire")
+  var dusty=fx.puffs.filter(func(q):return q[7]==-3)[0][6]
+  var smoky=fx.puffs.filter(func(q):return q[7]==-2)[0][6]
+  check(Color(dusty,1.)==Color(paint.dust,1.) and Color(smoky,1.)==Color(paint.smoke,1.),"Palette did not reach the dust and smoke")
   var records=fx.puffs.map(cosmetics)
   if common.is_empty():common=records
   else:check(records==common,"Palette changed existing particle position, scale, timing or animation inputs")
   var f=fx.flashes[0]
-  check(f[0].is_equal_approx(at+Vector3(0,.35*1.25,0)) and is_equal_approx(f[1],2.) and is_equal_approx(f[2],.16) and is_equal_approx(f[3],2.2*1.25),"Flash changed size/position/time")
+  check(f[0].is_equal_approx(at+Vector3(0,.35*1.25,0)) and is_equal_approx(f[1],2.) and is_equal_approx(f[2],.13) and is_equal_approx(f[3],2.*1.25),"Flash changed size/position/time")
   check(f[4]==paint.flash and f[5]==paint.shape,"Palette did not reach native glow record")
-  flashes.append([f[4],f[5],fx.puffs[0][6],fx.puffs[4][6]])
+  flashes.append([f[4],f[5],dusty,smoky])
   fx.set_clock(2.04)
   fx.advance()
-  check(fx.glow.multimesh.visible_instance_count==1 and fx.smoke.multimesh.visible_instance_count==13,"Actual MultiMesh did not receive the existing cosmetic effect instances")
+  check(fx.glow.multimesh.visible_instance_count==2 and fx.smoke.multimesh.visible_instance_count==22,"Actual MultiMesh did not receive the existing cosmetic effect instances")
   var driver=DisplayServer.get_name()
   if driver!="headless":
    check(int(round(fx.glow.multimesh.get_instance_custom_data(0).r))==paint.shape,"Glow shape did not reach the actual MultiMesh custom data")
   elif paint.shape==4:
    print("Dummy display has no GPU custom-data readback; checked the actual submitted glow record and instance count instead")
+  # Burnt ground outlasts the smoke, then clears as well.
   fx.set_clock(15.)
+  fx.advance()
+  check(fx.puffs.size()==1 and fx.puffs[0][7]==-4,"Only the scorched earth should remain")
+  fx.set_clock(40.)
   fx.advance()
   check(fx.puffs.is_empty() and fx.flashes.is_empty() and fx.glow.multimesh.visible_instance_count==0 and fx.smoke.multimesh.visible_instance_count==0,"Cosmetic effects failed to clear after their existing lifetime")
   fx.scene.free()
@@ -101,7 +110,7 @@ func run():
  var routed=make_fx()
  for key in ["mortar","bomber","missileSub"]:
   routed.blast(Vector3(5.,0.,7.),key,2.)
-  check(routed.flashes.back()[5]==Paint.for_event(key).shape and routed.flashes.back()[4]==Paint.for_event(key).flash,"Existing impact painter did not select its palette")
+  check(routed.flashes[-2][5]==Paint.for_event(key).shape and routed.flashes[-2][4]==Paint.for_event(key).flash,"Existing impact painter did not select its palette")
  routed.scene.free()
  var crowded=make_fx()
  var started=Time.get_ticks_usec()
@@ -111,7 +120,7 @@ func run():
  crowded.advance()
  var elapsed=Time.get_ticks_usec()-started
  check(crowded.puffs.size()==crowded.cap_puffs and crowded.smoke.multimesh.visible_instance_count<=crowded.cap_puffs and crowded.glow.multimesh.visible_instance_count==crowded.cap_glow,"Existing smoke/glow rendering caps exceeded")
- crowded.set_clock(15.)
+ crowded.set_clock(40.)
  crowded.advance()
  check(crowded.puffs.is_empty() and crowded.flashes.is_empty() and crowded.smoke.multimesh.visible_instance_count==0 and crowded.glow.multimesh.visible_instance_count==0,"Large cosmetic burst did not expire")
  crowded.scene.free()
