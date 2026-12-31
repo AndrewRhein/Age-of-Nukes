@@ -60,7 +60,7 @@ func extra_authoring(g,e,all_hash):
  return reply
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1920,1080)
- var g=Game.new();root.add_child(g);g.initialize();g.size=Vector2(root.size)
+ var g=ReturnGame.new();root.add_child(g);g.initialize();g.size=Vector2(root.size)
  if not await until(func():return g.ready_net and g.page=="home","V6 native TCP handshake"):g.queue_free();quit(1);return
  if is_instance_valid(g.civ_files):g.civ_files.free()
  var real=Renderer.new(g.world);real.configure_models();g.vis=real;g.db=real.db
@@ -171,7 +171,12 @@ func run():
    if out!="":check(im.save_png(out.path_join("V6-Surface-Actual-Match-Material.png"))==OK,"Actual nonblank match-material capture")
   g.world.reparent(g,false);vp.queue_free();real.reset()
  check(g.can_return_to_scenario_editor(),"Actual V6 editor parked")
- g.restore_scenario_playtest();await process_frame;await process_frame
+ check(await until(func():return g.state.has("tick"),"Actual game snapshot before Return"),"Actual game reached playable state")
+ g.hold_pause_ack=true;g.menu();await process_frame
+ var return_button=named_button(g.ui,"Return to editor")
+ check(is_instance_valid(return_button),"Actual native Return to editor button")
+ if is_instance_valid(return_button):await return_during_pause_ack(g,return_button)
+ check(await until(func():return g.page=="scenario" and g.scenario_editor==old,"Actual native Return game reset"),"Actual Return to editor completed")
  check(g.scenario_editor==old and old.is_valid() and old.validated.hash==all_hash and old.model.surfaces.size()==484,"Actual V6 return preserves canonical exact")
  var library_path="user://scenarios/"+e.safe_name()+"-"+all_hash.left(16)+".json"
  var existed_before=FileAccess.file_exists(library_path)
