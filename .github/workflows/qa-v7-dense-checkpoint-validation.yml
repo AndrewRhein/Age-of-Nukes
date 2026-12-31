@@ -1,0 +1,112 @@
+name: Exact future V7 dense checkpoint validator QA
+on:
+  push:
+    branches: ['dot/qa-jan01-v7-dense-checkpoint-validation']
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ad0a986f81b0f68767b4949ca076440598ccb52e
+          path: current
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 70d590cff2a8e9aadddd525ed8a91d4235dac7d1
+          path: prior
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2683e0c263fd7acd116a9084184a5bfb40bbd4fa
+          path: pre-v7
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/
+            /data/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Verify exact source and unchanged registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = 'ad0a986f81b0f68767b4949ca076440598ccb52e'
+          test "$(git -C current rev-parse HEAD^{tree})" = 'baaf141e0bd82f951259478e99ef3d3e51a9bd66'
+          test "$(git -C current rev-parse HEAD^)" = '70d590cff2a8e9aadddd525ed8a91d4235dac7d1'
+          test "$(git -C prior rev-parse HEAD)" = '70d590cff2a8e9aadddd525ed8a91d4235dac7d1'
+          test "$(git -C pre-v7 rev-parse HEAD)" = '2683e0c263fd7acd116a9084184a5bfb40bbd4fa'
+          test "$(git -C current diff --name-only HEAD^ HEAD | wc -l)" = 3
+          git -C current diff --exit-code HEAD^ HEAD -- tools/desktop.sh engine/bridge.mjs engine/scenario_data.mjs engine/save.mjs data/
+          test "$(git -C current ls-tree HEAD -- 'engine/scenario_triggers.mjs' | cut -f1)" = '100644 blob 6c361817515a07e4895998edba61c4333a952ec0'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_counters_test.mjs' | cut -f1)" = '100644 blob fd51e7854e6d52b6487345d105c85733b9dac2e7'
+          test "$(git -C current ls-tree HEAD -- 'tools/scenario_v7_peer_cases.mjs' | cut -f1)" = '100644 blob 7d6c42205d2483ab859f6d07ec24703b56257814'
+      - name: Strict saved progress, no-counter and legacy actual unit gates
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in scenario_v7_counters_test.mjs scenario_v7_trigger_flow_test.mjs scenario_v7_local_bridge_test.mjs scenario_data_test.mjs scenario_v2_test.mjs scenario_v4_test.mjs scenario_v5_regions_test.mjs scenario_v6_surface_test.mjs scenario_v6_local_bridge_test.mjs scenario_compare_test.mjs scenario_compare_bridge_test.mjs scenario_trigger_reference_edits_test.mjs scenario_append_trigger_rows_test.mjs; do
+            echo "RUN $file";node "tools/$file"
+          done
+      - name: Exact legacy decoded World and absent-counter V7 parity against actual before source
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          src=Path('tools/scenario_v6_legacy_compare.mjs').read_text()
+          old='scenarios.push(scenarioV5RegionFixture())'
+          new=old+'''
+          const v6={...scenarioV5RegionFixture(),version:6,surfaces:[[25,25,4,'snow']]}
+          scenarios.push(v6)
+          const v7={...structuredClone(v6),version:7,triggers:{format:'age-of-nukes-scenario-triggers',version:4,regions:[],objectives:[],triggers:[{id:'intro',name:'Intro',initiallyEnabled:true,maxFires:1,cooldownTicks:0,when:[{kind:'start'}],effects:[{kind:'message',audience:'all',title:'Intro',text:'Ordinary scenario'}]}]}}
+          scenarios.push(v7)
+          '''
+          assert src.count(old)==1;src=src.replace(old,new)
+          src=src.replace("console.log('Pass exact pre-V6 V'", "console.log('Pass exact before sparse validator V'").replace("Pass exact pre-V6 ordinary","Pass exact prior ordinary")
+          # Check actual valid old/new no-counter state and prove the prior
+          # validator accepts a length-preserving sparse V7 flow that the new refuses.
+          anchor=" if(s.version<5)assert(!Object.hasOwn(y.scenarioTriggers??{},'regionHolds'))"
+          added="""
+           if(s.version===7){
+            assert(!Object.hasOwn(x.scenarioTriggers,'counters')&&!Object.hasOwn(y.scenarioTriggers,'counters'))
+            assert(a.triggers.validScenarioTriggerProgress(x.scenarioTriggers,x.tick,2)&&b.triggers.validScenarioTriggerProgress(y.scenarioTriggers,y.tick,2))
+            const sparse=structuredClone(y.scenarioTriggers),n=sparse.flow.length
+            delete sparse.flow[0];assert.equal(sparse.flow.length,n);assert(!Object.hasOwn(sparse.flow,0))
+            assert(a.triggers.validScenarioTriggerProgress(sparse,y.tick,2),'previous exact sparse behavior changed unexpectedly')
+            assert(!b.triggers.validScenarioTriggerProgress(sparse,y.tick,2),'new sparse flow was accepted')
+            console.log('Pass exact prior negative control: old V7 validation accepted sparse flow; new rejects while valid no-counter World is identical')
+           }"""
+          assert src.count(anchor)==1
+          src=src.replace(anchor,anchor+added)
+          Path('tools/qa_v7_dense_parity.mjs').write_text(src)
+          PY
+          node tools/qa_v7_dense_parity.mjs ../prior
+          rm tools/qa_v7_dense_parity.mjs
+          git diff --exit-code HEAD
+      - name: Genuine isolated V7 same-file counter and flow replay, 2/4/12 and exact pre-V7 rejection
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          AON_SCENARIO_V6_BACKEND="$(realpath ../pre-v7)" node tools/scenario_v7_peer_gate.mjs
