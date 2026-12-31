@@ -13,6 +13,14 @@ uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
 uniform bool has_authored_surface=false;
+// QA-only material mixing: choose one existing material per world grain.
+uniform bool feather_authored_surface=false;
+float edge_grain(vec2 p,float noise){
+ vec2 cell=floor(p*16.+vec2(noise*2.,noise*.7));
+ vec3 h=fract(vec3(cell.xyx)*.1031);
+ h+=dot(h,h.yzx+33.33);
+ return fract((h.x+h.y)*h.z);
+}
 uniform sampler2D authored_surface:filter_nearest,repeat_disable;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
@@ -101,7 +109,41 @@ void fragment(){
  int local_climate=climate;
  if(has_authored_surface&&height>=.5){
   int authored=int(round(texture(authored_surface,UV).r*255.));
-  if(authored>=1&&authored<=4)local_climate=authored-1;
+  if(authored>=1&&authored<=4){
+   local_climate=authored-1;
+   if(feather_authored_surface){
+    float edge=editor_map_edge>0.?editor_map_edge:map_edge;
+    vec2 cell=floor(p);
+    vec2 fraction=fract(p);
+    vec2 dist=min(fraction,1.-fraction);
+    float band=clamp(.28+noise*.18,.20,.35);
+    if(min(dist.x,dist.y)<band){
+     bool x_first=dist.x<=dist.y;
+     vec2 step_x=vec2(fraction.x<.5?-1.:1.,0.);
+     vec2 step_y=vec2(0.,fraction.y<.5?-1.:1.);
+     vec2 neighbor=clamp(cell+(x_first?step_x:step_y),vec2(0.),vec2(edge-1.));
+     int other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+     float distance=x_first?dist.x:dist.y;
+     if(other==authored&&max(dist.x,dist.y)<band){
+      neighbor=clamp(cell+(x_first?step_y:step_x),vec2(0.),vec2(edge-1.));
+      other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+      distance=x_first?dist.y:dist.x;
+     }
+     if(other>=0&&other<=4&&other!=authored){
+      int adjacent=other==0?climate:other-1;
+      if(adjacent!=local_climate){
+       // Stable canonical ordering makes both sides choose the same
+       // material at their shared boundary. The local-default side stays
+       // exact; only the authored side mixes into it.
+       float amount=(other==0?1.:.5)*(1.-smoothstep(0.,band,distance));
+       int low=min(adjacent,local_climate),high=max(adjacent,local_climate);
+       float high_probability=local_climate==high?1.-amount:amount;
+       local_climate=edge_grain(p,noise)<high_probability?high:low;
+      }
+     }
+    }
+   }
+  }
  }
  vec3 grass=soil(p,relief,noise,local_climate,sand);
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));

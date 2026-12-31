@@ -1,0 +1,87 @@
+name: V6 single-material grain transition isolated prototype
+on:
+  push:
+    branches: ['dot/qa-v6-grain-single-material-prototype-jan01']
+jobs:
+  graphics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/vehicle-models/
+            !/references/
+            !/models/
+            !/art/
+            /art/*.webp
+            /data/
+            /tools/
+            /engine/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - run: |
+          test "$(git rev-parse HEAD^)" = 'd22b1d97d026bef2360c61ea6b9837b1c719b044'
+          test "$(git rev-parse HEAD^1^{tree})" = 'ba12adf90f874c7fb7c1665bbc04abdaa31a5f48'
+      - run: |
+          set -eux
+          curl -fsSL https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=$(find /tmp/godot -type f -name 'Godot*linux*x86_64' | head -1)
+          sudo ln -s "$GODOT" /usr/local/bin/godot
+          godot --headless --editor --import --quit > /tmp/import.log 2>&1
+          if grep -Eq '^ERROR:|SCRIPT ERROR|Parse Error' /tmp/import.log; then tail -80 /tmp/import.log; exit 1; fi
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/pc207.zip" 'https://github.com/AndrewRhein/Age-of-Nukes/releases/download/pc-207-1/Age-of-Nukes-Update.zip'
+          echo 'f87800c6d10d04e6824ab0f102d3d9177167ea2ec0e46ab7c3a0844ccd0bbb1a  '"$RUNNER_TEMP/pc207.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/pc207.zip" 'Age of Nukes.pck' -d "$RUNNER_TEMP"
+          python - <<'PY'
+          import os,struct,hashlib,json,re
+          from pathlib import Path
+          root=Path.cwd().resolve(); pack=Path(os.environ["RUNNER_TEMP"])/"Age of Nukes.pck"
+          with pack.open("rb") as f:
+           assert f.read(4)==b"GDPC"; f.seek(24);base,table=struct.unpack("<QQ",f.read(16));f.seek(table);count=struct.unpack("<I",f.read(4))[0];entries={}
+           for _ in range(count):
+            l=struct.unpack("<I",f.read(4))[0];p=f.read(l).rstrip(b"\0").decode()
+            off,size=struct.unpack("<QQ",f.read(16));md=f.read(16);flags=struct.unpack("<I",f.read(4))[0];entries[p]=(base+off,size,md,flags)
+           def read(name):
+            off,size,md,flags=entries[name];assert flags==0;f.seek(off);data=f.read(size);assert hashlib.md5(data).digest()==md;return data
+           atlas=json.loads(read("data/atlas.json")); current=json.loads((root/"data/atlas.json").read_text())
+           assert atlas["catalog"]==current["catalog"],"Published art catalog differs from exact candidate"
+           selected={p for p in entries if p.startswith("data/") and p.endswith(".bin") and not (root/p).exists()}
+           for p in entries:
+            if p.startswith("art/") and p.endswith(".import") and not (root/p).exists():
+             selected.add(p)
+             m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',read(p).decode(),re.M)
+             if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           for file in (root/"art").rglob("*.import"):
+            if file.with_suffix("").exists():continue
+            m=re.search(r'^path="res://(\.godot/imported/[^"]+)"',file.read_text(),re.M)
+            if m and m[1] in entries and not (root/m[1]).exists():selected.add(m[1])
+           total=0
+           for name in sorted(selected):
+            dest=(root/name).resolve();assert dest.is_relative_to(root) and not dest.exists()
+            data=read(name);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data);total+=len(data)
+           print("Verified existing PC207 catalog equality and restored missing compiled art only",len(selected),total)
+          PY
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/feather"
+          export AON_FEATHER_CAPTURE="$RUNNER_TEMP/feather" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 650s xvfb-run -a -s '-screen 0 1600x900x24' godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/scenario_grain_prototype_test.gd > "$RUNNER_TEMP/feather.log" 2>&1 || { tail -180 "$RUNNER_TEMP/feather.log"; exit 1; }
+          cat "$RUNNER_TEMP/feather.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR|NATIVE SCENARIO QA:|Message queue out of memory' "$RUNNER_TEMP/feather.log"; then exit 1; fi
+          test -s "$RUNNER_TEMP/feather/V6-grain-crisp-corner.png"
+          test -s "$RUNNER_TEMP/feather/V6-grain-soft-corner.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-grain-prototype-actual
+          path: |
+            ${{ runner.temp }}/feather/*.png
+            ${{ runner.temp }}/feather.log
+          if-no-files-found: error
