@@ -3,6 +3,9 @@
 // and deterministic stock/tick digests across 2/4/12-seat rooms.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import {cpSync,mkdtempSync,readdirSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {nations} from '../engine/sim.mjs'
 import {income} from '../engine/rules.mjs'
 import {mark} from '../engine/civs.mjs'
@@ -34,5 +37,34 @@ try{
    assert.equal(h.digest,g.digest)
    console.log('Pass: live two peer match',n,'seats',nations[civs[0]][0],nations[civs[1]][0],mark,h.digest)
   }finally{await cleanup({host,guest,relay})}
+ }
+ // When supplied, compare real before/after installed pack directories.
+ // Keep both sets untouched; create temporary partial/missing profiles.
+ const older=process.argv[2],current=process.env.AGE_OF_NUKES_CIVS
+ if(older&&current){
+  const tmp=mkdtempSync(join(tmpdir(),'civ-economy-mismatch-')),partial=join(tmp,'partial'),missing=join(tmp,'missing')
+  try{
+   cpSync(current,partial,{recursive:true});cpSync(current,missing,{recursive:true})
+   const changed=readdirSync(current).filter(f=>f.endsWith('.json')&&readdirSync(older).includes(f)&&['cordero-cartel.json','poland.json'].includes(f))
+   assert(changed.length===2,'expected both independently tested changed civs')
+   cpSync(join(older,changed[0]),join(partial,changed[0]))
+   rmSync(join(missing,'romans.json'))
+   for(const [label,folder] of [['old',older],['partial',partial],['missing Romans',missing],['no packs','']]){
+    const relay=makeRelay();await once(relay.server,'listening')
+    process.env.AGE_OF_NUKES_CIVS=current
+    const host=await new Client(relay,'Host',0).launch()
+    process.env.AGE_OF_NUKES_CIVS=folder
+    const guest=await new Client(relay,'Guest',1).launch()
+    try{
+     const made=await host.room('create',{...options(0,0),size:0,seats:[{civ:0,color:0,bot:false},{civ:1,color:1,bot:false}]})
+     assert(made.lobby&&!made.error,made.error)
+     const joined=await guest.room('join',{code:made.lobby.room.code})
+     assert.match(joined.error,/Different PC game version/)
+     assert.equal(relay.joins,0,'mismatched pack sent a join')
+     assert(!guest.messages.some(v=>v.init||v.units),'mismatched pack got world output')
+     console.log('Pass: actual room rejects',label,'pack set before join or world')
+    }finally{await cleanup({host,guest,relay})}
+   }
+  }finally{process.env.AGE_OF_NUKES_CIVS=current;rmSync(tmp,{recursive:true,force:true})}
  }
 }finally{await closeHarness()}

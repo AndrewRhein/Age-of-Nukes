@@ -9,7 +9,7 @@ import {spec,doctrine,factoryRate} from '../engine/doctrine.mjs'
 import {income,setEpoch} from '../engine/rules.mjs'
 import {proceeds} from '../engine/market.mjs'
 import {civList} from '../engine/civ_list.mjs'
-import {civs,mark} from '../engine/civs.mjs'
+import {civs,mark,groups as roleGroups,stats} from '../engine/civs.mjs'
 import {encode,decode} from '../engine/save.mjs'
 const uk=nations.findIndex(n=>n[0]==='United Kingdom')
 const groups=[
@@ -90,6 +90,24 @@ for(const [i,c] of civs.entries()){
   assert.deepEqual(entry.prices[k],price(p,k))
   for(const [stat,value] of Object.entries(entry.national[k]||{}))assert.deepEqual(value,spec(p,k)[stat])
  }
+}
+// All installed declarations name a real game group/role and at least
+// one applicable field. Known existing intersections compose (not add);
+// specialist squad cost rounds each paid member before aggregating.
+for(const c of civs)for(const {who,...mods} of c.bonuses||[])for(const group of [who].flat()){
+ const targets=Object.values(types).filter(d=>!d.tech&&(roleGroups[group]?.(d)||d.k===group))
+ assert(targets.length,c.name+' '+group+' is not a live role')
+ for(const k of Object.keys(mods))assert(targets.some(d=>d[stats[k]?.[0]]!==undefined),c.name+' '+group+' '+k+' has no applicable field')
+}
+for(const [name,k,f] of [['Cordero Cartel','operator',.9*.85],['US Special Forces','operator',1.25*.88]]){
+ const civ=nations.findIndex(n=>n[0]===name);if(civ<0)continue
+ const d=types[k],own=spec({civ},k),single=d.singleCost.map(v=>Math.round(v*f))
+ assert.deepEqual(own.singleCost,single,name+' overlapping paid member cost')
+ assert.deepEqual(own.cost,single.map(v=>v*d.squad),name+' aggregate cost')
+}
+{
+ const civ=nations.findIndex(n=>n[0]==='Cuba')
+ if(civ>=0)assert.equal(spec({civ},'special').hp,Math.round(types.special.hp*1.1*1.2),'Cuba overlapping health')
 }
 assert.equal(result.length,nations.length*3)
 const byName=new Map()

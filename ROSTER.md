@@ -154,9 +154,9 @@ The visual column identifies the shared model, fallback sprite family or paving.
 
 ## National bonuses
 
-- **France** (Scorpion program): Units share what they see and converge on an enemy that a nearby unit is fighting; Everything on wheels drives 20% faster; Infantry: +10% health, attack, movement, reach and sight.
+- **France** (Scorpion program): Units share what they see and converge on an enemy that a nearby unit is fighting; Recon vehicles, light armored vehicles, APCs, light tanks, tank destroyers, self-propelled artillery, mobile radar and trade trucks move 20% faster; Infantry: +10% health, attack, movement, reach and sight.
 - **United States** (Air power and industry): Each completed building (except fields and building pieces) earns 5 Money per minute; Trade and market sales pay 20% more; Planes fly 10% faster; Bombers: +10% damage and blast; Heavy bomber: one concentrated run, two runs per sortie; Submarines: +15% range, nuclear powered, never have to surface.
-- **Germany** (Blitzkrieg): Factories, airfields, helipads and naval yards produce 20% faster; Infantry moves 10% faster, tanks 15% faster; Artillery: fires 30% sooner, +10% range, costs 15% more; Anti-aircraft guns: +25% damage, +10% range; Super heavy tank and super heavy artillery; No light tank, light armored vehicle or mortar; Weak air force: planes 15% weaker, no modern bomber.
+- **Germany** (Blitzkrieg): Factories, airfields, helipads and naval yards produce 20% faster; Infantry moves 10% faster, tanks 15% faster; Artillery: fires 30% sooner, +10% range, costs 15% more; Anti-aircraft guns: +25% damage, +10% range; Super heavy tank and super heavy artillery; No light tank, light armored vehicle, mortar or silo; Weak air force: planes 15% weaker, no modern bomber.
 - **United Kingdom** (Commercial networks): Trade and market sales pay 10% more; Barns, lumberyards, mining camps and universities cost 10% less.
 - **Russia** (Guns and armor): Artillery: +15% range and +10% blast; Tanks: +15% health; Oil pumps deliver 10% more; Refineries cost 30% less.
 - **Israel** (Iron Dome): Foreign aid: building tax and enabled civic commissions earn 20% more Money; SAM launchers and batteries: 20% cheaper, +20% range, missile speed and damage; Can buy the American heavy bomber at a high price.

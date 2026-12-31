@@ -51,7 +51,7 @@ const DOCTRINES={
  },
  'Germany':{
   title:'Blitzkrieg',
-  text:['Factories, airfields, helipads and naval yards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle or mortar','Weak air force: planes 15% weaker, no modern bomber'],
+  text:['Factories, airfields, helipads and naval yards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle, mortar or silo','Weak air force: planes 15% weaker, no modern bomber'],
   units:['superTank','superArty'],banned:['lightTank','lav','mortar'],
   factory:1.2,caps:{bomber:1},
   change:d=>({speed:foot(d)?1.1:tanks.has(d.k)?1.15:1,cost:guns.has(d.k)?1.15:1,delay:guns.has(d.k)?.7:1,
@@ -61,7 +61,7 @@ const DOCTRINES={
  'France':{
   title:'Scorpion program',
   // No automatic dodging: units hold their course under fire.
-  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Everything on wheels drives 20% faster','Infantry: +10% health, attack, movement, reach and sight'],
+  text:['Units share what they see and converge on an enemy that a nearby unit is fighting','Recon vehicles, light armored vehicles, APCs, light tanks, tank destroyers, self-propelled artillery, mobile radar and trade trucks move 20% faster','Infantry: +10% health, attack, movement, reach and sight'],
   net:true,
   change:d=>foot(d)?{hp:1.1,damage:1.1,speed:1.1,range:1.1,vision:1.1}:{speed:wheels.has(d.k)?1.2:1}
  },

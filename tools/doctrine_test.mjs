@@ -4,7 +4,7 @@ import {raiseForces,styles} from '../engine/forces.mjs'
 import {World,types,nations,builtIn,price,sight,N,cell} from '../engine/sim.mjs'
 import {copiedPrices} from '../engine/dispatch.mjs'
 import {spec,doctrine,offered,banned,structures} from '../engine/doctrine.mjs'
-import {requirement,setEpoch,income,revenue,tier} from '../engine/rules.mjs'
+import {requirement,setEpoch,income,revenue,tier,unavailable} from '../engine/rules.mjs'
 import * as air from '../engine/airfields.mjs'
 import * as mines from '../engine/mines.mjs'
 import {warhead} from '../engine/strategic.mjs'
@@ -173,6 +173,13 @@ near(s(DE,'arty').range,types.arty.range*1.1);near(s(DE,'arty').cost[2],types.ar
  for(const extra of [{conquest:true}]){const c=match(DE,UK,extra);assert(!c.owned.some(u=>u.i===0&&u.k==='lightTank'))}
 }
 // ---- France
+const frenchWheels=['humvee','lav','apc','lightTank','destroyer','arty','radar','trade']
+for(const d of Object.values(types).filter(d=>!d.tech&&d.speed!==undefined&&d.category!=='Infantry')){
+ near(s(FR,d.k).speed,d.speed*(frenchWheels.includes(d.k)?1.2:1))
+}
+assert(doctrine(FR).text.some(t=>t.includes('trade trucks move 20% faster')))
+assert(unavailable({civ:DE,limits:{},tech:{},era:2},types.silo))
+assert(doctrine(DE).text.some(t=>t.includes('mortar or silo')))
 near(s(FR,'rifle').hp,Math.round(types.rifle.hp*1.1));near(s(FR,'rifle').range,4.73);near(s(FR,'humvee').speed,types.humvee.speed*1.2);assert.equal(s(FR,'tank'),types.tank)
 near(sight({k:'rifle'},{civ:FR,tech:{}}),11)
 { // Idle units answer a neighbor's fight beyond their own sight.
