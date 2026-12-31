@@ -1784,7 +1784,26 @@ export class World{
  return true
  }
  gather(u){resumeGather(this,u)}
+ // A loaded human can be unable to unload precisely because their own
+ // explicitly queued new drop-off has not been built. Only run that
+ // single paid matching head project after ordinary delivery failed.
+ resumeQueuedDrop(u,p){
+  if(p.bot||p.god||u.k!=='worker'||u.inside||!u.task||!u.cargo||u.job!=='blocked')return false
+  const head=u.route[0],o=head?.sites?.length===1?this.ids[head.sites[0]]:null
+  if(!o||o.i!==u.i||o.hp<=0||!o.plan||!o.build||!Array.isArray(o.planPaid)||!o.planPaid.some(v=>v>0)||
+     !['farm','lumber','mine'].includes(o.k)||!types[o.k].drop?.includes(u.carry)||!access(this,u,o,buildDistance))return false
+  this.dispatch(u,u.route.shift())
+  if(u.job==='build'&&u.target===o.id&&u.project){u.project.queuedDrop=o.id;return true}
+  // Defensive fallback: a rejected dispatch does not erase the paid queue.
+  u.route.unshift(head);deliver(this,u);return false
+ }
  finishSite(u,done){
+  if(u.project?.queuedDrop){
+   // A rescued camp resolves the older held load before any later order.
+   // Ordinary deliver/idle also clears the marker if the site disappeared.
+   delete u.project.queuedDrop
+   if(u.cargo){deliver(this,u);return}
+  }
   if(u.follow?.length){
    // Spread crews across reachable, unclaimed panels. Start at the
    // drag origin for a single wall builder. Keep gates in queue order.
@@ -1839,6 +1858,9 @@ export class World{
  }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
+ if(u.project?.queuedDrop&&(!o||o.hp<=0||o.id!==u.project.queuedDrop||o.i!==u.i||!types[o.k]?.drop?.includes(u.carry))){
+  this.finishSite(u);return
+ }
  if(u.k==='worker'&&u.job==='gather'&&u.task?.carcass)
   return frontier.harvest(this,u,()=>u.invocationHushUntil>this.tick&&invoker.hushLabor(this,u)?0:
    influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
@@ -2151,7 +2173,7 @@ export class World{
  stepOrders(u,p,d,squadFire){
  if(d.civilian&&this.defend(u))return
  if(u.job==='blocked'){
-  if(u.cargo){if(this.tick>=u.waitDrop||this.layout!==u.retryLayout)deliver(this,u)}
+  if(u.cargo){if((this.tick>=u.waitDrop||this.layout!==u.retryLayout)&&!deliver(this,u))this.resumeQueuedDrop(u,p)}
   else if((this.tick>=u.retryAt||this.layout!==u.retryLayout)&&!keepFieldSupplyWait(this,u,p))this.gather(u)
   return
  }
