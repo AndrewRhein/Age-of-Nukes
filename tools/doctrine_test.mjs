@@ -9,6 +9,7 @@ import * as air from '../engine/airfields.mjs'
 import * as mines from '../engine/mines.mjs'
 import {warhead} from '../engine/strategic.mjs'
 import {pump} from '../engine/oil.mjs'
+import {factories} from '../engine/doctrine.mjs'
 const at=name=>{const i=nations.findIndex(n=>n[0]===name);assert(i>=0,name+' is missing');return i}
 const [FR,US,DE,UK,RU,IL,IR,CN,JP]=['France','United States','Germany','United Kingdom','Russia','Israel','Iran','China','Japan'].map(at)
 const s=(civ,k)=>spec({civ},k),near=(a,b,e=.02)=>assert(Math.abs(a-b)<=e*Math.abs(b)+1e-9,a+' is not '+b)
@@ -30,8 +31,12 @@ const flat=w=>{ // An empty plain, or open sea with level<0.
 }
 const sea=w=>{flat(w);for(let j=0;j<N*N;j++){const x=j%N,y=j/N|0;if(x>30&&x<N-30&&y>30&&y<N-30){w.land[j]=0;w.terrain[j]=-9}}w.layoutChanged();return w}
 
-// Nobody without an entry changes, and shared entries are never edited.
-for(const k in types)if(k!=='fort')assert.equal(spec({civ:UK},k),types[k])
+// The UK's new service discounts are limited to four civilian sites; shared entries remain untouched.
+const ukServices=new Set(['farm','lumber','mine','university'])
+for(const k in types)if(k!=='fort'){
+ if(ukServices.has(k))assert.deepEqual(spec({civ:UK},k).cost,types[k].cost.map(v=>Math.round(v*.9)))
+ else assert.equal(spec({civ:UK},k),types[k])
+}
 assert.equal(types.tank.hp,370)
 for(const k of ['heavyBomber','superTank','superArty','shahed','kamikaze','seaMine'])assert(!offered(UK,k)&&requirement({civ:UK,limits:{},era:2,tech:{},sites:{}},types[k],types))
 
@@ -42,8 +47,8 @@ assert(offered(US,'heavyBomber')&&offered(IL,'heavyBomber')&&!offered(FR,'heavyB
 assert(price({civ:IL},'heavyBomber')[4]>=price({civ:US},'heavyBomber')[4]+3000)
 {
  const sites={hq:1,home:2,farm:1,wall:30,road:12,pipe:4,field:3}
- assert.equal(structures(sites),4);assert.equal(income({civ:US,sites}),revenue(sites)+40);assert.equal(income({civ:UK,sites}),revenue(sites))
- assert.equal(income({civ:IL,sites}),Math.round(revenue(sites)*1.3))
+ assert.equal(structures(sites),4);assert.equal(income({civ:US,sites}),revenue(sites)+20);assert.equal(income({civ:UK,sites}),revenue(sites))
+ assert.equal(income({civ:IL,sites}),Math.round(revenue(sites)*1.2))
 }
 { // Two concentrated runs, and one of them kills a heavy tank.
  assert.equal(air.LOAD.heavyBomber,2)
@@ -91,7 +96,7 @@ assert.equal(price({civ:CN},'rifle')[0],Math.round(types.rifle.cost[0]*.8));near
  const p=w.players[0],q=w.players[1],full=price(p,'guns')
  const lab=w.add(1,'armory',150.5,60.5);w.recount();setEpoch(q,2);setEpoch(p,2)
  lab.q.push({k:'guns',left:1,serial:1});run(w,3)
- assert(q.tech.guns&&p.known.has('guns'));assert.deepEqual(price(p,'guns'),full.map(v=>Math.ceil(v/2)));assert.deepEqual(price(q,'guns'),types.guns.cost)
+ assert(q.tech.guns&&p.known.has('guns'));assert.deepEqual(price(p,'guns'),full.map(v=>Math.ceil(v*.7)));assert.deepEqual(price(q,'guns'),types.guns.cost)
  // Money back is what was paid, even if the price has changed since.
  const own=w.add(0,'armory',90.5,60.5);w.recount();const had=p.stock.slice()
  p.known.delete('guns');w.command(0,{kind:'train',ids:[own.id],what:'guns'});p.known.add('guns')
@@ -137,6 +142,19 @@ for(const [civ,rate] of [[JP,1.25],[DE,1.2],[UK,1]]){
  w.add(0,'flats',66.5,60.5);w.recount() // room for a rifle squad's 10 population
  const c=w.owned.find(o=>o.i===0&&o.k==='camp');w.command(0,{kind:'train',ids:[c.id],what:'rifle'});const l=c.q[0].left;run(w,5);assert.equal(l-c.q[0].left,5)
 }
+// Commercial networks and high-efficiency costs: actual World paid market sale
+// and construction receipts; no changed ordinary unit prices.
+{
+ const w=match(UK),p=w.players[0],m=place(w,0,'market',60.5,60.5)
+ const cash=p.stock[4],food=p.stock[0]
+ w.command(0,{kind:'up',ids:[m.id],what:'sell0'})
+ assert.equal(p.stock[4]-cash,93);assert.equal(food-p.stock[0],100)
+}
+for(const [civ,k] of [[UK,'farm'],[UK,'lumber'],[UK,'mine'],[UK,'university'],...Array.from(factories,k=>[JP,k])]){
+ const w=match(civ),p=w.players[0],base=types[k].cost.map(n=>Math.round(n*.9)),stock=p.stock.slice()
+ assert.deepEqual(price(p,k),base);assert(w.pay(p,k));assert.deepEqual(p.stock,stock.map((n,i)=>n-(base[i]||0)))
+}
+
 // ---- Germany
 near(s(DE,'rifle').speed,types.rifle.speed*1.1);near(s(DE,'tank').speed,types.tank.speed*1.15);near(s(DE,'arty').delay,types.arty.delay*.7,.03)
 near(s(DE,'arty').range,types.arty.range*1.1);near(s(DE,'arty').cost[2],types.arty.cost[2]*1.15);near(s(DE,'aa').damage,types.aa.damage*1.25);near(s(DE,'fighter').hp,types.fighter.hp*.85)
@@ -276,7 +294,7 @@ console.log('Pass: mine orders reject land and disconnected water, share the mov
  assert(mines.visibility(w,0)(at),'owner can see the mine')
 }
 console.log('Pass: mine visibility matches exact lookout and sonar ranges, including allies and bucket boundaries')
-for(const [i,n] of nations.entries())if(n[0]!=='United Kingdom')assert(doctrine(i).text.length&&doctrine(i).title,n[0]+' has no description')
+for(const [i,n] of nations.entries())assert(doctrine(i).text.length&&doctrine(i).title,n[0]+' has no description')
 console.log('National doctrines verified: '+nations.length+' nations')
 // Nothing dodges by itself: units hold their course under fire.
 for(const [i,n] of nations.entries()){
