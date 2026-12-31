@@ -213,7 +213,7 @@ func _draw():
  if shape_dragging:draw_shape_guides(r,pitch)
  elif model.in_bounds(hover_tile) and editor.can_click_map():draw_click_intent(r,pitch)
  elif model.in_bounds(hover_tile) and editor.can_paint():
-  var d=1 if editor.fill_mode or editor.shape_tool in ["rectangle","outline"] else editor.brush_size
+  var d=brush_preview_diameter()
   var p=point_at(hover_tile)-Vector2.ONE*pitch*d*.5
   draw_rect(Rect2(p,Vector2.ONE*pitch*d).intersection(Rect2(Vector2.ZERO,size)),Color(1,.95,.7,.9) if model.paint_allowed(hover_tile,editor.active_brush()) else Color("ff7768"),false,maxf(1.,minf(2.,pitch*.4)))
 func draw_shape_guides(r,pitch):
@@ -350,6 +350,8 @@ func draw_region_guides(r,pitch):
   var destination=panel.destination_rect()
   if editor.region_pick_mode=="destination" and model.in_bounds(hover_tile):destination.position=hover_tile
   region_outline(destination,r,pitch,GOLD if map.encloses(destination) else Color("ff7768"),"TARGET %d×%d"%[destination.size.x,destination.size.y])
+func brush_preview_diameter()->int:
+ return 1 if editor.fill_mode or editor.shape_tool in ["rectangle","outline"] or editor.active_brush() in ["erase-site","erase-unit"] else editor.brush_size
 func _gui_input(e):
  if e is InputEventMouseMotion:
   cursor=e.position;hover_tile=tile_at(cursor)

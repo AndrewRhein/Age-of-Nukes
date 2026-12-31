@@ -283,6 +283,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/hotkey_persistence_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
 150 godot --headless --audio-driver Dummy --script tools/manual_production_help_test.gd | ^Pass: | no errors
@@ -290,6 +291,7 @@ node tools/check.mjs
 180 node tools/paid_research_tooltip_gate.mjs | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/bulk_recruitment_native_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civilian_production_native_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/mixed_research_queue_test.gd | ^Pass: | no errors
 180 node tools/production_population_scope_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/defense_role_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_trigger_editor_test.gd | ^Pass: | no errors
@@ -346,7 +348,10 @@ godot --headless --script tools/crew_test.gd | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_v2_editor_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_playtest_return_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_tcp_qa.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_local_seat_help_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v2_tcp_qa.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_eraser_size_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_preview_error_status_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_stock_clear_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v3_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v4_tcp_qa.gd | ^Pass: | no errors
@@ -366,6 +371,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_bulk_civilian_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_append_seats_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_repeat_region_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_paste_region_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_move_region_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
@@ -406,6 +412,10 @@ godot --headless --script tools/fx_test.gd
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_prompt_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_ready_native_test.gd | ^Pass: | no errors
+240 godot --headless --audio-driver Dummy --script tools/ready_context_native_test.gd | ^Pass: | no errors
+godot --headless --audio-driver Dummy --script tools/standard_membership_native_test.gd | ^STANDARD CLEAN unknown create | no errors
+godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_test.gd | ^STANDARD RECOVERY delayed old terminal | no errors
+120 godot --headless --audio-driver Dummy --script tools/host_setup_persistence_test.gd | ^Pass: HOST SETUP SAVED | no errors
 120 godot --headless --audio-driver Dummy --script tools/hero_choice_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/civic_recruitment_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors

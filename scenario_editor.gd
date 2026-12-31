@@ -133,6 +133,10 @@ var file_dialog:FileDialog
 var confirmation:ConfirmationDialog
 var notice="Choose a template, then paint the terrain and add resource nodes."
 var notice_color=MUTED
+# Keep the current rejected draft's authority reason separate from transient
+# navigation/brush notices. Never associate discarded imports or stale replies.
+var preview_error=""
+var preview_error_revision=-1
 var validated={}
 var saved_hash=""
 var saved_canonical=""
@@ -215,7 +219,7 @@ func _ready():
  import_button=make_button(self,"Import JSON",open_import);import_button.tooltip_text="Choose a portable scenario JSON file; validate before replacing the current draft."
  export_button=make_button(self,"Export JSON",open_export);export_button.tooltip_text="Choose where to save the exact validated portable JSON."
  validate_button=make_button(self,"Validate",validate_now,true);validate_button.tooltip_text="Ask the match service for authoritative terrain and scenario validation."
- play_button=make_button(self,"Playtest",playtest.bind(false),true);play_button.tooltip_text="Play the exact validated scenario locally as the selected human seat."
+ play_button=make_button(self,"Playtest",playtest.bind(false),true);play_button.tooltip_text="Play the exact validated scenario locally as any selected seat, including one designated AI. Multiplayer seat roles stay unchanged."
  watch_button=make_button(self,"Watch test",playtest.bind(true));watch_button.tooltip_text="Watch all seats as computer players using the exact validated scenario."
  host_button=make_button(self,"Host scenario",host_room,true);host_button.tooltip_text="Create an online scenario room using the exact validated file. At least two human seats are required."
  footer=[save_button,library_button,import_button,export_button,validate_button,play_button,watch_button,host_button]
@@ -305,9 +309,24 @@ func _process(dt):
   clear_playtest_request()
   set_notice("Playtest did not start. Retry after checking validation.",WARN)
  refresh_controls()
+func clear_preview_error():
+ preview_error="";preview_error_revision=-1
+func current_preview_error():
+ if preview_error_revision!=model.revision or is_valid():return ""
+ if model.painting or import_pending or pending.has(latest_preview):return ""
+ return preview_error
+func refresh_status_notice():
+ if preview_error_revision!=model.revision or is_valid():clear_preview_error()
+ if not is_instance_valid(status_box):return
+ var error=current_preview_error()
+ var text=error+"\n"+notice if not error.is_empty() and error!=notice else notice
+ var color=WARN if not error.is_empty() else notice_color
+ if status_box.text!=text:status_box.text=text
+ if status_box.tooltip_text!=text:status_box.tooltip_text=text
+ if status_box.get_theme_color("font_color")!=color:status_box.add_theme_color_override("font_color",color)
 func set_notice(text,color=MUTED):
  notice=str(text);notice_color=color
- if is_instance_valid(status_box):status_box.text=notice;status_box.tooltip_text=notice;status_box.add_theme_color_override("font_color",color)
+ refresh_status_notice()
 func select_tab(i,refresh_rooms=true):
  map_canvas.finish_gesture()
  var next=3 if in_room() else clampi(int(i),0,TAB_NAMES.size()-1)
@@ -399,6 +418,7 @@ func build_sidebar():
    player_panel.selection_changed.connect(func(i,color):if not start_placing.is_empty() and start_placing!=[i,color]:cancel_start())
    subsection("Local playtest seat")
    play_seat_picker=OptionButton.new();play_seat_picker.fit_to_longest_item=false;play_seat_picker.custom_minimum_size.y=31;sidebar_items.add_child(play_seat_picker)
+   play_seat_picker.tooltip_text="Local testing can use any seat; AI/Human settings designate online roles. Watch runs every seat as AI."
    play_seat_picker.item_selected.connect(func(i):play_seat=play_seat_picker.get_item_id(i))
    refresh_play_seats()
    body("At least two human seats are required for an online scenario room. "+("Select Place on map to author a start; existing terrain/spacing and opening constraints are verified." if model.v2() else "Starts are generated, not placed manually in v1."))
@@ -472,6 +492,7 @@ func version_action(id):
   else:new_draft(version)
 func new_draft(version):
  if draft_locked():return
+ clear_preview_error()
  reset_object_mode()
  model.load_canonical(Draft.blank(version),0);validated={};saved_hash="";saved_canonical="";preview_geometry=[];preview_raster_key=[];fairness_report={};brush_notice="";start_placing.clear();start_notice="";paint_mode=0;brush="land";fill_mode=false;shape_tool="freehand"
  map_canvas.base_texture=null;map_canvas.edit_texture=null;map_canvas.raw.clear();map_canvas.bases.clear();map_canvas.authored_sites.clear();map_canvas.authored_units.clear();map_canvas.authored_berths.clear();map_canvas.authored_regions.clear();map_canvas.actual_sites.clear();map_canvas.actual_units.clear();map_canvas.oil_fields.clear();map_canvas.fit()
@@ -493,6 +514,7 @@ func build_region_tools():
  region_panel.changed.connect(region_changed)
  region_panel.preview_requested.connect(region_preview)
  region_panel.apply_requested.connect(region_apply)
+ region_panel.repeat_requested.connect(region_apply.bind(true))
  refresh_region_panel()
 func region_begin_pick(mode):
  if not region_active() or draft_locked() or model.n<1 or preview_geometry!=geometry():return
@@ -542,12 +564,14 @@ func region_preview(op,local_revision):
  var id=send_packet("scenario_apply","region_preview",{"scenario":validated.canonical,"expectedHash":validated.hash,"operations":[op],"preview":true},model.revision)
  pending[id].panel_id=region_panel.get_instance_id();pending[id].local_revision=local_revision;pending[id].base_hash=validated.hash;pending[id].base_preview=batch_preview_snapshot()
  refresh_controls()
-func region_apply(local_revision):
+func region_apply(local_revision,repeat=false):
  if not region_active() or draft_locked() or not is_valid() or region_candidate.is_empty() or region_candidate.local_revision!=local_revision or region_panel.revision!=local_revision or region_candidate.base_hash!=validated.hash or region_candidate.rev!=model.revision:return
+ var repeat_state=region_panel.repeat_intent() if repeat else {}
+ if repeat and repeat_state.is_empty():return
  var candidate=region_candidate
  region_candidate={}
  if candidate.packet.hash==validated.hash:set_paint_mode(0);set_notice("Region copy produced no change.",GOOD);return
- adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy")
+ adopt_authoritative(candidate.packet,candidate.result,"Applied validated region copy",repeat_state)
 func build_asset_tools():
  if model.v3():build_object_tools();return
  subsection("Authored civilian placements")
@@ -900,13 +924,13 @@ func commit_template(candidate):
  if not is_instance_valid(template_panel) or setup_locked() or candidate.rev!=model.revision or candidate.local_revision!=template_panel.revision or candidate!=template_candidate:return
  close_templates()
  adopt_authoritative(candidate.packet,candidate.result,"Opened validated quick-start template")
-func adopt_authoritative(packet,result,message):
+func adopt_authoritative(packet,result,message,repeat_region={}):
  if is_valid() and packet.hash==validated.hash:set_notice(message+" · same draft",GOOD);return
  var previous=geometry()
  var previous_revision=model.revision
  model.replace_document(result.scenario,int(packet.n))
  preview_due=-1.;latest_preview=0
- reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
+ reset_object_mode();start_placing.clear();start_notice="";brush_notice="";paint_mode=2 if not repeat_region.is_empty() else 0;fill_mode=false;shape_tool="freehand";brush="land";erase_layer="erase"
  preview_geometry=geometry();preview_raster_key=raster_key()
  fairness_report=packet.get("fairness",{}).duplicate(true) if model.v2() else {}
  model.set_masks(result.edit,result.resource,result.removal)
@@ -914,8 +938,11 @@ func adopt_authoritative(packet,result,message):
  if previous!=preview_geometry:map_canvas.fit()
  name_box.set_block_signals(true);name_box.text=model.config.name;name_box.set_block_signals(false)
  map_canvas.load_preview(packet,result.raw)
- build_sidebar();refresh_v2_panels();refresh_controls()
- set_notice(message+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
+ build_sidebar()
+ var repeating=not repeat_region.is_empty() and is_instance_valid(region_panel) and region_panel.restore_repeat(repeat_region)
+ if not repeat_region.is_empty() and not repeating:set_paint_mode(0)
+ refresh_v2_panels();refresh_controls()
+ set_notice(message+(" · source kept; pick next destination" if repeating else "")+(" · undo restores the previous draft" if model.revision!=previous_revision else " · same draft")+" · "+str(packet.hash).left(12),GOOD)
 func trigger_scope_current():
  return is_instance_valid(trigger_panel) and not setup_locked() and trigger_scope.get("panel_id",-1)==trigger_panel.get_instance_id() and trigger_scope.get("rev",-1)==model.revision and trigger_scope.get("geometry",[])==geometry() and trigger_scope.get("raster",[])==raster_key()
 func trigger_geometry_notice(message):
@@ -1037,7 +1064,11 @@ func set_brush(k):
  if not brush in Draft.TERRAIN:fill_mode=false
  if shape_brush().is_empty():shape_tool="freehand"
  refresh_brushes();map_canvas.queue_redraw()
+func single_item_erase():return active_brush() in ["erase-site","erase-unit"]
 func refresh_brushes():
+ if is_instance_valid(brush_size_picker):
+  brush_size_picker.disabled=single_item_erase()
+  brush_size_picker.tooltip_text="Single-item erase ignores brush size; other brushes keep your selected size." if single_item_erase() else ""
  for item in brush_buttons:item[0].set_pressed_no_signal(item[1]==brush)
  if is_instance_valid(fill_button):fill_button.disabled=not brush in Draft.TERRAIN or not is_valid();fill_button.set_pressed_no_signal(fill_mode and not fill_button.disabled)
  if is_instance_valid(stock_spin):stock_spin.editable=brush in (Draft.V2_RESOURCES if model.v2() else Draft.RESOURCES)
@@ -1045,7 +1076,8 @@ func refresh_brushes():
   shape_picker.disabled=shape_brush().is_empty()
   if shape_picker.selected!=Shapes.MODES.find(shape_tool):shape_picker.select(Shapes.MODES.find(shape_tool))
  if is_instance_valid(shape_hint):
-  if shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
+  if single_item_erase():shape_hint.text="Click one authored site or unit to erase it. Dragging does not erase more items."
+  elif shape_brush().is_empty():shape_hint.text="Shapes require land/water or Terrain-only erasure."
   elif fill_mode:shape_hint.text="Connected fill is active. B returns to freehand."
   elif shape_tool=="freehand":shape_hint.text="Freehand: continuous strokes. Choose a shape for precise layouts."
   elif not is_valid():shape_hint.text="Validate this draft before drawing the next shape."
@@ -1181,8 +1213,11 @@ func receive(p):
    elif id!=latest_preview or int(req.rev)!=model.revision or model.painting or import_pending:return
    var result=validated_packet(p)
    if result.is_empty():
-    if not importing:validated={}
-    set_notice(str(p.get("error","Invalid scenario preview from match service. Try Validate.")),WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
+    var error=str(p.get("error","Invalid scenario preview from match service. Try Validate."))
+    if not importing:
+     validated={};preview_error=error;preview_error_revision=int(req.rev)
+    set_notice(error,WARN);start_notice=notice;refresh_controls();refresh_v2_panels();return
+   clear_preview_error()
    if importing:
     reset_object_mode();model.load_canonical(result.scenario,int(p.n));saved_hash=p.hash;saved_canonical=p.canonical;brush_notice="";start_placing.clear();start_notice="";paint_mode=0;shape_tool="freehand";fill_mode=false
     if not model.v2() and not brush in BRUSHES.slice(0,7):brush="land"
@@ -1339,6 +1374,7 @@ func close():
  stopped=true;g.close_scenario_editor()
 func refresh_controls():
  if not is_instance_valid(save_button):return
+ refresh_status_notice()
  var good=is_valid() and not draft_locked() and not region_busy()
  version_button.text="V%d ▾"%int(model.config.version)
  version_button.disabled=draft_locked()
@@ -1346,7 +1382,7 @@ func refresh_controls():
  back.tooltip_text="Waiting for room cancellation. Draft stays open." if room_canceling else "Cancel the pending room request without closing this draft." if room_pending and not in_room() and membership_request(pending.get(room_pending,{})) else "Leave the editor. Unsaved changes require confirmation."
  validation_badge.disabled=not is_valid()
  validation_badge.text="Copy digest" if is_valid() else "Checking…" if model.painting or pending.has(latest_preview) or import_pending else "Not validated"
- validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else notice
+ validation_badge.tooltip_text="SHA-256: "+str(validated.hash)+"\nClick to copy the exact canonical scenario digest." if is_valid() else current_preview_error() if not current_preview_error().is_empty() else notice
  save_button.disabled=not good;export_button.disabled=not good;play_button.disabled=not good;watch_button.disabled=not good;host_button.disabled=not good or human_count()<2
  if is_instance_valid(compare_open_button):compare_open_button.disabled=not good
  import_button.disabled=draft_locked()
@@ -1626,7 +1662,7 @@ func key(e):
  elif e.ctrl_pressed and e.keycode==KEY_S:save_local()
  elif e.keycode==KEY_HOME:map_canvas.fit()
  elif e.keycode==KEY_M and not e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and tab!=3:toggle_navigation()
- elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0:
+ elif e.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT] and tab==0 and not single_item_erase():
   map_canvas.cancel_shape()
   var sizes=[1,3,5,7,9,11];var i=clampi(sizes.find(brush_size)+(1 if e.keycode==KEY_BRACKETRIGHT else -1),0,sizes.size()-1);brush_size=sizes[i]
   if is_instance_valid(brush_size_picker):brush_size_picker.select(i)
