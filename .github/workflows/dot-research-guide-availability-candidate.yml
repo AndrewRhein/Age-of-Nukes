@@ -1,0 +1,81 @@
+name: Civilian research guide unlocked affordability candidate
+on:
+  push:
+    branches: ['dot/qa-research-guide-availability-candidate-v5-dec31']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CIVS: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 19151e14b6711a2904566e4b9542506f81219f4a
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /engine/
+            /tools/*.mjs
+            /tools/*.gd
+            /tools/desktop.sh
+            /*.gd
+            /*.godot
+            /*.tscn
+            /*.uid
+            /*.gdshader
+            /*.gdshaderinc
+            /*.md
+            /docs/
+            /ui/
+            /data/
+            /art/*.webp
+            /art/*.webp.import
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.17.0'
+      - name: Exact source and pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C current rev-parse HEAD)" = '19151e14b6711a2904566e4b9542506f81219f4a'
+          test "$(git -C current rev-parse HEAD^{tree})" = '9c6a286bb3cad0ba084d7422fc6fccb6902a202f'
+          test "$(node --version)" = 'v22.17.0'
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  '"$RUNNER_TEMP/godot.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          mv "$RUNNER_TEMP/godot-bin/Godot_v4.8-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
+          chmod +x "$RUNNER_TEMP/godot-bin/godot"
+          "$RUNNER_TEMP/godot-bin/godot" --version | grep -F '4.8.stable.official.6b1d9928d'
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import exact existing resources (no bake)
+        working-directory: current
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+      - name: Actual paid civilian prerequisite and exact native guide availability
+        working-directory: current
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/native-data" XDG_CONFIG_HOME="$RUNNER_TEMP/native-config" XDG_CACHE_HOME="$RUNNER_TEMP/native-cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 300s node tools/research_guide_availability_gate.mjs 2>&1 | tee "$RUNNER_TEMP/avail.log"
+          grep -q 'Pass: actual paid prerequisite completes and F2 Unlocked' "$RUNNER_TEMP/avail.log"
+          grep -q 'Pass: actual paid/native research guide three continuously open viewport processes and repeated all-size modal reopening without diagnostic errors' "$RUNNER_TEMP/avail.log"
+          if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/avail.log"; then exit 1; fi
+          for test in guide_inspector_test research_guide_test research_navigation_test command_card_test; do
+            godot --headless --audio-driver Dummy --script "tools/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$test.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
+          for test in paid_research_tooltip_gate housing_guide_national_gate port_queue_work_guide_gate; do
+            node "tools/$test.mjs" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$test.log"
+            if grep -Eq '^ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
