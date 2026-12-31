@@ -118,7 +118,7 @@ export function install(w,input){
  if(!w||w.tick!==0||w.win!==-1||own(w,'scenarioTriggers'))fail('world','install only once before the first game tick')
  const room=w.room||{}
  if(room.city||room.front||room.stress||room.deathMatch||room.conquest||room.regicide||(room.mode!=null&&room.mode!==0)||!['conquest','hq','time','prosperity'].includes(room.victory??'conquest'))fail('world','ordinary Standard scenario required')
- const {document,hash}=canonicalTriggers(input,w.players.length,{allowRegions:room.scenario?.version===5,mapEdge:w.n})
+ const {document,hash}=canonicalTriggers(input,w.players.length,{allowRegions:room.scenario?.version>=5,mapEdge:w.n})
  // Plain data; saves, clones and deterministic rewind retain all progress.
  w.scenarioTriggers={document,hash,lastTick:0,fired:[],completed:[],messages:[],granted:w.players.map(()=>[0,0,0,0,0]),outcome:null,...document.version===REGIONAL_VERSION?{regionHolds:document.triggers.map(t=>t.when.map(c=>c.kind==='civilianRegion'?0:null))}:{}}
  return hash

@@ -3,6 +3,8 @@ render_mode unshaded;
 #include "res://atmosphere.gdshaderinc"
 // Tiles along one side of the map (visuals.gd resize_map).
 global uniform float map_edge;
+// Private editor map size without a match-global write.
+uniform float editor_map_edge=0.;
 uniform sampler2D land:filter_linear,repeat_disable;
 uniform sampler2D visibility_map:filter_linear_mipmap,repeat_disable;
 uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
@@ -10,11 +12,23 @@ uniform sampler2D ground:filter_linear_mipmap,repeat_enable;
 // before the guard, with pre-fold gradients to avoid bright seams at turns.
 uniform sampler2D materials:filter_linear_mipmap,repeat_disable;
 uniform int climate=0;
+uniform bool has_authored_surface=false;
+// Local authored-surface display option. One existing soil evaluator.
+uniform bool feather_authored_surface=false;
+vec3 edge_palette(int kind){
+ if(kind==0)return vec3(.43,.49,.22);
+ if(kind==1)return vec3(.65,.53,.30);
+ if(kind==2)return vec3(.79,.64,.44);
+ return vec3(.78,.82,.87);
+}
+vec3 edge_beach(int kind){return kind==3?vec3(.50,.511,.502):vec3(.836,.729,.501);}
+float edge_slope(int kind){return kind==3?.24:kind==2?.39:.47;}
+uniform sampler2D authored_surface:filter_nearest,repeat_disable;
 vec3 swatch(vec2 q,vec2 quadrant){
  vec2 folded=1.-abs(fract(q*.5)*2.-1.);
  return textureGrad(materials,.5*quadrant+.018+.464*folded,dFdx(q)*.464,dFdy(q)*.464).rgb;
 }
-vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
+vec3 soil(vec2 p,vec2 relief,float grain,int local_climate,out vec3 beach){
  // World locked. Long folds, broken margins and grit use unrelated scales.
  vec2 drift=texture(ground,p/57.).rg-vec2(.46,.48);
  float patchiness=texture(ground,p/19.+.07*drift).g-.48;
@@ -25,14 +39,14 @@ vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
  beach=vec3(.836,.729,.501)+fleck*.79;
  float wear=patchiness*.88+drift.y*.84+relief.y*.66+grain*.27;
  vec3 col;
- if(climate==2){
+ if(local_climate==2){
   float dune=.5+.5*sin(dot(p,vec2(.157,.11))+1.8*drift.y+patchiness);
   float gravel=smoothstep(.085,.32,wear+.4*fleck);
   vec3 grit=swatch(crosscut/8.,vec2(0.,1.));
   vec3 base=mix(vec3(.71,.537,.342),vec3(.89,.755,.536),dune);
   col=base+.76*fleck+.66*(grit.g-.74)+.12*(sand-sand.g);
   col=mix(col,col*vec3(.79,.79,.73)+grain*.24,gravel*.82);
- }else if(climate==3){
+ }else if(local_climate==3){
   vec3 snow=swatch(q/19.,vec2(1.));
   float drifted=swatch(crosscut/10.,vec2(1.)).g-.89;
   col=vec3(.773,.823,.874)+(snow.g-.89)*.94+drifted*.68+grain*.25;
@@ -42,7 +56,7 @@ vec3 soil(vec2 p,vec2 relief,float grain,out vec3 beach){
  }else{
   vec3 turf=swatch(q/13.,vec2(0.));
   vec3 straw=swatch(crosscut/12.,vec2(1.,0.));
-  float dry=climate==1?smoothstep(-.39,.03,wear):smoothstep(.121,.416,wear);
+  float dry=local_climate==1?smoothstep(-.39,.03,wear):smoothstep(.121,.416,wear);
   vec3 lawn=vec3(.372,.474,.166)+.63*(turf.g-.39)+.35*(turf-turf.g)*vec3(1.,1.,.45);
   vec3 fall=vec3(.665,.527,.293)+.72*(straw.g-.48)+.16*(straw-straw.g);
   col=mix(lawn,fall,dry)+.29*grain+.18*drift.y;
@@ -87,18 +101,65 @@ vec3 ocean(vec2 p,float depth,float bed,float grain,float rough,float clock,floa
 }
 
 void fragment(){
- vec2 p=UV*map_edge;
+ vec2 p=UV*(editor_map_edge>0.?editor_map_edge:map_edge);
 
  float noise=texture(ground,p/5.).g-.48;
  float height=texture(land,UV).r;
  float h=height+noise*.066;
  vec2 relief=texture(hills,UV).rg-.5;
  vec3 sand;
- vec3 grass=soil(p,relief,noise,sand);
+ int local_climate=climate;
+ int adjacent_climate=climate;
+ float edge_mix=0.;
+ bool adjacent_default=false;
+ if(has_authored_surface&&height>=.5){
+  int authored=int(round(texture(authored_surface,UV).r*255.));
+  if(authored>=1&&authored<=4){
+   local_climate=authored-1;
+   if(feather_authored_surface){
+    float edge=editor_map_edge>0.?editor_map_edge:map_edge;
+    vec2 cell=floor(p),fraction=fract(p),dist=min(fraction,1.-fraction);
+    float band=clamp(.27+noise*.15,.20,.34);
+    if(min(dist.x,dist.y)<band){
+     bool x_first=dist.x<=dist.y;
+     vec2 step_x=vec2(fraction.x<.5?-1.:1.,0.);
+     vec2 step_y=vec2(0.,fraction.y<.5?-1.:1.);
+     vec2 neighbor=clamp(cell+(x_first?step_x:step_y),vec2(0.),vec2(edge-1.));
+     int other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+     float distance=x_first?dist.x:dist.y;
+     if(other==authored&&max(dist.x,dist.y)<band){
+      neighbor=clamp(cell+(x_first?step_y:step_x),vec2(0.),vec2(edge-1.));
+      other=int(round(texture(authored_surface,(neighbor+.5)/edge).r*255.));
+      distance=x_first?dist.y:dist.x;
+     }
+     if(other>=0&&other<=4&&other!=authored){
+      adjacent_default=other==0;
+      adjacent_climate=adjacent_default?climate:other-1;
+      if(adjacent_climate!=local_climate)edge_mix=(adjacent_default?1.:.5)*(1.-smoothstep(0.,band,distance));
+     }
+    }
+   }
+  }
+ }
+ // One actual material evaluator, switched to the genuine local default
+ // only on the inner edge nearest unpainted land. Smooth common hues
+ // suppress a hard evaluator-switch line while keeping material texture
+ // everywhere outside the narrow boundary band.
+ int evaluated=(adjacent_default&&edge_mix>.5)?adjacent_climate:local_climate;
+ vec3 grass=soil(p,relief,noise,evaluated,sand);
+ float slope_gain=edge_slope(local_climate);
+ if(edge_mix>0.){
+  float keep=abs(1.-2.*edge_mix);
+  vec3 common=mix(edge_palette(local_climate),edge_palette(adjacent_climate),edge_mix);
+  grass=common+(grass-edge_palette(evaluated))*keep+noise*.07*(1.-keep);
+  vec3 common_beach=mix(edge_beach(local_climate),edge_beach(adjacent_climate),edge_mix);
+  sand=common_beach+(sand-edge_beach(evaluated))*keep+noise*.05*(1.-keep);
+  slope_gain=mix(slope_gain,edge_slope(adjacent_climate),edge_mix);
+ }
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.
- color*=1.+(climate==3?.24:climate==2?.39:.47)*relief.x;
+ color*=1.+slope_gain*relief.x;
  color=mix(color,color*vec3(1.05,1.03,.9),clamp(relief.y*2.,0.,1.)*.5);
  color*=1.-clamp(-relief.y*2.,0.,1.)*.1;
  float pixel=length(dFdx(p));

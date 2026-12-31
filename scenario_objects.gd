@@ -12,7 +12,12 @@ signal berth_requested(kind:String,facility:String,seat:int,color:int)
 signal erase_requested(layer:String,seat:int,color:int)
 signal cancel_requested
 signal recent_changed(keys:Array)
+signal refresh_requested
+signal relocation_select_requested
+signal relocation_move_requested
+signal catalog_item_chosen
 
+const ModelPreview=preload("res://scenario_model_preview.gd")
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const RECENT_LIMIT=8
 const MAX_CATALOG=128
@@ -31,6 +36,14 @@ var built=false
 var updating=false
 var show_limits=false
 var frame:VBoxContainer
+var owner_row:HBoxContainer
+var action_row:HBoxContainer
+var erase_row:HBoxContainer
+var inspector_frame:HBoxContainer
+var catalog_preview
+var preview_source
+var preview_nations:Array=[]
+var refresh_button:Button
 var owner_picker:OptionButton
 var search:LineEdit
 var layer_picker:OptionButton
@@ -46,6 +59,7 @@ var count_spin:SpinBox
 var rotation_row:HBoxContainer
 var rotation_picker:OptionButton
 var place_button:Button
+var select_button:Button
 var erase_site:Button
 var erase_unit:Button
 var erase_berth:Button
@@ -98,9 +112,9 @@ func _ensure_ui():
  frame=VBoxContainer.new();add_child(frame)
  frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  frame.add_theme_constant_override("separation",4)
- var ownrow=HBoxContainer.new();ownrow.add_theme_constant_override("separation",5);frame.add_child(ownrow)
- var ownlabel=Label.new();ownlabel.text="Owner";ownlabel.add_theme_font_size_override("font_size",12);ownrow.add_child(ownlabel)
- owner_picker=_picker(ownrow);owner_picker.item_selected.connect(_select_owner)
+ owner_row=HBoxContainer.new();owner_row.add_theme_constant_override("separation",5);frame.add_child(owner_row)
+ var ownlabel=Label.new();ownlabel.text="Owner";ownlabel.add_theme_font_size_override("font_size",12);owner_row.add_child(ownlabel)
+ owner_picker=_picker(owner_row);owner_picker.item_selected.connect(_select_owner)
  search=LineEdit.new();search.placeholder_text="Search name, role or ID…";search.clear_button_enabled=true
  search.add_theme_font_size_override("font_size",13);search.text_changed.connect(func(_v):_filter());search.text_submitted.connect(func(_v):_focus_results())
  frame.add_child(search)
@@ -113,11 +127,14 @@ func _ensure_ui():
  recent_toggle=CheckButton.new();recent_toggle.text="Recent picks";recent_toggle.add_theme_font_size_override("font_size",12);recent_toggle.toggled.connect(func(_v):_filter())
  filter2.add_child(recent_toggle)
  limits_button=_button(filter2,"Limits",func():show_limits=not show_limits;_refresh_details())
+ refresh_button=_button(filter2,"Reload",func():refresh_requested.emit());refresh_button.tooltip_text="Refresh the selected owner’s actual roster."
  status=Label.new();status.add_theme_font_size_override("font_size",11);status.clip_text=true;status.size_flags_horizontal=Control.SIZE_EXPAND_FILL;filter2.add_child(status)
  list=ItemList.new();list.size_flags_vertical=Control.SIZE_EXPAND_FILL;list.size_flags_stretch_ratio=1.5
  list.custom_minimum_size.y=70;list.fixed_icon_size=Vector2i(24,24)
  list.add_theme_font_size_override("font_size",13);list.item_selected.connect(_select_item);list.item_activated.connect(_activate_item)
  frame.add_child(list)
+ catalog_preview=ModelPreview.new();frame.add_child(catalog_preview)
+ catalog_preview.hide()
  detail_scroll=ScrollContainer.new()
  detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;detail_scroll.custom_minimum_size.y=70
  detail_scroll.size_flags_stretch_ratio=1.;detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -140,18 +157,86 @@ func _ensure_ui():
    selected_turn=i
    _refresh_details())
  rotation_row.hide()
- var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",4);frame.add_child(actions)
- place_button=_button(actions,"Place on map",_place)
+ action_row=HBoxContainer.new();action_row.add_theme_constant_override("separation",4);frame.add_child(action_row)
+ select_button=_button(action_row,"Select",func():relocation_select_requested.emit())
+ select_button.toggle_mode=true;select_button.hide()
+ select_button.tooltip_text="Inspect an existing authored civilian site or worker on the map."
+ place_button=_button(action_row,"Place on map",_place)
  place_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- cancel_button=_button(actions,"Cancel",_cancel)
- var erase=HBoxContainer.new();erase.add_theme_constant_override("separation",4);frame.add_child(erase)
- erase_site=_button(erase,"Erase site",func():_erase("site"));erase_site.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- erase_unit=_button(erase,"Erase unit",func():_erase("unit"));erase_unit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- erase_berth=_button(erase,"Erase berth",func():_erase("berth"));erase_berth.size_flags_horizontal=Control.SIZE_EXPAND_FILL;erase_berth.hide()
+ cancel_button=_button(action_row,"Cancel",_cancel)
+ erase_row=HBoxContainer.new();erase_row.add_theme_constant_override("separation",4);frame.add_child(erase_row)
+ erase_site=_button(erase_row,"Erase site",func():_erase("site"));erase_site.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ erase_unit=_button(erase_row,"Erase unit",func():_erase("unit"));erase_unit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ erase_berth=_button(erase_row,"Erase berth",func():_erase("berth"));erase_berth.size_flags_horizontal=Control.SIZE_EXPAND_FILL;erase_berth.hide()
  mode_label=Label.new();mode_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;mode_label.add_theme_font_size_override("font_size",11)
  mode_label.max_lines_visible=2
  frame.add_child(mode_label)
  hide()
+
+# The editor docks the same current owner/selection and action controls
+# below the map. Standalone palette callers retain the original vertical
+# layout; neither path duplicates the catalog or authoring intent.
+func dock_inspector(parent:Control):
+ _ensure_ui()
+ if is_instance_valid(inspector_frame):return
+ inspector_frame=HBoxContainer.new();parent.add_child(inspector_frame)
+ inspector_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ inspector_frame.add_theme_constant_override("separation",10)
+ var left=VBoxContainer.new();left.custom_minimum_size.x=158
+ left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;left.size_flags_stretch_ratio=.75
+ left.add_theme_constant_override("separation",3);inspector_frame.add_child(left)
+ for n in [owner_row,count_row,rotation_row]:n.reparent(left,false)
+ catalog_preview.reparent(inspector_frame,false)
+ detail_scroll.reparent(inspector_frame,false)
+ detail_scroll.custom_minimum_size=Vector2(158,66)
+ detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_stretch_ratio=1.15
+ var right=VBoxContainer.new();right.custom_minimum_size.x=244
+ right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.size_flags_stretch_ratio=1.1
+ right.add_theme_constant_override("separation",3);inspector_frame.add_child(right)
+ for n in [action_row,erase_row,mode_label]:n.reparent(right,false)
+ list.custom_minimum_size.y=90
+ inspector_frame.resized.connect(_fit_preview)
+ _fit_preview()
+
+func set_preview_paused(value:bool):
+ if is_instance_valid(catalog_preview):catalog_preview.set_modal_paused(value)
+
+func configure_preview(source,nation_keys:Array,host:Control=null):
+ if is_instance_valid(catalog_preview):catalog_preview.configure_host(host)
+ if preview_source==source and preview_nations==nation_keys:return
+ preview_source=source;preview_nations=nation_keys.duplicate()
+ if is_instance_valid(catalog_preview):catalog_preview.clear_selection()
+ if built and _v3():
+  var edit=context.get("relocate",{})
+  if not str(edit.get("mode","")).is_empty():sync_authored_preview(edit.get("model_preview",{}))
+  else:sync_catalog_preview(_selected())
+
+func preview_open()->bool:return is_instance_valid(catalog_preview) and catalog_preview.preview_open()
+func close_preview():
+ if is_instance_valid(catalog_preview):catalog_preview.close_expanded()
+
+func _fit_preview():
+ if not is_instance_valid(catalog_preview) or not is_instance_valid(inspector_frame):return
+ catalog_preview.custom_minimum_size.x=88. if inspector_frame.size.x<900. else 146.
+
+func clear_authored_preview():
+ if is_instance_valid(catalog_preview) and not catalog_preview.authored_identity.is_empty():catalog_preview.clear_selection()
+
+func sync_authored_preview(payload:Dictionary):
+ if not is_instance_valid(catalog_preview):return
+ if payload.is_empty() or _locked() or not is_instance_valid(preview_source) or not preview_source.has_method("native_model") or not preview_source.has_method("model_for"):
+  catalog_preview.clear_selection();return
+ var icon=context.get("icons",{}).get(payload.icon_key)
+ catalog_preview.show_authored_selection(preview_source,str(payload.role),int(payload.civ),int(payload.color),icon if icon is Texture2D else null,str(payload.title),payload.identity)
+
+func sync_catalog_preview(row:Dictionary):
+ if not is_instance_valid(catalog_preview):return
+ if not catalog_preview.authored_identity.is_empty():catalog_preview.clear_selection()
+ if row.is_empty() or not _scope_ready() or _locked() or show_limits or not is_instance_valid(preview_source) or not preview_source.has_method("native_model") or not preview_source.has_method("model_for"):
+  catalog_preview.clear_selection();return
+ var civ=preview_nations.find(seats[selected_owner].civ)
+ var icon=context.get("icons",{}).get(_key(row))
+ catalog_preview.show_selection(preview_source,str(row.id),civ,int(seats[selected_owner].color),icon if icon is Texture2D else null,str(row.name))
 
 func _picker(parent:Control)->OptionButton:
  var picker=OptionButton.new();picker.fit_to_longest_item=false;picker.clip_text=true;picker.custom_minimum_size.x=88
@@ -160,8 +245,8 @@ func _picker(parent:Control)->OptionButton:
 func _button(parent:Control,title:String,callback:Callable)->Button:
  var b=Button.new();b.text=title;b.add_theme_font_size_override("font_size",12);b.pressed.connect(callback);parent.add_child(b);return b
 
-func _v3()->bool:return context.get("version",0) in [3,4,5]
-func _v4()->bool:return context.get("version",0) in [4,5]
+func _v3()->bool:return context.get("version",0) in [3,4,5,6]
+func _v4()->bool:return context.get("version",0) in [4,5,6]
 func _locked()->bool:return bool(context.get("locked",false))
 func _valid_owner()->bool:
  return selected_owner>=0 and selected_owner<seats.size() and seats[selected_owner] is Dictionary and seats[selected_owner].get("civ") is String and _whole(seats[selected_owner].get("color")) and seats[selected_owner].color<12
@@ -280,6 +365,7 @@ func _select_item(index:int):
   selected_count=int(row.squadSize) if row.layer=="unit" and row.requiresGroup else 1
   selected_turn=0
  show_limits=false
+ if not _locked() and not str(context.get("relocate",{}).get("mode","")).is_empty():catalog_item_chosen.emit()
  _refresh_details()
 
 func _activate_item(index:int):
@@ -290,6 +376,30 @@ func _activate_item(index:int):
 
 func _refresh_details():
  if not built or not _v3():return
+ var edit=context.get("relocate",{})
+ var edit_mode=str(edit.get("mode",""))
+ select_button.visible=context.has("relocate")
+ select_button.disabled=not bool(edit.get("can_select",false))
+ select_button.set_pressed_no_signal(not edit_mode.is_empty())
+ if not edit_mode.is_empty():
+  var valid=_valid_owner() and not _locked()
+  refresh_button.disabled=not valid
+  erase_site.disabled=not valid;erase_unit.disabled=not valid;erase_berth.disabled=not valid or not _v4()
+  cancel_button.disabled=false
+  place_button.text="Checking…" if edit_mode=="pending" else "Pick destination" if edit_mode=="target" else "Move selected"
+  place_button.disabled=not bool(edit.get("can_move",false))
+  place_button.tooltip_text="Move this exact authored item without changing its owner."
+  count_row.hide()
+  rotation_row.visible=bool(edit.get("has_object",false))
+  rotation_picker.disabled=true;rotation_picker.tooltip_text=str(edit.get("rotate_reason","This authored item has no supported saved scenario rotation."))
+  updating=true;rotation_picker.select(0);updating=false
+  details.text=str(edit.get("details","Click an authored civilian site or worker on the map."))
+  mode_label.text=str(edit.get("notice","Select an authored map object."));mode_label.tooltip_text=mode_label.text
+  detail_scroll.scroll_vertical=0
+  sync_authored_preview(edit.get("model_preview",{}))
+  return
+ place_button.tooltip_text=""
+ rotation_picker.tooltip_text="Quarter turns of this authored object's existing map footprint; the editor validates the chosen location."
  var row=_selected()
  var active=context.get("active",{})
  var has_active=active is Dictionary and not active.is_empty()
@@ -302,6 +412,7 @@ func _refresh_details():
  mode_label.text=notice if not notice.is_empty() else mode if not mode.is_empty() else "Select a listed asset, then click a map tile."
  mode_label.tooltip_text=mode_label.text
  var valid=_valid_owner() and not _locked()
+ refresh_button.disabled=not valid
  erase_site.disabled=not valid;erase_unit.disabled=not valid;erase_berth.disabled=not valid or not _v4()
  cancel_button.disabled=not has_active
  var berth=_v4() and row.get("layer")=="berth"
@@ -353,8 +464,13 @@ func _refresh_details():
   lines.append(("Eligible catalog role; facility, capacity and population still need validation." if berth else "Eligible catalog entry; map and population still need validation.") if row.available else str(row.reason))
   details.text="\n".join(lines)
  detail_scroll.scroll_vertical=0
+ sync_catalog_preview(row)
 
 func _place():
+ var edit=context.get("relocate",{})
+ if not str(edit.get("mode","")).is_empty():
+  if bool(edit.get("can_move",false)):relocation_move_requested.emit()
+  return
  if not _v3() or _locked() or not _scope_ready():return
  var row=_selected()
  if row.is_empty() or not row.available:return
@@ -377,7 +493,7 @@ func _erase(layer:String):
   erase_requested.emit(layer,selected_owner,int(seats[selected_owner].color))
 
 func _cancel():
- if _v3() and context.get("active") is Dictionary and not context.active.is_empty():cancel_requested.emit()
+ if _v3() and (not str(context.get("relocate",{}).get("mode","")).is_empty() or context.get("active") is Dictionary and not context.active.is_empty()):cancel_requested.emit()
 
 
 func _facility_summary(row:Dictionary)->Dictionary:
