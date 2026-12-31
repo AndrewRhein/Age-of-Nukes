@@ -4777,10 +4777,13 @@ func facing_center():
  return pt/maxf(1.,parts.size())
 
 func facing_heading(cursor)->int:
- if cursor.distance_to(squad_drag.start)<9.:return -1
  var delta=at(cursor)-squad_drag.origin
- if delta.length_squared()<.0001:return -1
- return posmod(roundi(rad_to_deg(delta.angle())),360)
+ # Once the actual pointer has engaged a turn, returning toward the
+ # anchor narrows the envelope without becoming an ordinary quick click.
+ if cursor.distance_to(squad_drag.start)<9. or delta.length_squared()<.0001:return int(squad_drag.get("last_heading",-1))
+ var heading=posmod(roundi(rad_to_deg(delta.angle())),360)
+ squad_drag.last_heading=heading
+ return heading
 
 func facing_columns(cursor)->int:
  var count=squad_drag.tokens.size()
@@ -4932,7 +4935,7 @@ func field_order(pt,id,spread=false,queued=Input.is_key_pressed(KEY_SHIFT)):
   if not tokens.is_empty() and (id==-1 or own_member):
    squad_drag={"tokens":tokens,"token":tokens[0] if tokens.size()==1 else 0,
     "point":facing_center() if own_member else pt,"origin":pt,"target":maxi(0,id),
-    "start":mouse,"queued":queued,"heading":-1,"columns":1,"count":selected.size(),
+    "start":mouse,"queued":queued,"heading":-1,"last_heading":-1,"columns":1,"count":selected.size(),
     "sent":-1,"sent_columns":0,"request":0,"after":0,"retry":0}
    clear_facing_preview()
    return
@@ -5221,6 +5224,11 @@ func facing_input(e)->bool:
  # Motion over native controls is consumed before _unhandled_input.
  # Still update the held gesture from the real global pointer event.
  if e is InputEventMouse:mouse=e.position
+ if e is InputEventMouseMotion:
+  # Latch on the actual event even if an outward-and-back drag happens
+  # between render frames. Network preview requests remain frame-limited.
+  squad_drag.heading=facing_heading(mouse)
+  squad_drag.columns=facing_columns(mouse)
  if e is InputEventMouseButton:
   if e.button_index==MOUSE_BUTTON_RIGHT and not e.pressed:
    finish_facing(e.position)

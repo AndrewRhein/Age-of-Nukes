@@ -121,6 +121,7 @@ func run():
  check(g.pick(ground)==-1,"Fixture target is not empty ground")
  var outward=ground+Vector2(-130,65)
  var inward=ground+Vector2(-12,6)
+ var near=ground+Vector2(-2,1) # inside the initial click deadzone after an actual outward drag
  g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true);await settle()
  check(g.squad_drag and g.sent.is_empty(),"Mixed selection didn't enter a held gesture")
  motion(outward);await settle()
@@ -128,15 +129,15 @@ func run():
  if not wide.is_empty():check(wide.columns==tokens.size() and wide.preview.data.what=="unit@90:"+str(tokens.size()),"Outward gesture didn't choose one row")
  # Global pointer motion must reach the held gesture even when a native
  # Control consumes the unhandled event. Release still uses field guards.
- var blocker=Control.new();blocker.mouse_filter=Control.MOUSE_FILTER_STOP;blocker.position=inward-Vector2(5,5);blocker.size=Vector2(10,10);root.add_child(blocker)
- await settle();motion(inward);await settle()
- check(g.mouse.is_equal_approx(inward),"Native Control swallowed held formation pointer motion")
+ var blocker=Control.new();blocker.mouse_filter=Control.MOUSE_FILTER_STOP;blocker.position=near-Vector2(5,5);blocker.size=Vector2(10,10);root.add_child(blocker)
+ await settle();motion(near);await settle()
+ check(g.mouse.is_equal_approx(near),"Native Control swallowed held formation pointer motion")
  var narrow=await actual_preview()
  blocker.queue_free();await settle()
  if not narrow.is_empty():
   check(narrow.columns==1 and narrow.preview.data.what=="unit@90:1","Pushing inward didn't choose multiple rows")
-  pairs.append(await release_pair(narrow,inward))
- else:button(inward,MOUSE_BUTTON_RIGHT,false)
+  pairs.append(await release_pair(narrow,near))
+ else:button(near,MOUSE_BUTTON_RIGHT,false)
  g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true);motion(outward);await settle()
  var wide_commit=await actual_preview()
  if not wide_commit.is_empty():
@@ -169,6 +170,10 @@ func run():
  # Ordinary quick click and a captured queued mixed turn preserve existing order semantics.
  g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true);button(ground+Vector2(3,1),MOUSE_BUTTON_RIGHT,false);await settle()
  check(g.sent.size()==1 and g.sent[0].data.what=="unit " and g.sent[0].data.target==0,"Mixed ordinary quick click changed")
+ # Real input events may move outward and back between render frames.
+ # The engaged gesture must still narrow rather than send a quick move.
+ g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true);motion(outward);motion(near);button(near,MOUSE_BUTTON_RIGHT,false);await settle()
+ check(g.sent.size()==1 and g.sent[0].data.what=="unit@90:1","Fast outward-and-near-center gesture lost its latched facing")
  g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true,true);motion(inward);button(inward,MOUSE_BUTTON_RIGHT,false);await settle()
  check(g.sent.size()==1 and g.sent[0].data.queue and g.sent[0].data.what=="unit@90:1","Shift-held mixed turn lost queued movement")
  # Explicit context cancellation and another owned actor remain ordinary clicks.
