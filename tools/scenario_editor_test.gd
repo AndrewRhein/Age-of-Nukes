@@ -44,6 +44,25 @@ func validate(g,e):
  var packet=g.sent.back();check(packet.op=="scenario_preview","Expected scenario preview request")
  var p=response(packet);g.receive(p);check(e.is_valid(),"Authoritative response not accepted: "+e.notice)
  return p
+# The renderer takes already validated byte masks. Keep color, alpha,
+# order, dimensions and fresh texture behavior exact for every byte value.
+func mask_raster_checks(e):
+ var domain=PackedByteArray()
+ for byte in 256:domain.append(byte)
+ var transparent=PackedByteArray([0,0,0,0])
+ for removable in [false,true]:
+  var active=PackedByteArray([83,233,213,215] if removable else [201,76,54,75])
+  var expected=PackedByteArray()
+  for byte in domain:
+   expected.append_array(active if (byte>0 if removable else byte==0) else transparent)
+  var tex=e.map_canvas.mask_texture(domain,16,removable)
+  var img=tex.get_image()
+  check(img.get_size()==Vector2i(16,16) and img.get_format()==Image.FORMAT_RGBA8 and not img.has_mipmaps(),"Mask texture dimensions/format changed")
+  check(img.get_data()==expected,"Mask RGBA byte order, alpha or transparent pixels changed")
+  var second=e.map_canvas.mask_texture(domain,16,removable)
+  check(second!=tex and second.get_image().get_data()==expected,"Mask redraw reused or altered texture")
+  check(e.map_canvas.mask_texture(PackedByteArray([1,2]),16,removable)==null,"Malformed raster mask length accepted")
+
 # Validate the entire unsigned byte domain, independent of network framing.
 # Short masks keep the exhaustive test fast; the actual native TCP gates
 # separately exercise real V1–V5 map packets and validation history.
@@ -135,6 +154,7 @@ func run():
  check(e.model.n==184 and e.map_canvas.base_texture!=null and e.map_canvas.restricted_terrain!=null and e.model.edit_mask.size()==184*184 and not e.play_button.disabled and e.host_button.disabled,"First preview/play/host validation incorrect")
  check_bounds(g,e)
  mask_domain_checks(g,e)
+ mask_raster_checks(e)
  # Navigation is a read-only control on the real editor; clicking the overview
  # or jumping must not paint, issue a packet or change the authoritative draft.
  var canonical=e.model.serialized()

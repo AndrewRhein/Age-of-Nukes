@@ -285,6 +285,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/hotkeys_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/dashboard_hotkeys_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/field_manual_test.gd | ^Pass: | no errors
+150 godot --headless --audio-driver Dummy --script tools/manual_production_help_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/command_card_test.gd | ^Pass: | no errors
 180 node tools/paid_research_tooltip_gate.mjs | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/bulk_recruitment_native_test.gd | ^Pass: | no errors
@@ -310,6 +311,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/handicap_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/gather_pace_ui_test.gd | ^Pass: | no errors
+150 node tools/gather_tooltip_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/seat_eras_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/deposit_abundance_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/advanced_tabs_test.gd | ^Pass: | no errors
@@ -418,6 +420,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/economy_needs_test.gd | ^Pass: | no errors
 120 node tools/field_supply_status_gate.mjs | ^Pass: | no errors
 240 node tools/worker_locator_live_gate.mjs | ^Pass: | no errors
+180 node tools/team_gift_live_gate.mjs | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/city_journal_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_sites_test.gd | ^Pass: | no errors
