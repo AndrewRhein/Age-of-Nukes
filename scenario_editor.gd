@@ -1111,8 +1111,7 @@ func validated_packet(p):
   if not value is String or value.length()>ceili(edge*edge*4./3.)+4:return {}
   var mask=Marshalls.base64_to_raw(value)
   if mask.size()!=edge*edge:return {}
-  for byte in mask:
-   if byte>1:return {}
+  if mask.count(0)+mask.count(1)!=mask.size():return {}
   masks.append(mask)
  var removal=PackedByteArray()
  if int(parsed.scenario.version)>=Draft.VERSION2:
@@ -1120,8 +1119,7 @@ func validated_packet(p):
   if not encoded_removal is String or encoded_removal.length()>ceili(edge*edge*4./3.)+4:return {}
   removal=Marshalls.base64_to_raw(encoded_removal)
   if removal.size()!=edge*edge:return {}
-  for byte in removal:
-   if byte>4:return {}
+  if removal.count(0)+removal.count(1)+removal.count(2)+removal.count(3)+removal.count(4)!=removal.size():return {}
   if not p.get("oilFields",[]) is Array or not p.get("authoredSites",[]) is Array or not p.get("authoredUnits",[]) is Array or not p.get("fairness",{}) is Dictionary:return {}
  if int(parsed.scenario.version)>=Draft.VERSION4 and not p.get("authoredBerths") is Array:return {}
  if int(parsed.scenario.version)>=Draft.VERSION5 and not p.get("authoredRegions") is Array:return {}
