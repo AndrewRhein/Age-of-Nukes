@@ -80,7 +80,7 @@ try{
   assert(undo.ok,undo.error);assert.equal(undo.hash,base.hash);assert.equal(undo.canonical,base.canonical);assert.deepEqual(undo.editorVisual,before.editorVisual)
   await unchanged(base,before)
   assert.deepEqual(disk(),initialDisk,'authoring previews must not write scenario cache')
-  console.log('Pass actual local V'+v+' exact selected-row neutral House/worker move, same-anchor identity, occupied anchor/real footprint/water rejection, stale row/hash, owner/suffix, inverse canonical and no disk writes')
+  console.log('Pass: actual local V'+v+' exact selected-row neutral House/worker move, same-anchor identity, occupied anchor/real footprint/water rejection, stale row/hash, owner/suffix, inverse canonical and no disk writes')
  }
  // Existing facility berth is outside the eligible civilian placement
  // palette. Verify explicit canonical/authority rejection rather than
@@ -94,6 +94,6 @@ try{
  await reject(b,operation('sites',[0,'heliport',60,60,0],[66,60]),'operation',/only authored civilian sites/i)
  await unchanged(b,before)
  assert.deepEqual(disk(),initialDisk)
- console.log('Pass actual authored generic transport berth remains untouched: invalid neutral-house berth cannot be canonicalized, non-civilian facility excluded from neutral object relocation')
+ console.log('Pass: actual authored generic transport berth remains untouched: invalid neutral-house berth cannot be canonicalized, non-civilian facility excluded from neutral object relocation')
  socket.end()
 }finally{clearTimeout(timer);child.kill();server.close();rmSync(dir,{recursive:true,force:true})}

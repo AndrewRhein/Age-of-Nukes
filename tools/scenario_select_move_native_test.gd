@@ -24,6 +24,7 @@ func import_neutral(g,e,v):
  if not p.get("ok",false):check(false,"Actual neutral fixture rejected "+str(p));return {}
  check(await until(func():return e.is_valid() and e.validated.hash==p.hash,"Actual neutral fixture adopted"),"Native document not adopted")
  await button_click(e.objects_button);await process_frame
+ if e.model.v3():check(await until(func():return e.catalog_current(),"Current native civilian catalog"),"Catalog missing after import")
  return p
 func select_authored(e,p,layer):
  var buttons=move_controls(e)
@@ -56,6 +57,8 @@ func actual_move_case(g,e,v,rendered,full):
  var token=await select_authored(e,source,"site")
  if token.is_empty():return
  var buttons=move_controls(e)
+ for control in [buttons.select,buttons.move,buttons.cancel]:
+  check(e.inspector.get_global_rect().encloses(control.get_global_rect()),"Actual relocation control is clipped at "+str(root.size))
  var sent=g.sent.size()
  await button_click(buttons.move);await move_hit(e,source)
  check(g.sent.size()==sent and e.move_mode=="select" and e.validated.hash==initial.hash,"Same anchor emitted transaction")
@@ -72,8 +75,13 @@ func actual_move_case(g,e,v,rendered,full):
   var guide=e.relocation_guide(target)
   check(guide.has("destination") and (guide.destination-guide.center).distance_to(Vector2(target-source))<.001,"Projected native move ghost did not retain exact anchor")
   if rendered and root.size==Vector2i(1920,1080):
+   c.world_view.scale=1.25;c.world_view.sync_camera();await locate(e,Vector2i(37,36))
+   var close_destination=Vector2i(39,36)
+   var close_point=c.global_position+c.point_at(close_destination)
+   var close_motion=InputEventMouseMotion.new();close_motion.position=close_point;close_motion.global_position=close_point;root.push_input(close_motion,true);await process_frame
    await until(func():return c.world_view.pending_ids.is_empty(),"actual selected model/ghost")
    await screenshot("Scenario-Select-Move-Rendered")
+   await locate(e,target);point=c.global_position+c.point_at(target)
   var start=g.sent.size()
   var press=InputEventMouseButton.new();press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=point;press.global_position=point;root.push_input(press,true)
   var held=e.move_request
@@ -91,12 +99,28 @@ func actual_move_case(g,e,v,rendered,full):
   await button_click(move_controls(e).cancel);g.release(held);await process_frame
   check(e.move_request==0 and not e.relocation_active() and e.validated.hash==initial.hash,"Late accepted response mutated cancelled selection")
   expect_unchanged(e,original,history,"Cancelled pending response changed draft/history")
+  # Actual valid response held, then an independently malformed local reply
+  # changes an unrelated canonical field while supplying a valid new SHA.
+  # The exact candidate integrity gate must discard it, not adopt it.
   token=await select_authored(e,source,"site")
+  await button_click(move_controls(e).move);await locate(e,target)
+  var bad_point=c.global_position+c.point_at(target)
+  var bad_press=InputEventMouseButton.new();bad_press.button_index=MOUSE_BUTTON_LEFT;bad_press.pressed=true;bad_press.position=bad_point;bad_press.global_position=bad_point;root.push_input(bad_press,true)
+  var bad_id=e.move_request;g.hold_ids[bad_id]=true;await process_frame
+  var bad_release=InputEventMouseButton.new();bad_release.button_index=MOUSE_BUTTON_LEFT;bad_release.pressed=false;bad_release.position=bad_point;bad_release.global_position=bad_point;root.push_input(bad_release,true);await process_frame
+  if not await until(func():return g.held.has(bad_id),"Actual held valid reply for integrity test"):return
+  var forged=g.held[bad_id].duplicate(true);var altered=JSON.parse_string(forged.canonical);altered.name="Unrelated local forged name";forged.canonical=JSON.stringify(altered);forged.hash=forged.canonical.sha256_text();g.held[bad_id]=forged
+  g.release(bad_id);await process_frame
+  check(e.move_mode=="target" and e.validated.hash==initial.hash,"Malformed exact-candidate reply changed current validated scenario")
+  expect_unchanged(e,original,history,"Malformed canonical reply changed document/history")
+  await button_click(move_controls(e).cancel);token=await select_authored(e,source,"site")
  var result=await move_target(g,e,target)
  check(result.get("ok",false),"Actual native valid site move rejected "+str(result.get("error","")))
  if not result.get("ok",false):return
- check(await until(func():return e.is_valid() and e.validated.hash==result.hash and e.move_request==0,"Accepted exact relocation"),"Actual move not adopted")
- check(Move.matches(initial.scenario if initial.has("scenario") else JSON.parse_string(initial.canonical),JSON.parse_string(result.canonical),token,target),"Actual canonical site result changed unrelated rows")
+ if not await until(func():return e.is_valid() and e.validated.hash==result.hash and e.move_request==0,"Accepted exact relocation"):check(false,"Actual move not adopted: "+e.move_notice);return
+ var parsed=JSON.parse_string(result.canonical);var actual_row=Move.exact_row(parsed,"site",target)
+ check(not actual_row.is_empty() and typeof(token.row[2])==typeof(actual_row[2]) and typeof(Move.moved_row(token,target)[2])==typeof(actual_row[2]),"Exact canonical coordinate Variant type not preserved")
+ check(Move.matches(JSON.parse_string(initial.canonical),parsed,token,target),"Actual canonical site result changed unrelated rows")
  check(e.model.past.size()==history.size()+1 and e.move_selection.get("anchor")==target and e.move_selection.get("row")==Move.moved_row(token,target),"Actual native move selection/history not exact")
  await button_click(e.undo_button);var undo=await validate(g,e)
  check(undo.hash==initial.hash,"One Undo failed exact original digest")
@@ -114,8 +138,14 @@ func actual_move_case(g,e,v,rendered,full):
  var next=await move_target(g,e,Vector2i(75,83))
  check(next.get("ok",false),"Actual valid civilian worker move rejected "+str(next.get("error","")))
  if not next.get("ok",false):return
- check(await until(func():return e.is_valid() and e.validated.hash==next.hash and e.move_request==0,"Accepted actual worker relocation"),"Worker move did not adopt")
+ if not await until(func():return e.is_valid() and e.validated.hash==next.hash and e.move_request==0,"Accepted actual worker relocation"):check(false,"Worker move did not adopt: "+e.move_notice);return
  check(Move.matches(JSON.parse_string(result.canonical),JSON.parse_string(next.canonical),worker,Vector2i(75,83)),"Actual worker owner/suffix/other rows changed")
+ if v==2:
+  await button_click(move_controls(e).cancel)
+  var frozen=e.model.serialized().duplicate(true);var prior=e.model.past.duplicate(true)
+  await move_hit(e,Vector2i(68,70))
+  expect_unchanged(e,frozen,prior,"Cancel from V2 must not stamp a legacy placement until explicit Place")
+  check(not e.can_click_map(),"Cancelled V2 movement left an implicit placement tool armed")
  if full:
   # Read-only generated opening from actual authority pose; never a durable ID.
   var generated=[]
@@ -132,6 +162,7 @@ func actual_move_case(g,e,v,rendered,full):
  var imported=await packet(g,e.import_pending)
  check(imported.get("ok",false) and imported.hash==next.hash and e.validated.hash==next.hash,"Exact moved canonical round trip")
  DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+ if failures:return
  print("Pass: actual native civilian Select/Move V",v," ",root.size," rendered=",rendered," exact site/worker, UndoRedo, export/import ",next.hash)
 func run():
  root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED;root.size=Vector2i(1920,1080)

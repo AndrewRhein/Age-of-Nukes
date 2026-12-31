@@ -69,6 +69,7 @@ var v2_rotate_button:Button
 var v2_cancel_button:Button
 var v2_move_details:Label
 var v2_place_button:Button
+var v2_place_armed=true
 
 var object_recent=[]
 var asset_count=1
@@ -695,19 +696,19 @@ func build_asset_tools():
  if model.v3():build_object_tools();return
  v2_move_bar.show()
  subsection("Authored civilian placements")
- side_choice("Placement layer",["Completed civilian site","Civilian unit"],["site","unit"],asset_layer,func(v):clear_relocation(false);asset_layer=v;asset_kind=(Draft.CIVILIAN_SITES if v=="site" else Draft.CIVILIAN_UNITS)[0];asset_erase=false;build_sidebar();map_canvas.queue_redraw())
+ side_choice("Placement layer",["Completed civilian site","Civilian unit"],["site","unit"],asset_layer,func(v):clear_relocation(false);v2_place_armed=true;asset_layer=v;asset_kind=(Draft.CIVILIAN_SITES if v=="site" else Draft.CIVILIAN_UNITS)[0];asset_erase=false;build_sidebar();map_canvas.queue_redraw())
  var choices=Draft.CIVILIAN_SITES if asset_layer=="site" else Draft.CIVILIAN_UNITS
  if not asset_kind in choices:asset_kind=choices[0]
- side_choice("Civilian type",choices.map(func(k):return str(g.db.types.get(k,{}).get("name",k))),choices,asset_kind,func(k):clear_relocation(false);asset_kind=k;asset_erase=false;map_canvas.queue_redraw())
+ side_choice("Civilian type",choices.map(func(k):return str(g.db.types.get(k,{}).get("name",k))),choices,asset_kind,func(k):clear_relocation(false);v2_place_armed=true;asset_kind=k;asset_erase=false;map_canvas.queue_redraw())
  asset_seat=clampi(asset_seat,0,model.config.seats.size()-1)
  var indices=range(model.config.seats.size())
- side_choice("Owner",indices.map(func(i):return "Seat %d · %s"%[i+1,g.COLOR_NAMES[int(model.config.seats[i].color)]]),indices,asset_seat,func(i):clear_relocation(false);asset_seat=i;map_canvas.queue_redraw())
- v2_place_button=side_button("Place selected" if asset_erase or relocation_active() else "Placement tool active",func():clear_relocation(false);asset_erase=false;build_sidebar();refresh_controls();map_canvas.queue_redraw())
+ side_choice("Owner",indices.map(func(i):return "Seat %d · %s"%[i+1,g.COLOR_NAMES[int(model.config.seats[i].color)]]),indices,asset_seat,func(i):clear_relocation(false);v2_place_armed=true;asset_seat=i;map_canvas.queue_redraw())
+ v2_place_button=side_button("Place selected" if asset_erase or relocation_active() or not v2_place_armed else "Placement tool active",func():clear_relocation(false);v2_place_armed=true;asset_erase=false;build_sidebar();refresh_controls();map_canvas.queue_redraw())
  side_button("Erase authored "+("site" if asset_layer=="site" else "unit")+" (active)" if asset_erase else "Erase authored "+("site" if asset_layer=="site" else "unit"),func():clear_relocation(false);asset_erase=true;build_sidebar();refresh_controls();map_canvas.queue_redraw())
  body("Click one tile to author a civilian placement. The match service snaps footprints and checks terrain, era, prerequisites, ownership and population; a red error remains editable. Undo or erase the placement to correct it. No armed placements in V2.")
  asset_count_label=body("Authored sites: %d / %d · units: %d / %d"%[model.sites.size(),Draft.MAX_SITES,model.units.size(),Draft.MAX_UNITS])
 func reset_object_mode():
- clear_relocation(false)
+ clear_relocation(false);v2_place_armed=true
  object_active={};catalog_scope=[];catalog_entries=[];catalog_request=0;catalog_limits=[];catalog_notice="";asset_count=1;asset_turn=0;asset_seat=0;asset_erase=false;object_icon_scope=[];object_icon_rows={}
 func current_catalog_scope():
  if not model.v3() or model.config.seats.is_empty():return []
@@ -870,8 +871,9 @@ func refresh_v2_relocation():
  v2_rotate_button.disabled=true;v2_rotate_button.tooltip_text=state.rotate_reason
  v2_move_details.text=state.details+("\n"+move_notice if move_notice!="" else "")
  v2_move_details.tooltip_text=v2_move_details.text
- if is_instance_valid(v2_place_button):v2_place_button.text="Place selected" if asset_erase or relocation_active() else "Placement tool active"
+ if is_instance_valid(v2_place_button):v2_place_button.text="Place selected" if asset_erase or relocation_active() or not v2_place_armed else "Placement tool active"
 func clear_relocation(refresh=true):
+ if relocation_active() and model.v2() and not model.v3():v2_place_armed=false
  if move_request:pending.erase(move_request)
  move_request=0;move_mode="";move_selection={};move_inspected={};move_destination=Vector2i(-1,-1);move_notice=""
  if refresh and is_instance_valid(map_canvas):
@@ -882,6 +884,7 @@ func cancel_relocation_user():
 func begin_relocation_select():
  if not relocation_can_select():return
  clear_relocation(false);object_active={};catalog_notice="";asset_erase=false
+ if not model.v3():v2_place_armed=false
  move_mode="select";move_notice="Click an authored civilian site or worker to select it."
  set_notice(move_notice,GOLD);refresh_controls();map_canvas.queue_redraw()
 func begin_relocation_move():
@@ -944,7 +947,7 @@ func relocation_guide(tile:Vector2i)->Dictionary:
  return out
 func can_click_map():
  if relocation_active():return move_mode in ["select","target"] and relocation_can_select()
- return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() or object_mode_ready()))
+ return not authoring_open() and model.v2() and not draft_locked() and model.n>0 and (tab==1 and not start_placing.is_empty() and preview_raster_key==raster_key() or tab==0 and paint_mode==1 and preview_geometry==geometry() and (not model.v3() and (v2_place_armed or asset_erase) or model.v3() and object_mode_ready()))
 func map_click(p):
  if relocation_active():relocation_click(p);return
  if not can_click_map() or not model.in_bounds(p):return
@@ -1192,7 +1195,9 @@ func adopt_authoritative(packet,result,message,repeat_region={},keep_object={}):
  if not keep_object.is_empty():
   asset_seat=clampi(int(keep_object.palette_owner),0,model.config.seats.size()-1)
   move_selection=Relocate.make_token(validated.scenario,str(keep_object.layer),keep_object.anchor,model.revision,validated.hash)
-  if not move_selection.is_empty():move_mode="select";move_notice="Moved. Select another item or Move again."
+  if not move_selection.is_empty():
+   move_mode="select";move_notice="Moved. Select another item or Move again."
+   if not model.v3():v2_place_armed=false
  build_sidebar()
  var repeating=not repeat_region.is_empty() and is_instance_valid(region_panel) and region_panel.restore_repeat(repeat_region)
  if not repeat_region.is_empty() and not repeating:set_paint_mode(0)

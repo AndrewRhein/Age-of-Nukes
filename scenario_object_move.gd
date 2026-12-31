@@ -20,9 +20,14 @@ static func make_token(document:Dictionary,layer:String,tile:Vector2i,rev:int,ha
  if row.is_empty() or hash_value.is_empty():return {}
  return {"layer":layer,"row":row,"anchor":tile,"rev":rev,"hash":hash_value}
 static func current(document:Dictionary,token:Dictionary,rev:int,hash_value:String)->bool:
- return not token.is_empty() and token.get("rev",-1)==rev and token.get("hash","")==hash_value and exact_row(document,str(token.get("layer","")),token.get("anchor",Vector2i(-1,-1)))==token.get("row",[])
+ return not token.is_empty() and token.get("row",[]).size()>=4 and token.get("rev",-1)==rev and token.get("hash","")==hash_value and exact_row(document,str(token.get("layer","")),token.get("anchor",Vector2i(-1,-1)))==token.get("row",[])
 static func moved_row(token:Dictionary,tile:Vector2i)->Array:
- var row=token.row.duplicate(true);row[2]=tile.x;row[3]=tile.y;return row
+ var row=token.row.duplicate(true)
+ # Godot JSON parses integral canonical coordinates as floats. Preserve the
+ # exact existing Variant numeric type instead of weakening row equality.
+ row[2]=float(tile.x) if row[2] is float else tile.x
+ row[3]=float(tile.y) if row[3] is float else tile.y
+ return row
 static func operations(token:Dictionary,tile:Vector2i)->Array:
  var lane=field(token.layer)
  return [{"op":"remove_civilian_"+lane,"rows":[token.row.duplicate(true)]},{"op":"add_"+lane,"rows":[moved_row(token,tile)]}]
@@ -50,4 +55,6 @@ static func matches(before:Dictionary,after:Dictionary,token:Dictionary,tile:Vec
  var row=moved_row(token,tile);var target=row_key(row)
  if expected.has(target):return false
  expected[target]=row
- return expected==got
+ for key in expected:
+  if not got.has(key) or expected[key]!=got[key]:return false
+ return true

@@ -127,6 +127,7 @@ node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/scenario_data_test.mjs
+90 node tools/scenario_select_move_authority_test.mjs | ^Pass: | no errors
 90 node tools/scenario_editor_world_data_test.mjs | ^Pass:
 90 node tools/authored_setup_codec_test.mjs | ^Pass: | no errors
 node tools/scenario_local_bridge_test.mjs
