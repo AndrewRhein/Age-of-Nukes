@@ -337,6 +337,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_player_starts_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_map_setup_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_objects_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_model_preview_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_objects_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
@@ -361,6 +362,7 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v5_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_reference_native_tcp_qa.gd | ^Pass: | no errors
 300 godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_native_tcp_qa.gd | ^Pass: | no errors
+650 godot --headless --audio-driver Dummy --script tools/scenario_trigger_workbench_rendered_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_seat_repair_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_trigger_map_repair_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_objective_id_native_tcp_qa.gd | ^Pass: | no errors

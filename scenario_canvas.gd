@@ -46,6 +46,9 @@ var cursor=Vector2.ZERO
 var grid=true
 var dirty_overlay=true
 var world_view
+# One private renderer, borrowed by the modal trigger picker. Main canvas
+# never drives its camera or paint input while borrowed.
+var borrowed_world={}
 var view_button:Button
 var want_rendered=true
 var world_failed=false
@@ -77,13 +80,22 @@ func _ready():
  view_button.pressed.connect(func():set_rendered(not is_rendered()))
  view_button.hide()
  visibility_changed.connect(func():
+  if not is_instance_valid(world_view) or not borrowed_world.is_empty():return
   if not is_visible_in_tree():world_view.suspend()
   elif want_rendered and not latest_world_packet.is_empty():refresh_world())
- resized.connect(func():if is_instance_valid(world_view):world_view.set_extent(size);queue_redraw())
+ resized.connect(func():if is_instance_valid(world_view) and borrowed_world.is_empty():world_view.set_extent(size);queue_redraw())
  world_view.set_extent(size)
+func set_trigger_modal(open:bool):
+ # Main map's elevated world toggle otherwise draws above the modal.
+ # Hide it and remove the painter from GUI dispatch even in the precise
+ # overhead or blocked-source path; restore only an accepted preview.
+ if open:finish_gesture()
+ mouse_filter=Control.MOUSE_FILTER_IGNORE if open else Control.MOUSE_FILTER_STOP
+ if is_instance_valid(view_button):view_button.visible=not open and not world_failed and not latest_world_packet.is_empty()
 func is_rendered()->bool:
- return want_rendered and is_instance_valid(world_view) and world_view.valid and base_texture!=null and model.n==world_view.edge
+ return borrowed_world.is_empty() and want_rendered and is_instance_valid(world_view) and world_view.valid and base_texture!=null and model.n==world_view.edge
 func set_rendered(enabled:bool)->bool:
+ if not borrowed_world.is_empty():return false
  finish_gesture()
  want_rendered=enabled
  if enabled and is_instance_valid(world_view) and not latest_world_packet.is_empty():
@@ -93,6 +105,51 @@ func set_rendered(enabled:bool)->bool:
  if is_instance_valid(view_button):view_button.text="Overhead" if is_rendered() else "World view"
  editor.cursor_feedback(hover_tile);queue_redraw()
  return is_rendered()
+# Only exact validated caller-supplied geometry can become a borrowed view.
+# Even detached repair geometry uses this same renderer, not a second world.
+func borrow_world(picker,packet:Dictionary,bytes:PackedByteArray)->bool:
+ if not borrowed_world.is_empty() or not is_instance_valid(world_view) or not is_instance_valid(picker) or not picker.has_method("attach_world") or not world_view.accepts(packet,bytes) or str(packet.get("hash",""))!=picker.source_key or int(packet.get("n",0))!=picker.edge:return false
+ finish_gesture()
+ borrowed_world={"picker":picker,"focus":world_view.focus,"scale":world_view.scale,"hash":world_view.current_hash,"valid":world_view.valid,"packet":latest_world_packet.duplicate(),"bytes":latest_world_bytes}
+ world_view.suspend();world_view.reparent(picker)
+ picker.attach_world(world_view)
+ world_view.set_extent(picker.size)
+ if not world_view.valid or world_view.current_hash!=picker.source_key or world_view.edge!=picker.edge:
+  if not world_view.load_validated(packet,bytes,editor.g.terrain_surface):
+   release_world();return false
+ # Preserve main camera independently. Workbench starts at the validated
+ # main focus when available; otherwise a useful centered whole-map view.
+ var fit_new=not borrowed_world.valid or borrowed_world.hash!=picker.source_key
+ if not fit_new:
+  world_view.focus=borrowed_world.focus;world_view.scale=borrowed_world.scale
+ else:
+  world_view.fit()
+ picker.world_attached(fit_new)
+ queue_redraw()
+ return true
+
+func release_world():
+ if borrowed_world.is_empty():return
+ var saved=borrowed_world;borrowed_world={}
+ if not is_instance_valid(world_view):return
+ world_view.suspend()
+ if is_instance_valid(saved.picker):saved.picker.detach_world()
+ if world_view.get_parent()!=self:world_view.reparent(self)
+ # Detached repair geometry must never become the main canvas snapshot.
+ # If a newer parent preview arrived, refresh only that accepted packet.
+ var same=saved.packet.get("hash","")==latest_world_packet.get("hash","") and saved.bytes==latest_world_bytes
+ var restore=saved.valid and same
+ if restore and (not world_view.valid or world_view.current_hash!=saved.hash):
+  restore=not saved.packet.is_empty() and world_view.load_validated(saved.packet,saved.bytes,editor.g.terrain_surface)
+ if not restore:world_view.valid=false
+ world_view.focus=saved.focus;world_view.scale=saved.scale
+ world_view.set_extent(size)
+ if restore and want_rendered and is_visible_in_tree():world_view.sync_camera()
+ elif not same and want_rendered and is_visible_in_tree():refresh_world()
+ else:world_view.suspend()
+ if is_instance_valid(view_button):view_button.text="Overhead" if is_rendered() else "World view"
+ queue_redraw()
+
 func visible_tiles()->Rect2:
  if is_rendered():return world_view.visible_bounds()
  var r=rect_map();var view=r.intersection(Rect2(Vector2.ZERO,size))
@@ -211,7 +268,8 @@ func fit():
  cancel_shape();zoom=1.;pan=Vector2.ZERO
  if is_rendered():world_view.fit();editor.cursor_feedback(tile_at(size*.5))
  elif is_instance_valid(world_view) and base_texture==null:
-  world_view.valid=false;world_view.suspend();latest_world_packet.clear();latest_world_bytes.clear();view_button.hide()
+  if borrowed_world.is_empty():world_view.valid=false;world_view.suspend()
+  latest_world_packet.clear();latest_world_bytes.clear();view_button.hide()
  queue_redraw()
 func center_on_tile(tile:Vector2i):
  if not model.in_bounds(tile):return
@@ -260,15 +318,16 @@ func load_preview(packet,bytes):
   latest_world_packet={"n":edge,"map":packet.get("map",-1),"biome":packet.get("biome",""),"hash":packet.get("hash",""),"editorVisual":packet.get("editorVisual")}
   latest_world_bytes=bytes
   world_failed=not world_view.accepts(latest_world_packet,bytes)
-  if world_failed:world_view.valid=false;world_view.suspend()
+  if world_failed:
+   if borrowed_world.is_empty():world_view.valid=false;world_view.suspend()
   else:
    remember_world()
-   if want_rendered and is_visible_in_tree():refresh_world()
-  view_button.visible=not world_failed
+   if borrowed_world.is_empty() and want_rendered and is_visible_in_tree():refresh_world()
+  view_button.visible=not world_failed and not (is_instance_valid(editor.trigger_panel) and editor.trigger_panel.visible)
   view_button.text="Overhead" if is_rendered() else "World view"
  dirty_overlay=true;update_overlay();queue_redraw()
 func refresh_world():
- if not is_instance_valid(world_view) or world_failed or latest_world_packet.is_empty() or not want_rendered or not is_visible_in_tree():return
+ if not borrowed_world.is_empty() or not is_instance_valid(world_view) or world_failed or latest_world_packet.is_empty() or not want_rendered or not is_visible_in_tree():return
  if world_view.valid and world_view.current_hash==str(latest_world_packet.hash) and world_view.edge==int(latest_world_packet.n):
   world_view.set_extent(size);world_view.sync_camera();return
  var was=world_view.valid;var old_edge=world_view.edge
@@ -584,6 +643,7 @@ func draw_region_guides(r,pitch):
 func brush_preview_diameter()->int:
  return 1 if editor.fill_mode or editor.shape_tool in ["rectangle","outline"] or editor.active_brush() in ["erase-site","erase-unit"] else editor.brush_size
 func _gui_input(e):
+ if not borrowed_world.is_empty() or (is_instance_valid(editor.trigger_panel) and editor.trigger_panel.visible):accept_event();return
  # Mode switch cannot ever stamp the map as a bubbled pointer event.
  if e is InputEventMouse and is_instance_valid(view_button) and view_button.visible and view_button.get_rect().has_point(e.position):
   if dragging or region_dragging or shape_dragging or panning:finish_gesture()

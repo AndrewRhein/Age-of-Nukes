@@ -14,6 +14,7 @@ signal cancel_requested
 signal recent_changed(keys:Array)
 signal refresh_requested
 
+const ModelPreview=preload("res://scenario_model_preview.gd")
 const ERAS=["1970s","2000s","Modern Day","Post Modern Day"]
 const RECENT_LIMIT=8
 const MAX_CATALOG=128
@@ -36,6 +37,9 @@ var owner_row:HBoxContainer
 var action_row:HBoxContainer
 var erase_row:HBoxContainer
 var inspector_frame:HBoxContainer
+var catalog_preview
+var preview_source
+var preview_nations:Array=[]
 var refresh_button:Button
 var owner_picker:OptionButton
 var search:LineEdit
@@ -125,6 +129,8 @@ func _ensure_ui():
  list.custom_minimum_size.y=70;list.fixed_icon_size=Vector2i(24,24)
  list.add_theme_font_size_override("font_size",13);list.item_selected.connect(_select_item);list.item_activated.connect(_activate_item)
  frame.add_child(list)
+ catalog_preview=ModelPreview.new();frame.add_child(catalog_preview)
+ catalog_preview.hide()
  detail_scroll=ScrollContainer.new()
  detail_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;detail_scroll.custom_minimum_size.y=70
  detail_scroll.size_flags_stretch_ratio=1.;detail_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -173,14 +179,38 @@ func dock_inspector(parent:Control):
  left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;left.size_flags_stretch_ratio=.75
  left.add_theme_constant_override("separation",3);inspector_frame.add_child(left)
  for n in [owner_row,count_row,rotation_row]:n.reparent(left,false)
+ catalog_preview.reparent(inspector_frame,false)
  detail_scroll.reparent(inspector_frame,false)
- detail_scroll.custom_minimum_size=Vector2(180,66)
+ detail_scroll.custom_minimum_size=Vector2(158,66)
  detail_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_scroll.size_flags_stretch_ratio=1.15
  var right=VBoxContainer.new();right.custom_minimum_size.x=244
  right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.size_flags_stretch_ratio=1.1
  right.add_theme_constant_override("separation",3);inspector_frame.add_child(right)
  for n in [action_row,erase_row,mode_label]:n.reparent(right,false)
  list.custom_minimum_size.y=90
+ inspector_frame.resized.connect(_fit_preview)
+ _fit_preview()
+
+func set_preview_paused(value:bool):
+ if is_instance_valid(catalog_preview):catalog_preview.set_modal_paused(value)
+
+func configure_preview(source,nation_keys:Array):
+ if preview_source==source and preview_nations==nation_keys:return
+ preview_source=source;preview_nations=nation_keys.duplicate()
+ if is_instance_valid(catalog_preview):catalog_preview.clear_selection()
+ if built and _v3():sync_catalog_preview(_selected())
+
+func _fit_preview():
+ if not is_instance_valid(catalog_preview) or not is_instance_valid(inspector_frame):return
+ catalog_preview.custom_minimum_size.x=88. if inspector_frame.size.x<900. else 146.
+
+func sync_catalog_preview(row:Dictionary):
+ if not is_instance_valid(catalog_preview):return
+ if row.is_empty() or not _scope_ready() or _locked() or show_limits or not is_instance_valid(preview_source) or not preview_source.has_method("native_model") or not preview_source.has_method("model_for"):
+  catalog_preview.clear_selection();return
+ var civ=preview_nations.find(seats[selected_owner].civ)
+ var icon=context.get("icons",{}).get(_key(row))
+ catalog_preview.show_selection(preview_source,str(row.id),civ,int(seats[selected_owner].color),icon if icon is Texture2D else null,str(row.name))
 
 func _picker(parent:Control)->OptionButton:
  var picker=OptionButton.new();picker.fit_to_longest_item=false;picker.clip_text=true;picker.custom_minimum_size.x=88
@@ -383,6 +413,7 @@ func _refresh_details():
   lines.append(("Eligible catalog role; facility, capacity and population still need validation." if berth else "Eligible catalog entry; map and population still need validation.") if row.available else str(row.reason))
   details.text="\n".join(lines)
  detail_scroll.scroll_vertical=0
+ sync_catalog_preview(row)
 
 func _place():
  if not _v3() or _locked() or not _scope_ready():return
