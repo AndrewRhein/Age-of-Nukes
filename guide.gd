@@ -862,7 +862,9 @@ func refresh_details():
   cost_text="Squad order · "+str(squad)+" members\n"+cost_text
   if averages:cost_text+="\nAverage per member (reference) · "+"  ·  ".join(averages)
  field("cost",cost_text)
- var stats=[("Time (order)" if squad>1 else "Time")+"  ·  "+str(d.get("time",0))+" game s"]
+ var port_work=k in ["fishing","cargo"]
+ var time_label="Queue work (before throughput)" if port_work else ("Time (order)" if squad>1 else "Time")
+ var stats=[time_label+"  ·  "+str(d.get("time",0))+" game s"]
  if k in ["home","flats"]:stats.append("Housing capacity  ·  "+str(int(d.capacity)))
  if not d.get("tech",false) and not d.get("b",false) and int(base.get("pop",0))>0:stats.append(("Population (order)" if squad>1 else "Population")+"  ·  "+str(int(base.pop)))
  if squad>1:stats.append("Squad members  ·  "+str(squad))
@@ -870,6 +872,7 @@ func refresh_details():
   if base.get(item[0],0)>0:
    var label=item[1]+(" (per member)" if squad>1 else "")
    stats.append(label+"  ·  "+str(snappedf(float(base[item[0]]),.01)))
+ if port_work:stats.append("Actual production time may change with national production-speed bonuses.")
  field("stats","\n".join(stats))
  var needs=[]
  if int(d.get("age",0))>0:needs.append("Epoch · "+str(db.ages[int(d.age)]))

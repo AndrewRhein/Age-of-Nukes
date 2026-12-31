@@ -398,6 +398,7 @@ godot --headless --script tools/fx_test.gd
 120 godot --headless --audio-driver Dummy --script tools/civic_recruitment_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/guide_inspector_test.gd | ^Pass: | no errors
 180 node tools/housing_guide_national_gate.mjs | ^Pass: | no errors
+180 node tools/port_queue_work_guide_gate.mjs | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/tech_preview_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/squad_selection_test.gd | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors
