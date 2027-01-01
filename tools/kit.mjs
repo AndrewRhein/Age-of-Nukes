@@ -7,6 +7,7 @@ import {poseFigure} from './figure_pose.mjs'
 import {lighter} from './lighter.mjs'
 import {wildlife,poseWild,wildClips,wildScale,wildStride} from './wildlife.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
+import {meleeFigures,meleeClips,meleePoses,poseMelee} from './national_melee.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {createRequire} from 'node:module'
@@ -871,8 +872,27 @@ function dogSprite(types,catalog){
  console.log('Baked',k,'placeholder',dirs*poses)
 }
 // After every older model, so their portrait slots stay where they were.
-export function bakeElites(catalog,types,only=Object.keys(elites)){
- for(const k of only)infantry(catalog,k)
+export function bakeElites(catalog,types,only=[...Object.keys(elites),...Object.keys(meleeFigures)]){
+ for(const k of only)if(elites[k])infantry(catalog,k);else nationalMelee(catalog,k)
+}
+// A soldier with a blade (tools/national_melee.mjs). Same 16-way sheet as the rest.
+function nationalMelee(catalog,k){
+ const f=meleeFigures[k],base=load(air,f.id),n=88,dirs=16,poses=meleePoses,c=meleeClips,scale=.49,texture='infantry_'+k,frames=[],light=1.33
+ f.wear(THREE,base.root,base.team)
+ for(let i=0;i<poses;i++){
+  const root=base.root.clone(true)
+  poseMelee(THREE,root,i,k)
+  root.updateMatrixWorld(true)
+  const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
+  batches.body=simplify(batches.body,.009)
+  frames.push(batches)
+ }
+ const frame=frameOf(frames,.94,1.08,.77),portrait=next++
+ retainStudy(k,frames[c.idle].body)
+ raster(atlas,portrait,side,frames[c.idle],{},0,null,light)
+ fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})))
+ catalog[k]={kit:true,marine:true,source:'melee-'+k,name:f.name,texture,tip:null,turret:false,tips:{},clips:c,footprint:[.68,.51],portrait,...frame,dirs,poses}
+ console.log('Baked',k,f.name,dirs*poses)
 }
 // A truck drops the entire trailer, including the frame and rear axles.
 // Some national models put the container beside the trailer in the tree.
