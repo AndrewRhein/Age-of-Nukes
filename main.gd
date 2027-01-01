@@ -724,10 +724,7 @@ func receive(p):
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
   lap("  fog")
-  # An incremental merge without removals contains every previous ID.
-  # Keep all fog/remembered-building processing, but skip the pointless
-  # previous-unit disappearance scan in precisely that case.
-  update_intel(fresh,vis.visibility,ending_god,full or not gone.is_empty())
+  update_intel(fresh,vis.visibility,ending_god,null if full else gone)
   lap("  intel")
   vis.forest.update(p)
   var deposits=p.get("deposits",[])
@@ -876,16 +873,27 @@ func reconcile_replay(correction):
 func enemy_building(u):
  return not friendly(u[2]) and db.types[u[1]].get("b",false)
 
+func lose_sight(id,ending_god):
+ var u=units[id]
+ if not ending_god and enemy_building(u):
+  last_seen[id]=u
+ else:vis.remove(id)
+
+func scan_missing_units(fresh,ending_god):
+ for id in units:
+  if not fresh.has(id):lose_sight(id,ending_god)
+
 # Keep only the last visible building pose, separate from selectable
 # units and order targets. Scout the center tile to invalidate the record.
-func update_intel(fresh,light,ending_god=false,scan_missing=true):
- if scan_missing:
-  for id in units:
-   if fresh.has(id):continue
-   var u=units[id]
-   if not ending_god and enemy_building(u):
-    last_seen[id]=u
-   else:vis.remove(id)
+func update_intel(fresh,light,ending_god=false,gone=null):
+ # A delta starts with every old ID and erases gone IDs after merging.
+ # Only a single removal is unambiguous. Full snapshots and batches
+ # still need the previous dictionary order for removals and fog memory.
+ if gone==null or gone.size()>1:
+  scan_missing_units(fresh,ending_god)
+ elif gone.size()==1:
+  var id=int(gone[0])
+  if units.has(id):lose_sight(id,ending_god)
  if ending_god:
   last_seen=scouted_buildings
   scouted_buildings={}

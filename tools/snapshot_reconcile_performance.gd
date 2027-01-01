@@ -31,10 +31,12 @@ class SnapshotGame extends Game:
   deck=Deck.new(self)
   receive(info.duplicate(true))
   receive(news.duplicate(true))
- func update_intel(fresh,light,ending_god=false,scan_missing=true):
+ func scan_missing_units(fresh,ending_god):
+  scanned+=units.size()
+  super.scan_missing_units(fresh,ending_god)
+ func update_intel(fresh,light,ending_god=false,gone=null):
   intel_calls+=1
-  if scan_all or scan_missing:scanned+=units.size()
-  super.update_intel(fresh,light,ending_god,scan_all or scan_missing)
+  super.update_intel(fresh,light,ending_god,null if scan_all else gone)
  func prepare_repeat(info,news):
   # Native full opening resets panel/state. Fixture's first eight actual
   # packets have no scenery mutations. Reset any remembered presentation.
@@ -96,7 +98,7 @@ func behavior(info,news):
  receive_pair(old,now,legacy,"legacy complete snapshot without delta flags")
  scan_before=now.scanned
  receive_pair(old,now,packet(news,false,[],[building_id,worker_id],dark),"incremental gone in reversed order")
- check(now.scanned>scan_before,"nonempty gone packets retain previous-row order and scan")
+ check(now.scanned>scan_before,"multiple removals retain previous-row order and scan")
  check(now.last_seen.has(building_id) and not now.units.has(building_id),"incremental fog memory")
  # No-gone packets must still process remembered fog and current rows.
  var before=now.scanned
@@ -107,18 +109,33 @@ func behavior(info,news):
  check(not now.last_seen.has(building_id) and now.scanned==before,"no-gone fog cleanup")
  # Current row visibility and ownership changes, without disappeared IDs.
  receive_pair(old,now,packet(news,false,[home,crew],[],dark),"same-tick actual absent IDs reappear")
+ old.selected=[worker_id];now.selected=[worker_id]
+ var removed=now.vis.removed.size()
+ receive_pair(old,now,packet(news,false,[crew],[float(worker_id)],dark),"removed ID also in changed rows")
+ check(now.selected.is_empty() and now.vis.removed.slice(removed)==[worker_id],"single removal clears selection and rig once")
+ receive_pair(old,now,packet(news,false,[],[worker_id],dark),"already absent worker")
+ check(now.scanned==before and now.vis.removed.size()==removed+1,"stale single removal does no work")
+ receive_pair(old,now,packet(news,false,[crew],[],dark),"worker returns")
  var changed=home.duplicate(true);changed[2]=0
  receive_pair(old,now,packet(news,false,[changed],[],dark),"generic building ownership display change")
  check(now.units[building_id][2]==0,"owner row not updated")
  # God presentation entry/exit still restores only actual prior memory.
  receive_pair(old,now,packet(news,false,[home],[],dark),"restore visible opponent owner")
  receive_pair(old,now,packet(news,false,[],[building_id],dark),"remember building before God")
+ check(now.scanned==before and now.last_seen.has(building_id),"single building removal preserves memory without a scan")
  var p=packet(news,false,[],[],light);p.god=true
  receive_pair(old,now,p,"God presentation entry")
  check(not now.last_seen.has(building_id) and now.scouted_buildings.has(building_id),"God entry must retain old scout memory separately")
  p=packet(news,false,[],[],dark);p.god=false
  receive_pair(old,now,p,"God presentation exit without gone")
  check(now.last_seen.has(building_id) and now.scouted_buildings.is_empty(),"God exit failed to restore only prior remembered building")
+ # An opponent first seen in God view must leave no memory on exit.
+ receive_pair(old,now,packet(news,false,[],[],light),"clear previously scouted building")
+ p=packet(news,false,[home],[],light);p.god=true
+ receive_pair(old,now,p,"building revealed only in God view")
+ p=packet(news,false,[],[building_id],dark);p.god=false
+ receive_pair(old,now,p,"single disappearance on God exit")
+ check(now.scanned==before and not now.last_seen.has(building_id),"God-only sighting must not leak through fog")
  # Full replay correction discards only unstable rows and restores resource.
  var node=int(info.nodes[0][0]);old.forget_resource(node);now.forget_resource(node)
  var stable=worker_id
@@ -225,9 +242,22 @@ func viewport_behavior(info,news,deltas):
  g.dispose()
  print("Pass: actual ordered native viewport index, same-source latch, removal, append, ownership, coalesced and replay geometry")
 
-func benchmark(fixture):
+func percentiles(sorted):
+ var n=sorted.size()
+ return [(sorted[(n-1)/2]+sorted[n/2])*.5,sorted[ceili(.95*n)-1]]
+
+func benchmark(fixture,single=false):
  var info=fixture.init;var news=fixture.news;var deltas=fixture.deltas
  check(deltas.size()==8 and deltas.all(func(p):return not p.full and p.gone.is_empty()),"actual no-gone delta series")
+ if single:
+  # The peaceful bridge trace has no disappearances. Stage one distinct
+  # worker leaving sight per packet on a copy of the captured rows.
+  deltas=deltas.duplicate(true)
+  var workers=news.units.filter(func(u):return u[1]=="worker")
+  for i in deltas.size():
+   var id=int(workers[i][0])
+   deltas[i].units=deltas[i].units.filter(func(u):return int(u[0])!=id)
+   deltas[i].gone=[float(id)]
  var old=setup(info,news,true);var now=setup(info,news,false)
  var reps=18 if info.n>200 else 30
  var total=[[],[]];var intel=[[],[]];var ratios=[]
@@ -250,8 +280,7 @@ func benchmark(fixture):
   if r>=4:ratios.append(times[1]/maxf(times[0],1.))
  for k in 2:total[k].sort();intel[k].sort()
  ratios.sort()
- # Actual later packets may append freshly created rows even though
- # none disappear. Count exact prior IDs from the captured delta series.
+ # Later packets may also append rows. Count the exact prior IDs.
  var known={}
  for u in news.units:known[int(u[0])]=true
  var expected_scan=0
@@ -260,6 +289,15 @@ func benchmark(fixture):
   for u in p.units:known[int(u[0])]=true
   for id in p.gone:known.erase(int(id))
  check(scan_count[0]==expected_scan and scan_count[1]==0,"actual previous-row scan count")
+ if single:
+  print(JSON.stringify({
+   "case":"staged single removal per packet","map":info.n,"seats":info.players.size(),
+   "packets":deltas.size(),"priorRowsScanned":scan_count,
+   "oldIntelUsecP50P95":percentiles(intel[0]),"newIntelUsecP50P95":percentiles(intel[1]),
+   "oldReceiveUsecP50P95":percentiles(total[0]),"newReceiveUsecP50P95":percentiles(total[1])
+  }))
+  old.dispose();now.dispose()
+  return
  print(JSON.stringify({"map":info.n,"seats":info.players.size(),"workers":news.units.filter(func(u):return u[1]=="worker").size(),"rows":news.units.size(),"changedRows":deltas.map(func(p):return p.units.size()),"packets":deltas.size(),"oldScanned":scan_count[0],"newScanned":scan_count[1],"oldIntelMedianUsec":intel[0][reps/2],"newIntelMedianUsec":intel[1][reps/2],"oldFullReceiveMedianUsec":total[0][reps/2],"newFullReceiveMedianUsec":total[1][reps/2],"pairedReceiveRatio":ratios[reps/2]}))
  old.dispose();now.dispose()
  behavior(info,news)
@@ -268,11 +306,14 @@ func benchmark(fixture):
 func _initialize():call_deferred("run")
 func run():
  var dir=OS.get_environment("AON_MINIMAP_FIXTURE_DIR")
- for size in ["small","colossal"]:
+ for size in ["small","medium","colossal"]:
+  if size=="medium" and not FileAccess.file_exists(dir.path_join("medium.json")):continue
   var fixture=JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(size+".json")))
-  benchmark(fixture)
+  if size!="medium":benchmark(fixture)
+  await process_frame
+  benchmark(fixture,true)
   await process_frame
  if failures:quit(1)
  else:
-  print("Pass: actual no-gone delta native receive and full/gone/fog/ownership/God/replay ordered presentation parity")
+  print("Pass: actual no-gone delta native receive, staged single removals and full/gone/fog/ownership/God/replay ordered presentation parity")
   quit()
