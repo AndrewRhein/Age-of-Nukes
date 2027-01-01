@@ -630,7 +630,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version>=3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
-  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010197',civMark)+' '),'native exported V7 uses production identity')
+  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010207',civMark)+' '),'native exported V7 uses production identity')
   await awaitConfirmations(r)
   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,s.version),scenarioAnnouncement(expected.hash,s.version)])
   p.relay.advance(r,95)
@@ -1196,10 +1196,10 @@ if(only==='civilization-previous-build')await runCase('civilization-previous-bui
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
  const previousV6=text.match(/^const scenarioProtocolV6='([^']+)'$/m)?.[1];if(previousV6)previousTokens.push(previousV6)
  const previousV7=text.match(/^const scenarioProtocolV7='([^']+)'$/m)?.[1];if(previousV7)previousTokens.push(previousV7)
- const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))]]
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))],['AoN2027010190',...Array.from({length:7},(_,i)=>'AoN202701019'+(i+1))]]
  const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
  assert(known,'expected exact known previous desktop protocol block, got '+previousTokens.join(','))
- const currentTokens=['AoN2027010190','AoN2027010191','AoN2027010192','AoN2027010193','AoN2027010194','AoN2027010195','AoN2027010196','AoN2027010197']
+ const currentTokens=['AoN2027010200','AoN2027010201','AoN2027010202','AoN2027010203','AoN2027010204','AoN2027010205','AoN2027010206','AoN2027010207']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
@@ -1265,6 +1265,53 @@ if(only==='ordinary-willow-marsh')await runCase('ordinary-willow-marsh',async()=
   const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===80,'ordinary marsh host digest'),first(p.guest,v=>v.digest&&v.at===80,'ordinary marsh guest digest')]);assert.equal(da.digest,db.digest)
   console.log('  Two actual new ordinary peers changed joined room to Willow Marsh and match tick80 digest',da.digest)
  }finally{await dispose(p)}
+})
+// The three geographic maps are normal room choices, not scenario rooms.
+if(only.startsWith('ordinary-geographic-'))for(const map of [15,16,17])for(const [count,mode] of [[2,0],[4,0],[8,0],[12,0],[8,6]])await runCase('ordinary-geographic-'+map+'-'+count+(mode===6?'-deathmatch':''),async()=>{
+ const mark=count===8&&mode===0?500:80,p=await pair({digestAt:mark,maxCap:12})
+ try{
+  const options={title:'Geographic QA',map:0,size:0,level:0,mode,seats:Array.from({length:count},(_,i)=>({civ:i%9,color:i,team:i%2+1,bot:i>1}))}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code
+  assert((await p.guest.ordinary('join',{code})).lobby)
+  const base=opened.lobby.room.options,modified={...base,map,size:0}
+  const edited=await p.host.ordinary('set',{options:modified,base});assert.equal(edited.lobby.room.options.map,map);assert.equal(edited.lobby.room.options.size,5)
+  const seen=await p.guest.ordinary('poll');assert.equal(seen.lobby.room.options.map,map);assert.equal(seen.lobby.room.options.size,5);assert.equal(seen.lobby.room.options.seats.length,count)
+  assert((await p.guest.ordinary('ready',{ready:true})).lobby)
+  const h=await p.host.ordinary('start');assert(h.starting||h.init||h.lobby?.room.start)
+  const g=await p.guest.ordinary('poll');assert(g.starting||g.init||g.lobby?.room.start)
+  const r=p.relay.scene();await waitFor(()=>picks(r).length>=2,'geographic opening picks')
+  p.relay.advance(r,95)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  for(const x of [a,b]){assert(x.online);assert.equal(x.map,map);assert.equal(x.n,448);assert.equal(x.players.length,count);assert(!x.scenarioHash)}
+  assert.deepEqual(a.terrain,b.terrain);assert.deepEqual(a.nodes,b.nodes);assert.deepEqual(a.oilFields,b.oilFields)
+  if(count===8&&mode===0){
+   p.relay.advance(r,350);await Promise.all([tickFor(p.host,330),tickFor(p.guest,330)])
+   await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick>=100),'real geographic ordinary checkpoint',40000)
+   const m=readCheckpoint(p.guest).meta;assert.equal(m.tick,100)
+   const reopened=await restart(p.guest,code);assert.equal(reopened.init.from,m.tick);assert.equal(reopened.init.map,map);assert.equal(reopened.init.n,448)
+   p.relay.advance(r,530)
+  }
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===mark,'geographic host digest'),first(p.guest,v=>v.digest&&v.at===mark,'geographic guest digest')]);assert.equal(da.digest,db.digest)
+  console.log('  Actual ordinary map',map,count,'seats, Colossal, matching digest',da.digest,count===8&&mode===0?'with disk rejoin':mode===6?'Death Match':'')
+ }finally{await dispose(p)}
+})
+// New geographic choices must not admit an older ordinary client.
+if(only==='ordinary-geographic-previous-build')await runCase('ordinary-geographic-previous-build',async()=>{
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact previous desktop source')
+ const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href);assert.equal(previous.mark,civMark)
+ for(const map of [15,16,17]){
+  const p=await pair({guestBackend:resolve(old)})
+  try{
+   const options={title:'New geographic QA',map,size:5,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+   const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error);assert.equal(opened.lobby.room.options.map,map)
+   const joins=p.relay.count('join'),code=opened.lobby.room.code
+   assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+   assert.match((await p.guest.ordinary('join',{code})).error,/version/i)
+   assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)
+  }finally{await dispose(p)}
+ }
+ console.log('  Actual previous desktop rejects all new geographic ordinary rooms before membership')
 })
 // Run against the exact frozen pre-Willow main checkout for release QA.
 if(only==='ordinary-willow-previous-build')await runCase('ordinary-willow-previous-build',async()=>{

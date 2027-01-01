@@ -1,6 +1,7 @@
 import {nations} from './roster.mjs'
 import {sharedMask,sharedMarkers,sharedModeAllowed} from './shared_rules.mjs'
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
+import {geographicMap,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 
 // The lobby service relays a room's title, its members and its chat, nothing
 // else. The rest of the match setup (map, options, and a team, nation and
@@ -63,7 +64,8 @@ export function normalize(o){
   return {civ:whole(s.civ,nations.length),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
  })
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
- return {map:whole(o.map,biomes.length),size:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
+ const map=whole(o.map,biomes.length)
+ return {map,size:geographicMap(map)?GEOGRAPHIC_SIZE:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
   resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
   humans:seats.filter(s=>!s.bot).length-1,sharedRules:sharedMask(o.sharedRules,o.mode??0),seats}
@@ -123,7 +125,7 @@ export function parse(code){
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
  v.sharedRules|=Number(variant)<<4
- if(n!==FORMAT||!sharedModeAllowed(v.sharedRules,MODES[v.mode]))return null
+ if(geographicMap(v.map)&&v.size!==GEOGRAPHIC_SIZE||n!==FORMAT||!sharedModeAllowed(v.sharedRules,MODES[v.mode]))return null
  const tail=code.slice(HEAD+PAINT),marks=[],count=WIDTHS.indexOf(tail.length)
  if(count<0)return null
  let pack=read(tail)

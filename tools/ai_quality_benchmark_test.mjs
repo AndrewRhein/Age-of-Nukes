@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {caseConfig,parseArgs,runCase} from './ai_quality_benchmark.mjs'
 
-for(const args of [{seats:1},{ticks:0},{map:14},{size:6},{seed:0x7fffffff},{aiTarget:49},{workers:30},{level:3}])assert.throws(()=>caseConfig(args))
+for(const args of [{seats:1},{ticks:0},{map:18},{size:6},{seed:0x7fffffff},{aiTarget:49},{workers:30},{level:3}])assert.throws(()=>caseConfig(args))
 for(const args of [['--ticks'],['--wrong','10'],['--seats','2.1']])assert.throws(()=>parseArgs(args))
 assert.equal(parseArgs(['--ticks','120']).cases.length,4)
 assert.equal(parseArgs(['--seats','4','--ticks','120']).cases.length,1)

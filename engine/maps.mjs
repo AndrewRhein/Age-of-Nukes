@@ -4,8 +4,9 @@
 // twelve) gets a ring of starts spaced evenly by angle, each moved to the
 // best nearby land, with shared features copied to every gap of the ring.
 import {islandMap,islandStarts,islandHeight,islandHomeRadius,TEAM_ISLANDS} from './islands.mjs'
+import {geographicMap,geographicStarts,geographicHeight,GEOGRAPHIC_EDGE} from './geographic_maps.mjs'
 export const RIVER_VALLEY=12, ALPINE_PASS=13, WILLOW_MARSH=14
-export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
+export const biomes=['temperate','temperate','temperate','desert','desert','desert','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate','temperate']
 // A map size is the edge of the square battlefield in tiles. The land, the
 // starts, the shared features and the sea around them all scale with it, so
 // a small map is a small battlefield and not a small island on a large sea.
@@ -43,7 +44,7 @@ const scaleOf=room=>{
  return Math.max(s,Math.min(1,need/2/Math.sin(Math.PI/n)))
 }
 // Edge of this match's battlefield in tiles, always a multiple of eight.
-export const mapEdge=room=>Math.min(edges.at(-1),Math.ceil(BASE*scaleOf(room)/8-1e-9)*8)
+export const mapEdge=room=>geographicMap(room.map)?GEOGRAPHIC_EDGE:Math.min(edges.at(-1),Math.ceil(BASE*scaleOf(room)/8-1e-9)*8)
 
 // Alliance key per seat. Seats on the same team share a key; a free-for-all
 // seat (team 0) keeps its own. Team Islands always plays north against south.
@@ -97,6 +98,7 @@ function coasts(room,mid){
 // Start points, spread in proportion to the map.
 export function startPoints(room,points=classic,mid=mapEdge(room)/2){
  const n=seatCount(room),order=ringOrder(room)
+ if(geographicMap(room.map))return geographicStarts(room.map,n,room.players&&alliances(room).some((v,i)=>v!==i)?order:null)
  if(!ringLayout(room)){
   const s=scaleOf(room)
   const base=(islandMap(room.map)?islandStarts:points).map(([a,b])=>[Math.round(mid+(a-BASE/2)*s),Math.round(mid+(b-BASE/2)*s)])
@@ -328,6 +330,7 @@ export function prepareIslandTerrain(room,mid,bases){
  return Object.freeze({homes,radius:islandHomeRadius(homes,scaleOf(room))})
 }
 export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
+ if(geographicMap(room.map))return geographicHeight(room.map,x,y)
  const s=scaleOf(room),u=x-mid,v=y-mid
  let d
  if(desert(room.map)){

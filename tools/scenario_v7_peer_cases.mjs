@@ -7,7 +7,7 @@ import {deserialize,serialize} from 'node:v8'
 import {scenarioV5RegionFixture} from './scenario_v5_peer_cases.mjs'
 import {roomToken} from '../engine/lobby.mjs'
 import {mark as civMark} from '../engine/civs.mjs'
-const production=p=>assert(p.relay.scene().title.startsWith(roomToken('AoN2027010197',civMark)+' '),'actual production V7 room token')
+const production=p=>assert(p.relay.scene().title.startsWith(roomToken('AoN2027010207',civMark)+' '),'actual production V7 room token')
 const timer=ticks=>({kind:'timer',ticks}),toggle=(trigger,enabled)=>({kind:'setTriggerEnabled',trigger,enabled}),message=(title,audience='all')=>({kind:'message',title,text:'Civilian scenario update',audience})
 const tr=(id,when,effects,initiallyEnabled=true,maxFires=1,cooldownTicks=0)=>({id,name:id,initiallyEnabled,maxFires,cooldownTicks,when,effects})
 const flow=()=>({format:'age-of-nukes-scenario-triggers',version:4,regions:[],objectives:[{id:'arrival',title:'Private arrival',audience:0}],triggers:[
