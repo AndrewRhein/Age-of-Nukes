@@ -6,6 +6,7 @@ import {alpinePassClear} from './maps.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
 import {strikeBlocked,STRIKE_COOLDOWN} from './hero_power_status.mjs'
+import {heroPower,heroRange,castPower} from './hero_powers/index.mjs'
 import {deliver,resumeGather,REACH,setGatherSource} from './economy.mjs'
 import {observe} from './recon.mjs'
 const distance=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
@@ -221,7 +222,8 @@ export function callStrike(w,a,x,y){
  const p=w.players[a.i]
  const blocked=strikeBlocked(w,p,a)
  if(blocked){w.note(a.i,blocked);return false}
- if(!Number.isFinite(x+y)||distance(a,{x,y})>sight(a,p)){w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.');return false}
+ if(!Number.isFinite(x+y)||distance(a,{x,y})>heroRange(a,p)){w.note(a.i,'Choose a target inside the hero’s sight when the bombers are ready.');return false}
+ if(heroPower(p))return castPower(w,a,x,y)
  // The sortie belongs to this player even if the hero is lost mid-flight.
  a.cd=STRIKE_COOLDOWN
  p.strikeReady=w.tick+a.cd

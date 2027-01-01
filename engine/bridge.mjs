@@ -5,6 +5,7 @@ import {localPlaytestOptions,activeLocalPlaytestRoom,localPlaytestReport} from '
 import {activeSharedRules,sharedEnabled,sharedRuleReport,sharedModeAllowed} from './shared_rules.mjs'
 import {localMatchOptions,matchOptionsReport,magicEnabled} from './match_options.mjs'
 import {report as battleReport} from './battle_powers.mjs'
+import {report as heroPowerReport} from './hero_powers/index.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
 import {unifiedRoads} from './infrastructure.mjs'
@@ -570,7 +571,7 @@ function snapshot(){
  const unitEffects=stress?[]:feedbackRows(w,units,seat,watch,invocation.localInvoker(w,p),invocation.protectedAt)
  const surgeReactions=stress?[]:domeSurge.visibleReactions(w,units)
  const invocationMarkers=invocation.localInvoker(w,p)?units.filter(row=>row[2]===seat&&(row[34]?.invocation||row[34]?.sanctuary?.active)).map(row=>row[0]):[]
- const news={...w.discoveries?{discoveries:w.discoveries.filter(([x,y])=>vis[cell(x,y)])}:{},...(!stress?battleReport(w,p,vis,watch):{}),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat,vis),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
+ const news={...w.discoveries?{discoveries:w.discoveries.filter(([x,y])=>vis[cell(x,y)])}:{},...(!stress?battleReport(w,p,vis,watch):{}),...heroPowerReport(w,p,vis,watch),...w.scenarioTriggers?{scenarioObjectives:scenarioTriggerReport(w,seat,vis),scenarioObjectiveSeat:seat}:{},wild:frontier.visibleWildlife(w,vis),producers:p.producers,scores:currentScores,inspection,deadline:w.deadline&&!w.players[w.deadline.i].dead?w.deadline:null,alerts:w.alerts?.filter(a=>a.end>w.tick).map(a=>a.text)||[],strikes:w.strikes,echoes:naval.echoes(w,seat,contacts),deposits,breaks:watch?[]:breaks(w,p),flow:p.flow,delivered:p.delivered||[0,0,0],gathering:{ticks:[0,1,2].map(r=>influenceGatheringTicks(w,p,r)),...p.gatherPace?{pace:p.gatherPace}:{},oil:Math.round(oilRate(p)*(trait(p,'oil')||1)*10)/10,load:capacity(p)},finances:finances(p),...civicReview()?{civic:civicReport(w,p)}:{},...!online&&powerbookRoom(room)&&(expandedRoom(room)||!watch&&p.id===0)?{powerbook:influenceReport(w,p)}:{},market:marketView(w.market,p,!watch),researchPrices,rearm:warhead(p).cost,locks,tick:w.tick,army:w.army.length,mine:stress?w.army.filter(a=>a.i===seat).length:0,win:w.win,dead:p.dead,speed,pause,era:p.era,stock:p.stock.map(Math.floor),used:p.used,cap:p.cap,pending:p.pending,tech:p.tech,power:p.power,refinery:p.refinery,god:!!p.god,...brief(w,seat),
   ...watch?{board,rate:round(rate())}:{},
   playerScores,
   ...unitEffects.length?{unitEffects}:{},
@@ -1261,6 +1262,7 @@ function digest(world){
   if(u.planPaid)mix(JSON.stringify(u.planPaid))
   if(u.buildPriority)mix('priority')
   if(u.heroMeleeReady)mix(String(u.heroMeleeReady))
+  if(u.heroHaste||u.heroSlow||u.heroDoubt||u.heroGuest)mix(JSON.stringify([u.heroHaste??0,u.heroSlow??0,u.heroDoubt??0,u.heroGuest??0]))
   if(u.abilityOrder)mix(JSON.stringify(u.abilityOrder))
   if(u.route?.some(v=>v.ability))mix(JSON.stringify(u.route.filter(v=>v.ability)))
  }
@@ -1278,6 +1280,7 @@ function digest(world){
   if(sharedOpeningHeroes(world.room))mix(JSON.stringify(world.room.openingHeroChoices))
   for(const u of [...world.owned].filter(u=>u.k==='field'||u.k==='worker'||u.roadCorridor).sort((a,b)=>a.id-b.id))mix(JSON.stringify([u.id,u.stock??null,u.fieldCapacity??null,!!u.fieldReplantWait,u.cargo??null,u.job??null,u.source??null,u.planPaid??null,!!u.roadCorridor]))
  }
+ if(world.heroEvents?.length)mix(JSON.stringify(world.heroEvents))
  if(world.prosperity)mix(JSON.stringify(world.prosperity))
  return h.toString(16)
 }

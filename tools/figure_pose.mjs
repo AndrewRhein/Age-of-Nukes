@@ -2,6 +2,7 @@
 // Prophet and the Invoker. Same clip numbers as the infantry, with the aim and
 // fire rows used for a raised-arm cast. A figure may set on root.userData:
 //   raise: 'r_'  this arm stays up while running (the Prophet's bell)
+//   cast: f({THREE,root,node,lift,fire})  its own power gesture for the aim and fire rows
 //   hold:  'r_'  this arm keeps its grip while running (the Invoker's staff)
 import {poseInfantry,clips} from './infantry_motion.mjs'
 export function poseFigure(THREE,root,i,marks={}){
@@ -42,7 +43,8 @@ export function poseFigure(THREE,root,i,marks={}){
   node('boardback').rotation.z+=.05+.06*Math.cos(2*t)
  }
  if(running&&marks.hold&&node('staff'))node('staff').position.y+=.14
- if(casting){
+ if(casting&&marks.cast)marks.cast({THREE,root,node,lift,fire:i===c.fire})
+ else if(casting){
   const fire=i===c.fire
   lift('l_',marks.raise?1.5+.2*fire:.62+.12*fire)
   if(marks.hold)lift(marks.hold,.5+.14*fire)

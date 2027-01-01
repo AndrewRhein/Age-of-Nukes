@@ -8,6 +8,7 @@ import {strikeRemaining,strikeBlocked} from './hero_power_status.mjs'
 import {standings,scale} from './investment.mjs'
 import {resources} from './rules.mjs'
 import {localHeroRecruitment} from './heroes.mjs'
+import {heroPowers} from './hero_powers/index.mjs'
 
 export function startRecord(){
  return {kills:0,lost:0,buildings:0,damage:0,peak:0,income:0,spent:0,launches:0,intercepts:0}
@@ -103,6 +104,7 @@ export function copiedPrices(p){
  return offers
 }
 
+const powerCard=id=>{const d=heroPowers[id];return {name:d.name,text:d.text,radius:d.radius,cooldown:d.cooldown}}
 // The owner can always locate their hero, even when the model disappears
 // inside a friendly transport or garrison. Never describe another seat's
 // hero or passenger roster: this is local HUD data, not match state.
@@ -115,7 +117,7 @@ export function heroStatus(w,seat){
    const outer=outerUnit(w,u)
    if(!outer)continue
    const p=w.players[seat],blocked=strikeBlocked(w,p,u)
-   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:strikeRemaining(w,p,u),...p.god&&blocked?{strikeBlocked:blocked}:{},leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
+   return {status:u.inside?'aboard':'field',focus:outer.id,hp:Math.ceil(u.hp),max:u.max,cd:strikeRemaining(w,p,u),...heroPowers[p.heroModel]?{power:powerCard(p.heroModel)}:{},...p.god&&blocked?{strikeBlocked:blocked}:{},leadership:{...rank,active:mentoring(w,u)},workday:workdayStatus(w,w.players[seat],u)}
   }
   const civic=u.k==='townCenter'&&localHeroRecruitment(w,w.players[seat],u)
   if(u.build||u.k!=='hq'&&!civic)continue

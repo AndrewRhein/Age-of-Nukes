@@ -3,6 +3,7 @@
 import {types,sight} from './roster.mjs'
 import {strikeBlocked} from './hero_power_status.mjs'
 import * as frontier from './frontier.mjs'
+import {heroRange,heroPower} from './hero_powers/index.mjs'
 import * as prophet from './prophet_spells.mjs'
 import * as invoker from './invocation.mjs'
 import {observe} from './recon.mjs'
@@ -11,7 +12,7 @@ const validPoint=(w,x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=1&&y>=1&&x<
 const distance=(u,o)=>Math.hypot(u.x-o.x,u.y-o.y)
 // The range check and actual existing command use the same centitile point.
 const snapped=t=>({x:Math.round(t.x*100)/100,y:Math.round(t.y*100)/100})
-const range=(w,p,u,k)=>k==='airstrike'?sight(u,p):prophet.isOrder(k)?Math.min(prophet.RANGE,sight(u,p)):invoker.RANGE
+const range=(w,p,u,k)=>k==='airstrike'?heroRange(u,p):prophet.isOrder(k)?Math.min(prophet.RANGE,sight(u,p)):invoker.RANGE
 const readiness=(w,p,u,k)=>k==='airstrike'?strikeBlocked(w,p,u):prophet.isOrder(k)?prophet.blocked(w,p,u):invoker.abilityBlocked(w,p,u,k)
 const targetReason=(w,p,u,k,point,atRange)=>Object.hasOwn(invoker.SPELLS,k)?invoker.abilityPointBlocked(w,u,point,k,atRange):''
 const label=k=>k==='airstrike'?'Hero ability':prophet.isOrder(k)?prophet.SPELLS[k.slice(8)].name:invoker.SPELLS[k]?.name||'Ability'

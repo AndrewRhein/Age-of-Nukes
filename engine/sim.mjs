@@ -13,6 +13,7 @@ import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
 import * as battlePowers from './battle_powers.mjs'
+import * as heroPowers from './hero_powers/index.mjs'
 import {magicEnabled} from './match_options.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
@@ -123,6 +124,8 @@ function meleePoint(u,t){
  const hx=t.diagonal?.5:(t.span||t.size)/2,hy=t.diagonal?.5:t.size/2
  return {x:clamp(u.x,x-hx,x+hx),y:clamp(u.y,y-hy,y+hy)}
 }
+// Timed hero effects on movement (engine/hero_powers/kit.mjs).
+const heroPace=(w,u)=>(u.heroHaste>w.tick?1.3:1)*(u.heroSlow>w.tick?.6:1)
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
@@ -1688,7 +1691,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
+  const speed=(u.blitzUntil>this.tick?1.5:1)*heroPace(this,u)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
@@ -1742,7 +1745,7 @@ export class World{
  }
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
-   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
+   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*heroPace(this,u)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
    // A tank or truck turns its hull toward where it is going before it
@@ -2084,7 +2087,7 @@ export class World{
  // Fixed wings fire short bursts on each pass at a ground target.
  startAttackCooldown(this,u,u.blitzUntil>this.tick?Math.ceil(d.delay/1.5):air.fixed(u.k)&&!types[t.k].air?Math.ceil(d.delay/2):d.delay);
  if(d.sub)naval.ping(this,u)
- let dmg=(u.attack??d.damage)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1);
+ let dmg=(u.attack??d.damage)*(p.tech.guns&&u.k!=='president'?1.25:1)*(u.battleFury>this.tick?1.35:1)*(u.heroDoubt>this.tick?.7:1);
  if(indirect(u.k))return launch(this,u,t,dmg)
  if(air.LOAD[u.k])return air.drop(this,u,t,dmg)
  // Strike fighters bomb surface targets, one stick per pass, and use the gun on aircraft.
@@ -2485,12 +2488,13 @@ export class World{
   if(!contested&&side>=0&&++h.held>=h.goal)
    this.win=live.find(p=>this.alliance[p.id]===side).id
  }
- ai(p){commandBase(this,p);influence.aidComputer(this,p);battlePowers.bot(this,p)}
+ ai(p){commandBase(this,p);influence.aidComputer(this,p);battlePowers.bot(this,p);heroPowers.bot(this,p)}
  step(){
  if(this.win!==-1)return;
  if(N!==this.n)useSize(this.n)
  this.tick++;
  battlePowers.step(this)
+ heroPowers.step(this)
  domeSurge.advance(this,damage)
  prophetSpells.advance(this)
  for(const p of this.players)if(p.god)p.stock.fill(GOD_STOCK)

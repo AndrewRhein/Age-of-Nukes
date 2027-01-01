@@ -4,18 +4,35 @@ extends RefCounted
 # invented names. They portray no real person. Each wears one of the shared
 # commander figures in the field, and the match's hero power is theirs too.
 const FIRST=2001
-# dress: 0 and 1 suits, 2 a woman's suit, 3 and 4 officers, 5 a party tunic.
+# slug names the field model (vehicle-models/special/vehicles) and its portrait.
+# power and text repeat engine/hero_powers; tools/hero_powers_test.mjs compares them.
+# dress is the fallback figure until the model is baked: 0 and 1 suits, 2 a woman's
+# suit, 3 and 4 officers, 5 a party tunic.
 const HEROES=[
- {"name":"Helena Voss","role":"President","dress":2},
- {"name":"Marcus Thorne","role":"General","dress":3},
- {"name":"Ana Kowal","role":"Field Medic","dress":2},
- {"name":"Idris Calder","role":"Spy Chief","dress":1},
- {"name":"Tomas Adler","role":"Prime Minister","dress":0},
- {"name":"Dmitri Varga","role":"Special Forces Colonel","dress":4},
- {"name":"Lucia Marin","role":"Senator","dress":2},
- {"name":"Kenji Arata","role":"Defense Minister","dress":1},
- {"name":"Yuri Balan","role":"Party Commissar","dress":5},
- {"name":"Rhea Okafor","role":"Admiral","dress":2},
+ {"name":"Helena Voss","role":"President","slug":"president","dress":2,"power":"Rally the Nation","text":"Nearby troops heal 15% and deal 35% more damage for 15s."},
+ {"name":"Marcus Thorne","role":"General","slug":"general","dress":3,"power":"Rolling Barrage","text":"Nine shells land across the target over four seconds."},
+ {"name":"Ana Kowal","role":"Field Medic","slug":"medic","dress":2,"power":"Triage Zone","text":"A field hospital heals allies inside 4% per second for 15s."},
+ {"name":"Idris Calder","role":"Spy Chief","slug":"spychief","dress":1,"power":"Dead Drop Network","text":"Reveals any area of the map for 25s. Enemies there deal 30% less damage for 10s."},
+ {"name":"Tomas Adler","role":"Prime Minister","slug":"premier","dress":0,"power":"Emergency Budget","text":"Gain 30 Money per worker and 60 per building nearby, up to 700."},
+ {"name":"Dmitri Varga","role":"Special Forces Colonel","slug":"colonel","dress":4,"power":"Night Raid","text":"Six commandos drop onto the target and fight for 40s."},
+ {"name":"Lucia Marin","role":"Senator","slug":"senator","dress":2,"power":"Public Works Bill","text":"Construction nearby jumps ahead 35%. Workers build and gather 50% faster for 25s."},
+ {"name":"Kenji Arata","role":"Defense Minister","slug":"defense","dress":1,"power":"Iron Umbrella","text":"Everything you own inside takes 40% less damage for 20s."},
+ {"name":"Yuri Balan","role":"Party Commissar","slug":"commissar","dress":5,"power":"No Step Back","text":"Troops lose 8% health, then move 30% faster and hit 35% harder for 18s."},
+ {"name":"Rhea Okafor","role":"Admiral","slug":"admiral","dress":2,"power":"Offshore Salvo","text":"Six cruise missiles strike a line from twice the normal range."},
+ {"name":"Sela Brandt","role":"Air Marshal","slug":"airmarshal","dress":3,"power":"Strafing Run","text":"Cannon fire rips along a 16-tile lane."},
+ {"name":"Viktor Hale","role":"Tank Commander","slug":"tanker","dress":4,"power":"Steel Charge","text":"Vehicles move and fire 50% faster and take 40% less damage for 12s."},
+ {"name":"Mina Sorel","role":"Cyber Chief","slug":"cyber","dress":2,"power":"Blackout","text":"Enemy vehicles and armed buildings cannot fire for 8s."},
+ {"name":"Omar Nadir","role":"Combat Engineer","slug":"engineer","dress":4,"power":"Field Workshop","text":"Repairs vehicles and buildings inside 3% per second for 20s."},
+ {"name":"Greta Lindqvist","role":"Sniper Ace","slug":"sniper","dress":2,"power":"Marked for Death","text":"One bullet: 400 damage to the strongest enemy soldier or vehicle in the circle."},
+ {"name":"Rafael Duarte","role":"Rebel Leader","slug":"rebel","dress":5,"power":"Popular Uprising","text":"Ten armed volunteers join you for 45s."},
+ {"name":"Ingrid Falk","role":"Diplomat","slug":"diplomat","dress":2,"power":"Ceasefire","text":"Nobody in the circle, friend or enemy, can fire for 8s."},
+ {"name":"Noor Haddix","role":"Weather Scientist","slug":"weather","dress":1,"power":"Cold Front","text":"Enemies inside move 40% slower and freeze for light damage for 14s."},
+ {"name":"Callum Reyes","role":"Press Secretary","slug":"press","dress":0,"power":"Breaking Story","text":"Enemy troops doubt the war and deal 30% less damage for 18s."},
+ {"name":"Amara Quill","role":"Treasury Secretary","slug":"treasury","dress":2,"power":"War Bonds","text":"You gain 300 Money and each living ally gains 150."},
+ {"name":"Boris Kettler","role":"Demolitions Expert","slug":"demolition","dress":4,"power":"Bunker Buster","text":"One deep charge: heavy damage to buildings, light to troops."},
+ {"name":"Yuki Tamsin","role":"Drone Ace","slug":"droneace","dress":1,"power":"Drone Swarm","text":"Twelve drones each dive on an enemy in the circle."},
+ {"name":"Solomon Tarrow","role":"Governor","slug":"governor","dress":0,"power":"Call-Up Order","text":"Training at buildings nearby jumps ahead 20s."},
+ {"name":"Nadia Petrosk","role":"Ranger Captain","slug":"ranger","dress":2,"power":"Forced March","text":"Your troops move 30% faster for 25s and the ground ahead is revealed."},
 ]
 
 static func has_id(id:int)->bool:
