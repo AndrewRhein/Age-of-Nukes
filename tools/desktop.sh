@@ -252,6 +252,7 @@ node tools/economy_results_test.mjs | real time
 node tools/setup_test.mjs
 node tools/hero_status_test.mjs
 node tools/hero_melee_test.mjs
+node tools/national_melee_test.mjs
 node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs

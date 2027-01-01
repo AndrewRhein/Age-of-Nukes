@@ -567,7 +567,20 @@ func test():
      quit(72)
      return
     continue
-  if m.get("marine",false) and m.clips.has("work"):
+  if m.get("marine",false) and m.clips.has("work") and not m.clips.has("chop"):
+   # A hand-to-hand soldier walks, stands, and swings once per hit.
+   var c=m.clips
+   for check in [[1,-100,c.run,c.work],[0,-100,c.idle,c.idle+1],[0,50,c.work,c.fall]]:
+    u[11]=check[0]
+    u[16]=check[1]
+    vis.update(u,.016,.4,true)
+    if check[1]==-100:vis.update(u,1.,1.4,true)
+    if rig.pose<int(check[2]) or rig.pose>=int(check[3]):
+     printerr("Melee pose out of its clip ",k," ",check," ",rig.pose)
+     quit(71)
+     return
+   u[16]=-100
+  elif m.get("marine",false) and m.clips.has("work"):
    # The worker walks, walks loaded, swings at work and stands; it never aims.
    var c=m.clips
    var checks=[[1,false,c.run,c.carry],[1,true,c.carry,c.work],[2,false,c.work,c.fall],[0,false,c.idle,c.idle+1]]
