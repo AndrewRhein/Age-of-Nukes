@@ -83,6 +83,38 @@ function resume(e,w,g,i){
  e.E.resumeGather(w,u,h(w,g,'a'))
  return u
 }
+// Successive workers can search the same square but must not inherit
+// the first worker's live sources, even within a single tick.
+{
+ const worlds=api.map(e=>{
+  const {w,groups:[g]}=prepare(e,2)
+  const a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
+  b.stock=c.stock=d.stock=0
+  const edge=w.node(g.x+12,g.y,1),outside=w.node(g.x+12,g.y+1,1)
+  const neighbor=w.node(g.x,g.y+13,1)
+  const hp=edge.hp
+  edge.hp=0
+  assert.equal(resume(e,w,g,0).job,'idle','empty circle with a stocked corner outside it')
+  edge.hp=hp
+  assert.equal(resume(e,w,g,2).source,edge.id,'live node on the radius')
+  edge.stock=0
+  b.stock=10
+  assert.equal(resume(e,w,g,4).source,b.id,'stock restored without a layout change')
+  b.stock=0
+  assert.equal(resume(e,w,g,5).job,'idle','last source emptied')
+  const fresh=w.node(g.x+3,g.y-2,1)
+  assert.equal(resume(e,w,g,6).source,fresh.id,'new occupied cell in the same tick')
+  fresh.stock=0
+  // Move one tile south. This source was outside the old search square.
+  outside.stock=0
+  const worker=w.ids[g.crew[7]]
+  worker.task.y=a.y+1
+  assert.equal(resume(e,w,g,7).source,neighbor.id,'neighboring anchor')
+  assert.equal(resume(e,w,g,8).job,'idle','return to the original anchor')
+  return w
+ })
+ check(...worlds,'same-tick replacement patch membership and circle boundary')
+}
 // A lone replacement needs no ranking, but the next worker may have
 // two options in the same tick. Its ranking must see the new claim.
 {
@@ -289,5 +321,30 @@ for(let v=1;v<=5;v++){
  })
  check(...worlds,'authored V'+v+' civilian exhaustion')
  console.log('Pass authored V'+v+' canonical SHA, preview, actual opening and civilian assignment graph')
+}
+// Count grid reads separately from CPU benchmarks. No reachable candidates
+// means no region flood fill, so only the replacement search reads tiles.
+{
+ const e=api[1],{w,groups:[g]}=prepare(e,2)
+ for(const key of ['b','c','d'])h(w,g,key).stock=0
+ const block=w.block
+ let reads=0
+ const observe=tiles=>new Proxy(tiles,{get(grid,key){
+  if(typeof key==='string'&&/^\d+$/.test(key))reads++
+  return grid[key]
+ }})
+ const measure=i=>{
+  reads=0
+  assert.equal(resume(e,w,g,i).job,'idle')
+  return reads
+ }
+ w.block=observe(block)
+ const cold=measure(0),warm=measure(2)
+ assert(warm<cold,'second crew member should skip empty ground')
+ w.tick++
+ assert.equal(measure(4),cold,'new tick scans the full square')
+ w.block=observe(block.slice())
+ assert.equal(measure(5),cold,'a new occupancy grid cannot borrow the old square')
+ console.log('Pass: exhausted patch grid reads',cold,'then',warm,'with live checks')
 }
 console.log('Civilian claim cache differential gate passed')

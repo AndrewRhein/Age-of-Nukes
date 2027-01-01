@@ -197,8 +197,15 @@ export function unloadCargo(p,u,tick){
 export function assignment(o){
  return {x:o.x,y:o.y,r:o.r,field:o.k==='field'?o.id:0}
 }
-export function patch(w,task,radius=12){
+const patchRadius=12
+export function patch(w,task,radius=patchRadius){
  if(task.field)return [w.ids[task.field]].filter(Boolean)
+ return scanPatch(w,task,radius)
+}
+function liveNode(o,task,radius2){
+ return o?.i===-1&&o.r===task.r&&o.hp>0&&o.stock>0&&(o.x-task.x)**2+(o.y-task.y)**2<=radius2
+}
+function scanPatch(w,task,radius,cells){
  const result=[],radius2=radius**2
  const left=Math.max(0,Math.floor(task.x-radius)),right=Math.min(N-1,Math.floor(task.x+radius))
  const top=Math.max(0,Math.floor(task.y-radius)),bottom=Math.min(N-1,Math.floor(task.y+radius))
@@ -208,9 +215,35 @@ export function patch(w,task,radius=12){
   for(let j=y*N+left,end=y*N+right;j<=end;j++){
    const id=w.block[j]
    if(!id)continue
+   if(cells)cells.push(j)
    const o=w.ids[id]
-   if(o?.i===-1&&o.r===task.r&&o.hp>0&&o.stock>0&&(o.x-task.x)**2+(o.y-task.y)**2<=radius2)result.push(o)
+   if(liveNode(o,task,radius2))result.push(o)
   }
+ }
+ return result
+}
+
+// Crews leaving a depleted source search the same square in succession.
+// Remember just the last square's occupied cells, including repeats of a
+// multi-cell object. World.add/removal advances layout when occupancy
+// changes. Stock, death and even the requested resource can change without it.
+const lastPatch=new WeakMap()
+function replacementPatch(w,task){
+ if(task.field||w.owned.length<MIN_CLAIM_ROWS)return patch(w,task)
+ const {x,y}=task
+ const prior=lastPatch.get(w.block)
+ if(!prior||prior.tick!==w.tick||prior.layout!==w.layout||prior.n!==N||prior.x!==x||prior.y!==y){
+  const cells=[]
+  const result=scanPatch(w,task,patchRadius,cells)
+  lastPatch.set(w.block,{tick:w.tick,layout:w.layout,n:N,x,y,cells})
+  return result
+ }
+ const result=[]
+ for(const j of prior.cells){
+  const id=w.block[j]
+  if(!id)continue
+  const o=w.ids[id]
+  if(liveNode(o,task,patchRadius**2))result.push(o)
  }
  return result
 }
@@ -460,7 +493,7 @@ export function startPatch(w,u,v){
 }
 
 function reassign(w,u,origin,exclude){
- const list=patch(w,u.task)
+ const list=replacementPatch(w,u.task)
  // Claims only rank competing sources. A lone node still needs the
  // same exclusion, eligibility and reachability checks in pick.
  const claims=list.length>1?patchClaims(w,u):null
