@@ -9,6 +9,8 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 //   -2        a billow of fire that cools into smoke of the tint's color
 //   -3        a dust ring running out along the ground
 //   -4        scorched earth, flat on the ground
+//   -5        a standing column of water: first size is its width, last its height
+//   -6        the arc of a hand-to-hand blow
 global uniform float smoke_clock;
 uniform sampler2D atlas:filter_linear_mipmap;
 varying vec4 tint;
@@ -42,13 +44,19 @@ void vertex(){
   float alpha=COLOR.a*min(1.,age*14.+.25)*pow(1.-u,1.25);
   if(cell>=0.&&cell<4.)alpha=COLOR.a*(1.-smoothstep(.6,1.,u));
   else if(cell==-2.)alpha=COLOR.a*min(1.,age*30.+.4)*(1.-smoothstep(.55,1.,u));
+  else if(cell==-5.)alpha=COLOR.a*min(1.,age*30.)*(1.-smoothstep(.6,1.,u));
+  else if(cell==-6.)alpha=COLOR.a;
   else if(cell==-4.)alpha=COLOR.a*min(1.,age*9.)*(1.-smoothstep(.6,1.,u));
   tint=vec4(COLOR.rgb,alpha);
   float r=INSTANCE_CUSTOM.y+INSTANCE_CUSTOM.z*age;
   info=vec4(cell,r,INSTANCE_CUSTOM.w,u);
   vec2 v=VERTEX.xy;
   vec3 world;
-  if(cell<=-3.){
+  if(cell==-5.){
+   // Shoots up fast, hangs, and falls back into itself.
+   float h=how.x*(1.-pow(1.-min(1.,u*2.2),3.))*(1.-.75*smoothstep(.45,1.,u));
+   world=at+INV_VIEW_MATRIX[0].xyz*v.x*when.z*(1.+.7*u)+vec3(0.,(v.y+.5)*h,0.);
+  }else if(cell==-3.||cell==-4.){
    // Flat on the grass, under everything that stands there.
    world=vec3(at.x,.012,at.z)+vec3(v.x,0.,v.y)*s;
   }else{
@@ -68,6 +76,23 @@ void fragment(){
   vec4 t=texture(atlas,cuv);
   ALBEDO=t.rgb*tint.rgb;
   ALPHA=t.a*tint.a;
+ }else if(info.x<-5.5){
+  // A bright edge sweeps round and drags a fading tail.
+  float r=length(p),a=atan(p.y,p.x)/6.2832+.5;
+  float head=.12+.62*smoothstep(0.,.55,u),tail=head-a;
+  float thin=.20*clamp(1.-tail*2.2,0.,1.);
+  float edge=1.-smoothstep(thin*.3,thin,abs(r-.74));
+  ALBEDO=tint.rgb;
+  ALPHA=tint.a*edge*smoothstep(0.,.05,tail)*(1.-smoothstep(.1,.46,tail))*(1.-smoothstep(.5,1.,u));
+ }else if(info.x<-4.5){
+  // Threads of water run upward through a shape that frays at the crown.
+  float up=1.-UV.y;
+  float run=noise(vec2(p.x*5.+seed*7.,up*3.5-u*5.))*.6+noise(vec2(p.x*13.+seed,up*8.-u*9.))*.4;
+  float wide=mix(.62,.34,up)+.22*smoothstep(.6,1.,up);
+  float body=1.-smoothstep(wide*.55,wide,abs(p.x)+(run-.5)*.5);
+  float crown=1.-smoothstep(.62,.98,up+(run-.5)*.55);
+  ALBEDO=tint.rgb*(.72+.42*run);
+  ALPHA=tint.a*body*crown*smoothstep(0.,.14,up+(.4-run)*.1-p.x*p.x*.25)*(.45+.7*run);
  }else if(info.x<-3.5){
   float a=atan(p.y,p.x),r=length(p);
   // Rays thrown out of the crater, a burnt middle and a ragged edge.

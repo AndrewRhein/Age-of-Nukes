@@ -129,6 +129,11 @@ var lights=[]
 var nuke_center=Vector3.ZERO
 var clock=0.
 var fantasy=preload("res://fantasy_vfx.gd").new()
+var debris=preload("res://debris.gd").new()
+# Set by visuals.gd: open water under a point, and what a unit id is made of
+# (0 flesh or unknown, 1 armor, 2 masonry).
+var wet=Callable()
+var plated=Callable()
 var surge=preload("res://surge_visual.gd").new()
 var cap_puffs=1800
 var cap_glow=700
@@ -150,6 +155,7 @@ func ensure():
  scene.add_child(root)
  smoke=layer(preload("res://smoke.gdshader"),cap_puffs,5,true)
  glow=layer(preload("res://glow.gdshader"),cap_glow,6,false)
+ debris.build(root)
  pool.clear()
  for r in rounds:r.node=null
  puff_slot=0
@@ -179,6 +185,8 @@ func clear():
  surge.clear()
  fantasy.clear()
  rounds.clear()
+ tremor=0.
+ jolt=Vector2.ZERO
  nuke_center=Vector3.ZERO
  puffs.clear()
  marks.clear()
@@ -208,7 +216,7 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
   var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
    "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","scale":sc,
-   "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
+   "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"struck":int(opts.get("to",0)),"off":Vector3.ZERO}
   if j and opts.has("burst"):
    r.socket=opts.burst
    r.round_index=j
@@ -241,6 +249,9 @@ func blast(at:Vector3,k,born=-1.):
   "silo":detonate(at,born)
   "mortar":boom(at,born,.75,paint)
   "mlrs":boom(at,born,1.,paint)
+  "heavyBomber":boom(at,born,1.75,paint)
+  "superArty","tyulpan":boom(at,born,1.5,paint)
+  "dongfeng":boom(at,born,2.2,paint)
   "bomber":boom(at,born,1.55,paint)
   "missileSub":boom(at,born,1.25,paint,false)
   _:boom(at,born,1.15,paint)
@@ -296,29 +307,91 @@ func nuke(at,born):
 const SCORCH=Color(.075,.062,.05,.78)
 func boom(at,born,s,paint=ImpactPaint.CINDER,show_ring=true):
  var ground=at.y<1.2
+ if ground and is_wet(at):
+  splash(at,born,s,paint)
+  return
  flash(at+Vector3(0,.35*s,0),born,.13,2.*s,paint.flash,paint.shape)
  flash(at,born,.55,5.2*s,Color(1.,.40,.10,.60),5)
+ if s>=1.5:
+  # The heaviest hits bleach the ground white, then leave it glowing.
+  flash(at+Vector3(0,.5*s,0),born,.09,4.4*s,Color(1.,.94,.80,.9),0)
+  flash(at,born+.1,1.5,3.4*s,Color(1.,.26,.05,.50),5)
  if ground:
   mark(at,born,1.5*s,SCORCH)
   # The submarine effect keeps the existing fire, smoke and dust without
   # the conspicuous decorative circle, which reads as a placeholder.
-  if show_ring:ring(at,born,.7*s,3.3*s,.75,Color(paint.dust,.62))
+  if show_ring:
+   # A thin skirt of dust outruns the slow ring.
+   if s>=1.:ring(at,born,.5*s,4.5*s,.34,Color(paint.dust,.5))
+   ring(at,born+.03,.7*s,3.3*s,.8,Color(paint.dust,.55))
   for j in 3:
    var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/3.+rng.randf()*1.6)
-   puff(at+dir*.4*s+Vector3(0,.15*s,0),dir*2.1*s,born+.02*j,2.1+.5*j,.6*s,1.75*s,Color(paint.dust,.62),3.2,.12)
+   puff(at+dir*.4*s+Vector3(0,.15*s,0),dir*2.6*s,born+.02*j,2.1+.5*j,.5*s,1.75*s,Color(paint.dust,.62),3.2,.12)
+  # Earth goes up in a tall spray with the heavier clods thrown low and wide.
+  toss(at+Vector3(0,.1,0),born,2.4,.15*s,3.6*sqrt(s),1.45,.42,Color(paint.debris,1.))
+  toss(at+Vector3(0,.1,0),born,3.2,.22*s,3.4*sqrt(s),.85,.85,Color(.34,.26,.17).lerp(paint.debris,.4),0,9)
+ toss(at+Vector3(0,.3*s,0),born,.75,.075*s,5.2*sqrt(s),.75,.9,Color(1.,.55,.16),1,10)
+ # A white-hot heart burns out first. The fire rolls out of it, and only
+ # then does the smoke take over.
+ fire_puff(at+Vector3(0,.3*s,0),Vector3(0,.8*s,0),born,.5,.55*s,1.3*s,Color(.95,.44,.12))
  for j in 5:
   # The core goes straight up, the rest roll outward around it.
   var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/4.+rng.randf()*.9)*(1. if j else 0.)
-  var up=1.9 if j==0 else rng.randf_range(.5,1.3)
-  fire_puff(at+dir*.30*s+Vector3(0,(.28+.07*j)*s,0),(dir*1.05+Vector3(0,up,0))*s,born+.018*j,rng.randf_range(1.5,2.1)+(.9 if j==0 else 0.),.60*s,(2.0 if j==0 else 1.45)*s,paint.smoke)
+  var up=2.1 if j==0 else rng.randf_range(.5,1.3)
+  fire_puff(at+dir*.30*s+Vector3(0,(.28+.07*j)*s,0),(dir*1.15+Vector3(0,up,0))*s,born+.035*j,rng.randf_range(1.3,1.9)+(.9 if j==0 else 0.),.50*s,(2.0 if j==0 else 1.45)*s,paint.smoke)
  # The column that stays and leans with the wind.
- for j in 3:puff(at+Vector3(rng.randf_range(-.2,.2)*s,(.5+.55*j)*s,0),Vector3(.25,(.7+.35*j)*s,.1),born+.25+.12*j,3.4+.7*j,(.8+.15*j)*s,(1.9+.5*j)*s,Color(paint.smoke,.80-.12*j),.8,.40)
- for j in 6:
-  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.7,3.1),rng.randf_range(-1,1))*s*1.6
-  puff(at+Vector3(0,.2,0),dir,born,.85,.10*s,.07*s,paint.debris,.01,-2.6)
- for j in 3:
-  var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.2,2.4),rng.randf_range(-1,1))*s*1.9
-  puff(at+Vector3(0,.3,0),dir,born,.6,.07*s,.03*s,Color(1.,.72,.30,1.),.01,-2.4)
+ for j in 3:puff(at+Vector3(rng.randf_range(-.2,.2)*s,(.5+.55*j)*s,0),Vector3(.25,(.8+.4*j)*s,.1),born+.32+.2*j,3.6+.8*j,(.7+.15*j)*s,(2.+.5*j)*s,Color(paint.smoke,.80-.12*j),.8,.42)
+
+# Armor bursting throws plate and hot metal; blast.gd paints its fire.
+func scrap(at:Vector3,born):
+ ensure()
+ toss(at,born,2.6,.17,4.2,1.3,.6,Color(.17,.17,.16),0,11)
+ toss(at,born,.7,.07,5.,.9,.8,Color(1.,.58,.18),1,12)
+
+# Only the heaviest hits near the view rock the camera, and only a little.
+# main.gd reads `jolt`; the camera's lens shifts, never its position.
+const HEAVY=["bomber","heavyBomber","superArty","dongfeng","tyulpan"]
+var tremor=0.
+var jolt=Vector2.ZERO
+var rocked=0.
+func shake(amount):
+ tremor=minf(1.,maxf(tremor,amount))
+
+func settle():
+ if tremor<=0.:return
+ var dt=clampf(clock-rocked,0.,.1)
+ rocked=clock
+ tremor=maxf(0.,tremor-dt*(.45+tremor))
+ jolt=Vector2(sin(clock*47.)+.5*sin(clock*71.),sin(clock*53.+1.)+.5*sin(clock*83.))*tremor*tremor*.5
+
+func is_wet(at):
+ return wet.is_valid() and wet.call(at.x,at.z)
+
+func toss(at,born,life,size,speed,lift,spread,color,kind=0,count=14,lean=Vector2.ZERO):
+ debris.throw(at,born,life,size,speed,lift,spread,color,kind,count,lean,rng.randf()*50.)
+
+# A heavy round in water: a white column, spray falling back and foam.
+func splash(at,born,s,paint):
+ at.y=.03
+ flash(at+Vector3(0,.2,0),born,.1,1.5*s,paint.flash,0)
+ column(at,born,1.35+.25*s,.8*s,2.5*s)
+ column(at+Vector3(.22*s,0,-.1*s),born+.06,1.1+.2*s,.95*s,1.7*s)
+ toss(at+Vector3(0,.3*s,0),born+.03,2.2,.11*s,4.6*sqrt(s),1.35,.5,Color(.86,.95,1.),2)
+ ring(at,born+.05,.5*s,3.4*s,1.3,Color(.88,.96,1.,.6))
+ puff(at+Vector3(0,.2*s,0),Vector3(0,.3,0),born+.25,1.9,.8*s,2.3*s,Color(.86,.92,.96,.5),1.5,.1)
+
+func column(at,born,life,width,height):
+ puff(at,Vector3.ZERO,born,life,width,height,Color(.90,.96,1.,.92),1.,0.,-5)
+
+# A hand-to-hand blow: one short arc of steel and a scuff of dust. Heavy
+# tools ring off armor and chip masonry.
+func strike(at:Vector3,dir:Vector3,born=-1.,hit=0):
+ ensure()
+ if born<0.:born=clock
+ puff(at,Vector3.ZERO,born,.20,.50,.66,Color(1.,.98,.90,.85),1.,0.,-6)
+ puff(Vector3(at.x,maxf(at.y-.3,.08),at.z),dir*.5+Vector3(0,.3,0),born+.05,.42,.1,.36,Color(.66,.58,.46,.5),2.,.15)
+ if hit==1:toss(at,born+.05,.32,.035,2.4,.8,.8,Color(1.,.66,.25),1,6)
+ elif hit==2:toss(at,born+.05,.9,.06,1.8,1.1,.7,Color(.5,.47,.42),0,5)
 
 # A smaller burst where a round strikes armor, a wall or an aircraft.
 func burst(at,born,s,smoke_tint=Color(.25,.23,.22,.7),lit=true):
@@ -432,17 +505,17 @@ func impact(r):
    flash(at,born,.1,1.3,Color(1.,.85,.5),2)
    burst(at,born,.85)
    puff(at,Vector3(0,.8,0)-dir*.6,born+.12,2.,.4,1.3,Color(.25,.23,.22,.5),1.5,.4)
-   for j in 4:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.4,1.4),rng.randf_range(-1,1)))*2.,born,.35,.07,.04,Color(1.,.75,.35,1.),.01,-2.)
+   toss(at,born,.45,.055,3.6,.8,.8,Color(1.,.62,.22),1,12,Vector2(-dir.x,-dir.z)*.5)
   "shell":
    flash(at,born,.12,1.6,Color(1.,.8,.45),2)
    burst(at+Vector3(0,.25,0),born,1.25,Color(.34,.30,.26,.75))
-   if at.y<.6:ring(at,born,.4,2.,.6,Color(.60,.53,.42,.5))
+   if at.y<.6:
+    if is_wet(at):column(at,born,1.1,.5,1.7)
+    else:toss(at,born,1.8,.12,3.,1.2,.6,Color(.26,.21,.15),0,9)
+    ring(at,born,.4,2.,.6,Color(.60,.53,.42,.5))
    dust(at,born,.5,1.5,1.9,Color(.55,.48,.38,.6))
-  "sparks":
-   flash(at,born,.05,.45,Color(1.,.78,.4),2)
-   if rng.randf()<.5:puff(at,Vector3(0,.6,0),born,.5,.15,.45,Color(.62,.56,.46,.55),2.,.2)
-  "dust":
-   if rng.randf()<.6:puff(Vector3(at.x,maxf(at.y-.3,.08),at.z),Vector3(0,.5,0),born,.45,.1,.32,Color(.66,.6,.5,.5),2.,.15)
+  "sparks","dust":
+   small_hit(r,at,born,dir,p.hit=="sparks")
   "missile":
    # Every missile and rocket bursts where it strikes: a flash, a small
    # fireball, a puff of smoke and flying debris, sized to the round.
@@ -451,7 +524,7 @@ func impact(r):
    burst(at+Vector3(0,.15*m,0),born,1.15*m)
    if at.y<.6:ring(at,born,.35*m,1.7*m,.5,Color(.60,.53,.42,.45))
    puff(at,Vector3(0,.9,0)-dir*.4,born+.1,1.6,.4*m,1.3*m,Color(.27,.25,.23,.62),1.4,.45)
-   for j in 5:puff(at,(-dir+Vector3(rng.randf_range(-1,1),rng.randf_range(.5,1.5),rng.randf_range(-1,1)))*2.2*m,born,.4,.07*m,.04*m,Color(1.,.75,.35,1.),.01,-2.)
+   toss(at,born,.5,.06*m,3.8*m,.9,.8,Color(1.,.62,.22),1,10,Vector2(-dir.x,-dir.z)*.4)
   "air":
    flash(at,born,.12,1.4,Color(1.,.8,.45),0)
    burst(at,born,1.05,Color(.30,.28,.26,.7),false)
@@ -462,6 +535,27 @@ func impact(r):
    var s=float(p.stream)/.2
    flash(at,born,.12,.42*s,Color(1.,.45,.12),2)
    if rng.randf()<.45:puff(at,Vector3(rng.randf_range(-.2,.2),.7,rng.randf_range(-.2,.2)),born+.05,1.1,.12*s,.5*s,Color(.2,.18,.16,.5),1.4,.5)
+
+# What a bullet or a small shell does depends on what it meets: sparks fly
+# back off armor, masonry chips, and dirt or water kicks up.
+func small_hit(r,at,born,dir,heavy):
+ var on=plated.call(r.struck) if r.get("struck",0) and plated.is_valid() else 0
+ var back=Vector2(-dir.x,-dir.z)*.7
+ if on==1:
+  flash(at,born,.05,.5 if heavy else .28,Color(1.,.82,.45),2)
+  if heavy or rng.randf()<.5:toss(at,born,.3,.04 if heavy else .028,3. if heavy else 2.2,.8,.7,Color(1.,.64,.24),1,7 if heavy else 4,back)
+  return
+ if heavy:flash(at,born,.05,.45,Color(1.,.78,.4),2)
+ if rng.randf()>.6:return
+ var low=Vector3(at.x,maxf(at.y-.3,.08),at.z)
+ if on==2:
+  toss(at,born,.8,.05 if heavy else .035,1.8,.9,.6,Color(.55,.52,.47),0,4,back)
+  puff(at,Vector3(0,.4,0),born,.55,.12,.42,Color(.70,.67,.61,.55),2.,.15)
+ elif is_wet(at):column(Vector3(at.x,.03,at.z),born,.45,.16 if heavy else .1,.7 if heavy else .45)
+ else:
+  # A narrow spurt of earth, then a wisp that hangs where it landed.
+  puff(low,Vector3(back.x*.4,2.1 if heavy else 1.5,back.y*.4),born,.42,.07,.26 if heavy else .18,Color(.58,.49,.36,.8),.01,-2.2)
+  puff(low,Vector3(0,.45,0),born+.04,.6,.1,.45 if heavy else .32,Color(.66,.6,.5,.5),2.,.15)
 
 # --------------------------------------------------------------- bodies
 func release(r):
@@ -519,6 +613,7 @@ func set_clock(now):
 var locate=Callable()
 func advance(dt=0.):
  clock+=dt
+ settle()
  if not (root and is_instance_valid(root) and root.is_inside_tree()):
   if rounds or puffs or flashes or lights or not fantasy.active.is_empty() or not surge.events.is_empty():ensure()
   else:return
@@ -566,6 +661,7 @@ func advance(dt=0.):
  lights=[]
  write_glow(glows)
  write_smoke()
+ debris.sweep(clock)
 
 func draw_round(r,age,glows):
  var style=r.style

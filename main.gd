@@ -976,15 +976,19 @@ func dispatch_effects():
   # Keep the strategic strike even when the camera is elsewhere.
   if f.get("nuclear",false):
    vis.fx.detonate(Vector3(f.x,0.,f.y),f.t*.1,float(f.radius))
+   if on_screen(Vector2(f.x,f.y),400):vis.fx.shake(.7)
    continue
   if f.get("boom",false) and (f.k=="worker" or db.types[f.k].get("category","")=="Infantry"):continue
-  # A worker's tool swing has no round to draw.
-  if f.get("melee",false):continue
+  # A hand-to-hand blow has no round: a small arc where it lands.
+  if f.get("melee",false):
+   if on_screen(Vector2(f.x,f.y),20):vis.melee_hit(f)
+   continue
   if not on_screen(Vector2(f.x,f.y),90) and (not f.has("tx") or not on_screen(Vector2(f.tx,f.ty),90)):
    if not crosses_view(f):continue
   var born=f.t*.1
   if f.get("impact",false):
    vis.fx.blast(Vector3(f.x,0.,f.y),f.k,born)
+   if f.k in vis.fx.HEAVY:vis.fx.shake(.35)
    continue
   if f.get("boom",false):
    if effects.size()>=(94 if session.stress else 256):continue
@@ -994,6 +998,7 @@ func dispatch_effects():
    # Every ground vehicle goes up in the same heavy blast as armour.
    var kind="wreck" if not def.get("b",false) and not def.get("air",false) and not def.get("sea",false) else "blast"
    if f.get("sky",false):end.y=Visuals.event_display_height(f,2.5)
+   if kind=="wreck":vis.fx.scrap(pt,born)
    effects.append([pt,end,0.,kind,f.k,.17,2.6 if kind=="wreck" else 1.12,f.t])
    continue
   if session.stress and vis.fx.rounds.size()>=120 and not f.has("flight"):continue
@@ -1034,6 +1039,15 @@ func jubilant_seats()->Dictionary:
  for i in allies.size():
   if winner<allies.size() and allies[i]==allies[winner]:seats[i]=true
  return seats
+
+# Shift the lens, not the camera, so picking and the HUD stay put.
+func rock_camera():
+ if camera.h_offset==vis.fx.jolt.x and camera.v_offset==vis.fx.jolt.y:return
+ camera.h_offset=vis.fx.jolt.x
+ camera.v_offset=vis.fx.jolt.y
+ if vis.outlines:
+  vis.outlines.eye.h_offset=camera.h_offset
+  vis.outlines.eye.v_offset=camera.v_offset
 
 const VIEW_OFFSET=Vector3(1.,.81649658,1.)
 func move_camera():
@@ -1438,6 +1452,7 @@ func _process(dt):
   vis.falling.advance(vis,vis.fx.clock)
   vis.crowd.treads.advance(vis.fx.clock)
   vis.fx.advance()
+  rock_camera()
   lap("effects")
   if place and not placement_preview_blocked() and not deck.tree_open and not over() and (pipe_start or mouse.y>=32 and mouse.y<size.y-panel_y and not deck.hero_strip_contains(mouse)):
    preview_site(snap_pos(at(on_field(mouse) if pipe_start else mouse)))

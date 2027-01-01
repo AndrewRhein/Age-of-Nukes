@@ -168,6 +168,11 @@ func _init(parent,source=null):
   shades.append(mat)
  fog=ImageTexture.create_from_image(clear_sky())
  fx=preload("res://projectiles.gd").new(scene,textures.effects,team_mats,meshes,db.get("rounds",{}))
+ fx.wet=func(x,z):return terrain!=null and water_at(x,z) and not decks.has(Vector2i(int(x),int(z)))
+ fx.plated=func(id):
+  var struck=objs.get(id)
+  var def=unit_defs.get(struck.get("kind",""),{}) if struck else {}
+  return 1 if def.get("armor",false) or def.get("sea",false) or def.get("air",false) else 2 if def.get("b",false) else 0
  fx.locate=func(id):
   var rig=objs.get(id)
   if rig and crowd:crowd.sync(rig)
@@ -1138,7 +1143,7 @@ func make(u):
  if model and def.get("sea",false) and not def.get("buoy",false):
   model=model.duplicate()
   model.s*=naval_scale(u[1])
- var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
+ var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"kind":u[1],"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
  if model:
   var fp=model.get("footprint",[size,size])
@@ -2345,6 +2350,19 @@ func burst_socket(index,id):
  var side=model.get("bore",0.)*(-1. if index%2 else 1.)
  rig.fire=0.
  return rig.parts[int(model.tipPart)].to_global(Vector3(tip[0],tip[1],tip[2]+side))
+
+# A blow lands on the target when the event names one, otherwise just ahead
+# of whoever swung.
+func melee_hit(f):
+ var rig=objs.get(int(f.get("from",-1)))
+ var a=Vector3(f.x,.5,f.y)
+ if rig and is_instance_valid(rig.root):a.y+=rig.root.position.y
+ var dir=Vector3.ZERO
+ if f.has("tx"):dir=Vector3(f.tx-f.x,0.,f.ty-f.y)
+ var turn=float(f.angle) if f.has("angle") else float(rig.get("yaw",0.)) if rig else 0.
+ var gap=clampf(dir.length()-.3,.3,2.5) if dir!=Vector3.ZERO else .45
+ dir=dir.normalized() if dir!=Vector3.ZERO else Vector3(cos(turn),0.,sin(turn))
+ fx.strike(a+dir*gap,dir,f.t*.1,fx.plated.call(int(f.to)) if f.get("to",0) else 0)
 
 func muzzle(f):
  var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)
