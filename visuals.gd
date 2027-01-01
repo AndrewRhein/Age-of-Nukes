@@ -26,6 +26,8 @@ var decks={}
 var farmland={}
 var deck_version=0
 var remains=[]
+# A blast can drop several squads at once; a body costs a few microseconds.
+const REMAINS=160
 # Lasting ground scars where buildings fell, oldest first.
 var scars=[]
 const SCAR_CAP=64
@@ -551,10 +553,13 @@ func wild_pose(k,id,a,dead,moving,time):
 var surge_reactions={}
 var surge_tick=0.
 const SurgeAnimation=preload("res://surge_animation.gd")
+const Thrown=preload("res://thrown.gd")
+var thrown=Thrown.new()
 func observe_surge(events:Array,reactions:Array,corrected=false):
  surge_reactions.clear()
  for row in reactions:
-  if row is Array and row.size()==3:surge_reactions[int(row[0])]=Vector2(float(row[1]),float(row[2]))
+  # id, first and last tick, and how high he is thrown in tiles.
+  if row is Array and row.size()>=3:surge_reactions[int(row[0])]=Vector3(float(row[1]),float(row[2]),clampf(float(row[3]),0.,8.) if row.size()>3 and row[3]!=null else 0.)
  fx.surge.observe(events,corrected)
 
 func reset():
@@ -1605,7 +1610,14 @@ func update_soldier(rig,u,seat,time,action):
   var reaction=surge_reactions[int(u[0])]
   if surge_tick>=reaction.x and surge_tick<reaction.y:
    infantry_frame(rig,seat,SurgeAnimation.frame(reaction.x,reaction.y,surge_tick,int(c.fall),int(c.fallFrames)))
+   if reaction.z>0.:
+    var along=Thrown.share(reaction.x,reaction.y,surge_tick)
+    Thrown.pose(rig.sprite,rig.model.span,Thrown.loft(reaction.z,along),Thrown.roll(Thrown.turns(reaction.z,int(u[0])),along),false)
+    rig.aloft=true
    return
+ if rig.get("aloft",false):
+  rig.aloft=false
+  Thrown.pose(rig.sprite,rig.model.span,0.,0.,false)
  # The construction worker walks, carries its load on the shoulder and
  # swings the tool for its job. A hand-to-hand blow uses the hammer.
  if c.has("work"):
@@ -2486,6 +2498,12 @@ func retire(f):
  # bare card, a black square in the middle of a fight.
  if infantry:
   rig.frame=-1
+  # Killed while still in the air from the last blast: fall from there.
+  var up=0.
+  if surge_reactions.has(id):
+   var r=surge_reactions[id]
+   if r.z>0.:up=Thrown.loft(r.z,Thrown.share(r.x,r.y,surge_tick))
+  thrown.begin(rig,id,f.get("throw"),up)
   infantry_frame(rig,rig.seat,int(m.clips.fall))
  rig.spin=-1. if id%2 else 1.
  rig.scorched=false
@@ -2508,13 +2526,13 @@ func retire(f):
   rig.afloat=rig.body.position.y
   rig.depth=float(rig.get("length",3.))*.2+.8
   rig.sink=5.+minf(float(rig.get("length",3.)),7.)*.4
- if remains.size()>=96:bury(remains.pop_front())
+ if remains.size()>=REMAINS:bury(remains.pop_front())
  remains.append(rig)
 
 func remains_seconds(rig):
  match rig.get("dies",""):
   "rubble":return RUBBLE_SECONDS
-  "infantry":return 3.6
+  "infantry":return 3.6+rig.fling.time
   "vehicle":return WRECK_SECONDS
   "sea":return float(rig.sink)
   "air","heli","drone":return float(rig.fall)+CRASH_SECONDS
@@ -2552,6 +2570,7 @@ func scorch(rig):
  rig.scorched=true
 
 func advance_remains(tick):
+ thrown.step(self,tick)
  for idx in range(remains.size()-1,-1,-1):
   var rig=remains[idx]
   var t=(tick-rig.death)*.1
@@ -2600,9 +2619,7 @@ func advance_remains(tick):
     rig.sprite.material_override=ruin_sheet(ruin,rig.seat) if late or not src.has("ruin2") else frame_sheet(ruin,rig.seat,depth_lot(rig.get("kind",""),m,rig.get("variant",0)))
     rig.wreck=stage
   elif rig.infantry:
-   var c=m.clips
-   infantry_frame(rig,rig.seat,int(c.fall)+mini(int(c.fallFrames)-1,floori(t*15.)))
-   rig.shadow.scale.z=lerpf(.54,1.03,clampf(t*1.8,0.,1.))
+   thrown.advance(self,rig,t)
   elif dies=="sea":sink(rig,t)
   elif dies in FALL:crash(rig,t,tick)
   else:blow_up(rig,t)

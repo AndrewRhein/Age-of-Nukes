@@ -674,6 +674,7 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
  var pose:float=c.idle
  var mode:=0.
  var third:=Vector3(a[10],b[10],p.fired)
+ var flip:=0.
  var texture=rig.model.get("texture","marine")
  if walk:
   mode=1.
@@ -709,6 +710,11 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=5.
   pose=c.fall
   third=Vector3(reaction.x,reaction.y,c.fallFrames)
+  # A blast: the height rides with the frame count, the somersault in the
+  # place trees use for their size (below zero, so never a size).
+  if reaction is Vector3 and reaction.z>0.:
+   third.z=vis.Thrown.pack(c.fallFrames,reaction.z)
+   flip=-4.-vis.Thrown.turns(reaction.z,id)
  var sheet:=sheet_for(rig,texture)
  if p.sheet!=sheet:
   if p.sheet!=null:p.sheet.give(p.spot)
@@ -719,7 +725,7 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
  p.pose_mode=int(mode)
  p.frame.origin=third
  sheet.set_transform(p.spot,p.frame)
- sheet.set_custom(p.spot,Color(pose,mode,int(b[2]),0.))
+ sheet.set_custom(p.spot,Color(pose,mode,int(b[2]),flip))
 
 func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float,id:int=0):
  var seconds:=maxf((t1-t0)*.1,.02)

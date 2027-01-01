@@ -63,6 +63,7 @@ node tools/operations_test.mjs
 node tools/leader_profiles_test.mjs
 60 godot --headless --audio-driver Dummy --script tools/greet_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/tree_fall_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/thrown_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/vehicle_life_test.gd | ^Pass: | no errors
 # The pack smoke test below, before packing: the menu, the library and back.
 60 godot --headless --audio-driver Dummy -- --test=controls | Model cycle complete | no errors
