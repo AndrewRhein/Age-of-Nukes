@@ -47,8 +47,8 @@ func seed(fresh:Dictionary,rows:Array,known:Dictionary,focus:Vector2,size:Vector
    return
   members[id]=i
 
-# A second packet before drawing falls back rather than accumulating
-# private row history or changing the existing step scheduling cadence.
+# Keep at most one set of changes between draws. A delta with no changed
+# or removed rows copies the dictionary but leaves every row in place.
 func advance(old:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool):
  if reset or fresh.size()<MIN_ROWS:
   invalidate()
@@ -59,11 +59,16 @@ func advance(old:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool)
   if same_source and changed.is_empty() and gone.is_empty():invalidate()
   return
  if not valid:return
- if not gone.is_empty() or ready or changed.size()*2>=fresh.size():
+ if not gone.is_empty() or changed.size()*2>=fresh.size():
   invalidate()
   return
  if not is_same(source,old):
   block(fresh)
+  return
+ if ready and not pending.is_empty():
+  # Keep the original pre-edit rows for identity and append checks.
+  if changed.is_empty():source=fresh
+  else:invalidate()
   return
  previous=old;source=fresh;pending=changed;ready=true
 
