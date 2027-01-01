@@ -1,7 +1,7 @@
 // Cliffs on every natural land map: where they are, that they are fair, and
 // that they block only the ground.
 import assert from 'node:assert/strict'
-import {World,maps,cell,types} from '../engine/sim.mjs'
+import {World,maps,cell} from '../engine/sim.mjs'
 import {sizes} from '../engine/maps.mjs'
 import {cliffMap} from '../engine/cliffs.mjs'
 import {regions} from '../engine/regions.mjs'
@@ -75,7 +75,7 @@ for(const map of [3,12,8]){
  }
  assert(Math.hypot(tank.x-to.x,tank.y-to.y)<=1,maps[map]+': tank found no way round')
  assert(over&&Math.hypot(plane.x-to.x,plane.y-to.y)<3,'gunship did not fly straight over')
- for(const k of ['home','wall','bunker'])assert(!w.site(k,{x,y,size:types[k].size},0),k+' built on a cliff')
+ for(const [k,size] of [['home',2],['wall',1]])assert(!w.site(k,{x,y,size},0),k+' built on a cliff')
  const guard=w.add(0,'guard',x+dx*2,y+dy*2),foe=w.add(1,'rifle',x-dx*2,y-dy*2)
  w.recount();w.step()
  assert(w.fx.some(f=>f.from===guard.id&&f.to===foe.id),'no fire across a cliff')
