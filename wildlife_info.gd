@@ -10,7 +10,8 @@ static func describe(kind:String)->Dictionary:
   "bear":return {"title":"Wild bear","lines":["Neutral wildlife"]}
   "boar":return {"title":"Wild boar","lines":["Neutral wildlife"]}
   "horse":return {"title":"Wild horse","lines":["Neutral wildlife"]}
-  "cow":return {"title":"Wild cow","lines":["Neutral wildlife"]}
+  "cow":return {"title":"Wild cow","lines":["Neutral wildlife","Grazes near its pasture"]}
+  "sheep":return {"title":"Sheep","lines":["Neutral wildlife","Grazes near its pasture"]}
  return {}
 
 # Bears and boars wear the wolf's art, larger or smaller, and their dens the

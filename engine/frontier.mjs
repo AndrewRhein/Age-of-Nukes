@@ -20,7 +20,7 @@ function canStep(w,v,p){
 const exits=[[1,0],[0,1],[-1,0],[0,-1]]
 // A killed animal provides a limited ordinary Food reserve, never a cash
 // reward or instant supplies. Caves are structures, not food.
-export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140,bear:180,boar:90})
+export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140,bear:180,boar:90,sheep:80})
 // Each den breeds one kind of animal, keeps that many near it until it is
 // destroyed, and pays whoever clears it.
 export const DENS=Object.freeze({
@@ -91,7 +91,7 @@ export function harvest(w,u,labor,ticks,capacity){
  deliver(w,u)
 }
 function spawn(w,k,x,y,home=0){
- const hp={wolf:75,cow:95,horse:120,bear:260,boar:120}[k]??DENS[k]?.hp
+ const hp={wolf:75,cow:95,horse:120,bear:260,boar:120,sheep:60}[k]??DENS[k]?.hp
  const v={id:++w.wildId,k,x,y,hp,max:hp,home,angle:0,move:false,next:0}
  w.wild.push(v)
  return v
@@ -139,7 +139,7 @@ export function populate(w,alpine=null){
    if(!safe(x,y)||w.wild.some(v=>distance(v,{x,y})<15)||![-2,-1,0,1,2].every(i=>[-2,-1,0,1,2].every(b=>open(w,x+i,y+b))))continue
    if(j%3===0){
     makeDen(w,'cave',x,y)
-   }else for(const s of [-1,0,1])spawn(w,j%3===1?'horse':'cow',x+s,y+s)
+   }else herd(w,j%3===1?'horse':(j/3|0)%2?'sheep':'cow',x,y)
    break
   }
  }
@@ -215,10 +215,24 @@ export function wildlife(w){
    if(phase%94>=32)continue
    if(phase%94===0)v.angle=phase*1.173
   }
+  if(!near)graze(v)
   const p=step(v,v.angle,near?(wolf?hunter.speed:.26):.07)
   if(canStep(w,v,p)){Object.assign(v,p);v.move=true}
   else v.angle+=2.2
  }
+}
+// Cows and sheep keep to the pasture where the herd was placed, so they stay
+// easy to find for food. Wild horses roam freely.
+const PASTURE=6
+function herd(w,k,x,y){
+ for(const s of [-1,0,1]){
+  const v=spawn(w,k,x+s,y+s)
+  if(k!=='horse')v.pasture={x,y}
+ }
+ if(k==='sheep')spawn(w,k,x-1,y+1).pasture={x,y}
+}
+function graze(v){
+ if(v.pasture&&distance(v,v.pasture)>PASTURE)v.angle=Math.atan2(v.pasture.y-v.y,v.pasture.x-v.x)
 }
 export function hunt(w,u,d){
  const v=w.wild.find(v=>v.id===u.quarry&&v.hp>0)

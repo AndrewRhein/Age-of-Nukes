@@ -1,12 +1,12 @@
-// Horses, cows and wolves: sculpted bodies on simple joints, painted per
+// Horses, cows, sheep and wolves: sculpted bodies on simple joints, painted per
 // vertex and baked to the same kind of sheet as the scout dog (tools/kit.mjs).
 // Metres, +X forward, +Y up, ground at 0. Every animal has the same joints:
 //   body > neck > head, tail; fl fr bl br > (name)2 > (name)3
 // and the same clips. `den` is their cave. `rest` is the lying pose of the remains that workers gather.
 export const wildClips={idle:0,graze:1,grazeFrames:4,walk:5,walkFrames:8,run:13,runFrames:8,bite:21,biteFrames:4,rest:25,poses:26}
-export const wildScale={horse:.56,cow:.58,wolf:.80}
+export const wildScale={horse:.56,cow:.58,sheep:.42,wolf:.80}
 // Metres of ground covered by one cycle of each gait.
-export const wildStride={horse:[1.7,3.4],cow:[1.4,2.4],wolf:[1.15,2.3]}
+export const wildStride={horse:[1.7,3.4],cow:[1.4,2.4],sheep:[1.1,2.0],wolf:[1.15,2.3]}
 
 export function wildlife(THREE){
  const lin=c=>new THREE.Color(c).convertSRGBToLinear()
@@ -79,8 +79,8 @@ export function wildlife(THREE){
   return root
  }
 
- function cow(v){
-  const P=[{coat:0xc9c3b7,patch:0x1d1a19,muzzle:0xb98b80,horn:false},{coat:0x5f2d1b,patch:0xcdc6b8,face:true,muzzle:0xcfa392,horn:true},{coat:0x8f6943,patch:0xbca888,soft:true,muzzle:0x3a302c,horn:true}][v%3]
+ function cow(v,S){
+  const P=S||[{coat:0xc9c3b7,patch:0x1d1a19,muzzle:0xb98b80,horn:false},{coat:0x5f2d1b,patch:0xcdc6b8,face:true,muzzle:0xcfa392,horn:true},{coat:0x8f6943,patch:0xbca888,soft:true,muzzle:0x3a302c,horn:true}][v%3]
   const coat=lin(P.coat),patch=lin(P.patch),muzzle=lin(P.muzzle),dark=lin(0x181412),hoof=lin(0x2e2723),horn=lin(0xd9cba4),tip=lin(0x4b3f33),udder=lin(0xd6a698)
   const hide=(ox=0,oy=0,oz=0,k=1)=>(x,y,z,n)=>{x+=ox;y+=oy;z+=oz
    let c=coat
@@ -206,12 +206,21 @@ export function wildlife(THREE){
   const bone=lin(0xc9bfa6);lock(g,bone,[[.92,.025,-.22],[1.02,.03,-.16],[1.12,.025,-.12]],.017,1);lock(g,bone,[[1.00,.025,.24],[1.05,.03,.15],[1.13,.025,.08]],.014,1)
   root.updateMatrixWorld(true);return root
  }
- return {horse,cow,wolf,den,variants:{horse:3,cow:3,wolf:3,cave:3}}
+ // A sheep is a hornless cow body with a dark face and legs under a deep
+ // fleece, baked smaller.
+ function sheep(v){
+  const P=[{coat:0xe9e2d0,patch:0x2b2420,face:true,muzzle:0x3a302c,horn:false},{coat:0xd8cdb4,patch:0x1c1816,face:true,muzzle:0x2e2723,horn:false},{coat:0x6b5a4a,patch:0x2b2420,face:true,muzzle:0x3a302c,horn:false}][v%3]
+  const root=cow(v,P),body=root.getObjectByName('body'),wool=lin(P.coat),shade=lin(P.coat).multiplyScalar(.82)
+  const fleece=(x,y,z)=>mix(wool,shade,.5+.5*Math.sin(23*x+17*y+11*z))
+  for(const [x,y,z,r] of [[-.55,.18,0,.40],[-.15,.22,0,.46],[.25,.20,0,.44],[.55,.14,0,.34],[-.30,.05,.20,.30],[-.30,.05,-.20,.30],[.20,.05,.22,.30],[.20,.05,-.22,.30]])ball(body,fleece,x,y,z,r,r*.92,r*.9)
+  return root
+ }
+ return {horse,cow,sheep,wolf,den,variants:{horse:3,cow:3,sheep:3,wolf:3,cave:3}}
 }
 
 // Put a freshly built animal into clip frame i.
 export function poseWild(THREE,root,k,i){
- const c=wildClips,n=name=>root.getObjectByName(name),TAU=Math.PI*2,wolf=k==='wolf',cow=k==='cow',body=n('body'),h=body.position.y
+ const c=wildClips,n=name=>root.getObjectByName(name),TAU=Math.PI*2,wolf=k==='wolf',cow=k==='cow'||k==='sheep',body=n('body'),h=body.position.y
  // Horses carry the neck forward at rest and reach it out at speed.
  if(k==='horse')n('neck').rotation.z=-.38
  const swing=(name,a,b,d=0)=>{n(name).rotation.z+=a;n(name+'2').rotation.z+=b;n(name+'3').rotation.z+=d}

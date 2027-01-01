@@ -28,13 +28,13 @@ try{
  }
  const full=await opening(2)
  const kinds=new Set(full.news.wild.map(v=>v.k))
- assert.deepEqual([...kinds].sort(),['cave','cow','horse','wolf'])
+ assert.deepEqual([...kinds].sort(),['cave','cow','horse','sheep','wolf'])
  const ids=new Set(full.news.units.map(u=>u[0]))
  assert(full.news.wild.some(v=>ids.has(v.id)),'actual independent wildlife/ordinary numeric ID overlap')
  const partial=await opening(0)
  assert(partial.news.wild.length<full.news.wild.length,'ordinary fog must suppress unseen wildlife')
  writeFileSync(file,JSON.stringify({full,partial}))
- console.log('Pass: real local bridge visible wildlife all four kinds, independent overlapping IDs, ordinary fog reduction',full.news.wild.length,partial.news.wild.length)
+ console.log('Pass: real local bridge visible wildlife all five kinds, independent overlapping IDs, ordinary fog reduction',full.news.wild.length,partial.news.wild.length)
  socket.end()
 }finally{clearTimeout(timer);child.kill();server.close()}
 

@@ -117,12 +117,12 @@ func run():
  var kinds={}
  for row in all_rows:
   if not kinds.has(row.k):kinds[row.k]=row
- check(kinds.size()==4 and g.vis.animals.size()==all_rows.size(),"Four genuine visible neutral kinds and renderer nodes required")
+ check(kinds.size()==5 and g.vis.animals.size()==all_rows.size(),"Five genuine visible neutral kinds and renderer nodes required")
  check(all_rows.any(func(row):return g.units.has(int(row.id))),"Actual independent numerical ID collision missing")
  var records=[]
  for viewport in [Vector2(1024,600),Vector2(1600,900),Vector2(1920,1080)]:
   root.size=Vector2i(viewport);root.content_scale_size=Vector2i(viewport);g.size=viewport
-  for kind in ["cave","wolf","horse","cow"]:
+  for kind in ["cave","wolf","horse","cow","sheep"]:
    var row=kinds[kind]
    await select(g,row)
    var actual=g.deck.record
