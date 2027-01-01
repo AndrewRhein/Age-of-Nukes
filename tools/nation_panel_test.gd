@@ -6,7 +6,7 @@ class Art:
  var outlines
  var textures={}
  func _init():
-  for k in ["flags","planes","tanks","armor","ships","icons"]:
+  for k in ["flags","planes","tanks","armor","ships","icons","people","poses-layers","poses-aviation","defense"]:
    textures[k]=load("res://art/"+k+".webp")
  func model_for(_k,_civ,_seat=-1):return null
 
@@ -250,7 +250,7 @@ func check():
  key(KEY_F5)
  game.session.watch=true
  game.session.seat=1
- if not await frame() or deck.Nation.special_units(deck)!=["heavyBomber"]:return false
+ if not await frame() or deck.Nation.special_units(deck)!=["heavyBomber","exo"]:return false
  key(KEY_F5)
  game.state.dead=true
  key(KEY_F5)
