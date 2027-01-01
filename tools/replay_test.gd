@@ -275,6 +275,9 @@ func check_survey():
  return Panel.resource_summary([-5,3,0],state)=="Spent. A pump here still gives 2 Oil/s, for good"
 
 func check_preview(game):
+ # The preceding replay fixture intentionally preserved an open chat.
+ # This separate quote test is a deliberate return to the battlefield.
+ game.chatting=false
  if game.line_price({})!="No clear route":return false
  var price={"route":[310],"cost":[0,3,4],"uncertain":false}
  if game.line_price(price)!="1 section   /   3 timber   /   4 steel":return false

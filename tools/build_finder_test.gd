@@ -245,18 +245,52 @@ func run():
  key(KEY_F,true)
  check(g.desk.page=="workers","Workforce modal was overwritten")
  key(KEY_ESCAPE)
+ # A directly opened full native tech guide must also revoke a held local
+ # placement and in-flight quote, not merely hide its preview until close.
+ g.set_place("road")
+ click(Vector2(510,210),MOUSE_BUTTON_LEFT,false,false)
+ var quote_site=g.snap_pos(g.at(Vector2(580,238)))
+ g.preview_site(quote_site)
+ var old_request=g.preview_pending
+ var old_anchor=g.pipe_start
+ check(old_request>0 and old_anchor>0,"Guide fixture did not start an ordinary road gesture")
+ var before_guide=g.sent.size()
  g.open_guide(0)
  await process_frame
+ check(g.pipe_start==0 and not g.preview_pending and g.check.is_empty(),"Full guide retained a placement anchor or quote")
+ g.preview_site(quote_site)
+ g.receive({"check":"road","request":old_request,"start":old_anchor,"x":quote_site.x,"y":quote_site.y,"valid":true})
+ check(g.sent.size()==before_guide and g.check.is_empty(),"Full guide generated or restored a stale preview")
  key(KEY_F,true)
  check(g.guide.search.has_focus() and g.desk.page=="","Guide Ctrl+F conflicted with finder")
  key(KEY_ESCAPE)
  await process_frame
+ release(Vector2(580,238))
+ check(g.sent.size()==before_guide and g.pipe_start==0,"Delayed release after guide bought a road")
+ g.sent.clear()
  key(KEY_F,true)
  check(g.desk.page=="build","Finder did not reopen after guide closed")
  g.session.watch=true
  await draw(g)
  check(g.desk.page=="" and g.desk.finder_entry==null,"Modal did not close after becoming spectator")
  check(g.sent.is_empty(),"Unintended final bridge requests")
+ # The normal result transition also invalidates the placement before a
+ # late reply or pointer release can reach the now-finished match.
+ g.session.watch=false
+ g.set_place("road")
+ click(Vector2(510,210),MOUSE_BUTTON_LEFT,false,false)
+ g.preview_site(quote_site)
+ var end_request=g.preview_pending
+ var end_anchor=g.pipe_start
+ check(end_request>0 and end_anchor>0,"Results fixture did not start a road gesture")
+ var before_results=g.sent.size()
+ g.state.win=0;g.state.results={}
+ g.show_results(0)
+ check(g.results_tab==0 and g.pipe_start==0 and not g.preview_pending and g.check.is_empty(),"Results left a stale construction gesture")
+ g.preview_site(quote_site)
+ g.receive({"check":"road","request":end_request,"start":end_anchor,"x":quote_site.x,"y":quote_site.y,"valid":true})
+ release(Vector2(580,238))
+ check(g.sent.size()==before_results and g.check.is_empty(),"Finished match requested or restored a stale quote")
  if not failures:print("Pass: construction finder native input, compact 12-seat UI, offered/locked costs, stale selection, modal privacy, guide search, ordinary placement and road drag")
  g.queue_free()
  await process_frame
