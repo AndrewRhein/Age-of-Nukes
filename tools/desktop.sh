@@ -493,6 +493,7 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 45 godot --headless --audio-driver Dummy --script tools/game_matchup_guide_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/town_center_navigation_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/civic_center_shared_guide_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors
 120 node tools/market_sell_status_gate.mjs | ^Pass: | no errors

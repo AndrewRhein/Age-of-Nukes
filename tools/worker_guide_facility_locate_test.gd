@@ -135,7 +135,7 @@ func inspect_worker(guide,site,res):
  check(guide.selected_key=="worker" and guide.selected_site==site,"Actual hover selected wrong producer card")
  click(pt);await settle()
  check(guide.pinned and guide.selected_key=="worker" and guide.selected_site==site,"Actual card pin did not preserve selected producer")
- check("Headquarters or Town center" in guide.detail_fields.requires.text,"Existing worker alternate producer reference missing")
+ check("Town Center (Capital) or Town Center" in guide.detail_fields.requires.text,"Existing worker alternate producer reference missing")
  check(guide.detail_fields.cost.text=="48 Food","Actual Worker paid quote changed")
  bounds(guide,Rect2(Vector2.ZERO,Vector2(res)))
 func open_match(g):
@@ -148,7 +148,7 @@ func check_locate(g,f,mode,site,res,queued_target):
  if not is_instance_valid(guide):return
  await inspect_worker(guide,site,res)
  var context=guide.detail_fields.context.text
- var displayed="Headquarters" if site=="hq" else "Town center"
+ var displayed="Town Center (Capital)" if site=="hq" else "Town Center"
  check((displayed+" · Available") in context,"Selected actual facility context incorrect")
  check(guide.active_id==queued_target and guide.locate.visible,"Selected facility queue or complete building not preferred")
  print("Actual native ",res," ",mode," hover ",site," context '",context,"' target ",guide.active_id," selected before ",g.selected)
@@ -184,10 +184,10 @@ func run():
   guide=await open_match(g)
   if not is_instance_valid(guide):check(false,"Actual F2 correction guide missing");break
   await inspect_worker(guide,"townCenter",res)
-  check(guide.active_id==town and "Town center" in guide.detail_fields.context.text,"Unrelated queue changed selected facility")
+  check(guide.active_id==town and "Town Center" in guide.detail_fields.context.text,"Unrelated queue changed selected facility")
   var tick=g.state.tick
   setup_actual(g,f,f.empty,"townCenter");guide.sync_live();await settle()
-  check(g.state.tick==tick and guide.selected_key=="worker" and guide.selected_site=="townCenter" and guide.active_id==town and "Town center" in guide.detail_fields.context.text,"Actual same-tick cancellation did not restore selected facility")
+  check(g.state.tick==tick and guide.selected_key=="worker" and guide.selected_site=="townCenter" and guide.active_id==town and "Town Center" in guide.detail_fields.context.text,"Actual same-tick cancellation did not restore selected facility")
   print("Actual native ",res," same-tick exact cancel keeps Town card target ",town)
   setup_actual(g,f,f.highQueued,"townCenter");guide.sync_live();await settle()
   check(guide.active_id==int(f.town2),"Same-tick new queue failed")
