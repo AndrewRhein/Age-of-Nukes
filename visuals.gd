@@ -490,7 +490,8 @@ func wildlife(rows,dt,time):
    var node=Node3D.new()
    scene.add_child(node)
    node.position=at
-   var art=WildlifeInfo.art_kind(v.k),grow=WildlifeInfo.art_scale(v.k)
+   var art=WildlifeInfo.art_kind(v.k)
+   var grow=WildlifeInfo.art_scale(v.k)
    var look=wild_look(art,id)
    # The den's picture includes its own worn ground, so its shade stays behind it.
    var shadow=add_shadow(node,(1.5 if art=="cave" else 1.15)*grow,(1.1 if art=="cave" else .44)*grow)
