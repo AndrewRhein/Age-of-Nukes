@@ -193,7 +193,7 @@ class Client{
  room(action,params={}){return this.scenario('room',{action,...params})}
  async ordinary(action,args={}){
   const from=this.messages.length
-  this.send({op:'room',name:this.name,civ:0,action,args})
+  this.send({op:'room',name:this.name,civ:this.civ??0,action,args})
   return this.wait(p=>p.lobby||p.error||p.init||p.starting,'ordinary '+action,from)
  }
  async stop(){
@@ -1350,6 +1350,9 @@ if(only==='ordinary-formation-envelope')await runCase('ordinary-formation-envelo
   const {civs}=await engine('civs'),{builtIn}=await engine('sim')
   if(custom)assert(civs.length>0,'custom formation proof requires actual installed packs')
   const civ=custom?builtIn:0
+  // The ordinary bridge uses the actual player's civ on each room request,
+  // not the editable seat list alone, including the opening pick.
+  p.host.civ=civ
   const options={title:'Ordinary formation QA',map:15,size:5,level:0,mode:0,seats:[{civ,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
   const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
   const code=opened.lobby.room.code
