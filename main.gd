@@ -761,10 +761,16 @@ func receive(p):
   # selected member. Read the old row before dropping its ID.
   if selected and (full or fresh.size()+gone.size()>previous_units.size()):
    whole_squads(changed,previous_units)
-  selected=selected.filter(func(id):return units.has(id))
+  selected=visible_selection()
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
+
+# Check the live IDs after squad arrivals, even on same-size swaps.
+# Both paths detach from saved arrays and preserve selection order.
+func visible_selection():
+ if units.has_all(selected):return selected.duplicate()
+ return selected.filter(func(id):return units.has(id))
 
 # A locate shortcut may run before the coalesced panel rebuild. Reuse a
 # valid ordered owned-row index, otherwise let the explicit click scan
