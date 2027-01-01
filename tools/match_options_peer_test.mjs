@@ -32,7 +32,7 @@ try{
     p.relay.advance(23000)
     await until(()=>existsSync(join(p.guest.home,'match.json')),'actual 12-seat stable marker',60000)
     const home=p.guest.home,meta=JSON.parse(readFileSync(join(home,'match.json'),'utf8'))
-    assert.equal(meta.sharedRules,48);assert.equal(meta.sharedRulesVersion,3);assert.equal(meta.build,'AoN2027010130')
+    assert.equal(meta.sharedRules,48);assert.equal(meta.sharedRulesVersion,3);assert.equal(meta.build,'AoN2027010190')
     await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
     p.guest.send({op:'rejoin',name:'Same'})
     const resumed=await p.guest.find(v=>v.init,'12-seat guest verified rejoin',0,60000)
