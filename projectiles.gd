@@ -52,7 +52,7 @@ static func round_scale(style,launcher):
  return clampf(float(rule[0])*launcher,float(rule[1]),float(rule[2]))/float(BODY_LENGTH[key])
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
- "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2,"flamer":7,"flameTank":9}
+ "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"hind":5,"corvette":2,"flamer":7,"flameTank":9}
 
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
@@ -72,10 +72,16 @@ static func look(k,to_air=false,tick=0):
  if k=="strikeDrone":return "agm"
  if k=="rocket":return "rpg"
  if k=="apache":return "aam" if to_air else ("agm" if int(tick)%2==0 else "autocannon")
+ if k=="hind":return "aam" if to_air else ("agm" if salvo(int(tick)) else "autocannon")
  if k=="cas":return "autocannon" if int(tick)%3 else "agm"
  if k=="carrier":return "aam" if to_air and int(tick)%2==0 else "autocannon"
  if k in ["bradley","lav","aa","flak","humvee","boat","fort"]:return "autocannon"
  return "bullet"
+
+# The Hind reloads in an even number of ticks, so odd and even would leave it
+# on one weapon for good. Same rule as round() in engine/ballistics.mjs.
+static func salvo(tick):
+ return (tick>>2)%2==0
 
 static func indirect(style):
  return LOOKS[style].get("indirect",false)

@@ -165,7 +165,12 @@ const vehicles={
  seaMine:[45,.42,null,null,null,rounds]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
- fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55],heavyBomber:[1,6.1,,,,special]}
+ fighter:[21,3.55],jet:[22,3.45],cas:[26,3.8],bomber:[27,5.3],airlift:[37,5.4],awacs:[38,5.55],heavyBomber:[1,6.1,,,,special],
+ // Russia's Mi-35M (engine/doctrine.mjs). Shared, so any civ that owns it can fly it.
+ hind:[51,5.3]}
+// Mouths of the rocket pods and missile tubes of a gunship, left and right in
+// turn. Without these every round leaves from the gun (visuals.gd muzzle).
+const RACKS={hind:{ground:[[2.65,.92,1.62],[2.65,.92,-1.62],[2.65,.72,2.48],[2.65,.72,-2.48]],air:[[2.6,.88,3.59],[2.6,.88,-3.59]]}}
 const guns={atGun:['atGun',null,'TG','BG',[9.65,0,0]],flak:['flak',null,'TR','E',[4.75,.55,0]]}
 const arr=v=>v.toArray().map(x=>+x.toFixed(6))
 const world=(o,xyz=[0,0,0])=>o.localToWorld(new V(...xyz))
@@ -339,7 +344,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const [id,ratio,yaw,socket,tip,from]=config
  folder=from||folder
  const model=load(folder,id),{root,spec,groups}=model,d=types[k]
- const rotor=k==='apache'||k==='lift'
+ const rotor=k==='apache'||k==='lift'||k==='hind'
  // The anchor and most of its chain lie too deep to see.
  if(k==='seaMine'){
   const deep=[]
@@ -437,7 +442,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   muzzle=end.sub(pivot)
  }else if(tip)muzzle=world(socket?groups[socket]:root,tip).sub(pivot)
  else if(d.damage&&!d.buoy){
-  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],
+  const socket=own?own.sockets[k]:{apache:[4.82,.57,0],hind:[8.52,.68,.2],cas:[8.14,1.4,-.06],bomber:[0,1.1,0],heavyBomber:[-.1,1.8,0],
    fighter:[1.5,1.5,0],jet:[1,1.4,0],strikeDrone:[.5,.82,-1.65]}[k]
   if(!socket)throw Error('Missing launch socket for '+k)
   muzzle=new V(...socket)
@@ -458,7 +463,9 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const real=model.real&&realize(batches,parts,0,!!d.air)
  for(const key of keys){
   const b=batches[key]
-  if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?d.air?.032:.02*growth:.014)
+  // The Hind's rivets and 60 rocket tubes are far below a pixel.
+  if(k==='hind')batches[key]=simplify(b,key==='body'?.024:.016)
+  else if(b.paint.length>(model.real?6000:16000))batches[key]=simplify(b,model.real?d.air?.032:.02*growth:.014)
   if(real)real(batches[key],key)
  }
  const frames=[keys.map(p=>[encode(batches[p]),...parts[p]||[0,0,0]])]
@@ -471,6 +478,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
   ...d.b?siteStates(k,portrait):{},
   ...own?.canards?.includes(k)?{canard:true}:{},
+  ...!own&&RACKS[k]?{racks:Object.fromEntries(Object.entries(RACKS[k]).map(([use,list])=>[use,list.map(p=>arr(world(root,p).multiplyScalar(scale)))]))}:{},
   turret:!!yaw,recoil:['tank','heavyTank','superTank','superArty','lightTank','arty','atGun'].includes(k)?.113:.046}
  if(!d.sea)catalog[k].cast=machine(sunKey(k),batches,parts)
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
@@ -1491,7 +1499,7 @@ function civUnit(k,{file,size=1,up=0,facing='x'},base,d,catalog,encode){
   const b=new THREE.Box3().setFromObject(o);(boxes[part(o)]??=new THREE.Box3()).union(b);all.union(b)
  })
  if(all.isEmpty())throw Error(file+' has no shapes in it')
- const heli=k==='apache'||k==='lift'
+ const heli=k==='apache'||k==='lift'||k==='hind'
  if(heli&&!nodes.rotor)throw Error(file+' needs an object named rotor')
  if((k==='trade'||k==='cargo')&&!nodes.freight)throw Error(file+' needs an object named freight: the load that shows when it carries goods')
  const hull=(boxes.body||all).clone();if(boxes.freight)hull.union(boxes.freight)
@@ -1570,3 +1578,7 @@ export function bakeCiv(plan,types,catalog,encode,shared){
 
 // For tools/figure_preview.mjs.
 export {load as loadModel,collect as collectModel,simplify as simplifyModel}
+export function bakeOne(k,types,catalog,encode){
+ for(const [folder,list] of [[ground,vehicles],[air,planes],[standard,guns]])if(list[k])mobile(k,list[k],folder,types,catalog,encode,{})
+ return {atlas,side}
+}

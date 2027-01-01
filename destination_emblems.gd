@@ -150,7 +150,7 @@ static func truck_sign(kind:String)->String:
 
 static func air_sign(kind:String)->String:
  match kind:
-  "apache":
+  "apache","hind":
    return path("M8 36 Q8 29 18 27 L39 27 Q45 27 49 33 L60 34 V40 L46 39 Q39 46 19 44 Q8 43 8 36Z")+line("M31 27 V18 M7 17 H55",5)+line("M18 50 H45",4)
   "lift":
    return path("M5 30 Q5 25 13 24 H42 Q50 24 54 32 L61 33 V40 H50 Q45 45 38 45 H13 Q5 44 5 38Z")+line("M30 24 V16 M5 15 H55",5)+line("M12 51 H47",4)
@@ -221,7 +221,7 @@ static func glyph(kind:String)->String:
   "president":return path("M5 16 Q3 12 8 12 Q10 12 15 23 L28 10 Q32 5 36 10 L49 23 Q54 12 56 12 Q61 12 59 16 L55 44 Q54 49 49 49 H15 Q10 49 9 44Z")+round_box(11,52,42,5,2.5)
   "lightTank","tank","heavyTank","destroyer","flameTank","superTank","arty","superArty":return tank_sign(kind)
   "trade","humvee","lav","apc","recovery","radar","aa","sam","mlrs":return truck_sign(kind)
-  "apache","lift","drone","fpv","strikeDrone","shahed","kamikaze","fighter","jet","cas","bomber","heavyBomber","airlift","awacs":return air_sign(kind)
+  "apache","lift","hind","drone","fpv","strikeDrone","shahed","kamikaze","fighter","jet","cas","bomber","heavyBomber","airlift","awacs":return air_sign(kind)
   "fishing","cargo","boat","landing","corvette","frigate","ship","cruiser","battleship","sub","missileSub","carrier","tender":return vessel_sign(kind)
   "seaMine":return star_sign()
  return ""

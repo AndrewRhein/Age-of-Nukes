@@ -456,7 +456,7 @@ export function scramble(w,b,mode,x,y,target){
 // orbiting one field or holding for one runway never stacks up. Values are
 // the radius of each type's space in tiles. An aircraft lined up on final
 // keeps its line and the other one gives way.
-const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,heavyBomber:1.1,kamikaze:.6,shahed:.5,airlift:1,awacs:1,apache:.6,lift:.7,drone:.4,strikeDrone:.45}
+const SPACE={fighter:.65,jet:.65,cas:.7,bomber:1,heavyBomber:1.1,kamikaze:.6,shahed:.5,airlift:1,awacs:1,apache:.6,hind:.7,lift:.7,drone:.4,strikeDrone:.45}
 export const space=k=>SPACE[k]??.6
 const pinned=(w,u)=>u.flight==='approach'&&(!!u.lined||w.ids[u.home]?.final===u.id)
 export function separate(w){

@@ -144,6 +144,7 @@ static func weapon(k,air=false,tick=0):
   "battleship","ship","cruiser","coastal","frigate","corvette":return "launch" if air else "howitzer"
   "bradley","lav","aa","flak","humvee","boat","fort":return "chain"
   "apache":return "launch" if air or tick%2==0 else "chain"
+  "hind":return "launch" if air or (tick>>2)%2==0 else "chain"
   "cas":return "chain" if tick%3 else "launch"
   "carrier":return "launch" if air and tick%2==0 else "chain"
   "rocket","sam","samSite","manpad","mlrs","missileSub","fighter","jet","strikeDrone":return "launch"
@@ -188,7 +189,7 @@ func finish_frame(g,dt):
     # One nearby crew represents all construction, even along a long wall.
     if u[1] in ["worker","engineer"] and u[11]==2 and u[15]=="build":
      offer(g,"hammer",Vector2(u[3],u[4]))
-    elif u[1] in ["apache","lift"]:
+    elif u[1] in ["apache","lift","hind"]:
      var d=g.screen(Vector2(u[3],u[4]))/g.size-Vector2(.5,.5)
      var level=MIX.rotor[1]-d.length_squared()*34.
      if level>rotor_goal and d.length_squared()<.58:

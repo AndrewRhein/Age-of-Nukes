@@ -2,6 +2,7 @@ extends RefCounted
 const LeaderProfiles=preload("res://leader_profiles.gd")
 var db
 const Diagonal=preload("res://diagonal.gd")
+const Shots=preload("res://projectiles.gd")
 const Arrivals=preload("res://sky_arrivals.gd")
 var diagonals=Diagonal.new()
 var meshes=[]
@@ -1090,7 +1091,7 @@ func lot(model,x,y):
 # relative to the previous 85% size ladder; retain rotor/drone sizes.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
+ "apache":17.7,"hind":21.6,"lift":30.,"drone":4.5,"strikeDrone":6.}
 const FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
 static func air_growth(k):
  return 1.20 if k in ["bomber","heavyBomber"] else 1.15 if k in FIXED_WINGS else 1.
@@ -1927,7 +1928,7 @@ func make_lights(rig,u,d):
 # the cabin of a helicopter ahead of its tail boom, the hold of an aircraft
 # or a boat. Each window sits on the highest point of the centerline there
 # over the hull, never on a turret, a spinning rotor or landing gear.
-const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
+const HOLD={"lift":[.5,.8],"hind":[.56,.7],"airlift":[.3,.7]}
 static func roof_line(rig,d,n):
  var verts=[]
  for j in rig.parts.size():
@@ -2361,6 +2362,10 @@ func muzzle(f):
  if rig and rig.get("model") and rig.model.tip:
   var m=rig.model
   var t=m.tip
+  # Rockets and missiles leave from under the stub wings, side by side.
+  if m.has("racks") and (f.get("toAir",false) or Shots.salvo(int(f.get("t",0)))):
+   var mouths=m.racks["air" if f.get("toAir",false) else "ground"]
+   t=mouths[(int(f.get("t",0))>>3)%mouths.size()]
   if m.get("marine",false):
    # Leaders, the Prophet and the Invoker carry no weapon: use chest height.
    t=m.tips.get(str(rig.pose),m.tip) if m.tips else m.tip

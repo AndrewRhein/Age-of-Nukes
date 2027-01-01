@@ -68,6 +68,8 @@ export function round(k,air,tick){
  if(SHIPS.has(k))return air?'aam':'naval'
  if(k==='fighter'||k==='jet')return air?'aam':'agm'
  if(k==='apache')return air?'aam':tick%2===0?'agm':'autocannon'
+ // Its reload is an even number of ticks: odd and even would never alternate.
+ if(k==='hind')return air?'aam':(tick>>2)%2===0?'agm':'autocannon'
  if(k==='cas')return tick%3?'autocannon':'agm'
  if(k==='carrier')return air&&tick%2===0?'aam':'autocannon'
  return GUNS[k]||'bullet'

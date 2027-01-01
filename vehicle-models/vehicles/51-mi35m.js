@@ -256,8 +256,18 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
   }
 
   // ---------------- main rotor ----------------
-  const HUB = V3(1.25, 4.35, 0);
-  {
+  const HUB = V3(1.25, 4.35, 0), TAIL = V3(-10.12, 4.38, -0.42);
+  // The game turns these two groups (userData.part). Whatever the block adds
+  // to the root moves into the group, with the hub as its origin.
+  const discs = {};
+  function spinning(part, hub, work){
+    const g = discs[part] ??= Object.assign(group(hub.x, hub.y, hub.z), {name: part});
+    g.userData.part = part;
+    const from = K.root.children.length;
+    work();
+    K.root.children.slice(from).forEach(o => { g.add(o); o.position.sub(hub); });
+  }
+  spinning('rotor', HUB, () => {
     const mast = add(cyl(0.16,0.2,0.9,16), metal, HUB.x, 3.95, 0); mast.name='mast';
     const hubC = add(cyl(0.42,0.42,0.22,20), metal, HUB.x, HUB.y, 0);
     add(cyl(0.3,0.36,0.14,20), metal, HUB.x, HUB.y+0.17, 0);
@@ -280,7 +290,7 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
       // root cuff
       bar(at(0.9), at(1.35), 0.11, metal, 10);
     }
-  }
+  });
 
   // ---------------- tail fin, stabiliser, tail rotor ----------------
   {
@@ -303,7 +313,8 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
       loft(rr, skinF).name = 'stabiliser';
     });
     // tail rotor on the port side
-    const TR = V3(-10.12, 4.38, -0.42);
+    const TR = TAIL;
+    spinning('tail', TR, () => {
     bar(V3(-10.12,4.38,-0.12), TR, 0.07, metal, 10);
     add(cyl(0.16,0.16,0.14,14), metal, TR.x, TR.y, TR.z).rotation.x = Math.PI/2;
     for(let k=0;k<3;k++){
@@ -314,6 +325,7 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
       const rr = [[0.35,0.18,0.06],[0.5,0.27,0.05],[1.8,0.27,0.035],[1.95,0.2,0.03]].map(([r,c,t]) => afRing(at(r).addScaledVector(Cb,-c*0.25), Cb, Tb, c, t));
       loft(rr, bladeF).name = 'tail blade';
     }
+    });
   }
 
   // ---------------- stub wings (anhedral) with pylons ----------------
@@ -639,7 +651,7 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
   add(cyl(0.035,0.035,0.06,8), lens, 4.6, 0.82, 0.12);      // taxi light
 
   // ---- main rotor detail: hinges, dampers, pitch links, blade fittings ----
-  {
+  spinning('rotor', HUB, () => {
     const droop = 0.045;
     add(new THREE.TorusGeometry(0.4, 0.035, 6, 20), metal, HUB.x, 3.9, 0).rotation.x = Math.PI/2;
     add(cyl(0.3,0.3,0.06,18), metal, HUB.x, 3.98, 0);
@@ -677,11 +689,12 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
       [-1,1].forEach(q => { const pl = add(new THREE.BoxGeometry(0.38, 0.02, 0.22), steel, 0,0,0);
         pl.position.copy(at(1.15).addScaledVector(T, q*0.06)); pl.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R, T, C)); });
     }
-  }
+  });
 
   // ---- tail rotor detail ----
   {
-    const TR = V3(-10.12, 4.38, -0.42);
+    const TR = TAIL;
+    spinning('tail', TR, () => {
     add(cyl(0.08,0.12,0.12,12), steel, TR.x, TR.y, TR.z-0.12).rotation.x = Math.PI/2;
     for(let k=0;k<3;k++){
       const a = (30 + k*120)*Math.PI/180, R = V3(Math.cos(a), Math.sin(a), 0), Cb = V3(-Math.sin(a), Math.cos(a), 0);
@@ -692,6 +705,7 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
       const bnd = add(new THREE.BoxGeometry(0.1,0.29,0.05), M(0xb83a2a), 0,0,0); bnd.position.copy(at(1.6)); bnd.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R, Cb, V3(0,0,1)));
       bar(at(0.6).addScaledVector(Cb,-0.08), at(1.8).addScaledVector(Cb,-0.08), 0.012, M(0x8a8c88,{roughness:0.4, metalness:0.5}), 5);
     }
+    });
     // tail gearbox details and drive-shaft fairing up the fin
     add(box(0.3,0.12,0.06,0.02), metal, -10.05, 4.15, -0.12);
     add(cyl(0.05,0.05,0.08,8), metal, -9.95, 4.52, -0.15).rotation.x = Math.PI/2;
@@ -843,7 +857,7 @@ registerVehicle({ id:'mi35m', name:'Mil Mi-35M', nation:'Russia', role:'Assault 
     for(let k=0;k<8;k++){ const a = k/8*Math.PI*2; [2.54, 0.88].forEach(x => add(fastG, metal, x, pc + Math.cos(a)*0.27, sd*z + Math.sin(a)*0.27).rotation.x = Math.PI/2 - a*0 ); }
   }));
   // hub bolts
-  for(let k=0;k<10;k++){ const a = k/10*Math.PI*2; add(cyl(0.025,0.025,0.04,6), steel, HUB.x+Math.cos(a)*0.33, HUB.y+0.25, Math.sin(a)*0.33); }
+  spinning('rotor', HUB, () => { for(let k=0;k<10;k++){ const a = k/10*Math.PI*2; add(cyl(0.025,0.025,0.04,6), steel, HUB.x+Math.cos(a)*0.33, HUB.y+0.25, Math.sin(a)*0.33); } });
   // fin rivets
   [-1,1].forEach(sd => [2.7, 3.1, 4.0, 4.4].forEach(y => {
     const FT2 = [[2.35,-8.75,1.45,0.22],[2.9,-9.05,1.35,0.21],[4.0,-9.55,1.05,0.18],[4.72,-9.85,0.8,0.16]];
