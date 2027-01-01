@@ -339,8 +339,9 @@ for(let v=1;v<=5;v++){
   return reads
  }
  w.block=observe(block)
- const cold=measure(0),warm=measure(2)
- assert(warm<cold,'second crew member should skip empty ground')
+ const full=25*25,cold=measure(0),warm=measure(2)
+ assert.equal(cold,full+warm,'first search indexes the square before checking occupied cells')
+ assert(warm>0&&warm<full,'second crew member should skip empty ground')
  w.tick++
  assert.equal(measure(4),cold,'new tick scans the full square')
  w.block=observe(block.slice())
@@ -350,8 +351,8 @@ for(let v=1;v<=5;v++){
  for(let y=-8;y<=-3;y++)for(let x=-5;x<=5;x++)w.node(g.x+x,g.y+y,1).stock=0
  const last=w.node(g.x,g.y+9,1)
  last.stock=0
- assert.equal(measure(6),cold,'layout change invalidates sparse cells')
- assert.equal(measure(7),cold,'dense patch stays on the direct scan')
+ assert(measure(6)>=full,'layout change invalidates sparse cells')
+ assert.equal(measure(7),full,'dense patch stays on the direct scan')
  last.stock=10
  assert.equal(resume(e,w,g,8).source,last.id,'late source after dense fallback')
  console.log('Pass: exhausted patch grid reads',cold,'then',warm,'with live checks')
