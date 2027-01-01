@@ -38,3 +38,18 @@ assert(soft<firm/MUD_PACE*1.15,'but no more than mud should: '+firm+' vs '+soft)
 assert.equal(new World({players:[{civ:0},{civ:1}],map:6,seed:9,mud:true},true).mud??null,null)
 assert.equal(new World({players:[{civ:0},{civ:1}],map:0,seed:9},true).mud??null,null,'mud is off unless the room asks for it')
 console.log('Pass: seeded fair mud patches that slow ground units, kept in saves')
+
+// The Mud patches switch in the new-match setup turns mud on for a local
+// match, and only there: a relay room can't set it through raw extras.
+{
+ const {localMatchOptions,mudEnabled}=await import('../engine/match_options.mjs')
+ const opts=localMatchOptions({op:'solo',mode:0,matchOptions:{version:1,enableMud:true}},0,false)
+ assert.deepEqual(opts,{matchOptionsVersion:1,enableMud:true})
+ assert(mudEnabled({mode:0,...opts}))
+ assert(!mudEnabled({mode:0}),'mud stays off by default')
+ assert(!mudEnabled({mode:0,code:'ROOM',matchOptionsVersion:1,enableMud:true}),'an online room cannot switch mud on by itself')
+ const w=new World({players:[{name:'A',civ:1},{name:'B',civ:1}],map:0,seed:5,mode:0,...opts},true)
+ assert(w.mud&&w.mud.some(Boolean),'the switch places mud')
+ assert.equal(new World({players:[{name:'A',civ:1},{name:'B',civ:1}],map:0,seed:5,mode:0},true).mud??null,null)
+}
+console.log('Pass: the Mud patches setup switch')

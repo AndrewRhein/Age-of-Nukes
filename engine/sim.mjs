@@ -13,7 +13,7 @@ import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
 import * as battlePowers from './battle_powers.mjs'
-import {magicEnabled} from './match_options.mjs'
+import {magicEnabled,mudEnabled} from './match_options.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -160,7 +160,7 @@ export class World{
  const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
- this.mud=placeMud(this,room,bases,N,mid,room.mud!==true||blank||geo||!!room.scenario||this.islands)
+ this.mud=placeMud(this,room,bases,N,mid,!mudEnabled(room)||blank||geo||!!room.scenario||this.islands)
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
  const alpine=!blank&&room.map===ALPINE_PASS?alpinePlan(room,bases,N):null

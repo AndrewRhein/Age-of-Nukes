@@ -10,9 +10,10 @@ const OPTIONS=[
 ]
 const MATCH_OPTIONS=[
  ["disableMagic","Disable non-hero magic powers","Heroes keep their abilities; all other power points and magic are unavailable."],
- ["disableWildlife","Disable wild animals","No roaming wildlife, wolf caves or carcasses on the new map."]
+ ["disableWildlife","Disable wild animals","No roaming wildlife, wolf caves or carcasses on the new map."],
+ ["enableMud","Mud patches","Soft ground on the open map that slows ground units to 70% pace. Local matches only."]
 ]
-const MATCH_BITS={"disableMagic":16,"disableWildlife":32}
+const MATCH_BITS={"disableMagic":16,"disableWildlife":32,"enableMud":64}
 var g
 var shared_mode=0 # 0 local, 1 pre-host, 2 read-only joined room
 var shared_mask=0
@@ -69,6 +70,8 @@ func _ready():
   var line=Label.new();line.text=detail_text;line.add_theme_font_size_override("font_size",13)
   body.add_child(line)
  for item in MATCH_OPTIONS:
+  # Shared rooms carry only the flags the room title can pack.
+  if item[0]=="enableMud" and shared_mode!=0:continue
   var check=CheckButton.new()
   check.text=item[1];check.tooltip_text=item[2]
   check.button_pressed=g.local_match_options.get(item[0],false) if shared_mode==0 else bool(shared_mask&int(MATCH_BITS[item[0]]))
