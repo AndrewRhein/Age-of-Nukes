@@ -111,6 +111,18 @@ func run():
  g.hud.draw.connect(draw)
  for size_ in [Vector2(1024,600),Vector2(1366,768),Vector2(1920,1080)]:
   root.size=Vector2i(size_);g.size=size_;g.mouse=Vector2(-1,-1)
+  # The fullest barracks (France: shared troops, its own pioneer and every
+  # research chain) keeps all commands on three rows inside the panel.
+  var barracks=row("camp")
+  var home=g.db.types.legion.only_for[0]
+  barracks[17]=g.db.types.camp.train.filter(func(k):return home in g.db.types[k].get("only_for",[home]))
+  select_(g,barracks);await draw_(g)
+  for k in ["rifle","raider","breacher","legion","rally","demolition"]:check(not action(g,k).is_empty(),"Full barracks lost "+k)
+  var tiles=g.deck.buttons.filter(func(b):return b[1][0]=="do" and b[0].position.x<283. and b[0].position.y>=size_.y-140.)
+  check(tiles.size()>=16,"Full barracks shows too few commands")
+  for i in tiles.size():
+   check(tiles[i][0].end.x<=284. and tiles[i][0].end.y<=size_.y,"Full barracks runs off the command panel")
+   for j in i:check(not tiles[i][0].intersects(tiles[j][0]),"Full barracks commands overlap")
   # Live production tooltip uses the baked gameplay roster, not a hardcoded
   # promise that riflemen shoot all aircraft. The inspected unit also shows
   # its truthful target class and the mortar's actual reload duration.
