@@ -62,7 +62,7 @@ function hitFixture(block=false,room={}){
  }
  assert.equal(target.sq,before.sq);assert.equal(target.surgeReaction.end-target.surgeReaction.start,16)
  assert.deepEqual(visibleReactions(w,[[tank.id]]),[])
- assert.deepEqual(visibleReactions(w,[[target.id],[tank.id]]),[[target.id,target.surgeReaction.start,target.surgeReaction.end]])
+ assert.deepEqual(visibleReactions(w,[[target.id],[tank.id]]),[[target.id,target.surgeReaction.start,target.surgeReaction.end,0]])
  const saved=decode(encode(w)),copy=clone(w),old=target.surgeReaction.start
  for(let i=0;i<35;i++){
   w.step();saved.step();copy.step()

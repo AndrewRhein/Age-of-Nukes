@@ -1,6 +1,7 @@
 import {damage} from './dispatch.mjs'
 import {types} from './roster.mjs'
 import {spec,trait} from './doctrine.mjs'
+import {blast,strength} from './knockback.mjs'
 
 // Operators on the same side spread their automatic launches. A direct
 // attack can still assign several operators to the same target.
@@ -43,6 +44,7 @@ export function fly(w,v){
  v.height=Math.min(1.65,v.height+.3,.36+r*.55)
  if(r<=.72){
   damage(w,t,v.power,owner.i,owner.id)
+  blast(w,t,v.x,v.y,strength('fpv'))
   v.hp=0;v.landed=true
   return
  }
@@ -115,6 +117,8 @@ function impact(w,s){
   const r=w.gap(s,v)
   if(r>=blastRadius)continue
   damage(w,v,Math.min(1,(blastRadius-r)/10)*NUKE_DAMAGE,s.i,s.from)
+  // The few who live at the outer ring are thrown with the dead.
+  if(!v.b)blast(w,v,s.x,s.y,1)
  }
  // The fireball burns forests and fruit bushes in the blast radius. Steel
  // deposits and oil fields survive. Felled nodes leave the map this tick and

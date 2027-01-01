@@ -13,6 +13,9 @@ export const REACTION=22
 export const PUSH_TICKS=6
 export const PUSH=3
 export const DAMAGE=28
+// Ticks a soldier keeps his feet after getting up, so that steady shelling
+// cannot hold a squad down for ever.
+export const STEADY=30
 export function report(w,p,u){
  if(!owner(w,p,u))return null
  const reason=blocked(w,p,u)
@@ -46,7 +49,7 @@ export function visibleReactions(w,rows){
  const out=[]
  for(const row of rows){
   const u=w.ids[row[0]],r=u?.surgeReaction
-  if(r&&r.end>w.tick&&types[u.k]?.squad>1)out.push([u.id,r.start,r.end])
+  if(r&&r.end>w.tick&&types[u.k]?.category==='Infantry')out.push([u.id,r.start,r.end,r.power||0])
  }
  return out
 }
@@ -59,11 +62,12 @@ function hit(w,e,u,damage){
 // Shared abstract game reaction: existing authored fall, rest and recover.
 // Only one active game reaction at a time, except the original ability
 // which retains its former behavior. No physical model is used.
-export function beginReaction(w,u,x,y,{duration=REACTION,steps=PUSH_TICKS,stride=PUSH/PUSH_TICKS,restart=false}={}){
- if(u.hp<=0||u.inside||!restart&&u.surgeReaction?.end>w.tick)return false
+export function beginReaction(w,u,x,y,{duration=REACTION,steps=PUSH_TICKS,stride=PUSH/PUSH_TICKS,restart=false,power=0,steady=STEADY}={}){
+ if(u.hp<=0||u.inside||!restart&&(u.surgeReaction?.end>w.tick||steady&&u.steady>w.tick))return false
  const dx=u.x-x,dy=u.y-y,d=Math.hypot(dx,dy)
  const angle=((u.id*2.399963)%(Math.PI*2))
- u.surgeReaction={start:w.tick,end:w.tick+duration,dx:d>0.0001?dx/d:Math.cos(angle),dy:d>0.0001?dy/d:Math.sin(angle),steps,...stride!==PUSH/PUSH_TICKS?{stride}:{}}
+ u.surgeReaction={start:w.tick,end:w.tick+duration,dx:d>0.0001?dx/d:Math.cos(angle),dy:d>0.0001?dy/d:Math.sin(angle),steps,...stride!==PUSH/PUSH_TICKS?{stride}:{},...power?{power}:{}}
+ if(steady)u.steady=w.tick+duration+steady
  // Temporary interruption does not remove the ordered destination,
  // target, queued waypoints or squad ID. Recompute the path after recovery.
  u.path=null

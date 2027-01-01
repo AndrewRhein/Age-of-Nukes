@@ -1,4 +1,5 @@
 import {damage} from './dispatch.mjs'
+import {blast,fade} from './knockback.mjs'
 // Sea mines. A ship of a nation that lays them drops one where it stands.
 // The mine drifts in place until a hostile hull touches it.
 import {types,price} from './roster.mjs'
@@ -137,6 +138,12 @@ function burst(w,m){
  const d=spec(w.players[m.i],'seaMine')
  m.hp=0
  for(const v of w.nearby(m,d.splash+1)){
+  // Men on the shore are knocked down by the burst without being hurt.
+  if(!v.b&&v.hp>0&&!v.inside&&!w.allied(v.i,m.i)&&!types[v.k].sea){
+   const r=Math.hypot(v.x-m.x,v.y-m.y)
+   if(r<d.splash)blast(w,v,m.x,m.y,fade(.7,r,d.splash))
+   continue
+  }
   if(v===m||v.hp<=0||v.inside||w.allied(v.i,m.i)||!types[v.k].sea&&!v.b)continue
   const r=Math.max(0,w.gap(m,v)-(v.b?0:v.radius||0))
   if(r>=d.splash)continue

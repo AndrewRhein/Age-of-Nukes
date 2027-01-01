@@ -20,6 +20,7 @@ import * as annex from './depot_annex.mjs'
 import {municipalRoom,municipalLabor,municipalRepair} from './municipal.mjs'
 import * as invoker from './invocation.mjs'
 import * as domeSurge from './dome_surge.mjs'
+import {blast} from './knockback.mjs'
 import * as prophetSpells from './prophet_spells.mjs'
 import * as abilityOrders from './ability_orders.mjs'
 import {startRecord,sample,message as dispatchMessage,complete,damage} from './dispatch.mjs'
@@ -1559,10 +1560,13 @@ export class World{
  }
  // A heavy tank on the move runs down enemy infantry in its path.
  trample(u){
-  const reach=(u.radius||.5)+.25
-  for(const v of this.nearby(u,reach+.5)){
+  // Those just outside the tracks are shouldered out of the way.
+  const heavy=TRAMPLERS.has(u.k),reach=heavy?(u.radius||.5)+.25:0,shove=(u.radius||.5)+(heavy?.6:.3)
+  for(const v of this.nearby(u,shove+.5)){
    if(v.b||v.hp<=0||v.inside||v.i<0||!foot(v)||!this.hostile(u.i,v.i)||types[v.k].air)continue
-   if(Math.hypot(v.x-u.x,v.y-u.y)<reach)damage(this,v,v.hp+1,u.i,u.id)
+    const r=Math.hypot(v.x-u.x,v.y-u.y)
+   if(r<reach){damage(this,v,v.hp+1,u.i,u.id);blast(this,v,u.x,u.y,.4)}
+   else if(r<shove)blast(this,v,u.x,u.y,heavy?.45:.2)
   }
  }
  can(u,t){
@@ -2528,7 +2532,7 @@ export class World{
    // A displaced or defending builder keeps its assignment. End the
    // hammer pose if work() didn't advance the count this tick.
    if(o.job==='build'&&o.busy===busy)o.busy=0
-   if(o.move&&TRAMPLERS.has(o.k))this.trample(o)
+   if(o.move&&(TRAMPLERS.has(o.k)||types[o.k].armor&&!types[o.k].b&&!types[o.k].air&&!types[o.k].sea&&(this.tick+o.id)%3===0))this.trample(o)
    continue
   }
   const x=o.x,y=o.y,angle=o.angle
@@ -2638,7 +2642,7 @@ export class World{
  if(o.k==='road'||o.k==='bridge')this.roadVersion++
  if(o.i<0||o.k==='bridge'||o.b&&!types[o.k].surface&&o.k!=='field')this.layoutChanged()
  if(o.b||o.i<0)this.footprint(o,j=>{if(this.block[j]===o.id)this.block[j]=0;if(this.fields[j]===o.id)this.fields[j]=0});
- if(o.i>=0&&!o.inside&&!o.plan&&!o.replaced)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height??(air.fixed(o.k)?4.8:2.5),b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed});
+ if(o.i>=0&&!o.inside&&!o.plan&&!o.replaced)this.fx.push({x:o.x,y:o.y,t:this.tick,boom:true,height:o.height??(air.fixed(o.k)?4.8:2.5),b:o.b,k:o.k,from:o.id,seat:o.i,angle:o.angle,sky:!!types[o.k].air&&!o.landed,...o.flung?{throw:o.flung}:{}});
  delete this.ids[o.id];return false
  });
  this.fx=this.fx.filter(f=>this.tick-f.t<10);if(this.invocationEvents){this.invocationEvents=this.invocationEvents.filter(e=>e.end>this.tick);if(!this.invocationEvents.length)delete this.invocationEvents}this.recount();

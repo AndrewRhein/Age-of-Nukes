@@ -6,6 +6,7 @@ import {replenishSquads} from './squad_replenishment.mjs'
 import {types} from './roster.mjs'
 import {observe} from './recon.mjs'
 import {damage} from './dispatch.mjs'
+import {blast} from './knockback.mjs'
 
 const power=(name,icon,effect,cost,needs,seconds,radius,description)=>({
  name,icon,effect,cost,needs,cd:seconds*10,radius,description
@@ -62,6 +63,7 @@ function strike(w,e){
   if(!ground(u)||!w.hostile(e.i,u.i)||!inRange(u,e.x,e.y,e.r))continue
   const falloff=1-.55*Math.hypot(u.x-e.x,u.y-e.y)/e.r
   damage(w,u,e.amount*falloff*(u.b?.55:1),e.i,0,e.god)
+  if(!u.b)blast(w,u,e.x,e.y,.9*falloff)
  }
 }
 function attack(w,p,k,x,y){

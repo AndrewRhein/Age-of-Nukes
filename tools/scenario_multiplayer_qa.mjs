@@ -1070,7 +1070,7 @@ if(only==='v4-vehicle-squad-reactions')await runCase('v4-vehicle-squad-reactions
    const hits=c.messages.filter(v=>v.surgeReactions?.some(row=>ids.has(row[0])))
    assert(hits.length>0,'ordinary visible game reaction packet absent')
    assert(hits.some(f=>f.surgeReactions.filter(row=>ids.has(row[0])).length>1),'no simultaneous unit reactions')
-   assert(hits.every(f=>f.surgeReactions.every(row=>row.length===3&&row[2]>row[1])))
+   assert(hits.every(f=>f.surgeReactions.every(row=>row.length===4&&row[2]>row[1])))
   }
   const end=await first(p.host,v=>v.tick>=246&&Array.isArray(v.units),'final ordinary game rows')
   // Respect the ordinary bridge delta contract: an empty delta is valid

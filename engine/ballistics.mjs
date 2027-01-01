@@ -2,6 +2,7 @@ import {damage} from './dispatch.mjs'
 import {types,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
 import {beginReaction} from './dome_surge.mjs'
+import {blast,fade,strength} from './knockback.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -94,13 +95,16 @@ export function land(w,h){
  // Reuse the authored game fall/recover sequence for infantry surviving a
  // hit by the existing armored breakthrough classes. Already recovering
  // members finish that sequence before another hit can trigger it.
- const knock=['lightTank','tank','heavyTank','superTank','destroyer'].includes(h.k)
+ const knock=['lightTank','tank','destroyer'].includes(h.k),force=strength(h.k)
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
   const before=v.hp
   damage(w,v,amount,h.i,u.id)
-  if(knock&&v.hp>0&&v.hp<before&&types[v.k].squad>1&&w.hostile(h.i,v.i))
-   beginReaction(w,v,v===t?u.x:t.x,v===t?u.y:t.y,{duration:16,steps:4,stride:.45})
+  if(!force||v.b||v.hp>=before||!foot(v))return
+  const x=v===t?u.x:t.x,y=v===t?u.y:t.y
+  if(!knock||v.hp<=0)blast(w,v,x,y,v===t?force:fade(force,Math.hypot(t.x-v.x,t.y-v.y),d.splash||d.blast||1))
+  // Tank fights are balanced on this fall, without the steady spell.
+  else if(types[v.k].squad>1&&w.hostile(h.i,v.i))beginReaction(w,v,x,y,{duration:16,steps:4,stride:.45,steady:0})
  }
  if(d.splash)for(const v of w.nearby(t,d.splash)){
   if(v===t||v.hp<=0||Math.hypot(t.x-v.x,t.y-v.y)>=d.splash||!w.can(u,v))continue
@@ -150,6 +154,7 @@ export function resolve(w){
    if((s.k==='arty'||s.k==='mlrs'||s.k==='superArty')&&v.b)amount*=.8
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    damage(w,v,amount,s.i,s.from,s.god)
+   if(!v.b)blast(w,v,s.x,s.y,fade(strength(s.k)||.5,r,radius))
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){
     p.lastNote=w.tick;w.note(v.i,label(p.civ,v.k)+' under bombardment')
    }
