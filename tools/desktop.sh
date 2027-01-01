@@ -273,6 +273,7 @@ node tools/mg_budget_test.mjs
 node tools/infantry_squads_bridge_test.mjs
 node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs
+node tools/dens_test.mjs
 node tools/wildlife_food_test.mjs
 120 node tools/wildlife_food_bridge_test.mjs | real time
 node tools/airdefense_test.mjs

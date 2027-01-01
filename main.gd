@@ -5036,7 +5036,7 @@ func neutral_position(row):
 
 func neutral_marker_points(row):
  var point=neutral_position(row)
- var radius=1.18 if row.k=="cave" else .79 if row.k in ["horse","cow"] else .51
+ var radius=1.18 if WildlifeInfo.is_den(row.k) else .79 if row.k in ["horse","cow","bear"] else .51
  var points=PackedVector2Array()
  for i in range(33):points.append(screen(point+Vector2.from_angle(i*TAU/32.)*radius))
  return points
@@ -5073,7 +5073,7 @@ func choose(p,double=false):
    # reinterpret that click as selecting a nearby live animal underneath.
    var hit_wild=wildlife_at(p)
    var corpse_hit=not hit_wild.is_empty() and float(hit_wild.get("food",0))>0 and WildlifeInfo.visible_cell(Vector2(hit_wild.x,hit_wild.y),vis.visibility)
-   var row={} if corpse_hit else WildlifeInfo.nearest(state.get("wild",[]),p,func(v):return screen(neutral_position(v),.58 if v.k=="cave" else .36),vis.visibility,zoom,true)
+   var row={} if corpse_hit else WildlifeInfo.nearest(state.get("wild",[]),p,func(v):return screen(neutral_position(v),.58 if WildlifeInfo.is_den(v.k) else .36),vis.visibility,zoom,true)
    if not row.is_empty():
     neutral_selection={"id":WildlifeInfo.identity(row),"kind":str(row.k),"seat":int(session.seat)}
     dash_age=1.
@@ -5277,9 +5277,9 @@ func wildlife_at(point):
  var distance=INF
  for v in state.get("wild",[]):
   var dead=float(v.get("food",0))>0
-  var height=.13 if dead else .58 if v.k=="cave" else .36
+  var height=.13 if dead else .58 if WildlifeInfo.is_den(v.k) else .36
   var hit=screen(Vector2(v.x,v.y),height).distance_to(point)
-  if hit<distance and hit<(36 if v.k=="cave" else 20 if dead else 18)*zoom:
+  if hit<distance and hit<(36 if WildlifeInfo.is_den(v.k) else 20 if dead else 18)*zoom:
    best=v
    distance=hit
  return best

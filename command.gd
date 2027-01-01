@@ -1373,7 +1373,7 @@ func neutral_info(row):
   txt(WildlifeInfo.health_label(hp),bounds.health.x,bounds.health.y,16,INK,w)
   health_bar(bounds.bar,hp.share,Color("76603e"),Color("609151"))
  else:txt("Health not supplied in this report",bounds.health.x,bounds.health.y,14,FAINT,w)
- txt("Neutral wildlife habitat" if row.k=="cave" else "Moving" if row.get("move",false) else "Still",bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
+ txt("Neutral wildlife habitat" if WildlifeInfo.is_den(row.k) else "Moving" if row.get("move",false) else "Still",bounds.line1.x,bounds.line1.y,14,INK,w,TEXT)
  txt("Read-only · current sight only",bounds.line2.x,bounds.line2.y,13,FAINT,w,TEXT)
 
 func resource_info(info):

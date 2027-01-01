@@ -20,7 +20,22 @@ function canStep(w,v,p){
 const exits=[[1,0],[0,1],[-1,0],[0,-1]]
 // A killed animal provides a limited ordinary Food reserve, never a cash
 // reward or instant supplies. Caves are structures, not food.
-export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140})
+export const CARCASS_FOOD=Object.freeze({wolf:45,horse:100,cow:140,bear:180,boar:90})
+// Each den breeds one kind of animal, keeps that many near it until it is
+// destroyed, and pays whoever clears it.
+export const DENS=Object.freeze({
+ cave:{beast:'wolf',name:'Wolf cave',hp:550,keep:3,guards:2,reward:175},
+ bearDen:{beast:'bear',name:'Bear den',hp:800,keep:2,guards:1,reward:300},
+ boarDen:{beast:'boar',name:'Boar wallow',hp:450,keep:3,guards:2,reward:200},
+})
+// Animals that defend their den: how far they notice intruders, how fast
+// they close in, and how hard they bite.
+export const HUNTERS=Object.freeze({
+ wolf:{notice:7,speed:.31,bite:9},
+ bear:{notice:6,speed:.27,bite:22},
+ boar:{notice:5,speed:.34,bite:12},
+})
+export const isDen=k=>!!DENS[k]
 export const carcass=(w,id)=>wildlifeEnabled(w.room)?w.carcasses?.find(v=>v.id===id&&v.food>0):undefined
 export function visibleWildlife(w,vis){
  if(!wildlifeEnabled(w.room))return []
@@ -76,7 +91,7 @@ export function harvest(w,u,labor,ticks,capacity){
  deliver(w,u)
 }
 function spawn(w,k,x,y,home=0){
- const hp={cave:550,wolf:75,cow:95,horse:120}[k]
+ const hp={wolf:75,cow:95,horse:120,bear:260,boar:120}[k]??DENS[k]?.hp
  const v={id:++w.wildId,k,x,y,hp,max:hp,home,angle:0,move:false,next:0}
  w.wild.push(v)
  return v
@@ -123,38 +138,53 @@ export function populate(w,alpine=null){
    const x=sample(),y=sample()
    if(!safe(x,y)||w.wild.some(v=>distance(v,{x,y})<15)||![-2,-1,0,1,2].every(i=>[-2,-1,0,1,2].every(b=>open(w,x+i,y+b))))continue
    if(j%3===0){
-    const den=spawn(w,'cave',x,y)
-    den.next=300
-    w.ids[-2]={id:-2,k:'cave',i:-1}
-    w.block[Math.floor(y)*w.n+Math.floor(x)]=-2
-    w.layoutChanged()
-    for(const s of [-1,1])spawn(w,'wolf',x+s,y+1,den.id)
+    makeDen(w,'cave',x,y)
    }else for(const s of [-1,0,1])spawn(w,j%3===1?'horse':'cow',x+s,y+s)
    break
   }
  }
+ // Bear dens and boar wallows come after, further from every base, so the
+ // wolf caves and herds above keep their places on every map.
+ const far=(x,y)=>w.bases.every(([a,b])=>Math.hypot(x-a,y-b)>40)&&safe(x,y)
+ for(let j=0;j<2*Math.ceil(w.n/100);j++){
+  for(let a=0;a<160;a++){
+   const x=sample(),y=sample()
+   if(!far(x,y)||w.wild.some(v=>distance(v,{x,y})<15)||![-2,-1,0,1,2].every(i=>[-2,-1,0,1,2].every(b=>open(w,x+i,y+b))))continue
+   makeDen(w,j%2?'boarDen':'bearDen',x,y)
+   break
+  }
+ }
+}
+function makeDen(w,kind,x,y){
+ const plan=DENS[kind],den=spawn(w,kind,x,y)
+ den.next=300
+ w.ids[-2]={id:-2,k:'cave',i:-1}
+ w.block[Math.floor(y)*w.n+Math.floor(x)]=-2
+ w.layoutChanged()
+ for(const s of plan.guards>1?[-1,1]:[0])spawn(w,plan.beast,x+s,y+1,den.id)
 }
 export function wildlife(w){
  if(!wildlifeEnabled(w.room)||!w.wild?.length)return
  const living=w.wild=w.wild.filter(v=>v.hp>0)
  for(const v of living){
-  if(v.k==='cave'){
+  const nest=DENS[v.k]
+  if(nest){
    if(v.next<=w.tick){
     v.next=w.tick+300
-    if(living.filter(a=>a.home===v.id&&a.hp>0).length<3){
+    if(living.filter(a=>a.home===v.id&&a.hp>0).length<nest.keep){
      // A single foundation at the usual exit shouldn't seal a cave.
      for(const [dx,dy] of exits){
       const x=v.x+dx,y=v.y+dy
       if(!open(w,x,y))continue
-      spawn(w,'wolf',x,y,v.id)
+      spawn(w,nest.beast,x,y,v.id)
       break
      }
     }
    }
    continue
   }
-  const wolf=v.k==='wolf',den=wolf&&living.find(a=>a.id===v.home)
-  let near=null,best=wolf?7:3.5
+  const hunter=HUNTERS[v.k],wolf=!!hunter,den=wolf&&living.find(a=>a.id===v.home)
+  let near=null,best=wolf?hunter.notice:3.5
   for(const a of w.nearby(v,7)){
    if(a.i<0||a.b||a.hp<=0||a.inside||types[a.k].air||types[a.k].sea||den&&distance(a,den)>9)continue
    const d=distance(v,a)
@@ -176,7 +206,7 @@ export function wildlife(w){
   if(near){
    v.angle=Math.atan2(near.y-v.y,near.x-v.x)+(wolf?0:Math.PI)
    if(wolf&&best<near.radius+.48&&w.meleeLane(v,near,(x,y)=>w.free(x,y))){
-    if(v.next<=w.tick){damage(w,near,9,-1,0);v.next=w.tick+12}
+    if(v.next<=w.tick){damage(w,near,hunter.bite,-1,0);v.next=w.tick+12}
     continue
    }
   }else if(den&&distance(v,den)>3)v.angle=Math.atan2(den.y-v.y,den.x-v.x)
@@ -185,7 +215,7 @@ export function wildlife(w){
    if(phase%94>=32)continue
    if(phase%94===0)v.angle=phase*1.173
   }
-  const p=step(v,v.angle,near?(wolf?.31:.26):.07)
+  const p=step(v,v.angle,near?(wolf?hunter.speed:.26):.07)
   if(canStep(w,v,p)){Object.assign(v,p);v.move=true}
   else v.angle+=2.2
  }
@@ -193,7 +223,7 @@ export function wildlife(w){
 export function hunt(w,u,d){
  const v=w.wild.find(v=>v.id===u.quarry&&v.hp>0)
  if(!v||distance(u,v)>sight(u,w.players[u.i])+1)return w.idle(u)
- const r=d.melee?w.meleeReach(u,v,u.radius+(v.k==='cave'?.79:.47)):d.range
+ const r=d.melee?w.meleeReach(u,v,u.radius+(DENS[v.k]?.79:.47)):d.range
  if(distance(u,v)>r){
   if(u.repath>w.tick+8)u.repath=w.tick+8
   return d.melee?w.approachMelee(u,v,r):w.moveTo(u,v,r)
@@ -209,12 +239,13 @@ function strike(w,u,d,v){
  u.fired=w.tick
  v.hp-=d.damage
  w.fx.push({from:u.id,k:u.k,x:u.x,y:u.y,tx:v.x,ty:v.y,seat:u.i,angle,t:w.tick,melee:!!d.melee})
- if(v.hp<=0&&v.k!=='cave')leaveCarcass(w,v)
- if(v.hp<=0&&v.k==='cave'){
+ const den=DENS[v.k]
+ if(v.hp<=0&&!den)leaveCarcass(w,v)
+ if(v.hp<=0&&den){
   const index=Math.floor(v.y)*w.n+Math.floor(v.x)
   if(w.block[index]===-2){w.block[index]=0;w.layoutChanged()}
-  w.players[u.i].stock[4]+=175
-  w.note(u.i,'Wolf cave cleared. Recovered 175 money.')
+  w.players[u.i].stock[4]+=den.reward
+  w.note(u.i,den.name+' cleared. Recovered '+den.reward+' money.')
  }
 }
 export function callStrike(w,a,x,y){
