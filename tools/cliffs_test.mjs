@@ -63,16 +63,18 @@ for(const map of [3,12,8]){
  const open=(k,d)=>{for(;d<9;d++){const j=cell(x+dx*d,y+dy*d),e=cell(x-dx*d,y-dy*d);if(w.walkable({k,i:0},j)&&w.walkable({k,i:0},e))return d}}
  const d=open('tank',2)
  assert(d,'open ground by a wall')
- const tank=w.add(0,'tank',x+dx*d,y+dy*d),plane=w.add(0,'fighter',x+dx*d,y+dy*d)
+ const tank=w.add(0,'tank',x+dx*d,y+dy*d),plane=w.add(0,'hind',x+dx*d,y+dy*d)
  w.recount()
  const to={x:x-dx*d,y:y-dy*d}
- w.command(0,{kind:'go',ids:[tank.id],x:Math.round(to.x*100),y:Math.round(to.y*100)})
+ for(const u of [tank,plane])w.command(0,{kind:'go',ids:[u.id],x:Math.round(to.x*100),y:Math.round(to.y*100)})
+ let over=false
  for(let t=0;t<500&&Math.hypot(tank.x-to.x,tank.y-to.y)>1;t++){
   w.step()
+  over||=w.block[cell(plane.x,plane.y)]===-1
   assert.notEqual(w.block[cell(tank.x,tank.y)],-1,'tank drove over a cliff')
  }
  assert(Math.hypot(tank.x-to.x,tank.y-to.y)<=1,maps[map]+': tank found no way round')
- assert(w.walkable(plane,cell(x,y)),'planes cross')
+ assert(over&&Math.hypot(plane.x-to.x,plane.y-to.y)<3,'gunship did not fly straight over')
  for(const k of ['home','wall','bunker'])assert(!w.site(k,{x,y,size:types[k].size},0),k+' built on a cliff')
  const guard=w.add(0,'guard',x+dx*2,y+dy*2),foe=w.add(1,'rifle',x-dx*2,y-dy*2)
  w.recount();w.step()
