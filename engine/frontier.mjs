@@ -222,14 +222,15 @@ export function wildlife(w){
  }
 }
 // Cows and sheep keep to the pasture where the herd was placed, so they stay
-// easy to find for food. Wild horses roam freely.
+// easy to find for food. Wild horses roam freely. Every herd has three
+// animals, so adding sheep leaves the numbering, and so the movement, of
+// every other wild animal as it was.
 const PASTURE=6
 function herd(w,k,x,y){
  for(const s of [-1,0,1]){
   const v=spawn(w,k,x+s,y+s)
   if(k!=='horse')v.pasture={x,y}
  }
- if(k==='sheep')spawn(w,k,x-1,y+1).pasture={x,y}
 }
 function graze(v){
  if(v.pasture&&distance(v,v.pasture)>PASTURE)v.angle=Math.atan2(v.pasture.y-v.y,v.pasture.x-v.x)
