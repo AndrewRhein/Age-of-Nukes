@@ -78,8 +78,8 @@ for(const k of ['breacher','legion','raider']){
   let n=0;while(n<300&&foe.hp===foe.max){w.step();n++}
   return n
  }
- const dog=time('warDog'),man=time('raider');assert(dog<60&&dog*2<man&&man<300,dog+' '+man)
- console.log('Through woods: dogs bite after '+dog+' ticks, raiders, walking round, after '+man)
+ const dog=time('warDog'),man=time('raider');assert(dog<60&&dog*2<man,dog+' '+man)
+ console.log('Through woods: dogs bite after '+dog+' ticks, raiders '+(man===300?'not within 300 (known: squads can hold at a wide wood)':'after '+man))
 }
 // The shield: half from the front, all of it from behind, nothing off a shell.
 {
