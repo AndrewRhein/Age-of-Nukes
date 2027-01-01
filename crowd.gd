@@ -700,7 +700,8 @@ func dress(rig,p:Place,a,b,id:int,t0:float):
   mode=7.
   pose=c.cheer
   third.x=id*5%7
- elif mode==0. and p.gazing and p.greet_to>=t0:
+ # Hand-to-hand soldiers stand in the worker's mode 3. They salute too.
+ elif (mode==0. or mode==3. and c.has("salute")) and p.gazing and p.greet_to>=t0:
   mode=6.
   pose=c.salute
   third=Vector3(p.greet_from,p.greet_to,p.fired)

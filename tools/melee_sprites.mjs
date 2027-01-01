@@ -13,6 +13,9 @@
 //                     r/l = where the wrist goes in metres (+X front, +Y up, +Z his
 //                     right), rd/ld = where the top of the weapon in that fist
 //                     points, two:n = the left fist holds the same handle n m up it
+//  weapon, thick     joint of the source model that is the weapon, and how much
+//                     stouter to draw it: a true handle is thinner than a pixel
+//  drop(mesh,at)      true for a loose mesh to leave out, `at` its middle in its joint
 //  height             taller or shorter than the 1.8 m skeleton
 // `gun:[folder,id,joint,bore]` instead draws an ordinary armed soldier, and
 // `dog:true` leaves the unit to dogSprite() in kit.mjs.
@@ -39,9 +42,9 @@ const withShield=list=>list.map((p,i)=>({...p,...SHIELD,l:[.34+[-.04,-.06,.04,.1
 // Trench club: ash shaft, iron collar and studs. A spade hangs on the back.
 function trenchClub(g){
  const w=g.hold('r_')
- g.part(w,g.rod(.021,.52,.028),g.wood,[.13,0,0],[0,0,-Math.PI/2])
- g.part(w,g.rod(.046,.17,.05),g.iron,[.40,0,0],[0,0,-Math.PI/2])
- for(let i=0;i<12;i++){const a=i*Math.PI/2+(i%3)*.5,c=Math.cos(a),q=Math.sin(a);g.part(w,g.box(.03,.03,.03),g.steel,[.34+(i%3)*.055,c*.056,q*.056],[a,0,0])}
+ g.part(w,g.rod(.030,.54,.036),g.wood,[.13,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.rod(.062,.20,.07),g.iron,[.40,0,0],[0,0,-Math.PI/2])
+ for(let i=0;i<12;i++){const a=i*Math.PI/2+(i%3)*.5,c=Math.cos(a),q=Math.sin(a);g.part(w,g.box(.035,.035,.035),g.steel,[.33+(i%3)*.065,c*.074,q*.074],[a,0,0])}
  const back=g.node('chest')
  g.part(back,g.rod(.016,.5),g.wood,[-.25,.08,.06],[.45,0,0])
  g.part(back,g.box(.02,.24,.17),g.iron,[-.26,-.20,-.07],[.45,0,0])
@@ -59,20 +62,22 @@ function ballisticShield(g){
 }
 function sledge(g){
  const w=g.hold('r_')
- g.part(w,g.rod(.019,.72),g.wood,[.20,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.rod(.028,.72),g.wood,[.20,0,0],[0,0,-Math.PI/2])
  g.part(w,g.box(.105,.25,.105),g.iron,[.55,0,0]);for(const s of [-1,1])g.part(w,g.box(.115,.03,.115),g.steel,[.55,s*.12,0])
 }
 function baton(g){
  const w=g.hold('r_'),black=g.paint(0x17191b)
- g.part(w,g.rod(.022,.64,.026),black,[.22,0,0],[0,0,-Math.PI/2]);g.part(w,g.rod(.028,.05),g.steel,[.53,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.rod(.028,.64,.034),black,[.22,0,0],[0,0,-Math.PI/2]);g.part(w,g.rod(.036,.05),g.steel,[.53,0,0],[0,0,-Math.PI/2])
  g.part(w,g.rod(.018,.13),black,[.10,0,.07],[Math.PI/2,0,0])
 }
+// The sling of the rifle the pioneer leaves behind.
+const slung=(mesh,at)=>mesh.parent.name==='chest'&&at.z<-.125&&(at.y<.16||at.y>.24)&&Math.abs(at.x)>.14
 export const MELEE={
  raider:{model:['vehicles',162],strip:['rifle'],gear:trenchClub,blow:OVER,
   carry:{r:[.24,1.06,.27],rd:[.55,.83,.05],l:[.20,1.02,-.27]}},
  breacher:{model:['vehicles',101],strip:['rifle'],gear(g){ballisticShield(g);sledge(g)},blow:withShield(OVER),
   carry:{r:[.16,1.10,.30],rd:[-.35,.93,.1],...SHIELD}},
- legion:{model:['vehicles',111],strip:['rifle'],weapon:'axe',blow:TWO,
+ legion:{model:['vehicles',111],strip:['rifle'],weapon:'axe',thick:1.7,drop:slung,blow:TWO,
   carry:{r:[.24,1.02,.2],rd:[.35,.92,.1],two:-.26}},
  shield:{model:['vehicles',117],strip:['rifle'],gear:baton,blow:withShield(OVER),
   carry:{r:[.20,1.02,.28],rd:[.5,.86,.1],...SHIELD}},
@@ -137,16 +142,18 @@ function arms(g,pose,sway=0){
  else{const l=pose.l||[.12,.9,-.3];g.arm(-1,[l[0]-sway*.22,l[1]+Math.abs(sway)*.05,l[2]],[.8,.5,.2],pose.lp)}
 }
 export function poseMelee(THREE,root,i,row,team){
- const c=meleeClips,g=rigOf(THREE,root,team),{node}=g
+ const c=meleeClips,g=rigOf(THREE,root,team),{node}=g,carry=row.carry,run=row.run||carry
  if(i>=c.salute&&i<c.cheer){
   poseInfantry(THREE,root,base.salute+i-c.salute)
+  // The shield stays up in front of the other arm.
+  if(carry.ld)g.arm(-1,carry.l,carry.ld)
+  root.updateMatrixWorld(true)
   return
  }
  const stand=(height,x=0)=>{
   for(const n of ['hips','spine','chest','neck','head','l_clavicle','r_clavicle'])node(n)?.rotation.set(0,0,0)
   node('hips').position.set(x,height,0)
  }
- const carry=row.carry,run=row.run||carry
  stand(.915)
  if(i>=c.run&&i<c.work){
   // The legs and torso of the infantry's run, with the weapon kept in hand.
@@ -180,7 +187,13 @@ export function poseMelee(THREE,root,i,row,team){
 export function meleeModel(kit,row){
  const {THREE,load}=kit,model=load(...row.model),root=model.root
  for(const name of row.strip||[]){const o=root.getObjectByName(name);o?.parent.remove(o)}
- if(row.weapon)root.getObjectByName(row.weapon).name='weapon'
+ if(row.weapon){const o=root.getObjectByName(row.weapon);o.name='weapon';if(row.thick)o.scale.set(1,row.thick,Math.sqrt(row.thick))}
+ if(row.drop){
+  const loose=[]
+  root.updateMatrixWorld(true)
+  root.traverse(o=>{if(o.isMesh&&row.drop(o,o.parent.worldToLocal(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()))))loose.push(o)})
+  for(const o of loose)o.parent.remove(o)
+ }
  const team=model.team
  row.gear?.(rigOf(THREE,root,team))
  return model

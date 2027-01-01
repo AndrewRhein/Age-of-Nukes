@@ -256,6 +256,7 @@ node tools/hero_leadership_test.mjs
 node tools/workday_test.mjs
 node tools/workers_test.mjs
 120 node tools/worker_sheets_test.mjs | ^Pass: | no errors
+node tools/melee_sprites_test.mjs
 node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
