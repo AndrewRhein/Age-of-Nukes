@@ -17,6 +17,7 @@ export class PlacementView{
   this.cliffs=(w.cliffs||[]).flatMap(run=>run.map(([x,y])=>cell(x,y)))
   this.dens=[]
   this.land=w.land
+  this.ground=w.ground
   this.oilLand=w.oilLand
   this.site=w.site
   this.snap=w.snap

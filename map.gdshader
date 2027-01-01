@@ -66,6 +66,7 @@ vec3 soil(vec2 p,vec2 relief,float grain,int local_climate,out vec3 beach){
  return clamp(col,vec3(.045),vec3(.99));
 }
 
+#include "res://ground_types.gdshaderinc"
 // Rolling ground (visuals.gd hills): light on each slope in red (0.5 is
 // level), height in green. Both already fade to flat at the shore.
 uniform sampler2D hills:filter_linear,repeat_disable;
@@ -156,6 +157,7 @@ void fragment(){
   sand=common_beach+(sand-edge_beach(evaluated))*keep+noise*.05*(1.-keep);
   slope_gain=mix(slope_gain,edge_slope(adjacent_climate),edge_mix);
  }
+ if(has_ground_types&&height>=.5)grass=clamp(ground_paint(p,editor_map_edge>0.?editor_map_edge:map_edge,grass,noise,relief,TIME),vec3(.03),vec3(.99));
  vec3 color=mix(sand,grass,smoothstep(.51,.63,h));
  // Hills: slopes that face the sun brighten, the far sides fall into
  // soft shade, crests dry out a little and hollows stay greener.

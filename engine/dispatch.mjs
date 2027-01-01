@@ -1,6 +1,7 @@
 // This state belongs to World, including during a rewind. Nothing here uses
 // local wall time, a particular camera, or a seat's current network status.
-import {types,price} from './roster.mjs'
+import {types,price,foot} from './roster.mjs'
+import {groundAt,groundHurt} from './ground.mjs'
 import {techPrice,trait} from './doctrine.mjs'
 import {outerUnit} from './transport.mjs'
 import {leadership,mentoring,workdayStatus} from './hero_leadership.mjs'
@@ -37,6 +38,8 @@ export function complete(w,u,kind,k){
 export function damage(w,u,amount,seat,id,godCast=false){
  if(u.riot&&!u.riot.open&&w.allied(seat,u.i))return
  if(u.battleShield>w.tick&&w.hostile(seat,u.i))amount*=.6
+ // Cover, or the lack of it, from the ground underfoot (ground.mjs).
+ if(w.ground&&!u.b&&!types[u.k].air&&!types[u.k].sea)amount*=groundHurt(groundAt(w,u),foot(u))
  const before=u.hp
  u.hp-=amount;u.hit=w.tick;u.attacker=id
  const victim=w.players[u.i],source=w.players[seat]

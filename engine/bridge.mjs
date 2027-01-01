@@ -8,6 +8,7 @@ import {report as battleReport} from './battle_powers.mjs'
 import {packUnits,squadRoutes} from './unit_rows.mjs'
 import {housingPlanner} from './housing_planner.mjs'
 import {unifiedRoads} from './infrastructure.mjs'
+import {layGround,plainGround} from './ground.mjs'
 import * as annex from './depot_annex.mjs'
 import {municipalRoom} from './municipal.mjs'
 import * as invocation from './invocation.mjs'
@@ -137,7 +138,7 @@ function decode(r,mine=false){
  if(mine)known={room:r.code,setup:code,lines,title:r.name,mask}
  const setup=lobby.decode(code)
  // Only the title codec defines ordinary shared rules, never relay extras.
- const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,enableMud:ignoredMud,mud:ignoredRawMud,...raw}=r
+ const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,enableMud:ignoredMud,mud:ignoredRawMud,ground:ignoredGround,...raw}=r
  return {...raw,...setup,...mask?{wireTitle:r.name}:{},setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
   ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
@@ -319,6 +320,8 @@ function settle(from,code){
 }
 // The battlefield from its first tick, by the settings as they are now known.
 function raise(solo=false){
+ // Ordinary matches play on varied ground with cliffs (ground.mjs).
+ if(!plainGround(room))room.ground=1
  w=new World(room,solo)
  explored=new Uint8Array(N*N)
  explored.fill(room.reveal===1?108:0)
@@ -361,14 +364,13 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- // Generated mud patches show as the dead grass appearance.
- const appearance=surfaceBytes(w.room.scenario,N)||(w.mud&&Uint8Array.from(w.mud,v=>v?2:0))
+ const appearance=surfaceBytes(w.room.scenario,N)
  const playtest=localPlaytestReport(room),shared=sharedRuleReport(room),heroOutcome=openingOutcome(room,w,seat)
  send({init:true,...room.scenario?.triggers?.triggers?.some(t=>t.effects.some(e=>e.kind==='showCue'))?{scenarioCueResume}:{},...Object.keys(matchOptionsReport(room)).length?{matchOptions:matchOptionsReport(room)}:{},...heroOutcome?{heroOpeningOutcome:heroOutcome}:{},...online&&shared?{sharedRules:shared,...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...sharedEnabled(room,'civilianPlanner')?{civilianPlanner:1}:{}}:{},...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,...magicEnabled(room)?{invoker:true}:{},...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
-   ...appearance?{surfaceMask:b64(appearance)}:{},cliffs:w.cliffs||[],terrain:b64(w.islands||geographicMap(room.map)?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
+   ...appearance?{surfaceMask:b64(appearance)}:{},...w.ground?{ground:b64(w.ground)}:{},cliffs:w.cliffs||[],terrain:b64(w.islands||geographicMap(room.map)?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
@@ -638,6 +640,7 @@ function absorb(v,asked){
   // Back to the newest copy from before the late order, not the first tick.
   while(marks.length&&marks.at(-1).tick>earliest)marks.pop()
   const mark=marks.at(-1)
+  if(!plainGround(room))room.ground=1
   w=mark?clone(mark.world):new World(room);if(!mark){w.results=new Results(w);tl.base=0;restored=null}tl.rewind(mark?.tick||0);replay.stable=undefined;rewinds++
   // The save on disk is from after the late order: it no longer holds.
   if(saved&&earliest<saved.tick)unsave()
@@ -1073,7 +1076,10 @@ async function handle(m){
   const plan=desert(room.map)?desertPlan(room,bases,mid):null
   let tiles
   if(geographicMap(room.map)){const heights=new Float32Array(n*n);for(let j=0;j<n*n;j++)heights[j]=terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan);tiles=islandShore(heights,n)}else{tiles=new Uint8Array(n*n);for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))}
-  send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:{}})
+  // The same pure planners as the match, so the preview shows its real cliffs.
+  let laid=null
+  if(!plainGround(room)){const field=new Float32Array(n*n);for(let j=0;j<n*n;j++)field[j]=terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan);laid=layGround(field,{...room,ground:1},bases,n)}
+  send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...laid?.ground?{ground:b64(laid.ground)}:{},...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:laid?.cliffs.length?{cliffs:laid.cliffs}:{}})
  }else if(m.op==='room'){
   if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})
   let gen=generation,heroLock=0,readyAttempt=null,readyNotice='',admission=null
@@ -1323,6 +1329,7 @@ setInterval(()=>{
    // A match read back must have had exactly the orders the relay holds
    // for its past. If not, replay the whole match after all.
    if(restored&&tl.tally(restored.tick)!==restored.orders){
+    if(!plainGround(room))room.ground=1
     w=new World(room);w.results=new Results(w);tl.base=0;tl.rewind(0);marks=[];restored=null;resumedFrom=0;unsave()
     return
    }

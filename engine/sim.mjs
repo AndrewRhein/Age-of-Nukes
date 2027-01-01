@@ -13,7 +13,7 @@ import * as civic from './initiatives.mjs'
 import {advance as advanceScenarioTriggers} from './scenario_triggers.mjs'
 
 import * as battlePowers from './battle_powers.mjs'
-import {magicEnabled,mudEnabled} from './match_options.mjs'
+import {magicEnabled} from './match_options.mjs'
 import * as influence from './powerbook.mjs'
 import * as districts from './districts.mjs'
 import * as annex from './depot_annex.mjs'
@@ -55,7 +55,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
-import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
+import {layGround,groundAt,groundPace,buildable} from './ground.mjs'
 import {geographicMap,geographicIslands,geographicResources,geographicHill,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
@@ -160,11 +160,13 @@ export class World{
  const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
- this.mud=placeMud(this,room,bases,N,mid,!mudEnabled(room)||blank||geo||!!room.scenario||this.islands)
+ const laid=blank||geo?{ground:null,cliffs:[]}:layGround(this.terrain,room,bases,N)
+ this.ground=laid.ground
  this.oilLand=new Int32Array(N*N);this.reserves=new Map();this.oilDirty=true
  const gatherPace=localHandicaps(room)&&room.mode!==6?gatheringPace(room.gatherPace):100
  const alpine=!blank&&room.map===ALPINE_PASS?alpinePlan(room,bases,N):null
  if(alpine)frontier.installRidges(this,alpine.ridges)
+ else if(laid.cliffs.length)frontier.installRidges(this,laid.cliffs)
  const passClear=alpine?(x,y,pad=0)=>alpinePassClear(alpine,x+.5,y+.5,N,pad):null
  room.players.forEach((m,i)=>{
  const [x,y]=bases[i],p={...m,id:i,record:startRecord(),dispatch:[],god:false,stock:[435,555,360,205,300],taxCarry:0,limits:nationLimits(m.civ),known:new Set(),sites:{},era:0,dead:false,tech:{},next:0};delete p.battleBook;this.players.push(p);
@@ -609,7 +611,7 @@ export class World{
  site(k,o,owner=-1){
  if(k==='oil'&&!this.reserves.has(cell(o.x,o.y)))return false
  const half=(o.span||o.size)/2,deep=Math.max(o.size/2,3);let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>=deep&&o.y<=N-deep,water=0;
- this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j])ok=false;if(!this.land[j])water++});
+ this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j]||this.ground&&!types[k].surface&&!buildable(this.ground[j]))ok=false;if(!this.land[j])water++});
  if(this.army?.some(a=>a.i!==owner&&!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
  return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
  }
@@ -972,16 +974,20 @@ export class World{
   if(jointAssault)plan.jointAssault=true
   return plan
  }
- // Ground pace on mud. A squad keeps one pace: while any of its soldiers
- // is in the mud, all of them slow, so the block doesn't stretch.
- mudPace(u,d){
-  if(!this.mud)return 1
-  if(!u.sq)return mudPace(this,cell(u.x,u.y),d)
-  if(this.mudTick!==this.tick){
-   this.mudTick=this.tick;this.mudSquads=new Set()
-   for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside&&this.mud[cell(a.x,a.y)])this.mudSquads.add(a.sq)
+ // Ground pace (ground.mjs). A squad keeps one pace, that of its slowest
+ // soldier's ground, so the block doesn't stretch across an edge.
+ groundPace(u,d){
+  if(!this.ground||d.air||d.sea)return 1
+  const walker=foot(u)
+  if(!u.sq)return groundPace(groundAt(this,u),walker)
+  if(this.groundTick!==this.tick){
+   this.groundTick=this.tick;this.groundSquads=new Map()
+   for(const a of this.army)if(a.sq&&a.hp>0&&!a.inside){
+    const v=groundPace(groundAt(this,a),walker),was=this.groundSquads.get(a.sq)
+    if(was===undefined||v<was)this.groundSquads.set(a.sq,v)
+   }
   }
-  return this.mudSquads.has(u.sq)&&!d.air&&!d.sea?MUD_PACE:1
+  return this.groundSquads.get(u.sq)??1
  }
  // Local feedback uses the same facing, spacing, queued origins and bounds
  // as dispatch. Never send preview data to the room or look up hidden foes.
@@ -1701,7 +1707,7 @@ export class World{
  }
  if(u.rankStep&&o===u.dest){
   const road=this.ids[this.fields[cell(u.x,u.y)]]
-  const speed=(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)*this.mudPace(u,d)
+  const speed=(u.blitzUntil>this.tick?1.5:1)*(u.rankStep.formed?d.speed:pace(this,u,d.speed))/T*(road?.k==='road'&&!road.build?1.35:1)*this.groundPace(u,d)
   if(marchRank(this,u,N,speed))return true
  }
  if(u.march){
@@ -1755,7 +1761,7 @@ export class World{
  }
  {
    const tile=this.ids[this.fields[cell(u.x,u.y)]]
-   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)*this.mudPace(u,d)
+   let budget=pace(this,u,d.speed)*(u.blitzUntil>this.tick?1.5:1)*(u.sq?u.rankPace??1:1)/T*(tile?.k==='road'&&!tile.build?1.35:1)*this.groundPace(u,d)
    if(!d.sea&&o===u.dest&&gateStep(this,u,o,N,budget))return true
    if(d.sea&&u.path.length)budget*=sail(this,u,N)
    // A tank or truck turns its hull toward where it is going before it

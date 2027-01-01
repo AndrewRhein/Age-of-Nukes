@@ -99,7 +99,8 @@ export function populate(w,alpine=null){
  // A clear apron leaves a route around both ends. Never join two banks,
  // block an oil pad or change ground height, visibility or firing range.
  // Heartland is deliberately open building country rather than ridge country.
- if(w.room.map>=8&&w.room.map<=10){
+ // Ordinary matches plan their cliffs before the cities (cliffs.mjs).
+ if(w.room.ground!==1&&w.room.map>=8&&w.room.map<=10){
   w.ids[-1]={id:-1,k:'cliff',i:-1}
   const free=(x,y)=>safe(x,y)&&open(w,x,y)
   for(let attempt=0,count=0;attempt<300&&count<w.n/23;attempt++){

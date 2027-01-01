@@ -644,11 +644,17 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   hills_usec=Time.get_ticks_usec()-t0
   mat=ground_material(ImageTexture.create_from_image(height),hill_tex,paint,appearance)
   var mi=Terrain.minimap(raw,mapn,paint,relief,appearance)
+  Terrain.ground_marks(mi,info)
   Terrain.cliff_marks(mi,info.get("cliffs",[]))
   forest=Forest.new(mi,info.nodes,desert)
   mini=forest.texture
  var plane=PlaneMesh.new()
  plane.size=Vector2(mapn,mapn)
+ var types=Terrain.ground_codes(info,mapn)
+ mat.set_shader_parameter("has_ground_types",not types.is_empty())
+ if not types.is_empty():
+  mat.set_shader_parameter("ground_types",ImageTexture.create_from_image(Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,types)))
+  if not editor_only:Terrain.ground_detail(scene,types,mapn,paint[0])
  surface=piece(scene,plane,mat)
  surface.position=Vector3(mapn*.5,-.025,mapn*.5)
  # Oil reserves read on the ground itself: stained earth, a capped wellhead, stakes and drums.

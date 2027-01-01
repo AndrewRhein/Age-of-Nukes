@@ -113,6 +113,27 @@ static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray,appea
    image.set_pixel(x,y,color)
  return image
 
+# Ground types (engine/ground.mjs GROUND, same order): key, name, minimap tint.
+const GROUND_TYPES=[["mud","Mud","4a3521"],["tallgrass","Tall grass","7f8a33"],["rough","Rocky ground","7c7468"],["ice","Ice sheet","b5d8ea"],["deepsnow","Deep snow","e8f0fb"],["softsand","Soft sand","e3bd78"],["marsh","Marsh","46552e"],["trail","Dirt trail","96754b"],["craters","Crater field","57483a"],["salt","Salt flat","ece5d6"],["bramble","Brambles","414d22"],["ash","Ash field","37332f"]]
+static func ground_codes(info,n)->PackedByteArray:
+ var encoded=info.get("ground","")
+ if not encoded is String or encoded=="" or encoded.length()>ceili(n*n*4./3.)+4:return PackedByteArray()
+ var bytes=Marshalls.base64_to_raw(encoded)
+ return bytes if bytes.size()==n*n else PackedByteArray()
+static func ground_marks(image,info):
+ var n=image.get_width()
+ var bytes=ground_codes(info,n)
+ for i in bytes.size():
+  if bytes[i]>0 and bytes[i]<=GROUND_TYPES.size():image.set_pixel(i%n,i/n,image.get_pixel(i%n,i/n).lerp(Color(GROUND_TYPES[bytes[i]-1][2]),.6))
+# Standing detail: each type's script in res://ground/ gets its own tiles.
+static func ground_detail(host,bytes:PackedByteArray,n:int,climate:int):
+ var tiles={}
+ for i in bytes.size():
+  if bytes[i]>0 and bytes[i]<=GROUND_TYPES.size():
+   if not tiles.has(bytes[i]):tiles[bytes[i]]=PackedInt32Array()
+   tiles[bytes[i]].append(i)
+ for code in tiles:load("res://ground/"+GROUND_TYPES[code-1][0]+".gd").build(host,tiles[code],n,climate)
+
 static func load_ground():
  # One atlas for every map, decoded and mipmapped once per client.
  var image=Image.new()

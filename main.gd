@@ -3555,6 +3555,7 @@ func show_preview(p):
  var n=int(p.n)
  var img=Ground.preview(raw,n,terrain_style,Ground.surface_mask(p,n))
  if not img:return
+ Ground.ground_marks(img,p)
  Ground.cliff_marks(img,p.get("cliffs",[]))
  preview_n=n
  preview_tex=ImageTexture.create_from_image(img)
