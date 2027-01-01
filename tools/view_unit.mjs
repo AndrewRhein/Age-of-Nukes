@@ -1,17 +1,22 @@
 // Bakes one or more shared vehicles without the whole bake and draws them from
-// several sides: node tools/bake_unit.mjs walker char2c [--out=/tmp/units]
+// several sides: node tools/view_unit.mjs walker char2c [--out=/tmp/units] [--stride]
 // Writes only to the out folder.
 import fs from 'node:fs'
 import {createRequire} from 'node:module'
 import {types} from '../engine/sim.mjs'
-import {bakeUnits} from './kit.mjs'
+import {drawUnits} from './kit.mjs'
 const {PNG}=createRequire(new URL('../vehicle-models/tools/package.json',import.meta.url))('pngjs')
 const args=process.argv.slice(2),keys=args.filter(a=>!a.startsWith('--')),out=args.find(a=>a.startsWith('--out='))?.slice(6)||'/tmp/units'
 fs.mkdirSync(out,{recursive:true})
-const list=[],catalog={},{mounts}=bakeUnits(keys,types,catalog,m=>list.push(m)-1)
+const list=[],catalog={},{mounts}=drawUnits(keys,types,catalog,m=>list.push(m)-1)
 const S=440,views=[[.7,.55],[2.5,.55],[0,.12],[Math.PI/2,.12],[.7,1.5]]
 for(const k of keys){
  const m=catalog[k],png=new PNG({width:S*views.length,height:S}),parts=m.frames[0]
+ // Legs at full spread, as visuals.gd stride() poses them.
+ if(args.includes('--stride'))parts.forEach(([i],j)=>{
+  const a={legL:.42,legR:-.42}[m.keys[j]];if(!a)return
+  const v=list[i].vertices;for(let q=0;q<v.length;q+=3){const x=v[q],y=v[q+2];v[q]=x*Math.cos(a)-y*Math.sin(a);v[q+2]=x*Math.sin(a)+y*Math.cos(a)}
+ })
  let R=0
  for(const [i,...o] of parts)for(const j of list[i].indices)R=Math.max(R,Math.hypot(list[i].vertices[3*j]+o[0],list[i].vertices[3*j+1]+o[2]),list[i].vertices[3*j+2]+o[1])
  views.forEach(([yaw,pitch],n)=>{

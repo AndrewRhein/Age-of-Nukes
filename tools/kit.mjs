@@ -1269,8 +1269,8 @@ function standardSites(types,catalog,encode){
  // A town center is another headquarters: the same building, its own name.
  if(types.townCenter)catalog.townCenter={...catalog.hq,name:'Town center'}
 }
-// Bakes a few shared vehicles alone (tools/bake_unit.mjs) to look at while modelling.
-export function bakeUnits(keys,types,catalog,encode){
+// Bakes a few shared vehicles alone (tools/view_unit.mjs) to look at while modelling.
+export function drawUnits(keys,types,catalog,encode){
  const mounts={}
  for(const k of keys){
   const [folder,list]=[[ground,vehicles],[air,planes],[standard,guns]].find(([,l])=>l[k])

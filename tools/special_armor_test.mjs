@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import {types} from '../engine/sim.mjs'
 import {mounts} from '../engine/mounts.mjs'
-import {bakeUnits} from './kit.mjs'
-const list=[],catalog={},baked=bakeUnits(['walker','char2c'],types,catalog,m=>list.push(m)-1)
+import {drawUnits} from './kit.mjs'
+const list=[],catalog={},baked=drawUnits(['walker','char2c'],types,catalog,m=>list.push(m)-1)
 for(const [k,keys,length] of [['walker',['body','legL','legR','turret','barrel'],[.8,1.4]],['char2c',['body','turret','barrel'],[3.1,3.6]]]){
  const m=catalog[k]
  assert.deepEqual([...m.keys].sort(),[...keys].sort(),k+' parts')
