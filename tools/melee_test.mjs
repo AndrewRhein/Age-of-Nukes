@@ -61,7 +61,7 @@ for(const k of ['breacher','legion','raider']){
  order(w,a,h.x,h.y,h.id);run(w,150)
  const dealt=was-Math.max(0,h.hp);assert(dealt>0&&a.every(u=>u.fired),k+' at a house')
  const v=arena(),c=squad(v,0,k,90,90),walls=[]
- for(let y=84;y<99;y++)walls.push(v.add(1,'wall',95.5,y+.5))
+ for(let y=84;y<99;y++)walls.push(v.add(1,'reinforced',95.5,y+.5))
  v.layoutChanged();v.recount();const one=walls[7],full=one.hp
  order(v,c,one.x,one.y,one.id)
  for(let n=0;n<120;n++){v.step();assert(one.hp<=0||c.every(u=>u.x<95.01||Math.abs(u.y-91.5)>7.4||v.block[Math.floor(u.x)+v.n*Math.floor(u.y)]===0),'inside a wall')}
