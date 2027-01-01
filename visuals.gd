@@ -36,7 +36,7 @@ var study_skin=0
 var plume=ShaderMaterial.new()
 var fx
 var burnt
-const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","tyulpan","dongfeng","mlrs","bradley","lav","apc","aa","sam"]
+const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","tyulpan","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
 # Seat colours follow the setup screen. The base lists keep the catalog order.

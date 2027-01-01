@@ -41,13 +41,15 @@ export function advantage(k,against){
 // Indirect fire commits to a point. Movement after launch matters and a
 // round already in flight survives the loss of its firing unit.
 export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'
+// A siege bomb and a ballistic missile climb far higher, so they take longer.
+const loft={tyulpan:1.8,dongfeng:2}
 export function launch(w,u,target,power,round=0){
  const rocket=u.k==='mlrs'
  const cross=round===0?0:round===1?-.76:.76
  const angle=u.turret??u.angle
  const x=target.x-Math.sin(angle)*cross,y=target.y+Math.cos(angle)*cross
  const range=Math.hypot(x-u.x,y-u.y)
- const flight=Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
+ const flight=Math.round(Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))*(loft[u.k]||1))
  const k=u.k
  w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,splash:spec(w.players[u.i],k).splash,due:w.tick+flight})
  w.fx.push({from:u.id,k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle,seat:u.i,flight,round})

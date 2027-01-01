@@ -350,7 +350,7 @@ func adopt(rig,u,d):
   p.lean=.05 if u[1] in vis.WHEELED else .022
   p.armor=rig.model.turret and u[1] in vis.ARMOR
   p.carry=d.get("carry",0)>0
-  p.scans=fixed and p.turret>=0 and p.armor
+  p.scans=fixed and p.turret>=0 and p.armor and u[1]!="tyulpan"
   p.tracks=treads.tracked(str(rig.model.get("source","")),u[1] in vis.WHEELED)
   p.raise=float(vis.ELEVATE.get(u[1],0.))
   p.half=float(rig.model.footprint[0])*.5
@@ -743,9 +743,13 @@ func roll(rig,p:Place,a,b,first:Vector3,last:Vector3,t0:float,t1:float,id:int=0)
  if p.raise>0.:
   # Raise the gun as the shot comes up; lower it a while after the last.
   var want:=p.raise if t1-p.fired<45. else 0.
+  # A missile takes its time: it stands up as soon as the launcher lays on a
+  # target and stays up through the reload, and lies down before it drives.
+  if p.raise>1. and now==0. and (t1-p.fired<175. or absf(angle_difference(float(b[5]),float(b[6])))>.06):want=p.raise
   p.lift1=p.raise if p.fired==t1 else move_toward(p.lift0,want,1.6*seconds)
  p.busy=p.pitch1!=0. or p.roll1!=0. or p.lift1!=0. or p.lift0!=0. or p.speed!=0. or p.scan0!=0. or p.scan1!=0.
- var ground:=floorf(p.lift1*64.)*64.+floorf(p.lift0*64.)+clampf((p.ground0+p.ground1)*.5,0.,.98)
+ # Two numbers under 64 in one float, so a missile can stand upright (1.42).
+ var ground:=floorf(p.lift1*40.)*64.+floorf(p.lift0*40.)+clampf((p.ground0+p.ground1)*.5,0.,.98)
  p.frame=Transform3D(first,last,Vector3(t0,t1,ground),Vector3(a[6]+p.scan0,b[6]+p.scan1,p.fired))
  var tilt:=Color(p.pitch0,p.pitch1,p.roll0,p.roll1)
  for i in p.slots.size():

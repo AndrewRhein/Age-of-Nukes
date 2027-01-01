@@ -2,7 +2,7 @@
 //  0  x, z and heading at the start of this step
 //  1  the same at its end
 //  2  the two ticks, and the height of the ground (whole part: gun raised at
-//     the start and end, in 1/64 of a radian, see step_lift)
+//     the start and end, in 1/40 of a radian, see step_lift)
 //  3  three values each kind reads its own way
 // Past its end a unit keeps going for a moment, until its next step arrives.
 // The step runs by the match clock, so a pause freezes everything.
@@ -19,5 +19,5 @@ vec3 step_place(mat4 m,float t){
 }
 float step_lift(mat4 m,float t){
  float q=floor(m[2].z),a=mod(q,64.);
- return mix(a,floor(q/64.),min(t,1.))/64.;
+ return mix(a,floor(q/64.),min(t,1.))/40.;
 }
