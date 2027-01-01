@@ -64,7 +64,7 @@ static func plan(id:int,yaw:float,toss,dirs:int)->Dictionary:
  return d
 # Seconds he needs until he lies still.
 static func settle(d:Dictionary)->float:
- return d.delay+d.time*1.7
+ return d.delay+maxf(maxf(12./d.pace,d.time*1.7),.56)
 static func frame(d:Dictionary,t:float,frames:int)->int:
  return clampi(floori((t-d.delay)*d.pace),0,frames-1)
 # Flies most of the way, bounces once, and slides the last bit.
@@ -88,23 +88,30 @@ func begin(rig,id:int,toss,start_height:float=0.):
  rig.fling=plan(id,rig.yaw,toss,int(rig.model.dirs))
  rig.fling.from=rig.root.position
  rig.fling.drop=start_height
+ rig.fling.rest=settle(rig.fling)
+ rig.fling.still=false
+ rig.fling.posed=false
  if start_height>0.:pose(rig.sprite,rig.model.span,start_height,0.,false)
 
 func advance(vis,rig,t:float):
  var d=rig.fling
+ # Once he lies still nothing about him changes until the ground takes him.
+ # Most of a big pile is in this state: keep it nearly free.
+ var still:bool=t>=d.rest
+ if still and d.still:return
+ d.still=still
  var c=rig.model.clips
  # Only now: until the death is on screen he still looks where he looked.
  rig.yaw=d.yaw
  vis.infantry_frame(rig,rig.seat,int(c.fall)+frame(d,t,int(c.fallFrames)))
- # Once he lies still nothing about him changes until the ground takes him.
- if d.get("still",false) and t>=settle(d):return
- d.still=t>=settle(d)
  var at:Vector3=d.from+d.move*travel(d,t)
  rig.root.position=at
  var lift=height(d,t)
  # Hit again in mid-air: he comes down from where he was.
  if d.drop>0.:lift+=d.drop*maxf(0.,1.-pow(t/maxf(d.time,.35),2.))
- pose(rig.sprite,rig.model.span,lift,spin(d,t),d.mirror)
+ if d.time>0. or d.drop>0. or not d.posed:
+  d.posed=true
+  pose(rig.sprite,rig.model.span,lift,spin(d,t),d.mirror)
  rig.shadow.scale.z=lerpf(.54,1.03,clampf((t-d.delay)*1.8,0.,1.))
  if not d.has("dusted") and t>=d.time+d.delay and d.power>.1:
   d.dusted=true

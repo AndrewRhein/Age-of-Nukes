@@ -26,8 +26,9 @@ var decks={}
 var farmland={}
 var deck_version=0
 var remains=[]
-# A blast can drop several squads at once; a body costs a few microseconds.
-const REMAINS=160
+# A blast drops several squads at once. Only a body still moving costs time,
+# but each one is its own draw call, so do not raise this much further.
+const REMAINS=128
 # Lasting ground scars where buildings fell, oldest first.
 var scars=[]
 const SCAR_CAP=64

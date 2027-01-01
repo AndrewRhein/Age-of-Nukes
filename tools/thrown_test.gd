@@ -62,6 +62,18 @@ func run():
  check(rig.shadow.global_position.y<.1,"Shadow left the ground")
  show.call(33.)
  check(rig.sprite.transform.is_equal_approx(rest),"Survivor is not back on his feet")
+ # The batched crowd carries the same height and somersault to its shader.
+ var crowd=preload("res://crowd.gd").new(vis)
+ stage.add_child(crowd)
+ for id in [1,2]:
+  crowd.adopt(vis.objs[id],row(id,40.,40.),vis.unit_defs.rifle)
+  var r=row(id,40.,40.)
+  check(crowd.plot(r,r,r,12.,13.,0.),"Crowd refused a soldier")
+  var p=vis.objs[id].place
+  var data=p.sheet.customs[p.sheet.slot(p.spot)]
+  check(p.pose_mode==5 and p.frame.origin.z==(Thrown.pack(11.,1.5) if id==2 else 11.) and (data.a<0.)==(id==2),"Crowd row lost the throw")
+  crowd.release(vis.objs[id])
+  vis.unit_layers(vis.objs[id],1)
  # Dust once per landing, never more than the budget in a frame.
  var puffs=vis.fx.puffs.size()
  vis.advance_remains(17.5)
