@@ -36,6 +36,7 @@ import {World,nations,rng} from '../engine/sim.mjs'
 }
 // Any setup survives the trip through a room title.
 const rand=rng(7),pick=n=>Math.floor(rand()*n)
+let fixedGeoCases=0
 for(let t=0;t<400;t++){
  const count=2+pick(MAX_SEATS-1),colors=Array.from({length:12},(_,i)=>i).sort(()=>rand()-.5),humans=1+pick(count)
  const o={map:pick(biomes.length),size:pick(sizes.length),mode:[0,1,5,6,7,8,9][pick(7)],level:pick(3),resources:pick(4),era:pick(4),
@@ -43,8 +44,13 @@ for(let t=0;t<400;t++){
   seats:Array.from({length:count},(_,i)=>({civ:pick(nations.length),team:pick(7),color:colors[i],bot:i>=humans}))}
  const code=encode(o),d=decode(code)
  assert(/^[0-9A-Za-z]+$/.test(code)&&code.length===12+roomCodeInfo.seatWidths[count],'a title stays short')
- for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],o[k],k)
- assert.deepEqual(parse(code),o)
+ // Geographic maps always use the fixed 448-tile Colossal layout.
+ // All earlier maps must still preserve the requested size exactly.
+ const geographic=o.map>=15&&o.map<=17
+ const expected={...o,size:geographic?5:o.size}
+ if(geographic&&o.size!==5)fixedGeoCases++
+ for(const k of ['map','size','level','pop','minutes','reveal','speed'])assert.equal(d[k],expected[k],k)
+ assert.deepEqual(parse(code),expected)
  assert.equal(d.resources,o.mode===6?1:o.resources)
  assert.equal(d.era,o.mode===6?3:o.era)
  assert.equal(d.victory,o.mode===5?'regicide':o.mode===7?'hill':o.mode===8?'wonder':o.mode===9?'defend':o.victory)
@@ -54,6 +60,7 @@ for(let t=0;t<400;t++){
  assert.equal(d.conquest,o.mode===1||o.mode===6);assert.equal(d.humans,humans)
  assert.deepEqual(d.seats,o.seats)
 }
+assert(fixedGeoCases>0,'random room cases must exercise geographic size normalization')
 // People take the first seats whatever order the host chose, and a repeated
 // colour or a value from a newer version falls back to something playable.
 {
