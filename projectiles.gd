@@ -340,7 +340,7 @@ func boom(at,born,s,paint=ImpactPaint.CINDER,show_ring=true):
   var up=2.1 if j==0 else rng.randf_range(.5,1.3)
   fire_puff(at+dir*.30*s+Vector3(0,(.28+.07*j)*s,0),(dir*1.15+Vector3(0,up,0))*s,born+.035*j,rng.randf_range(1.3,1.9)+(.9 if j==0 else 0.),.50*s,(2.0 if j==0 else 1.45)*s,paint.smoke)
  # The column that stays and leans with the wind.
- for j in 3:puff(at+Vector3(rng.randf_range(-.2,.2)*s,(.5+.55*j)*s,0),Vector3(.25,(.8+.4*j)*s,.1),born+.32+.2*j,3.6+.8*j,(.7+.15*j)*s,(2.+.5*j)*s,Color(paint.smoke,.80-.12*j),.8,.42)
+ for j in 3:puff(at+Vector3(rng.randf_range(-.2,.2)*s,(.5+.55*j)*s,0),Vector3(.25,(.8+.4*j)*s,.1),born+.5+.16*j,3.5+.8*j,(.7+.15*j)*s,(2.+.5*j)*s,Color(paint.smoke,.80-.12*j),.8,.42)
 
 # Armor bursting throws plate and hot metal; blast.gd paints its fire.
 func scrap(at:Vector3,born):
