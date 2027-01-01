@@ -117,7 +117,7 @@ func run():
   if not is_instance_valid(default_panel):continue
   rules_bounds(default_panel,viewport)
   for k in default_panel.checks:check(default_panel.checks[k].button_pressed==defaults.has(k),"Incorrect default checkbox "+k)
-  check(default_panel.match_checks.size()==2 and default_panel.match_checks.values().all(func(n):return not n.button_pressed),"Magic and wildlife should be enabled by default")
+  check(default_panel.match_checks.size()==3 and default_panel.match_checks.values().all(func(n):return not n.button_pressed),"Magic and wildlife should be enabled, and mud off, by default")
   click(default_panel.match_checks.disableMagic.get_global_rect().get_center());await settle()
   click(default_panel.match_checks.disableWildlife.get_global_rect().get_center());await settle()
   click(default_panel.reset_button.get_global_rect().get_center());await settle()

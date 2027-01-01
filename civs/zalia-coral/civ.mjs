@@ -1,6 +1,6 @@
-// Coral Republic. How a civ is put together: civs/README.md
+// Zalia Coral. How a civ is put together: civs/README.md
 export default {
- name:'Coral Republic',
+ name:'Zalia Coral',
  title:'Masters of the Reef',
  flag:['#1f8a8a','#f2e6c8','#e0684a'],
  // A sea power: strong, cheap fleets and rich trade, but costly armour.

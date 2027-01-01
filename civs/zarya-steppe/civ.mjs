@@ -1,6 +1,6 @@
-// Steppe Confederacy. How a civ is put together: civs/README.md
+// Zarya Steppe. How a civ is put together: civs/README.md
 export default {
- name:'Steppe Confederacy',
+ name:'Zarya Steppe',
  title:'Riders of the Long Grass',
  flag:['#2f6f8f','#d9b04a','#2f6f8f'],
  // Fast armour across open plains; thin walls and towers at home.
