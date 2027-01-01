@@ -3,10 +3,13 @@
 import {sharedEnabled} from './shared_rules.mjs'
 const MODE=[0,1,5,6,7,8,9]
 const local=room=>!!room&&!room.code&&!room.scenario&&!room.authored&&!room.watch&&!room.city&&!room.front&&!room.stress&&MODE.includes(room.mode)
-const keys=['disableMagic','disableWildlife']
+const keys=['disableMagic','disableWildlife','enableMud']
 const disabled=(room,key)=>sharedEnabled(room,key)||local(room)&&room.matchOptionsVersion===1&&room[key]===true
 export const magicEnabled=room=>!disabled(room,'disableMagic')
 export const wildlifeEnabled=room=>!disabled(room,'disableWildlife')
+// Mud is opt-in: a new local match with the setup switch on, or a room
+// that sets it outright (tests and tools).
+export const mudEnabled=room=>room?.mud===true||local(room)&&room.matchOptionsVersion===1&&room.enableMud===true
 export function localMatchOptions(packet,mode,viewer){
  if(packet?.op!=='solo'||viewer||!local({...packet,mode}))return {}
  const raw=packet.matchOptions
