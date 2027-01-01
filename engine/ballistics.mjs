@@ -27,6 +27,7 @@ export function advantage(k,against){
  if(v.rotor&&d.air&&d.facility==='airport')f*=2
  if(k==='rifle'&&(v.armor||v.b))f*=.55
  if(k==='sniper'&&v.armor)f*=.3
+ if(v.frail)f*=v.frail[k]||1
  // Ground vehicle resilience is an explicit fictional class relationship.
  // Dedicated counter/support squads keep their existing role multipliers.
  if(v.category==='Vehicles'&&d.category==='Infantry'&&!['rocket','manpad','mortar','operator','flamer'].includes(k))f*=.18

@@ -159,23 +159,24 @@ unit('superArty','Super heavy artillery','arty','fort',430,1.05,15,17,230,60,[0,
 category=categories[1]
 // Hand-to-hand troops everyone trains. `melee` closes to contact; `breach` is
 // how hard the blow lands on buildings and armor (ordinary melee: .3).
-unit('raider','Trench raider','rifle','camp',118,3.15,10,0,20,8,[62,0,0,0,3],4,'Hand-to-hand assault infantry with clubs and trench shovels. Fast, cheap and deadly once among enemy infantry. Little use against armor.',{melee:true,look:'worker'})
-unit('breacher','Breacher','rifle','camp',190,2.6,10,0,34,14,[95,0,12,0,8],7,'Shielded assault engineer with a sledgehammer. Smashes buildings, walls and armor at close quarters.',{age:1,melee:true,breach:1.5,look:'worker'})
-unit('gurkha','Gurkha','rifle','academy',165,3.3,13,0,38,8,[120,0,6,0,14],8,'British elite. Closes at a run and fights with the kukri. The best hand-to-hand soldier in the war.',{melee:true,look:'special'})
+// `frail` names weapons that hit this one harder than their class does.
+unit('raider','Trench raider','rifle','camp',118,3.15,10,0,33,8,[62,0,0,0,3],4,'Hand-to-hand assault infantry with clubs and trench shovels. Fast, cheap and deadly once among enemy infantry. Little use against armor.',{melee:true,look:'worker'})
+unit('breacher','Breacher','rifle','camp',190,2.6,10,0,54,14,[95,0,12,0,8],7,'Shielded assault engineer with a sledgehammer. Smashes buildings, walls and armor at close quarters.',{age:1,melee:true,breach:1.5,look:'worker'})
+unit('gurkha','Gurkha','rifle','academy',165,3.3,13,0,64,10,[120,0,6,0,14],8,'British elite. Closes at a run and fights with the kukri. The best hand-to-hand soldier in the war.',{melee:true,look:'special'})
 unit('sas','SAS trooper','rifle','academy',160,3.2,17,6.2,26,8,[175,0,10,0,26],11,'British raider. Long sight, silenced rifle, hits hard and moves fast.',{age:1,look:'special'})
-unit('legion','Foreign Legion pioneer','rifle','camp',180,2.75,11,0,32,11,[105,0,8,0,9],7,'French assault pioneer with a felling axe. Cuts through infantry and structures alike.',{melee:true,breach:1.1,look:'worker'})
-unit('shield','Shield trooper','rifle','camp',290,2.45,10,0,18,10,[92,0,10,0,7],6,'Chinese riot infantry behind a ballistic shield. Soaks up fire for the soldiers behind it.',{melee:true,look:'rifle'})
-unit('samurai','Samurai guard','rifle','academy',185,3.1,12,0,46,10,[135,0,10,0,18],9,'Japanese guard with a katana. Few blows, each one a kill.',{melee:true,look:'special'})
-unit('exo','Exo trooper','rifle','academy',310,2.9,15,6,30,8,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,look:'special'})
-unit('warDog','Attack dog','dog','academy',80,4.6,16,0,22,7,[55,0,0,0,7],4,'Israeli war dog. Runs down infantry through any forest. Cannot hurt armor.',{woods:true,melee:true,look:'dog'})
+unit('legion','Foreign Legion pioneer','rifle','camp',180,2.75,11,0,80,12,[105,0,8,0,9],7,'French assault pioneer with a felling axe. Cuts through infantry and structures alike.',{melee:true,breach:.6,look:'worker'})
+unit('shield','Shield trooper','rifle','camp',260,2.45,10,0,16,10,[92,0,10,0,7],6,'Chinese riot infantry behind a ballistic shield. Soaks up fire for the soldiers behind it.',{melee:true,look:'rifle'})
+unit('samurai','Samurai guard','rifle','academy',185,3.1,12,0,150,20,[135,0,10,0,18],9,'Japanese guard with a katana. Few blows, each one a kill.',{melee:true,look:'special'})
+unit('exo','Exo trooper','rifle','academy',420,2.9,15,6,50,6,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,frail:{sniper:1.8,rocket:3},look:'special'})
+unit('warDog','Attack dog','dog','academy',80,4.6,16,0,35,7,[55,0,0,0,7],4,'Israeli war dog. Runs down infantry through any forest. Cannot hurt armor.',{woods:true,melee:true,look:'dog'})
 category=categories[2]
 unit('tyulpan','Tyulpan siege mortar','arty','works',300,1.5,14,13,160,52,[0,0,260,170,90],22,'Russian 240 mm self-propelled mortar. Slow, short-legged and ruinous to buildings.',{age:1,splash:1.9,look:'arty',like:'arty'})
-unit('walker','Combat walker','tank','mill',520,2.9,15,7.2,58,13,[0,0,290,160,120],24,'Japanese two-legged war machine. Steps over ditches, rubble and trees that stop tanks, and tramples infantry.',{age:2,pop:3,woods:true,look:'tank',like:'tank'})
-unit('char2c','Char 2C landship','tank','fort',980,1.35,13,7.4,64,12,[0,0,360,190,160],30,'French landship with guns in two turrets. Slow, enormous, and carries eight soldiers inside.',{age:1,pop:4,carry:8,look:'heavyTank',like:'heavyTank'})
+unit('walker','Combat walker','tank','mill',760,2.9,15,7.2,74,13,[0,0,230,115,60],24,'Japanese two-legged war machine. Steps over ditches, rubble and trees that stop tanks, and tramples infantry.',{age:2,pop:3,woods:true,look:'tank',like:'tank'})
+unit('char2c','Char 2C landship','tank','fort',1080,1.35,13,7.4,54,12,[0,0,330,170,120],30,'French landship with guns in two turrets. Slow, enormous, and carries eight soldiers inside.',{age:1,pop:4,carry:8,look:'heavyTank',like:'heavyTank'})
 category=categories[3]
 unit('hind','Hind gunship','apache','heliport',330,4,15,7.6,40,12,[0,0,190,140,40],18,'Russian flying tank. Attacks like a gunship and carries eight soldiers into the fight.',{anti:true,rotor:true,carry:8,pop:3,look:'apache',like:'apache'})
 category=categories[2]
-unit('dongfeng','Dongfeng launcher','arty','works',210,1.9,16,21,190,150,[0,0,330,230,180],28,'Chinese truck-borne ballistic missile. Strikes from across the map, one missile at a time, and is helpless up close.',{age:2,pop:3,splash:2.4,look:'mlrs',like:'mlrs'})
+unit('dongfeng','Dongfeng launcher','arty','works',210,1.9,16,21,420,150,[0,0,330,230,180],28,'Chinese truck-borne ballistic missile. Strikes from across the map, one missile at a time, and is helpless up close.',{age:2,pop:3,splash:1.5,look:'mlrs',like:'mlrs'})
 
 // These hulls share forest routes with dogs, but only the hulls fell trees.
 // Keep this independent of national stat bonuses and the infantry trample rule.
