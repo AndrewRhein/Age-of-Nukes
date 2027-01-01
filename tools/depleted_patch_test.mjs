@@ -95,8 +95,8 @@ function p95(list){return list.slice().sort((a,b)=>a-b)[Math.ceil(list.length*.9
 
 const profileOnly=process.env.AON_DEPLETION_PROFILE==='1'
 const waves=[[3,0],[3,1],[3,2],[500,0],[500,1],[500,2],[500,1,500],
- [500,0,25,true],[500,2,25,true]]
-for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false] of profileOnly?[[500,0]]:waves){
+ [500,0,25,true],[500,2,25,true],[500,2,25,false,true],[500,2,500,false,true]]
+for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false,isolated=false] of profileOnly?[[500,0]]:waves){
  const live=remaining>0
  console.log('Fixture',size,remaining,crewSize)
  const f=fixture(current,size,remaining,crewSize),layout=describe(f)
@@ -107,6 +107,23 @@ for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false] of profi
   :f.crew.map(u=>u.id)
  assert.equal(new Set(ids).size,f.crew.length)
  console.log('Fixture ready',f.w.objs.length)
+ if(isolated){
+  // Two stocked deposits per district, but the northern one's work
+  // tiles are closed. Warm connectivity outside the timed section.
+  const {w,sites}=f
+  w.closed=new Set()
+  for(const {source} of sites){
+   const [north,south]=current.patch(w,current.assignment(source))
+   assert(north.y<south.y)
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+    w.closed.add(current.cell(north.x+dx,north.y+dy))
+  }
+  w.layoutChanged()
+  for(const {source,hands} of sites){
+   const [north,south]=current.patch(w,current.assignment(source))
+   assert(!current.access(w,hands[1],north)&&current.access(w,hands[1],south))
+  }
+ }
  const prepared=current.encode(f.w),checkpoint=digest(prepared)
  if(profileOnly){
   const session=new Session();session.connect()
@@ -130,6 +147,10 @@ for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false] of profi
  }
  const test=current.clone(f.w)
  run(test,ids);checkState(test,layout,ids,live)
+ if(isolated)for(const {source,hands} of f.sites){
+  const south=current.patch(test,current.assignment(source))[1]
+  for(const u of hands.slice(1))assert.equal(test.ids[u.id].source,south.id)
+ }
  const expected=current.encode(test)
  const restored=restore(current,prepared)
  run(restored,ids);checkState(restored,layout,ids,live)
@@ -150,7 +171,7 @@ for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false] of profi
     same(e.encode(w),expected,'paired graph')
    }
   }
-  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,remaining,crewSize,interleaved,warmup,samples,
+  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,remaining,crewSize,interleaved,isolated,warmup,samples,
    oldCpuMs:median(times[0]),newCpuMs:median(times[1]),oldP95CpuMs:p95(times[0]),newP95CpuMs:p95(times[1])}))
  }
  assert.equal(digest(prepared),checkpoint,'immutable paired checkpoint')

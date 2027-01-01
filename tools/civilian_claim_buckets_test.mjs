@@ -115,6 +115,37 @@ function resume(e,w,g,i){
  })
  check(...worlds,'same-tick replacement patch membership and circle boundary')
 }
+// A blocked second deposit cannot influence the result. Prewarm regions
+// so visits to the owned array here measure claim indexing alone.
+{
+ const worlds=api.map(e=>{
+  const {w,groups:[g]}=prepare(e,2)
+  const b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d'),worker=w.ids[g.crew[0]]
+  d.stock=0
+  w.closed=new Set()
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)w.closed.add(e.sim.cell(c.x+dx,c.y+dy))
+  w.layoutChanged()
+  assert(e.E.access(w,worker,b)&&!e.E.access(w,worker,c))
+  const rows=w.owned
+  let visits=0
+  w.owned=new Proxy(rows,{get(list,key){
+   if(key==='0')visits++
+   return list[key]
+  }})
+  assert.equal(resume(e,w,g,0).source,b.id)
+  if(e===api[1])assert.equal(visits,0,'no claims needed with one reachable source')
+  w.closed.clear()
+  w.layoutChanged()
+  assert(e.E.access(w,worker,c))
+  visits=0
+  // The new worker on b must count when the route to c reopens.
+  assert.equal(resume(e,w,g,2).source,c.id)
+  assert(visits>0,'two reachable sources require live claims')
+  w.owned=rows
+  return w
+ })
+ check(...worlds,'unreachable competitor and same-tick reopening')
+}
 // A lone replacement needs no ranking, but the next worker may have
 // two options in the same tick. Its ranking must see the new claim.
 {
@@ -259,8 +290,8 @@ for(const n of [2,4,12]){
  console.log('Pass '+n+' seats: concentrated/staggered resource assignment, same-tick source/Stop/append/live predicates/queue/cargo/replacement, save/clone/civilian-command replay')
 }
 // A source ID can appear more than once in a row-major patch scan.
-// Stage duplicate occupancy with a live claimant, warm the real indexed
-// reassignment path, and retain exact results after live predicate changes.
+// Stage duplicate occupancy with a live claimant. Warm the claim index
+// before hiding the other sources and changing live predicates.
 {
  const prepared=api.map(e=>prepare(e,2,true)),groups=prepared[0].groups
  assert.deepEqual(prepared[1].groups,groups)
@@ -268,12 +299,12 @@ for(const n of [2,4,12]){
  function duplicate(e,w,phase){
   const g=groups[0],a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
   if(!phase){
+   for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
    c.stock=0;d.stock=0
    const j=Math.floor(b.x)-1+Math.floor(b.y)*w.n
    assert.equal(w.block[j],0);w.block[j]=b.id;w.layoutChanged()
    const nodes=e.E.patch(w,e.E.assignment(a))
    assert.equal(nodes.filter(v=>v===b).length,2);assert(nodes.every(v=>v===b))
-   for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
    const u=resume(e,w,g,0);assert.equal(u.job,'gather');assert.equal(u.source,b.id)
   }else{
    const row=w.ids[g.crew[1]],hp=row.hp,task=row.task,owner=row.i

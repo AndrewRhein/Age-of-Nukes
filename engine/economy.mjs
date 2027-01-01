@@ -360,28 +360,33 @@ function patchClaims(w,u){
 }
 
 function pick(w,u,nodes,origin,claims,exclude,reachable){
- let best,score=Infinity,labels,component
+ let best,score=Infinity,labels,component,firstBase
  for(const v of nodes){
   if(v===exclude||!sourceFor(u,v,origin.r))continue
   const base=(v.x-origin.x)**2+(v.y-origin.y)**2
   // The penalty is a nonnegative integer. A tied geometric lower bound
   // cannot win the existing strict comparison, even with zero claims.
   if(base>=score)continue
-  const rank=base+9*(claims?.get(v.id)||0)
-  if(!(rank<score))continue
-  if(reachable){
-   if(!reachable(w,u,v))continue
-  }else{
-   // Reassignment ranks a single stationary worker. Resolve its region
-   // only where access() first would, preserving lazy World state. With
-   // no component, touches() rejects every source in this search.
+  // Direct orders supply a shared claim map. For a replacement, defer
+  // counting until two different sources actually compete. Keep score
+  // infinite until then: the first reachable node may be heavily claimed.
+  const ranked=!!claims
+  if(!ranked){
+   if(v===best||!(base<Infinity))continue
    if(!labels){
     labels=regions(w,u,N,false).labels
     component=labels[cell(u.x,u.y)]
     if(!component)return
    }
    if(!touches(labels,component,v))continue
+   if(!best){best=v;firstBase=base;continue}
+   claims=patchClaims(w,u)
+   score=firstBase+9*(claims.get(best.id)||0)
   }
+  const rank=base+9*(claims.get(v.id)||0)
+  if(!(rank<score))continue
+  // The second reachable node already passed the same access check.
+  if(ranked&&!(reachable?reachable(w,u,v):touches(labels,component,v)))continue
   score=rank;best=v
  }
  return best
@@ -510,10 +515,7 @@ export function startPatch(w,u,v){
 
 function reassign(w,u,origin,exclude){
  const list=replacementPatch(w,u.task)
- // Claims only rank competing sources. A lone node still needs the
- // same exclusion, eligibility and reachability checks in pick.
- const claims=list.length>1?patchClaims(w,u):null
- const o=list.length?pick(w,u,list,origin,claims,exclude):null
+ const o=list.length?pick(w,u,list,origin,null,exclude):null
  if(o){
   u.job='gather';setGatherSource(w,u,o.id);u.target=o.id;u.dest={x:o.x,y:o.y}
  }else if(list.some(v=>sourceFor(u,v))){
