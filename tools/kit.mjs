@@ -122,13 +122,13 @@ function load(folder,id,aim=false){
   }
  }
  // Widen the existing helmet tape and armbands for ~30 pixel infantry.
- if(folder===air&&id===71||mine&&own.tape?.includes(id))src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
-  .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019')
+ if(folder===air&&[71,96,163].includes(id)||mine&&own.tape?.includes(id))src=src.replace('0.0575, 0.0575, 0.034','0.062, 0.062, 0.082')
+  .replace('s*58*D, s*122*D, 1.035, team, 0.0075','s*16*D, s*164*D, 1.05, team, 0.019').replace('add(tube(e, 0.0085, 26, 6), team','add(tube(e, 0.019, 26, 6), team')
  if(id===19&&folder===ground)src=src.replace('const px = hx + 0.42;', '$& K.root.userData.start=K.root.children.length;')
   .replace('// antennas on bases','K.root.children.slice(K.root.userData.start).forEach(m=>m.userData.part="pintle"); // antennas on bases')
  if(folder===air&&id===91||mine&&own.tube===id)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
- if(aim&&(mine?own.level:[93,101,118,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
+ if(aim&&(mine?own.level:[93,101,118,163,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  if(src.includes("worldLeader(")||src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
  if(src.includes("worldLeader("))ctx.keepLeaderRig=true
@@ -485,6 +485,9 @@ const soldiers={rifle:[71,'rifle',.792],mg:[93,'rifle',.85],engineer:[101,'rifle
  mortar:[91,'bomb',0],operator:[75,'controller',0],
  // The RPO-A Shmel gunner: Russia's infantry flamethrower.
  flamer:[108,'rifle',.78]}
+// Special soldiers of one nation (engine/doctrine.mjs). Not part of `people`, so a
+// custom civ never has to dress them. A fourth value draws the figure that much larger.
+const elites={sas:[96,'rifle',.72],exo:[163,'rifle',.80,1.24]}
 // People of a custom civ can be shorter or taller than the skeleton.
 function sized(root,look){
  const all=new THREE.Group()
@@ -569,14 +572,14 @@ function neutrals(catalog){
 }
 function infantry(catalog,k,portraitId,geometryOnly=false){
  const hero=k==='president'
- const [id,joint,bore,folder=own?.folder||air]=hero?[portraitId,null,0]:(own?.soldiers||soldiers)[k],mortar=k==='mortar'
+ const [id,joint,bore,folder=own?.folder||air]=hero?[portraitId,null,0]:elites[k]?.slice(0,3)||(own?.soldiers||soldiers)[k],mortar=k==='mortar'
  const texture=hero&&portraitId!==189?'infantry_president_'+portraitId:own?'infantry_'+k+'_'+own.key:k==='rifle'?'marine':k==='operator'?'operator':'infantry_'+k
  // The rifleman and the drone operator have larger sheets with 24 directions.
  const legacy=k==='rifle'||k==='operator'
- const n=hero?112:legacy?(k==='rifle'?128:88):80,dirs=legacy||hero?24:16,
+ const grow=elites[k]?.[3]||1,n=hero?112:legacy?(k==='rifle'?128:88):grow>1?96:80,dirs=legacy||hero?24:16,
   // Gun and mortar crews stay at their work. Everyone else can salute and cheer.
   peace=!hero&&!mortar,poses=peace?clips.all:clips.fall+clips.fallFrames
- const scale=.49,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
+ const scale=.49*grow,models=[load(folder,id),load(folder,id,joint==='rifle'||joint==='weapon')]
  // A custom civ draws its own person around the same pose and weapon.
  const look=own?.looks?.[k]
  if(look)for(const m of models)dress(THREE,m.root,look,m.team)
@@ -656,8 +659,8 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  const light=models[0].real?2.1:1.33,draw=(...a)=>own?.photo?photo(...a,{meters:1/scale,grime:.4,gain:1.2}):raster(...a,light)
  const portrait=next++,spec=models[0].spec
  draw(atlas,portrait,side,frames[clips.aim],{},0,null)
- catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips:peace?clips:fieldClips,
-  footprint:[.68,.51],portrait,...frame,dirs,poses}
+ catalog[k]={kit:true,marine:true,source:spec.id,name:spec.name,texture,tip:hero?null:tips[clips.aim],turret:false,tips,clips:grow>1?{...clips,strideLength:clips.strideLength*grow}:peace?clips:fieldClips,
+  footprint:[.68*grow,.51*grow],portrait,...frame,dirs,poses}
  const pictures=own?.photo?drawSheet('photo',frames,{n,dirs,frame,look:{meters:1/scale,grime:.4,gain:1.2},border:k}):drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})
  // The modelled heroes keep their sheets exactly as drawn.
  fs.writeFileSync('art/'+texture+'.png',hero?pictures:lighter(pictures))
@@ -866,6 +869,10 @@ function dogSprite(types,catalog){
   footprint:[.6,.25],portrait,...frame,dirs,poses}
  fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('raster',frames,{n,dirs,frame,look:1.33})))
  console.log('Baked',k,'placeholder',dirs*poses)
+}
+// After every older model, so their portrait slots stay where they were.
+export function bakeElites(catalog,types,only=Object.keys(elites)){
+ for(const k of only)infantry(catalog,k)
 }
 // A truck drops the entire trailer, including the frame and rear axles.
 // Some national models put the container beside the trailer in the tree.
@@ -1285,6 +1292,7 @@ export function bakeKit(types,catalog,encode){
  bakePresidents(catalog)
  characters(catalog)
  neutrals(catalog)
+ bakeElites(catalog,types)
  for(const [k,body] of studies)if(catalog[k])catalog[k].studyMesh=encode(body)
  if(catalog.townCenter)catalog.townCenter.studyMesh=catalog.hq.studyMesh
  for(const skin of catalog.president.skins)skin.studyMesh=catalog.president.studyMesh

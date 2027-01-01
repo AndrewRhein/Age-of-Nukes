@@ -162,11 +162,11 @@ category=categories[1]
 unit('raider','Trench raider','rifle','camp',118,3.15,10,0,20,8,[62,0,0,0,3],4,'Hand-to-hand assault infantry with clubs and trench shovels. Fast, cheap and deadly once among enemy infantry. Little use against armor.',{melee:true,look:'worker'})
 unit('breacher','Breacher','rifle','camp',190,2.6,10,0,34,14,[95,0,12,0,8],7,'Shielded assault engineer with a sledgehammer. Smashes buildings, walls and armor at close quarters.',{age:1,melee:true,breach:1.5,look:'worker'})
 unit('gurkha','Gurkha','rifle','academy',165,3.3,13,0,38,8,[120,0,6,0,14],8,'British elite. Closes at a run and fights with the kukri. The best hand-to-hand soldier in the war.',{melee:true,look:'special'})
-unit('sas','SAS trooper','rifle','academy',160,3.2,17,6.2,26,8,[175,0,10,0,26],11,'British raider. Long sight, silenced rifle, hits hard and moves fast.',{age:1,look:'special'})
+unit('sas','SAS trooper','rifle','academy',160,3.2,17,6.2,26,8,[175,0,10,0,26],11,'British raider. Long sight, silenced rifle, hits hard and moves fast.',{age:1})
 unit('legion','Foreign Legion pioneer','rifle','camp',180,2.75,11,0,32,11,[105,0,8,0,9],7,'French assault pioneer with a felling axe. Cuts through infantry and structures alike.',{melee:true,breach:1.1,look:'worker'})
 unit('shield','Shield trooper','rifle','camp',290,2.45,10,0,18,10,[92,0,10,0,7],6,'Chinese riot infantry behind a ballistic shield. Soaks up fire for the soldiers behind it.',{melee:true,look:'rifle'})
 unit('samurai','Samurai guard','rifle','academy',185,3.1,12,0,46,10,[135,0,10,0,18],9,'Japanese guard with a katana. Few blows, each one a kill.',{melee:true,look:'special'})
-unit('exo','Exo trooper','rifle','academy',310,2.9,15,6,30,8,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,look:'special'})
+unit('exo','Exo trooper','rifle','academy',310,2.9,15,6,30,8,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true})
 unit('warDog','Attack dog','dog','academy',80,4.6,16,0,22,7,[55,0,0,0,7],4,'Israeli war dog. Runs down infantry through any forest. Cannot hurt armor.',{woods:true,melee:true,look:'dog'})
 category=categories[2]
 unit('tyulpan','Tyulpan siege mortar','arty','works',300,1.5,14,13,160,52,[0,0,260,170,90],22,'Russian 240 mm self-propelled mortar. Slow, short-legged and ruinous to buildings.',{age:1,splash:1.9,look:'arty',like:'arty'})
