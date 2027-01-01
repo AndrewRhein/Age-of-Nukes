@@ -266,6 +266,7 @@ node tools/build_geographic_standard.mjs --check | ^Pass: | no errors
 600 node tools/geographic_standard_peer_gate.mjs | ^Pass: | no errors
 node tools/squads_test.mjs
 node tools/infantry_balance_test.mjs
+node tools/national_balance_test.mjs
 node tools/infantry_air_peer_gate.mjs | real time
 node tools/infantry_squads_test.mjs
 node tools/rifle_budget_test.mjs
