@@ -29,7 +29,7 @@ export function advantage(k,against){
  if(k==='sniper'&&v.armor)f*=.3
  // Ground vehicle resilience is an explicit fictional class relationship.
  // Dedicated counter/support squads keep their existing role multipliers.
- if(v.category==='Vehicles'&&d.category==='Infantry'&&!['rocket','manpad','mortar','operator','flamer'].includes(k))f*=.18
+ if(v.category==='Vehicles'&&d.category==='Infantry'&&!d.breach&&!['rocket','manpad','mortar','operator','flamer'].includes(k))f*=.18
  if(d.against==='foot'&&foot({k:against})||d.against==='armor'&&v.armor)f*=1.8
  // Distinct abstract RTS counter profile for dedicated static infantry defense.
  // Preserve all other target classes and existing game attack mechanics.
