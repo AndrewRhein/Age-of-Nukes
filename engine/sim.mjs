@@ -2346,7 +2346,10 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  const advanced=manual&&u.march?.pursuit&&!(brawler&&u.charge===this.tick)?this.advanceSquad(u,target,reach):
+  // With open ground to the enemy, break ranks and run at him. Otherwise
+  // the march still has a way round whatever stands between.
+  if(brawler&&u.march?.pursuit&&u.charge===this.tick&&this.meleeLane(u,target,(x,y)=>this.walkable(u,x+y*N))){u.march=null;u.approach=null;u.path=null}
+  const advanced=manual&&u.march?.pursuit?this.advanceSquad(u,target,reach):
    d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
   if(!advanced&&(!u.closeRanks||this.gap(u,target)>range)){
    if(manual){
