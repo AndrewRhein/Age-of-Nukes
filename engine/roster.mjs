@@ -167,7 +167,7 @@ unit('sas','SAS trooper','rifle','academy',160,3.2,17,6.2,26,8,[175,0,10,0,26],1
 unit('legion','Foreign Legion pioneer','rifle','camp',180,2.75,11,0,80,12,[105,0,8,0,9],7,'French assault pioneer with a felling axe. Cuts through infantry and structures alike.',{melee:true,breach:.6,look:'worker'})
 unit('shield','Shield trooper','rifle','camp',260,2.45,10,0,16,10,[92,0,10,0,7],6,'Chinese riot infantry behind a ballistic shield. Soaks up fire for the soldiers behind it.',{melee:true,look:'rifle'})
 unit('samurai','Samurai guard','rifle','academy',185,3.1,12,0,200,24,[135,0,10,0,18],9,'Japanese guard with a katana. Few blows, each one a kill.',{melee:true,look:'special'})
-unit('exo','Exo trooper','rifle','academy',480,2.9,15,6,50,6,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,frail:{sniper:3,rocket:5},look:'special'})
+unit('exo','Exo trooper','rifle','academy',480,2.9,15,6,72,7,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,frail:{sniper:3,rocket:10},look:'special'})
 unit('warDog','Attack dog','dog','academy',80,4.6,16,0,35,7,[55,0,0,0,7],4,'Israeli war dog. Runs down infantry through any forest. Cannot hurt armor.',{woods:true,melee:true,look:'dog'})
 category=categories[2]
 unit('tyulpan','Tyulpan siege mortar','arty','works',300,1.5,14,13,160,52,[0,0,260,170,90],22,'Russian 240 mm self-propelled mortar. Slow, short-legged and ruinous to buildings.',{age:1,splash:1.9,look:'arty',like:'arty'})
