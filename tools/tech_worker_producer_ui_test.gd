@@ -30,7 +30,7 @@ func verify(guide,g,site,status,id,context):
  assert(guide.tags.worker[0]==status and guide.active_id==id)
  assert(guide.locate.visible==(id!=0))
  assert(context in guide.detail_fields.context.text and status in guide.detail_fields.context.text)
- assert("Headquarters or Town center" in guide.detail_fields.requires.text)
+ assert("Town Center (Capital) or Town Center" in guide.detail_fields.requires.text)
  assert(g.sent.is_empty())
 func close(g):
  g.guide.queue_free()
@@ -67,7 +67,7 @@ func run():
   await process_frame
   for site in ["hq","townCenter"]:
    inspect_worker(g.guide,site)
-   assert("Headquarters or Town center" in g.guide.detail_fields.requires.text)
+   assert("Town Center (Capital) or Town Center" in g.guide.detail_fields.requires.text)
    assert("Catalogue reference" in g.guide.detail_fields.context.text)
    assert(not g.guide.locate.visible)
   await close(g)
@@ -78,13 +78,13 @@ func run():
   await process_frame
   var guide=g.guide
   assert(guide.live() and guide.built.has("townCenter") and not guide.built.has("hq"))
-  for site in ["hq","townCenter"]:verify(guide,g,site,"Available",hall,"Town center")
+  for site in ["hq","townCenter"]:verify(guide,g,site,"Available",hall,"Town Center")
   # Restore actual opening HQ row; both native producer groups retain their own site.
   g.units[hq]=packet.hq.duplicate(true)
-  verify(guide,g,"hq","Available",hq,"Headquarters")
-  verify(guide,g,"townCenter","Available",hall,"Town center")
+  verify(guide,g,"hq","Available",hq,"Town Center (Capital)")
+  verify(guide,g,"townCenter","Available",hall,"Town Center")
   g.units.erase(hall)
-  verify(guide,g,"townCenter","Available",hq,"Headquarters")
+  verify(guide,g,"townCenter","Available",hq,"Town Center (Capital)")
   g.units.erase(hq)
   g.units[hall]=actual[hall].duplicate(true)
   g.units[hall][9]=1
@@ -95,7 +95,7 @@ func run():
   g.units.erase(hall)
   verify(guide,g,"hq","Needs building",0,"Build a Town Center (Capital) or Town Center")
   g.units[hall]=actual[hall].duplicate(true)
-  verify(guide,g,"hq","Available",hall,"Town center")
+  verify(guide,g,"hq","Available",hall,"Town Center")
   guide.locate_site()
   await process_frame
   assert(g.centered==hall and g.selected==[hall] and g.sent.is_empty())

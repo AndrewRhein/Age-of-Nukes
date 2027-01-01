@@ -1,6 +1,7 @@
 extends CanvasLayer
 # One atlas for setup, online lobbies and live matches. The graph is read only.
 const Turntable=preload("res://tech_turntable.gd")
+const Deck=preload("res://command.gd")
 const TITLE=preload("res://ui/LiberationSerif-Bold.ttf")
 const BODY=preload("res://ui/OpenSans-Regular.ttf")
 const SEMI=preload("res://ui/OpenSans-Semibold.ttf")
@@ -361,7 +362,7 @@ func show_nation(civ):
  refresh()
 
 func name_for(d,civ):
- return d.names[civ] if d.has("names") and civ<d.names.size() else d.name
+ return Deck.civic_center_label(d.get("k",""),d.names[civ] if d.has("names") and civ<d.names.size() else d.name)
 
 func title(k):
  return name_for(db.types[k],selected_nation)
@@ -374,6 +375,7 @@ func is_unique(d):
  return db.types.get(d.get("line",""),d).has("only_for")
 
 func offered(d,civ):
+ if d.get("k","")=="fieldRepair":return false
  var base=db.types.get(d.get("line",""),d)
  return not base.has("only_for") or base.only_for.any(func(n):return int(n)==civ)
 
@@ -391,7 +393,10 @@ func matches_entry(d,site,civ):
    if not is_unique(d):return false
   4:
    if not building:return false
- var full=(name_for(d,civ)+" "+d.name+" "+name_for(site,civ)+" "+d.get("desc","")+" "+d.get("category","")).to_lower()
+ var kinds=[d.get("k",""),site.get("k","")]
+ var aliases=" town centre civic center civic centre" if kinds.has("hq") or kinds.has("townCenter") else ""
+ if kinds.has("hq"):aliases+=" capital headquarters"
+ var full=(name_for(d,civ)+" "+d.name+" "+name_for(site,civ)+" "+d.get("desc","")+" "+d.get("category","")+aliases).to_lower()
  for word in search.text.to_lower().split(" ",false):
   if not full.contains(word):return false
  return true
