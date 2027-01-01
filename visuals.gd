@@ -2355,6 +2355,7 @@ func burst_socket(index,id):
 # of whoever swung.
 func melee_hit(f):
  var rig=objs.get(int(f.get("from",-1)))
+ if rig and crowd:crowd.sync(rig)
  var a=Vector3(f.x,.5,f.y)
  if rig and is_instance_valid(rig.root):a.y+=rig.root.position.y
  var dir=Vector3.ZERO
