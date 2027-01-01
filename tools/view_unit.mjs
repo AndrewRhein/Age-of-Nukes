@@ -14,7 +14,7 @@ for(const k of keys){
  const m=catalog[k],png=new PNG({width:S*views.length,height:S}),parts=m.frames[0]
  // Legs at full spread, as visuals.gd stride() poses them.
  if(args.includes('--stride'))parts.forEach(([i],j)=>{
-  const a={legL:.42,legR:-.42}[m.keys[j]];if(!a)return
+  const a={legL:.32,legR:-.32}[m.keys[j]];if(!a)return
   const v=list[i].vertices;for(let q=0;q<v.length;q+=3){const x=v[q],y=v[q+2];v[q]=x*Math.cos(a)-y*Math.sin(a);v[q+2]=x*Math.sin(a)+y*Math.cos(a)}
  })
  let R=0
