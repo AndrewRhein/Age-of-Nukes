@@ -94,11 +94,18 @@ function median(list){
 function p95(list){return list.slice().sort((a,b)=>a-b)[Math.ceil(list.length*.95)-1]}
 
 const profileOnly=process.env.AON_DEPLETION_PROFILE==='1'
-const waves=[[3,0],[3,1],[3,2],[500,0],[500,1],[500,2],[500,1,500]]
-for(const [size,remaining,crewSize=Math.min(size,25)] of profileOnly?[[500,0]]:waves){
+const waves=[[3,0],[3,1],[3,2],[500,0],[500,1],[500,2],[500,1,500],
+ [500,0,25,true],[500,2,25,true]]
+for(const [size,remaining,crewSize=Math.min(size,25),interleaved=false] of profileOnly?[[500,0]]:waves){
  const live=remaining>0
  console.log('Fixture',size,remaining,crewSize)
- const f=fixture(current,size,remaining,crewSize),layout=describe(f),ids=f.crew.map(u=>u.id)
+ const f=fixture(current,size,remaining,crewSize),layout=describe(f)
+ // Simulate workers recruited across districts in rounds. Each crew's
+ // first worker already carried away the last load in fixture().
+ const ids=interleaved
+  ?f.sites[0].hands.slice(1).flatMap((_,i)=>f.sites.map(site=>site.hands[i+1].id))
+  :f.crew.map(u=>u.id)
+ assert.equal(new Set(ids).size,f.crew.length)
  console.log('Fixture ready',f.w.objs.length)
  const prepared=current.encode(f.w),checkpoint=digest(prepared)
  if(profileOnly){
@@ -143,7 +150,7 @@ for(const [size,remaining,crewSize=Math.min(size,25)] of profileOnly?[[500,0]]:w
     same(e.encode(w),expected,'paired graph')
    }
   }
-  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,remaining,crewSize,warmup,samples,
+  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,remaining,crewSize,interleaved,warmup,samples,
    oldCpuMs:median(times[0]),newCpuMs:median(times[1]),oldP95CpuMs:p95(times[0]),newP95CpuMs:p95(times[1])}))
  }
  assert.equal(digest(prepared),checkpoint,'immutable paired checkpoint')

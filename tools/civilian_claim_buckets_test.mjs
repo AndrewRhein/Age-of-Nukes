@@ -325,23 +325,29 @@ for(let v=1;v<=5;v++){
 // Count grid reads separately from CPU benchmarks. No reachable candidates
 // means no region flood fill, so only the replacement search reads tiles.
 {
- const e=api[1],{w,groups:[g]}=prepare(e,2)
- for(const key of ['b','c','d'])h(w,g,key).stock=0
+ const e=api[1],{w,groups:[g,other]}=prepare(e,2)
+ for(const group of [g,other])for(const key of ['b','c','d'])h(w,group,key).stock=0
  const block=w.block
  let reads=0
  const observe=tiles=>new Proxy(tiles,{get(grid,key){
   if(typeof key==='string'&&/^\d+$/.test(key))reads++
   return grid[key]
  }})
- const measure=i=>{
+ const measure=(i,group=g)=>{
   reads=0
-  assert.equal(resume(e,w,g,i).job,'idle')
+  assert.equal(resume(e,w,group,i).job,'idle')
   return reads
  }
  w.block=observe(block)
  const full=25*25,cold=measure(0),warm=measure(2)
  assert.equal(cold,full+warm,'first search indexes the square before checking occupied cells')
  assert(warm>0&&warm<full,'second crew member should skip empty ground')
+ const otherCold=measure(0,other)
+ assert.equal(measure(9),warm,'a different seat searching elsewhere did not evict this crew')
+ assert.equal(measure(2,other),otherCold-full,'both crews can reuse their tile lists')
+ w.ids[g.crew[10]].task.x+=.25
+ assert.equal(measure(10),full,'different anchor within the same tile takes the direct path')
+ assert.equal(measure(11),warm,'a fractional anchor did not replace the original entry')
  w.tick++
  assert.equal(measure(4),cold,'new tick scans the full square')
  w.block=observe(block.slice())
@@ -355,6 +361,25 @@ for(let v=1;v<=5;v++){
  assert.equal(measure(7),full,'dense patch stays on the direct scan')
  last.stock=10
  assert.equal(resume(e,w,g,8).source,last.id,'late source after dense fallback')
+ // More depleted anchors than the bounded index can hold. Searches
+ // beyond the limit must still see stock changes on the same tick.
+ const anchors=Array.from({length:129},(_,i)=>w.node(16+i%13*7,85+Math.floor(i/13)*7,1))
+ for(const node of anchors)node.stock=0
+ const worker=w.ids[g.crew[0]]
+ const search=node=>{
+  reads=0
+  e.E.startPatch(w,worker,{id:node.id,patch:e.E.assignment(node)})
+  return reads
+ }
+ for(const node of anchors){
+  search(node)
+  assert.equal(worker.job,'idle')
+ }
+ assert(search(anchors[0])<full,'first anchor retained at capacity')
+ assert.equal(search(anchors.at(-1)),full,'overflow falls back to direct scan')
+ anchors.at(-2).stock=10
+ search(anchors.at(-1))
+ assert.equal(worker.source,anchors.at(-2).id,'overflow search found newly available timber')
  console.log('Pass: exhausted patch grid reads',cold,'then',warm,'with live checks')
 }
 console.log('Civilian claim cache differential gate passed')

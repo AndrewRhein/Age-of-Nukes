@@ -233,20 +233,27 @@ function sparseCells(block,x,y){
  return cells
 }
 
-// Crews leaving a depleted source search the same square in succession.
-// Remember just the last square's occupied cells, including repeats of a
-// multi-cell object. World.add/removal advances layout when occupancy
-// changes. Stock, death and even the requested resource can change without it.
-const lastPatch=new WeakMap()
+// Workers from different crews can alternate in the same tick. Keep
+// each anchor's occupied cells in scan order, including repeated tiles
+// of a multi-cell object. Layout changes invalidate all anchors. Never
+// cache stock, life, claims, ownership or the worker's chosen source.
+const patchIndex=new WeakMap()
+const maxPatchAnchors=128 // At most 4,096 sparse tile indices per grid.
 function replacementPatch(w,task){
  if(task.field||w.owned.length<MIN_CLAIM_ROWS)return patch(w,task)
- const {x,y}=task
- let prior=lastPatch.get(w.block)
- if(!prior||prior.tick!==w.tick||prior.layout!==w.layout||prior.n!==N||prior.x!==x||prior.y!==y){
-  prior={tick:w.tick,layout:w.layout,n:N,x,y,cells:sparseCells(w.block,x,y)}
-  lastPatch.set(w.block,prior)
+ let index=patchIndex.get(w.block)
+ if(!index||index.tick!==w.tick||index.layout!==w.layout||index.n!==N){
+  index={tick:w.tick,layout:w.layout,n:N,anchors:new Map()}
+  patchIndex.set(w.block,index)
  }
- if(!prior.cells)return patch(w,task)
+ const {x,y}=task,key=cell(x,y)
+ let prior=index.anchors.get(key)
+ if(!prior){
+  if(index.anchors.size>=maxPatchAnchors)return patch(w,task)
+  prior={x,y,cells:sparseCells(w.block,x,y)}
+  index.anchors.set(key,prior)
+ }
+ if(!prior.cells||prior.x!==x||prior.y!==y)return patch(w,task)
  const result=[],radius2=patchRadius**2
  for(const j of prior.cells){
   const id=w.block[j]
