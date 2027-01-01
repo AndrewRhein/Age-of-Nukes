@@ -3,7 +3,7 @@
 // against that mix with the game's own damage rules, and the best value for
 // the goods in store gets the biggest share.
 import {types,price as paid} from './roster.mjs'
-import {offered,spec} from './doctrine.mjs'
+import {offered,spec,trait} from './doctrine.mjs'
 import {requirement,tier,tierKey} from './rules.mjs'
 import {available} from './airfields.mjs'
 import {rating,worth,merge} from './counters.mjs'
@@ -13,7 +13,7 @@ import {governmentEraSite} from './government_centers.mjs'
 import {SCHOLAR,scholarCrew,localEconomicProfile} from './economic_personality.mjs'
 import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
 
-const guns=['arty','mlrs','mortar','superArty']
+const guns=['arty','mlrs','mortar','superArty','tyulpan','dongfeng']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
 export const styles=[
  {name:'balanced',nerve:1,raids:1,bias:()=>1},
@@ -98,7 +98,8 @@ export function raiseForces(w,p,m,s){
   const d=types[k]
   if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
   // Scouts and carriers with a gun are not line units.
-  if(d.carry>=8||d.vision>=18&&d.damage<20)continue
+  // A landship or gunship that also carries (`like`) fights in the line.
+  if(d.carry>=8&&!d.like||d.vision>=18&&d.damage<20)continue
   if((k==='bomber'||k==='heavyBomber')&&w.tick<(w.room.conquest?1200:4200))continue
   // Craft carry foot soldiers only, so an island army is mostly infantry
   // and aircraft, with fewer places left for troops that cannot cross.
@@ -122,6 +123,21 @@ export function raiseForces(w,p,m,s){
  const knownArmor=foes(m,e=>!e.b&&armed(e)&&types[e.k].armor).length
  for(const [k,count,other] of [['flamer',knownFoot,knownArmor],['rocket',knownArmor,knownFoot]])
   if(count>=4&&count>other*2&&count>air&&options.has(k))plan.set(k,Math.max(plan.get(k)||0,Math.min(.10,.035+count*.0015)))
+ // Hand-to-hand troops: a few early, more against massed infantry, and never
+ // a whole army of them. They die on the way to anything with a long gun.
+ const melee=[...options.keys()].filter(k=>types[k].melee&&!types[k].breach).sort((a,b)=>options.get(b)-options.get(a)||(a<b?-1:1))
+ const close=knownFoot>=8&&knownFoot>knownArmor*2?.16:p.era<1?.1:.05
+ let hand=0
+ for(const k of melee){const v=Math.min(plan.get(k)||0,close);plan.delete(k);if(v&&hand<close){plan.set(k,Math.min(v,close-hand));hand+=v}}
+ if(melee.length&&hand<close*.5)plan.set(melee[0],close*.6)
+ // Breachers open walls and buildings. A town worth taking needs a few.
+ const walls=foes(m,e=>e.b&&!types[e.k].surface).length
+ const pick=[...options.keys()].filter(k=>types[k].melee&&types[k].breach).sort((a,b)=>types[b].breach-types[a].breach)
+ for(const k of pick)plan.set(k,Math.min(.1,Math.max(Math.min(plan.get(k)||0,.07),walls>=6?.06:.025)))
+ // A nation's own specialty always has a place in its army.
+ for(const k of trait(p,'units')||[])if(options.has(k)&&!types[k].melee)plan.set(k,Math.max(plan.get(k)||0,.06))
+ const own=(trait(p,'units')||[]).find(k=>options.has(k)&&types[k].melee)
+ if(own)plan.set(own,Math.max(plan.get(own)||0,.05))
  m.plan=plan
  let value=500
  for(const u of s.army)value+=worth(u.k)

@@ -16,7 +16,7 @@ export function dps(a,b){
   n=d.damage*10/d.delay
   if(a==='operator')n*=.7
   else if(STICK[a]&&!v.air)n*=STICK[a].share*STICK[a].n*(v.b?1.45:.8)*(a==='jet'?.5:1)
-  else if(indirect(a))n*=v.b?a==='arty'?1.45:1:v.category==='Infantry'?1.1:.6
+  else if(indirect(a)||indirect(d.like))n*=v.b?a==='arty'||d.like==='arty'?1.45:1:v.category==='Infantry'?1.1:.6
   else n*=advantage(a,b)
   // A blast catches the rest of a crowd. Foot soldiers bunch up the most.
   if(d.splash&&!v.b)n*=1+d.splash*(v.category==='Infantry'?.95:.2)
@@ -51,7 +51,12 @@ export function merge(...maps){
 }
 export const size=m=>[...m.values()].reduce((a,b)=>a+b,0)
 // Longer guns get the first shots in and more of them bear at once.
-const reach=k=>.6+(types[k].range||0)/12-((types[k].range||0)<4?.2:0)
+// Hand-to-hand troops reach their victim late, but fast legs shorten the walk
+// under fire, and once in contact the whole front rank strikes.
+const reach=k=>{
+ const d=types[k],r=d.range||0
+ return d.melee?Math.min(.6,.3+(d.speed||0)*.05):.6+r/12-(r<4?.2:0)
+}
 const life=m=>{let hp=0;for(const [k,n] of m)hp+=n*types[k].hp;return hp}
 function punch(a,b,hp){
  let total=0

@@ -27,6 +27,9 @@ const live=(w,ids)=>ids.map(id=>w.ids[id]).filter(u=>u&&u.hp>0)
 const event=(w,m,type,n,extra)=>{m.events.push([w.tick,type,n,extra]);if(m.events.length>400)m.events.shift()}
 const edge=w=>Math.sqrt(w.land.length)
 const flyer=u=>types[u.k].air
+// National units stand in for the shared class they are built on.
+const kind=k=>types[k].like||k
+const ram=u=>types[u.k].melee&&types[u.k].breach
 const strike=['jet','cas','bomber','heavyBomber']
 
 // ---- Home ------------------------------------------------------------------
@@ -124,7 +127,7 @@ function defend(w,p,m,s,troops){
  // A ground column cannot intercept an airborne raid. Choose defenders
  // with a weapon that can engage at least one of the spotted attackers.
  const pool=troops.filter((u,i)=>{
-  if(u.job!=='idle'&&u.job!=='advance'||helping&&i%2===0||flyer(u)&&u.k!=='apache')return false
+  if(u.job!=='idle'&&u.job!=='advance'||helping&&i%2===0||flyer(u)&&kind(u.k)!=='apache')return false
   if(!canReply.has(u.k))canReply.set(u.k,targets.some(v=>w.can(u,v)))
   return canReply.get(u.k)
  }).sort((a,b)=>gap(a,heart)-gap(b,heart)||a.id-b.id)
@@ -312,7 +315,13 @@ function campaign(w,p,m,s,troops){
  }
  // Guns pick the strongpoints that are in sight.
  const post=close.filter(e=>e.b).sort((a,b)=>gap(a,at)-gap(b,at))[0]
- if(post)for(const u of army)if(['arty','mlrs','superArty'].includes(u.k)&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
+ if(post)for(const u of army)if(['arty','mlrs','superArty'].includes(kind(u.k))&&u.job==='idle'&&w.can(u,w.ids[post.id]||post))go(w,p,[u],post,{target:post.id})
+ // Breachers go for the nearest wall or building while others hold its guards.
+ const rams=army.filter(u=>ram(u)&&(u.job==='idle'||u.job==='advance')&&!u.foe)
+ if(rams.length&&w.tick-(op.rammed||0)>=40){
+  const from=middle(rams),door=m.sighted.filter(e=>e.b&&e.i===op.victim&&!types[e.k].surface&&e.k!=='field'&&gap(e,from)<18).sort((a,b)=>gap(a,from)-gap(b,from)||a.id-b.id)[0]
+  if(door){op.rammed=w.tick;go(w,p,rams,door,{target:door.id})}
+ }
  // Feed a fight that is being won with one more body of troops.
  const extra=troops.filter(u=>!flyer(u)&&!u.foe&&u.job==='idle'&&gap(u,m.stage)<34)
  if(chance>.85&&extra.length>=(m.keen?14:16)&&w.tick-(op.fed||op.t)>300){
@@ -324,7 +333,7 @@ function campaign(w,p,m,s,troops){
 }
 
 // ---- Missions --------------------------------------------------------------
-const PRIZE={refinery:9,oil:8,silo:20,power:6,market:5,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4}
+const PRIZE={refinery:9,oil:8,silo:20,power:6,market:5,office:4,flats:3,farm:5,mine:5,lumber:4,university:4,research:6,home:2,townCenter:5,field:4,worker:4,trade:6,arty:4,mlrs:5,superArty:7,superTank:4,tyulpan:6,dongfeng:8,char2c:4}
 // The richest thing the enemy has left badly guarded.
 function softSpot(w,p,m,from,team,far=1){
  let best=null,score=0
@@ -347,7 +356,7 @@ function oneWay(w,p,m,s){
  const swarm=s.own.filter(u=>types[u.k].oneWay&&u.job==='idle')
  if(swarm.length<(m.keen?4:3)||w.tick<(m.swarmAt||0))return
  const at=middle(swarm)
- const prey=foes(m,e=>e.b?!types[e.k].surface&&e.k!=='field'&&!['wall','reinforced','gate'].includes(e.k):['arty','mlrs','superArty','superTank','sam'].includes(e.k)&&w.tick-e.t<100)
+ const prey=foes(m,e=>e.b?!types[e.k].surface&&e.k!=='field'&&!['wall','reinforced','gate'].includes(e.k):['arty','mlrs','superArty','superTank','sam'].includes(kind(e.k))&&w.tick-e.t<100)
   .map(e=>({e,v:((PRIZE[e.k]||2)+(e.b&&armed(e)?4:0))/(gap(e,at)+50)})).sort((a,b)=>b.v-a.v)[0]?.e
  if(!prey)return
  m.swarmAt=w.tick+(m.keen?300:600)
@@ -390,8 +399,8 @@ function plan(w,p,m,s,troops){
  // By air, when there is a helicopter and a squad to fill it.
  const lift=s.own.find(u=>u.k==='lift'&&u.job==='idle'&&!u.passengers.length&&!m.missions.some(t=>t.lift===u.id))
  if(lift&&(w.islands||w.random()<.55)){
-  const order=['special','rocket','mg','flamer','rifle'],squad=idle.filter(u=>order.includes(u.k)).sort((a,b)=>order.indexOf(a.k)-order.indexOf(b.k)||a.id-b.id)
-  const team=[...squad.filter(u=>u.k==='special'),...squad.filter(u=>u.k==='rocket').slice(0,4),...squad.filter(u=>u.k!=='special'&&u.k!=='rocket')].slice(0,8)
+  const order=['exo','sas','gurkha','special','rocket','mg','flamer','rifle'],elite=order.slice(0,4),squad=idle.filter(u=>order.includes(u.k)).sort((a,b)=>order.indexOf(a.k)-order.indexOf(b.k)||a.id-b.id)
+  const team=[...squad.filter(u=>elite.includes(u.k)),...squad.filter(u=>u.k==='rocket').slice(0,4),...squad.filter(u=>!elite.includes(u.k)&&u.k!=='rocket')].slice(0,8)
   const spot=team.length>=6&&softSpot(w,p,m,m.stage,force(team),.4)
   if(spot){
    const zone=landingZone(w,m,spot),path=zone&&corridor(w,p,m,lift,zone,{air:true,careful:5})
@@ -406,7 +415,7 @@ function plan(w,p,m,s,troops){
  if(w.islands)return false
  // On the ground: a fast column if there is one, otherwise a squad on foot.
  const wheels=idle.filter(u=>types[u.k].armor&&types[u.k].speed>=2.9&&types[u.k].damage).sort((a,b)=>types[b.k].speed-types[a.k].speed||a.id-b.id)
- const boots=idle.filter(u=>['rocket','mg','rifle','special','flamer'].includes(u.k)).sort((a,b)=>worth(b.k)-worth(a.k)||a.id-b.id)
+ const boots=idle.filter(u=>['rocket','mg','rifle','special','flamer','exo','sas','gurkha','warDog'].includes(u.k)).sort((a,b)=>worth(b.k)-worth(a.k)||a.id-b.id)
  const count=m.keen?9:7,team=(wheels.length>=5?wheels:boots).slice(0,count)
  if(team.length<5||idle.length-team.length<6)return false
  const spot=softSpot(w,p,m,m.stage,force(team),.6)
@@ -553,7 +562,7 @@ function airWing(w,p,m,s){
  intercept(w,m,planes)
  if(w.tick<(m.strikeAt||0)||w.tick<m.raidAt-1500&&!m.op)return
  const flight=planes.filter(u=>strike.includes(u.k)&&availablePlane(u))
- const choppers=s.own.filter(u=>u.k==='apache'&&!u.foe&&u.job==='idle')
+ const choppers=s.own.filter(u=>kind(u.k)==='apache'&&!u.foe&&u.job==='idle')
  const minimum=m.op?.stage==='assault'?2:3
  if(flight.length+choppers.length<minimum)return
  const focus=m.op?.stage==='assault'?m.op.at:null
