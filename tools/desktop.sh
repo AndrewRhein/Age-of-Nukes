@@ -55,6 +55,7 @@ node tools/checks_import_retry_test.mjs
 node tools/mechanics.mjs
 node tools/orders_test.mjs
 node tools/conquest_test.mjs
+90 node tools/conquest_refinery_reserve_test.mjs | ^Pass: | no errors
 node tools/initiatives_test.mjs
 node tools/civic_simplification_test.mjs
 node tools/battle_powers_test.mjs
@@ -199,6 +200,7 @@ node tools/dome_surge_test.mjs
 node tools/combined_civilian_powers_test.mjs
 node tools/ai_targets_test.mjs
 node tools/civilian_research_test.mjs
+120 node tools/conquest_ai_benchmark_test.mjs | ^Pass: | no errors
 90 node tools/ai_civilian_study_threshold_test.mjs | ^Pass: | no errors
 90 node tools/ai_civilian_market_shortfall_test.mjs | ^Pass: | no errors
 node tools/economic_personality_test.mjs
