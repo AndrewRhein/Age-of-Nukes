@@ -91,13 +91,15 @@ static func pieces(run):
  return out
 
 static func height(p):
- return 1.55+.2*sin(p.x*.46+p.y*.5)+.13*sin(p.x*1.1-p.y*.9)
+ return 1.47+.18*sin(p.x*.46+p.y*.5)+.13*sin(p.x*1.1-p.y*.9)
 
 static func wall(path,verts,tones,index):
  var last=path.size()-1
  var count=last*STEPS+1
  var base=verts.size()
  var at=base
+ var put=index.size()
+ index.resize(put+last*STEPS*(ROWS*12+6))
  verts.resize(base+count*RING)
  tones.resize(base+count*RING)
  for i in count:
@@ -116,18 +118,22 @@ static func wall(path,verts,tones,index):
   var near=minf(i,count-1-i)/STEPS
   var taper=smoothstep(-.35,1.7,near)
   var wide=smoothstep(-.3,.9,near)
-  var h=height(mid)*taper*(.90+.17*roll(mid.x,mid.y))
+  # Crest drops in blocks a few sections long, not at every section.
+  var h=height(mid)*taper*(.90+.16*roll(i/3+path[0].x,path[0].y)+.05*roll(i,path[0].x))
   for s in 2:
    var out=side if s else -side
    # Alternate buttresses and clefts make the vertical strata.
    var cleft=roll(i*3.+s,path[0].x+path[0].y)
-   var push=(.13 if i%2 else -.07)+(cleft-.5)*.15
+   var bay=roll((i+s)/3+s*31.,path[0].y)
+   var push=(bay-.5)*.20+(cleft-.5)*.19
+   var tone=.68+.32*clampf(.5+push*3.,0.,1.)
    for r in ROWS:
     var f=FACE[r]
     var chip=roll(i+r*17.,s*5.+path[0].x)-.5
+    var lift=(.13*sin(i*.43+s*2.1+path[0].y)+(bay-.5)*.16+chip*.05) if r and r<ROWS-1 else 0.
     var q=mid+out*(f[1]+push*(1.-.35*f[0])+chip*.08)*wide
-    verts[at]=Vector3(q.x,h*clampf(f[0]+(chip*.09 if r and r<ROWS-1 else 0.),0.,1.),q.y)
-    tones[at]=Color(f[2]*(1. if i%2 else .74),f[0],.28 if r==ROWS-1 else 0.)
+    verts[at]=Vector3(q.x,h*clampf(f[0]+lift,0.,.93 if r<ROWS-1 else 1.),q.y)
+    tones[at]=Color(f[2]*tone,f[0],.28 if r==ROWS-1 else 0.)
     at+=1
    var rim=mid+out*.2*wide
    verts[at]=Vector3(rim.x,h*1.01+.03*cleft,rim.y)
@@ -140,8 +146,20 @@ static func wall(path,verts,tones,index):
    var o=s*(ROWS+1)
    for r in ROWS:
     var k=o+r
-    index.append_array([p+k,q+k,p+k+1,q+k,q+k+1,p+k+1])
-  index.append_array([p+6,q+6,p+13,q+6,q+13,p+13])
+    index[put]=p+k
+    index[put+1]=q+k
+    index[put+2]=p+k+1
+    index[put+3]=q+k
+    index[put+4]=q+k+1
+    index[put+5]=p+k+1
+    put+=6
+  index[put]=p+6
+  index[put+1]=q+6
+  index[put+2]=p+13
+  index[put+3]=q+6
+  index[put+4]=q+13
+  index[put+5]=p+13
+  put+=6
 
 # Fallen blocks at the foot: squat, skewed six-sided lumps.
 static func rubble(path,verts,tones,index):

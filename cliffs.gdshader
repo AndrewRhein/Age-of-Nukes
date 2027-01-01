@@ -23,11 +23,13 @@ void fragment(){
  float streak=texture(ground,vec2(along/3.1,place.y/17.)).g-.48;
  float bed=texture(ground,vec2(along/23.,place.y/2.1+.3)).g-.48;
  float grit=texture(ground,place.xz/4.+place.y*vec2(.13,.19)).g-.48;
- vec3 rock=climate==2?vec3(.71,.49,.31):climate==3?vec3(.47,.49,.52):climate==1?vec3(.59,.49,.37):vec3(.51,.475,.415);
+ vec3 rock=climate==2?vec3(.71,.49,.31):climate==3?vec3(.47,.49,.52):climate==1?vec3(.59,.49,.37):vec3(.56,.50,.42);
  rock*=1.+(1.-up)*(streak*1.1+bed*.9)+grit*.6;
  rock*=mix(.56,1.,part.r)*mix(.66,1.,smoothstep(0.,.42,part.g));
- vec3 turf=climate==2?vec3(.79,.64,.44):climate==3?vec3(.86,.90,.95):climate==1?vec3(.62,.53,.29):vec3(.41,.48,.19);
- turf*=1.+grit*.9;
+ vec3 turf=climate==2?vec3(.66,.49,.30):climate==3?vec3(.70,.74,.80):climate==1?vec3(.56,.40,.155):vec3(.27,.365,.075);
+ turf*=1.+grit*1.1+(texture(ground,place.xz/1.3).g-.48)*.7;
+ // Turf rolls over the rim softly; only rock keeps hard facets.
+ n=normalize(mix(n,vec3(0.,1.,0.),.72*smoothstep(.5,.8,part.b)));
  // The turf breaks up at the rim instead of ending on a ruled line; snow
  // and dust also settle on ledges.
  float settle=climate>=2?up*.62:up*.25;
