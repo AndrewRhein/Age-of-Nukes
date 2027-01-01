@@ -400,6 +400,10 @@ func display_prefix_behavior(file):
  var fixture=JSON.parse_string(FileAccess.get_file_as_string(file))
  var info=fixture.init.duplicate(true);info.watch=false
  var g=NativePanel.new();root.add_child(g);g.setup_fixture(info,fixture.news,true);g.mouse=Vector2(-100,-100)
+ if not (g.vis.textures.get("flags") is Texture2D):
+  check(false,"Import art/flags.webp before comparing native panel draws")
+  g.queue_free()
+  return
  if g.deck_due:g.refresh_deck_data();g.deck_due=false
  var own_ids=g.units.values().filter(func(u):return g.own(u) and u[1]=="worker").map(func(u):return int(u[0]))
  var foreign=g.units.values().filter(func(u):return not g.own(u)).map(func(u):return int(u[0]))

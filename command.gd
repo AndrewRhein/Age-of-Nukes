@@ -2265,14 +2265,39 @@ func index_supply_tiles(candidates:Array,edge:int)->bool:
 
 # Supply marks depend on exploration (nonzero), not current sight.
 # Read only the base L8 image, even when raw fog includes mip levels.
-func supply_exploration_changed(pixels:PackedByteArray)->bool:
- var changed=false
+# Large changes use the linear rebuild instead of repeated array shifts.
+const SUPPLY_EDIT_LIMIT=8
+const SUPPLY_FOOD=Color("f6a557")
+const SUPPLY_STEEL=Color("c6d2e0")
+func update_supply_exploration(pixels:PackedByteArray,rebuild:bool,width:float)->bool:
+ var edits:=PackedInt32Array()
  for i in supply_tiles.size():
   var known=int(pixels[supply_tiles[i]]!=0)
   if supply_known[i]!=known:
    supply_known[i]=known
-   changed=true
- return changed
+   if not rebuild:
+    if edits.size()==SUPPLY_EDIT_LIMIT:rebuild=true
+    else:edits.append(i)
+ if rebuild:return true
+ if edits.is_empty():return false
+ # Apply in source order. Earlier edits already match the new flags, so
+ # the explored prefix gives the exact insertion or removal position.
+ var rows
+ var half_line=Vector2(width*.5,0.)
+ for i in edits:
+  var slot=supply_known.slice(0,i).count(1)
+  if supply_known[i]:
+   if rows==null:rows=g.minimap_resources()
+   var node=rows[i]
+   var pt=map_point(Vector2(node[1],node[2]))
+   supply_lines.insert(slot*2,pt-half_line)
+   supply_lines.insert(slot*2+1,pt+half_line)
+   supply_colors.insert(slot,SUPPLY_FOOD if node[5]==0 else SUPPLY_STEEL)
+  else:
+   supply_lines.remove_at(slot*2+1)
+   supply_lines.remove_at(slot*2)
+   supply_colors.remove_at(slot)
+ return false
 
 func draw_supplies():
  var width=1.8*marker_scale()
@@ -2291,7 +2316,7 @@ func draw_supplies():
    indexed=index_supply_tiles(candidates,g.vis.mapn)
   if indexed:
    # Always update flags before drawing, including source and layout changes.
-   rebuild=supply_exploration_changed(sight.get_data()) or refresh or layout_changed
+   rebuild=update_supply_exploration(sight.get_data(),refresh or layout_changed,width)
   else:
    supply_tiles.clear()
    supply_known.clear()
@@ -2312,7 +2337,7 @@ func draw_supplies():
     var pt=map_point(Vector2(n[1],n[2]))
     supply_lines.append(pt-half_line)
     supply_lines.append(pt+half_line)
-    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
+    supply_colors.append(SUPPLY_FOOD if n[5]==0 else SUPPLY_STEEL)
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
 # Retain the ordered batches only across exact accepted source transitions.

@@ -291,6 +291,38 @@ func sample(fixture):
  behavior(g,info,news,deltas,ink,initial)
  g.dispose()
 
+# Exercise edits at both ends and in the middle, including mixed insertions
+# and removals with the same visible count and a full-redraw fallback.
+func sparse_changes(g,rows):
+ var deck=CountingDeck.new(g)
+ var ink=Ink.new();setup_ink(deck,ink)
+ var full=Image.create_empty(g.vis.mapn,g.vis.mapn,false,Image.FORMAT_L8)
+ full.fill(Color.WHITE)
+ var middle=rows.size()/2
+ var first=full.duplicate()
+ for i in [0,1,middle,rows.size()-1]:
+  first.set_pixelv(Vector2i(rows[i][1],rows[i][2]),Color.BLACK)
+ var second=full.duplicate()
+ for i in [2,middle-1,middle+1,rows.size()-2]:
+  second.set_pixelv(Vector2i(rows[i][1],rows[i][2]),Color.BLACK)
+ var many=full.duplicate()
+ for i in range(9):
+  many.set_pixelv(Vector2i(rows[i][1],rows[i][2]),Color.BLACK)
+ for pair in [[full,rows.size()],[first,0],[second,4],[first,4],[full,4],[many,rows.size()-9],[full,rows.size()]]:
+  g.vis.visibility=pair[0]
+  deck.projections=0
+  draw(g,deck,ink)
+  check(deck.projections==pair[1],"sparse edits project only additions and large edits rebuild")
+  reference(deck,g,ink,"mixed exploration edits")
+ # The last marker disappearing must not leave stale lines in the cache.
+ var dark=Image.create_empty(g.vis.mapn,g.vis.mapn,false,Image.FORMAT_L8)
+ g.vis.visibility=dark
+ for color in [Color.BLACK,Color.WHITE,Color.BLACK]:
+  dark.set_pixelv(Vector2i(rows[middle][1],rows[middle][2]),color)
+  g.invalidate_minimap_supplies(true)
+  checked(g,deck,ink,true,"single in-place marker")
+  check(deck.supply_lines.size()==2*int(color==Color.WHITE),"empty geometry after losing last marker")
+
 # Keep the actual generated map and resource order. Alternate L8 sight
 # frames where a supply is remembered, visible or no longer explored.
 func fog_sample(fixture,prior):
@@ -302,7 +334,8 @@ func fog_sample(fixture,prior):
   var old=prior.new(g);var before=Ink.new()
   setup_ink(old,before);decks.append(old);inks.append(before)
  var rows=g.minimap_resources()
- var anchor=Vector2i(rows.back()[1],rows.back()[2])
+ # Changing the first marker forces a shift of every remaining vertex.
+ var anchor=Vector2i(rows[0][1],rows[0][2])
  var visible=g.vis.visibility.duplicate()
  visible.set_pixelv(anchor,Color.WHITE)
  var remembered=visible.duplicate()
@@ -312,13 +345,15 @@ func fog_sample(fixture,prior):
  # Assert reuse directly, independently of the elapsed time measurements.
  var probe=CountingDeck.new(g)
  var capture=Ink.new();setup_ink(probe,capture)
- for frame in [visible,remembered,hidden,visible]:
+ for pair in [[visible,-1],[remembered,0],[hidden,0],[visible,1]]:
+  var frame=pair[0]
   g.vis.visibility=frame
   probe.projections=0
   draw(g,probe,capture)
-  var projected=0 if frame==remembered else capture.colors.size()
-  check(probe.projections==projected,"project only when explored membership changes")
+  var projected=capture.colors.size() if pair[1]<0 else pair[1]
+  check(probe.projections==projected,"project only newly explored markers")
   reference(probe,g,capture,"counted projection")
+ sparse_changes(g,rows)
  for changed in [false,true]:
   var frames=[visible,hidden if changed else remembered]
   var expected=[]
