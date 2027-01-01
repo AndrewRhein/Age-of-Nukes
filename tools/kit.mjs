@@ -130,6 +130,8 @@ function load(folder,id,aim=false){
  if(folder===air&&id===91||mine&&own.tube===id)src=src.replace('// tube: breech piece','const startTube=root.children.length; // tube: breech piece')
   .replace('// bipod collar','root.children.slice(startTube).forEach(o=>o.userData.tube=true); // bipod collar')
  if(aim&&(mine?own.level:[93,101,118,163,187]).includes(id))src=src.replace(/const qR = qEuler\([^)]+\)/,'const qR = qEuler(0,0,0)')
+ // The Gurkha carries a blade: no gun sling, spare barrel or hanging belt.
+ if(aim==='blade')src=src.replace(/\{ const all = body\.concat[\s\S]*?(?=\n\n  root\.userData\.skeleton)/,'')
  if(aim)src=src.replace('0.136, 0.08, 0.112','0.058, 0.12, 0.092').replace('qEuler(6*D, 32*D, -30*D','qEuler(0, 0, 0')
  if(src.includes("worldLeader(")||src.includes("presidentModel("))vm.runInContext(read("presidents.js"),ctx,{filename:"presidents.js"})
  if(src.includes("worldLeader("))ctx.keepLeaderRig=true
@@ -780,6 +782,43 @@ export function workerSprite(catalog){
 // sniff with the head down, and a roll onto its side to die. Same 16-way
 // sheet as the infantry.
 export const dogClips={idle:0,run:1,strides:8,strideLength:1.7,sniff:9,sniffFrames:4,fall:13,fallFrames:6}
+// The attack dog wears a plate vest and opens its jaws: a crouch, a leap, the bite,
+// a shake of the head and the landing come after the scout dog's own rows.
+export const warDogClips={...dogClips,bite:19,biteFrames:5}
+function armDog(root,team){
+ const mat=c=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),flatShading:true})
+ const vest=mat(0x3d4436),plate=mat(0x5c6650),metal=mat(0x9aa0a4),red=mat(0x8c2a24),white=mat(0xf2efe2)
+ const box=(on,m,x,y,z,w,h,d,rz=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.rotation.z=rz;on.add(o)}
+ const body=root.getObjectByName('body'),neck=root.getObjectByName('neck'),head=root.getObjectByName('head')
+ box(body,vest,.04,.015,0,.46,.25,.27)
+ for(const z of [-1,1]){
+  box(body,plate,.13,.03,z*.142,.17,.17,.02)
+  box(body,plate,-.07,.03,z*.142,.17,.17,.02)
+  box(body,team,.03,.075,z*.156,.34,.05,.012)
+ }
+ box(body,plate,.29,-.02,0,.035,.22,.22,-.15)
+ box(body,team,.04,.148,0,.30,.02,.12)
+ box(body,metal,.02,.185,0,.14,.018,.03)
+ box(neck,vest,.03,.03,0,.10,.19,.18,.6)
+ box(neck,team,.075,.09,0,.035,.18,.17,.6)
+ const jaw=new THREE.Group();jaw.name='jaw';jaw.position.set(.07,-.055,0);head.add(jaw)
+ box(jaw,red,.065,.002,0,.12,.014,.06)
+ box(jaw,mat(0xc0a77c),.065,-.016,0,.13,.026,.066)
+ for(const z of [-.024,.024]){box(jaw,white,.115,.016,z,.016,.028,.012);box(head,white,.18,-.07,z,.016,.028,.012)}
+}
+function poseBite(root,f){
+ const n=name=>root.getObjectByName(name),[x,y,pitch,front,frontKnee,back,backKnee,neck,head,twist,jaw]=[
+  [-.10,.34,-.10,.55,-.85,.50,-.95,.25,-.30,0,-.25],
+  [.10,.60,.42,1.25,-.55,-.85,-.10,-.10,-.05,0,-.75],
+  [.26,.56,.16,1.15,-.25,-1.0,-.05,-.35,.15,0,-.70],
+  [.24,.47,.02,.70,-.25,-.55,-.20,-.50,.05,.55,-.10],
+  [.10,.42,-.06,.25,-.20,-.05,-.20,-.20,.05,-.35,-.15]][f]
+ n('body').position.set(x,y,0);n('body').rotation.z=pitch
+ for(const k of ['fl','fr']){n(k).rotation.z=front-(k==='fr'?.2:0);n(k+'2').rotation.z=frontKnee}
+ for(const k of ['bl','br']){n(k).rotation.z=back+(k==='br'?.15:0);n(k+'2').rotation.z=backKnee}
+ n('neck').rotation.z=neck;n('head').rotation.z=head;n('head').rotation.x=twist;n('jaw').rotation.z=jaw
+ n('tail').rotation.z=-.5
+}
 function dogModel(){
  const root=new THREE.Group(),mat=c=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),flatShading:true})
  const team=mat(0x306ae0),coat=mat(0xb58a52),saddle=mat(0x5a3e24),pale=mat(0xd8c39a),dark=mat(0x2a201a),nose=mat(0x111111)
@@ -843,14 +882,16 @@ function poseDog(root,c,i){
   n('neck').rotation.z=-.4*t
  }
 }
-function dogSprite(types,catalog){
- const k='dog',c=dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames,texture='infantry_dog'+(own?'_'+own.key:''),scale=.62,authored=own&&load(own.folder,own.dog)
+function dogSprite(types,catalog,k='dog'){
+ const war=k==='warDog',c=war?warDogClips:dogClips,n=80,dirs=16,poses=c.fall+c.fallFrames+(war?c.biteFrames:0),texture='infantry_'+k+(own?'_'+own.key:''),scale=.62,authored=!war&&own&&load(own.folder,own.dog)
  if(!types[k])throw Error('Dog missing from roster')
  const frames=[]
  let radius=.5,top=.6,bottom=.4
  for(let i=0;i<poses;i++){
   const model=authored?{...authored,root:authored.root.clone(true)}:dogModel()
-  poseDog(model.root,c,i)
+  if(war)armDog(model.root,model.team)
+  if(war&&i>=c.bite)poseBite(model.root,i-c.bite)
+  else poseDog(model.root,c,i)
   const batches=collect(model,scale,new V(),{},()=>'body',.006)
   if(authored)batches.body=simplify(batches.body,.009)
   frames.push(batches)
@@ -864,20 +905,20 @@ function dogSprite(types,catalog){
  }
  const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
  const portrait=next++
- retainStudy("dog",frames[c.idle].body)
+ retainStudy(k,frames[c.idle].body)
  raster(atlas,portrait,side,frames[c.idle],{},-.6,null,1.1)
- catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:'kit-dog',name:'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
+ catalog[k]={kit:true,marine:true,source:authored?authored.spec.id:war?'kit-war-dog':'kit-dog',name:war?'Attack dog':'Scout dog',texture,tip:null,turret:false,tips:[],clips:c,
   footprint:[.6,.25],portrait,...frame,dirs,poses}
  fs.writeFileSync('art/'+texture+'.png',lighter(drawSheet('raster',frames,{n,dirs,frame,look:1.33})))
  console.log('Baked',k,'placeholder',dirs*poses)
 }
 // After every older model, so their portrait slots stay where they were.
-export function bakeElites(catalog,types,only=[...Object.keys(elites),...Object.keys(meleeFigures)]){
- for(const k of only)if(elites[k])infantry(catalog,k);else nationalMelee(catalog,k)
+export function bakeElites(catalog,types,only=[...Object.keys(elites),...Object.keys(meleeFigures),'warDog']){
+ for(const k of only)if(elites[k])infantry(catalog,k);else if(k==='warDog')dogSprite(types,catalog,k);else nationalMelee(catalog,k)
 }
 // A soldier with a blade (tools/national_melee.mjs). Same 16-way sheet as the rest.
 function nationalMelee(catalog,k){
- const f=meleeFigures[k],base=load(air,f.id),n=88,dirs=16,poses=meleePoses,c=meleeClips,scale=.49,texture='infantry_'+k,frames=[],light=1.33
+ const f=meleeFigures[k],base=load(air,f.id,'blade'),n=88,dirs=16,poses=meleePoses,c=meleeClips,scale=.49,texture='infantry_'+k,frames=[],light=1.33
  f.wear(THREE,base.root,base.team)
  for(let i=0;i<poses;i++){
   const root=base.root.clone(true)

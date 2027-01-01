@@ -1618,6 +1618,7 @@ func update_soldier(rig,u,seat,time,action):
  # The scout dog gallops, stands, and now and then puts its nose down.
  if c.has("sniff"):
   if action==1:pose=c.run+posmod(floori(u[10]*c.strides/c.strideLength),int(c.strides))
+  elif c.has("bite") and rig.fire<.5:pose=c.bite+mini(int(c.biteFrames)-1,floori(rig.fire*2.*c.biteFrames))
   elif posmod(int(time*.35)+int(u[0]),3)==0:pose=c.sniff+posmod(int(time*5.),int(c.sniffFrames))
   infantry_frame(rig,seat,int(pose))
   return

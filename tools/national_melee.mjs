@@ -97,14 +97,10 @@ function samurai(THREE,root,team){
  k.ball(head,'#2a2528',.075,[.062,.018,0],[.95,.85,.95])                 // war mask
  k.box(head,'#d9d2c0',.01,.016,.06,[.133,.010,0])
 }
-function gurkha(THREE,root,team){
+// The donor already wears the slouch hat and the scabbard.
+function gurkha(THREE,root){
  empty(root)
  kukri(THREE,root)
- // A wide team band on the slouch hat. The empty scabbard sits across the small of the back.
- const k=maker(THREE),hips=root.getObjectByName('hips')
- k.box(hips,'#3a2415',.045,.075,.34,[-.185,.05,.02],[24,0,0])
- k.box(hips,'#b08a3c',.05,.08,.03,[-.185,.115,.165],[24,0,0])
- void team
 }
 export const meleeFigures={
  gurkha:{id:97,name:'Gurkha',two:false,wear:gurkha},
