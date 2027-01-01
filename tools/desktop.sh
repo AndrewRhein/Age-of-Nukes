@@ -327,6 +327,7 @@ godot --headless --script tools/motion_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
+300 node tools/minimap_camera_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/map_seed_ui_test.gd | ^Pass: | no errors
@@ -426,6 +427,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/alpine_pass_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/willow_marsh_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
+120 godot --headless --audio-driver Dummy --script tools/lobby_commander_labels_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/repair_test.gd | no errors
 godot --headless --script tools/kit_test.gd
