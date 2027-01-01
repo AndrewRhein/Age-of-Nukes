@@ -2,7 +2,7 @@ import {damage} from './dispatch.mjs'
 import {types,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
 import {beginReaction} from './dome_surge.mjs'
-import {knock as strike,shielded} from './melee.mjs'
+import {knock as strike,shielded,tangled} from './melee.mjs'
 
 // How much harder one kind of weapon hits one kind of target. Direct fire
 // uses this for every round. Computer players read the same numbers.
@@ -120,7 +120,7 @@ export function land(w,h){
  if(t.hp<=0||t.inside||excludedFlyingPlane(d,types[t.k],t.landed))return
  if(t.i===h.i&&t.k==='worker'&&!t.riot?.open)return
  // Only small arms are stopped by a riot shield, never a shell or a rocket.
- hurt(t,t.k==='shield'&&round(h.k,false,w.tick)==='bullet'?power*shielded(w,h,t):power)
+ hurt(t,types[t.k].melee&&round(h.k,false,w.tick)==='bullet'?power*Math.min(shielded(w,h,t),tangled(w,h,t)):power)
  if(d.melee)strike(w,h,t)
  if(h.k==='missileSub')w.fx.push({k:h.k,t:w.tick,x:t.x,y:t.y,impact:true})
  const p=w.players[h.i]

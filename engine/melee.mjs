@@ -1,6 +1,6 @@
 // Hand-to-hand squads: whom each soldier goes for, the last-yards charge,
 // the knock-down blow and the riot shield. Everything is id and tick based.
-import {types} from './roster.mjs'
+import {types,foot} from './roster.mjs'
 import {spec} from './doctrine.mjs'
 import {beginReaction} from './dome_surge.mjs'
 
@@ -71,4 +71,11 @@ export function shielded(w,h,v){
  if(v.k!=='shield'||v.surgeReaction||types[h.k].melee)return 1
  const dx=h.u.x-v.x,dy=h.u.y-v.y,d=Math.hypot(dx,dy)
  return d<.01||(dx*Math.cos(v.angle)+dy*Math.sin(v.angle))/d>=FRONT?SHIELD:1
+}
+// A rifle is a poor club. A foot soldier with an opponent on top of him gets
+// off four fifths of his fire at that opponent; at range nothing changes.
+const TANGLED=1.35,FUMBLE=.8
+export function tangled(w,h,v){
+ if(!fighter(v.k)||types[h.k].melee||!foot(h.u))return 1
+ return (h.u.x-v.x)**2+(h.u.y-v.y)**2<=TANGLED*TANGLED?FUMBLE:1
 }
