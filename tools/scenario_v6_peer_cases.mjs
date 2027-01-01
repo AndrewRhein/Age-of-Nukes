@@ -30,7 +30,7 @@ export async function registerV6Cases(h){
    assert.deepEqual(preview.authoredRegions,s.triggers.regions)
    const changed=structuredClone(s);changed.surfaces[0][3]='snow'
    const opened=await hostFile(p,expected.canonical),code=opened.lobby.room.code
-   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010206',civMark)+' '),'actual production V6 room token')
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010216',civMark)+' '),'actual production V6 room token')
    await importFile(p.guest,changed)
    const joins=p.relay.count('join')
    no(await p.guest.room('join',{code}),/import|identical/i,'changed surface hash must fail closed')
@@ -92,7 +92,7 @@ export async function registerV6Cases(h){
    s.seats.forEach((seat,i)=>seat.color=i)
    const expected=canonicalScenario(s),preview=ok(await p.host.scenario('preview',{scenario:expected.canonical}),'actual V6 multi-seat preview')
    await prepareMatch(p,expected.canonical)
-   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010206',civMark)+' '),'actual production V6 room token')
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010216',civMark)+' '),'actual production V6 room token')
    const r=await launchMatch(p);await awaitConfirmations(r);p.relay.advance(r,100)
    const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
    for(const init of [a,b]){assert.equal(init.players.length,count);assert.equal(init.scenarioVersion,6);assert.equal(init.scenarioHash,expected.hash);assert.equal(init.surfaceMask,preview.surfaceMask);assert.equal(init.terrain,preview.preview)}
@@ -126,7 +126,7 @@ export async function registerV6Cases(h){
   const p=await pair({guestBackend:resolve(old)})
   try{
    const s=fixture(),opened=await hostFile(p,s),code=opened.lobby.room.code
-   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010206',civMark)+' '),'actual production V6 room token')
+   assert(p.relay.scene().title.startsWith(roomToken('AoN2027010216',civMark)+' '),'actual production V6 room token')
    const joins=p.relay.count('join')
    no(await p.guest.scenario('import',{scenario:s}),/version|unknown|field/i,'old bridge refuses V6')
    assert.equal(ok(await p.guest.room('list'),'old scenario list').lobby.rooms.length,0)
