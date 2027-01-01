@@ -1532,7 +1532,7 @@ const MODE_INFO=["Start in the 1970s with a headquarters, a few workers and a sm
  "Hold the center with armed ground units for 3 minutes. Rivals pause the clock. Leaving resets it.",
  "First to finish a three-minute Wonder at a University wins. Everyone sees the site.",
  "Build a Wonder at a University, then keep it standing for five minutes. Everyone sees the site."]
-const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings.","Snowy highlands and rocky ridges with four wide passes.","Four winding coastal inlets shelter a broad, dry central meadow."]
+const MAP_INFO=["A wooded island with a wide sandy shore.","A sea inlet splits the snowy island. Pine forests.","Dry grassland rings a central bay.","Wide open sand with scattered oases, palm groves and steel outcrops.","Open desert around a great lake ringed with palms.","Endless dunes. Few oases and long marches between bases.","Each army holds its own island. Ports and landings decide it.","North against south with shared sight. Odd seats hold the north coast, even seats the south.","Four lakes shelter a central plain.","Four causeways cross a circular lake.","Four deep inlets divide the coast around a central crossing.","Wide fertile plains, a narrow coast and four reservoirs. Plenty of room for cities.","Fertile banks around a winding river with three wide natural crossings.","Snowy highlands and rocky ridges with four wide passes.","Four winding coastal inlets shelter a broad, dry central meadow.","Colossal Florida, Cuba and playable Caribbean islands.","Colossal Middle East and Western Asia, fixed geography.","Colossal Gaul with thin rivers and scarce natural fords."]
 const SIZES=["Small","Medium","Large","Huge","Vast","Colossal"]
 const PLENTY=["Low","Standard","High","Very high"]
 const POPS=[75,100,150,200,250,300,400,500,750,1000,1500,2000]
@@ -2713,9 +2713,14 @@ func changed():
   share_table()
   lobby_ui()
  else:setup_ui()
+func geographic_choice(map_id):
+ return int(map_id)>=15 and int(map_id)<=17
+
 func set_rule(key,value):
  if key=="mode" and in_room() and bool(int(table.get("sharedRules",0))&15):return
+ if key=="size" and geographic_choice(rules().map):return
  rules()[key]=value
+ if key=="map" and geographic_choice(value):rules().size=SIZES.size()-1
  changed()
 
 func match_mode():
@@ -3034,6 +3039,7 @@ func settings_panel():
  # Conquest always opens in the 2000s; a later start is still possible.
  var floor_era=1 if mode==1 else 0
  var now=rules()
+ var geographic_size=not fixed_map and geographic_choice(now.map)
  var shared= in_room() and bool(int(now.get("sharedRules",0))&15)
  var modes=[0,1,3] if viewer() else [0,1] if in_room() else [0,1,2,3,4]
  modes.append_array(SPECIAL_MODES)
@@ -3045,7 +3051,7 @@ func settings_panel():
  var rows=[
   ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):set_rule("mode",modes[i]),shared],
   ["Map",db.maps,int(now.map),func(i):set_rule("map",i),fixed_map],
-  ["Map size",SIZES,int(now.size),func(i):set_rule("size",i),fixed_map],
+  ["Map size",SIZES,SIZES.size()-1 if geographic_size else int(now.size),func(i):set_rule("size",i),fixed_map or geographic_size],
   ["Difficulty",LEVELS.slice(floor_level),maxi(int(now.level),floor_level)-floor_level,func(i):set_rule("level",i+floor_level),mode==4],
   ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(now.resources),func(i):set_rule("resources",i),fixed_map or rich],
   ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(now.era),floor_era)-floor_era,func(i):set_rule("era",i+floor_era),fixed_map or rich],
@@ -3073,7 +3079,7 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="Shared rules require Standard; leave and host a new room to change them." if shared and row[0]=="Game mode" else "Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="Geographic maps use the full 448 × 448 Colossal layout so islands and cities stay playable." if geographic_size and row[0]=="Map size" else "Shared rules require Standard; leave and host a new room to change them." if shared and row[0]=="Game mode" else "Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -3450,7 +3456,7 @@ func start_setup():
   REGICIDE,DEATH_MATCH,HILL,WONDER_RACE,DEFEND_WONDER:play(false,false,false,false,match_mode())
 # A setup in the form the match engine keeps it.
 func room_options(t):
- var result={"map":int(t.map),"size":int(t.size),"mode":int(t.mode),"level":int(t.level),
+ var result={"map":int(t.map),"size":SIZES.size()-1 if geographic_choice(t.map) else int(t.size),"mode":int(t.mode),"level":int(t.level),
   "resources":int(t.resources),"era":int(t.era),"pop":POPS[clampi(int(t.pop),0,POPS.size()-1)],
   "victory":VICTORY_KEYS[clampi(int(t.victory),0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(int(t.minutes),0,MINUTES.size()-1)],
   "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats) and (int(t.victory)!=PROSPERITY or int(t.mode) in OBJECTIVE_MODES.values()),
@@ -3509,7 +3515,7 @@ func request_preview():
  # A room of one still shows where a second player would start.
  var teams=seat_teams()
  while teams.size()<2:teams.append(0)
- ask_preview(map,2 if fixed_match() else int(rules().size),teams,local_map_seed() if page=="setup" else -1)
+ ask_preview(map,2 if fixed_match() else SIZES.size()-1 if geographic_choice(map) else int(rules().size),teams,local_map_seed() if page=="setup" else -1)
 func ask_preview(map,map_size,teams,seed=-1):
  var key="%d/%d/%d/%s/%d"%[map,map_size,teams.size(),str(teams),seed]
  if key==preview_key:return
@@ -3622,7 +3628,7 @@ func play(city,stress,conquest=false,front=false,mode=0):
  status=""
  ensure_seats()
  var options={"name":profile.name,"civ":profile.civ,"map":profile.map,"count":profile.count,"level":profile.level,
-  "size":profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
+  "size":SIZES.size()-1 if geographic_choice(profile.map) else profile.size,"resources":profile.resources,"era":profile.era,"pop":POPS[clampi(profile.pop,0,POPS.size()-1)],
   "victory":VICTORY_KEYS[clampi(profile.victory,0,VICTORY_KEYS.size()-1)],"minutes":MINUTES[clampi(profile.minutes,0,MINUTES.size()-1)],
   "reveal":profile.reveal,"speed":profile.speed+1,"god":bool(profile.god) and (int(profile.victory)!=PROSPERITY or mode in OBJECTIVE_MODES.values())}
  if seed>=0:options.seed=seed

@@ -259,6 +259,9 @@ node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
 node tools/willow_marsh_test.mjs
 node tools/willow_marsh_peer_gate.mjs | real time
+node tools/build_geographic_standard.mjs --check | ^Pass: | no errors
+300 node tools/geographic_standard_test.mjs | ^Pass: | no errors
+600 node tools/geographic_standard_peer_gate.mjs | ^Pass: | no errors
 node tools/squads_test.mjs
 node tools/infantry_balance_test.mjs
 node tools/infantry_air_peer_gate.mjs | real time
@@ -426,6 +429,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/river_valley_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/alpine_pass_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/willow_marsh_ui_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/geographic_standard_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/lobby_room_test.gd
 120 godot --headless --audio-driver Dummy --script tools/lobby_commander_labels_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/room_header_ui_test.gd | ^Pass: | no errors

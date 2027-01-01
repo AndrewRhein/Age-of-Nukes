@@ -9,9 +9,9 @@ import {unifiedRoads,infrastructureQuote} from '../engine/infrastructure.mjs'
 import {price} from '../engine/roster.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode as save,decode as load} from '../engine/save.mjs'
-const code='AoN2027010190',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
-const options=(mask,map,n=4)=>({map,size:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n),...mask?{sharedRules:mask}:{}})
-assert.equal(roomCodeInfo.ruleDigit,10);assert.equal(roomCodeInfo.optionCount,16721510400);assert(roomCodeInfo.optionCount<62**6)
+const code='AoN2027010200',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
+const options=(mask,map,n=4)=>({map,size:map>=15?5:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n),...mask?{sharedRules:mask}:{}})
+assert.equal(roomCodeInfo.ruleDigit,10);assert.equal(roomCodeInfo.optionCount,20065812480);assert(roomCodeInfo.optionCount<62**6)
 for(let mask=0;mask<=15;mask++)for(let map=0;map<biomes.length;map++)for(let n=2;n<=12;n++){
  const opts=options(mask,map,n),encoded=encode(opts)
  assert.deepEqual(parse(encoded),opts);assert.equal(encoded[0],'A');assert.equal(parse('9'+encoded.slice(1)),null)
@@ -19,7 +19,7 @@ for(let mask=0;mask<=15;mask++)for(let map=0;map<biomes.length;map++)for(let n=2
  const title=roomTitle(code,'cafe',{...opts,title:'都市2026 Harbour'})
  assert(title.length<=48);assert.equal(readRoomTitle(title,code,'cafe').code,encoded)
  assert.equal(readRoomTitle(title,'AoN2026123120','cafe'),null)
- for(const previous of ['AoN2026123190','AoN2026123200','AoN2027010100','AoN2027010110','AoN2027010120'])assert.equal(readRoomTitle(title,previous,'cafe'),null)
+ for(const previous of ['AoN2026123190','AoN2026123200','AoN2027010100','AoN2027010110','AoN2027010120','AoN2027010190'])assert.equal(readRoomTitle(title,previous,'cafe'),null)
  const room={code:'ROOM',...decode(encoded)}
  assert.equal(activeSharedRules(room),!!mask)
  assert.equal(finiteFarms(room),!!(mask&1));assert.equal(unifiedRoads(room),!!(mask&2));assert.equal(sharedEnabled(room,'civilianPlanner'),!!(mask&4));assert.equal(sharedEnabled(room,'heroChoice'),!!(mask&8))
@@ -76,4 +76,4 @@ for(const n of [2,4,12]){
  const legacyOpts=decode(encode(options(0,14,n))),legacy=new World({...room,...legacyOpts,sharedRules:undefined,sharedRulesVersion:undefined,mode:undefined})
  assert(!finiteFarms(legacy.room));assert.equal(legacy.ids[field.id].fieldCapacity,undefined)
 }
-console.log('Pass: all 16 masks x 15 maps x every 2–12 seats, new room format and title capacity, immutable forged set/sync/mode and exact exclusions; actual paid civilian road and finite crop in shared Worlds, clone/save')
+console.log('Pass: all 16 masks x 18 maps x every 2–12 seats, new room format and title capacity, immutable forged set/sync/mode and exact exclusions; actual paid civilian road and finite crop in shared Worlds, clone/save')

@@ -88,7 +88,7 @@ func run():
  g.wire=request
  var atlas=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
  var maps=atlas.maps
- check(maps.size()==15 and maps[13]=="Alpine Pass" and maps[14]=="Willow Marsh","Real generated map list order")
+ check(maps.size()==18 and maps[13]=="Alpine Pass" and maps[14]=="Willow Marsh","Real generated map list order")
  g.db={"maps":maps,"nations":[["A"],["B"],["C"]],"doctrines":[{"title":"A","text":[]},{"title":"B","text":[]},{"title":"C","text":[]}]}
  g.vis=Art.new()
  g.profile=g.DEFAULTS.duplicate(true)

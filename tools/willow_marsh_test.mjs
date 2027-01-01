@@ -14,7 +14,7 @@ import {once} from 'node:events'
 
 const seats=(n,team=()=>0)=>Array.from({length:n},(_,i)=>({name:'Seat '+i,civ:i%4,color:i,team:team(i),bot:false}))
 const map=WILLOW_MARSH
-assert.equal(maps[map],'Willow Marsh');assert.equal(maps.length,15);assert.equal(biomes[map],'temperate')
+assert.equal(maps[map],'Willow Marsh');assert.equal(maps.length,18);assert.equal(biomes[map],'temperate')
 const shares=w=>{
  const out=w.players.map(()=>[0,0,0,0])
  const take=(x,y,r)=>{
@@ -128,14 +128,14 @@ for(const w of [a,other]){
 }
 // Expanded mixed-radix header must stay below the six-digit payload.
 const combinations=BigInt(biomes.length)*6n*7n*3n*4n*4n*BigInt(POPS.length)*BigInt(VICTORIES.length)*BigInt(MINUTES.length)*3n*2n*2n*12n*16n
-assert.equal(combinations,16721510400n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
+assert.equal(combinations,20065812480n);assert.equal(Number(combinations),roomCodeInfo.optionCount);assert(combinations<62n**6n)
 for(let count=2;count<=12;count++){
  const setup={map,size:5,mode:9,level:2,resources:3,era:3,pop:2000,victory:'prosperity',minutes:90,reveal:2,speed:2,cheats:true,seats:Array.from({length:count},(_,i)=>({civ:i%4,team:6,color:11-i,bot:false}))}
  const code=encode(setup)
  assert.equal(code[0],'A');assert.equal(code.length,12+roomCodeInfo.seatWidths[count])
  assert.deepEqual(parse(code),setup);assert.equal(decode('5'+code.slice(1)),null);assert.equal(decode('6'+code.slice(1)),null);assert.equal(decode('7'+code.slice(1)),null)
 }
-console.log('Pass: seeded quarter-symmetric sea-connected marsh arms and dry meadow, 15-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')
+console.log('Pass: seeded quarter-symmetric sea-connected marsh arms and dry meadow, 18-map header '+combinations+' < '+62n**6n+', 2–12-seat roundtrips')
 
 // Actual bridge sends the same terrain bytes and start markers as World.
 const server=createServer().listen(0,'127.0.0.1')

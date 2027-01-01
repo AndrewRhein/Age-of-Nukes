@@ -24,8 +24,9 @@ function shares(w){
  return out
 }
 
-// Twelve seats on every map and size, standard and Conquest openings.
-for(let map=0;map<maps.length;map++)for(let size=0;size<sizes.length;size++)for(const conquest of [false,true]){
+// Twelve seats on every procedural map and size, standard and Conquest openings.
+// The three fixed, geographically asymmetric maps have separate ordinary opening, supply and sea-access checks.
+for(let map=0;map<15;map++)for(let size=0;size<sizes.length;size++)for(const conquest of [false,true]){
  const name=maps[map]+' / '+sizes[size]+(conquest?' / Conquest':'')
  const w=new World({players:seats(MAX_SEATS),map,seed:4100+map*13+size,size,conquest})
  assert.equal(w.players.length,MAX_SEATS,name)
@@ -60,10 +61,10 @@ for(let map=0;map<maps.length;map++)for(let size=0;size<sizes.length;size++)for(
  }
  run(w,10)
 }
-console.log('Pass: twelve valid, spaced and fairly supplied starts on every map and size')
+console.log('Pass: twelve valid, spaced and fairly supplied starts on every procedural map and size')
 
 // Every seat count from 2 to 12 opens without errors on every map.
-for(let map=0;map<maps.length;map++)for(let n=2;n<=MAX_SEATS;n++){
+for(let map=0;map<15;map++)for(let n=2;n<=MAX_SEATS;n++){
  const w=new World({players:seats(n),map,seed:n*31+map,size:1})
  assert.equal(new Set(w.players.map(p=>tile(p.hq))).size,n,maps[map]+' '+n+' seats')
 }
@@ -72,7 +73,7 @@ for(const map of [0,3,6]){
  const four=startPoints({map,players:seats(4)})
  assert.deepEqual(four,map===6?[[48,48],[160,160],[160,48],[48,160]]:[[43,56],[165,152],[152,43],[56,165]])
 }
-console.log('Pass: two to twelve seats on every map; two and four keep the original starts')
+console.log('Pass: two to twelve seats on every procedural map; two and four keep the original starts')
 
 // Teammates start next to each other; free-for-all keeps everyone apart.
 {

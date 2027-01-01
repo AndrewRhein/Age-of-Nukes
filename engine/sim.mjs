@@ -55,6 +55,7 @@ import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCar
 import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
+import {geographicMap,geographicIslands,geographicResources,geographicHill,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
@@ -127,8 +128,10 @@ export class World{
  // Online only a room that allows cheats has god mode, for everyone in it.
  this.allowGod=!room.scenario&&room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
  if(room.scenario)checkScenarioRoom(room)
+ const geo=geographicMap(room.map)
+ if(geo)room.size=GEOGRAPHIC_SIZE
  useSize(this.n=mapEdge(room))
- this.islands=islandMap(room.map)
+ this.islands=islandMap(room.map)||geographicIslands(room.map)
  if(room.victory==='wonder'||room.victory==='defend'){
   this.wonder={cost:[0,800,600,0,1000],duration:180*T,hold:room.victory==='defend'?300*T:0,sites:[]}
  }
@@ -136,7 +139,7 @@ export class World{
   // Keep the terrain intact. On the two lake maps include the banks,
   // so ground forces approaching from any direction can hold the zone.
   const lake=room.map===2?23:room.map===4?15:0
-  this.hill={x:mid,y:mid,radius:9+Math.ceil(lake*N/208),side:-1,contested:false,held:0,goal:180*T}
+  this.hill={...(geo?geographicHill(room.map):{x:mid,y:mid}),radius:9+Math.ceil(lake*N/208),side:-1,contested:false,held:0,goal:180*T}
  }
  // Alliance key per seat: teammates share one, free-for-all seats keep their own.
  this.alliance=alliances(room)
@@ -151,7 +154,7 @@ export class World{
  const generated=startPoints(room,basepoints,mid)
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
- const islandTerrain=!blank&&this.islands?prepareIslandTerrain(room,mid,bases):null
+ const islandTerrain=!blank&&!geo&&this.islands?prepareIslandTerrain(room,mid,bases):null
  for(let j=0;j<N*N;j++){
  const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
@@ -168,11 +171,11 @@ export class World{
  if(gatherPace!==100)p.gatherPace=gatherPace;else delete p.gatherPace
  if(trait(p,'net'))p.net=new Map()
  p.origin={x:x+.5,y:y+.5}
- const opening=(k,X,Y)=>v2?scenarioOpeningSite(this,i,k,X,Y):this.add(i,k,X,Y)
+ const opening=(k,X,Y)=>v2||geo?scenarioOpeningSite(this,i,k,X,Y):this.add(i,k,X,Y)
  p.hq=opening('hq',x+.5,y+.5);
  if(!minimal){opening('home',x-5,y+1);opening('camp',x+1.5,y-5.5);opening('farm',x+6.5,y-.5);opening('field',x+10.5,y-.5);}
  const reserved=reserve(this,x+6,y-6);p.pad=this.reserves.get(cell(x+6,y-6));p.cuts=new Set()
- if(v2&&!reserved)throw Error('Seat '+(i+1)+' has no legal starting oil field. Choose another start.')
+ if((v2||geo)&&!reserved)throw Error('Seat '+(i+1)+' has no legal starting oil field. Choose another start.')
  if(minimal)return
  let sources=[];
  for(let [dx,dy,r] of [[-4,6,0],[-5,-4,1],[-1,7,2]]){
@@ -193,9 +196,11 @@ export class World{
  let armor=this.add(i,'tank',x+6,y+3);armor.angle=-.37;
  if(room.regicide){p.commandTank=armor.id;armor.stance='stand'}
  let best=1e6,sx,sy;
+ const openingBoats=geo?this.owned.filter(o=>types[o.k]?.sea):[]
  for(let j=0;j<N*N;j++){
  let X=j%N+.5,Y=Math.floor(j/N)+.5;
  if(this.terrain[j]>-1.75)continue;
+ if(geo&&openingBoats.some(o=>Math.hypot(o.x-X,o.y-Y)<2))continue;
  let score=(X-x)**2+(Y-y)**2+Math.abs(X-Y-x+y)*10;
  if(score<best){best=score;sx=X;sy=Y}
  }
@@ -208,7 +213,19 @@ export class World{
   for(const p of this.players){deploy(this,p);this.recount()}
   for(const u of this.army)applyTier(u,this.players[u.i],types[u.k])
  }
- if(!blank){
+ if(geo){
+  for(const [x,y,kind,stock] of geographicResources(room.map)){
+   if(!this.free(x,y))throw Error('Geographic resource overlaps ordinary opening at '+x+','+y)
+   if(kind==='oil'){
+    if(!reserve(this,x,y))throw Error('Geographic oil reserve cannot be placed at '+x+','+y)
+    const a=this.reserves.get(cell(x,y));a.stock=a.initialStock=stock
+   }else{
+    const r={food:0,timber:1,steel:2}[kind],o=this.node(x,y,r)
+    o.stock=o.initialStock=stock
+   }
+  }
+  this.kit(bases,rand)
+ }else if(!blank){
  if(plan)placeDesert(this,plan,N,rand,reserve,bases)
  else if(ringLayout(room)||room.map===RIVER_VALLEY||room.map===ALPINE_PASS||room.map===WILLOW_MARSH){this.kit(bases,rand,passClear);this.scatter(bases,rand,room.map===WILLOW_MARSH?(x,y,pad=0)=>willowMeadowClear(room,x+.5,y+.5,mid,pad):passClear)}
  else for(let i=0;i<Math.round(520*(N/208)**2);i++){

@@ -59,6 +59,7 @@ import {scenarioTemplates,scenarioTemplate} from './scenario_templates.mjs'
 import {scenarioTemplateOptions,configureScenarioTemplate} from './scenario_template_config.mjs'
 import {prepareScenarioComparison,compareScenarioRevisions,scenarioRevisionSnapshot,ScenarioComparisonError} from './scenario_compare.mjs'
 import {scenarioLint} from './scenario_lint.mjs'
+import {geographicMap,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,desert,desertPlan,terrainAt,biomes,mapEdge,MAX_SEATS,MAX_TEAMS,ALPINE_PASS,alpinePlan} from './maps.mjs'
 const socket=net.createConnection(+process.argv[2],'127.0.0.1')
 socket.setNoDelay(true);socket.setEncoding('utf8')
@@ -97,14 +98,14 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2027010190'
+const protocol='AoN2027010200'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2027010191'
-const scenarioProtocolV2='AoN2027010192'
-const scenarioProtocolV3='AoN2027010193'
-const scenarioProtocolV4='AoN2027010194'
-const scenarioProtocolV5='AoN2027010195'
-const scenarioProtocolV6='AoN2027010196'
+const scenarioProtocol='AoN2027010201'
+const scenarioProtocolV2='AoN2027010202'
+const scenarioProtocolV3='AoN2027010203'
+const scenarioProtocolV4='AoN2027010204'
+const scenarioProtocolV5='AoN2027010205'
+const scenarioProtocolV6='AoN2027010206'
 // QA changes transport only, never the production room identity.
 // A requested but malformed loopback override must never fall back to the public relay.
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
@@ -114,7 +115,7 @@ const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4
 const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
 const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
 const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioProtocolV7='AoN2027010197'
+const scenarioProtocolV7='AoN2027010207'
 const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
 const scenarioBuild=version=>version===VERSION7?scenarioProtocolV7:version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
@@ -365,7 +366,7 @@ function terrain(){
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',
    teams:w.teams,allies:w.alliance,players:w.players.map(({name,civ,color,team,heroModel},i)=>({name,civ,heroModel,team:team|0,color:Number.isInteger(color)?color:i})),
    deathMatch:!!room.deathMatch,
-   ...appearance?{surfaceMask:b64(appearance)}:{},cliffs:w.cliffs||[],terrain:b64(w.islands?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
+   ...appearance?{surfaceMask:b64(appearance)}:{},cliffs:w.cliffs||[],terrain:b64(w.islands||geographicMap(room.map)?islandShore(w.terrain,N):Uint8Array.from(w.terrain,v=>Math.max(0,Math.min(255,128+v*15)))),
    nodes:nodes.map(o=>[o.id,o.x,o.y,o.sprite,round(o.scale),o.r]),
    // Every oil reserve gets its ground art from the start; fog hides what is unexplored.
    oilFields:[...w.reserves.values()].map(a=>[a.x,a.y])})
@@ -379,6 +380,7 @@ function start(r,id=0,large=false,solo=false,resume=false){
  generation++
  watch=!!r.watch;board=[];pulse=[]
  if(solo&&r.mode)Object.assign(r,lobby.modeRules(r.mode))
+ if(geographicMap(r.map))r.size=GEOGRAPHIC_SIZE
  survey=0;room=r;seat=id;settler=Infinity;sharedAgreement=beginShared(r,resume);raise(solo);stress=large;online=!!room.code
  lastNet=Date.now();pause=stress;queue=[];lastFx=-1
  tl=online?new Timeline(room.start,pace()):null
@@ -1063,11 +1065,12 @@ async function handle(m){
   // Setup screen map preview: terrain only, no units or resources.
   const count=Math.max(2,Math.min(MAX_SEATS,m.count|0||2))
   const room={map:m.map|0,size:m.size??2,seed:validSeed(m.seed)?m.seed:1,players:Array.from({length:count},(_,i)=>({team:Array.isArray(m.teams)?m.teams[i]|0:0}))}
+  if(geographicMap(room.map))room.size=GEOGRAPHIC_SIZE
   const n=mapEdge(room),mid=n/2
   const bases=startPoints(room,basepoints,mid)
   const plan=desert(room.map)?desertPlan(room,bases,mid):null
-  const tiles=new Uint8Array(n*n)
-  for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))
+  let tiles
+  if(geographicMap(room.map)){const heights=new Float32Array(n*n);for(let j=0;j<n*n;j++)heights[j]=terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan);tiles=islandShore(heights,n)}else{tiles=new Uint8Array(n*n);for(let j=0;j<n*n;j++)tiles[j]=Math.max(0,Math.min(255,128+terrainAt(room,j%n+.5,(j/n|0)+.5,mid,bases,plan)*15))}
   send({preview:b64(tiles),n,seed:room.seed,biome:biomes[room.map]||'temperate',map:room.map,size:room.size,bases,...room.map===ALPINE_PASS?{cliffs:alpinePlan(room,bases,n).ridges}:{}})
  }else if(m.op==='room'){
   if(room?.scenarioLobby||room?.scenario)return send({error:'Use the fixed scenario lobby controls.'})

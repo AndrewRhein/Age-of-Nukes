@@ -288,6 +288,8 @@ Iran’s patrol boats, corvettes, frigates and repair ships can **Lay sea mine**
 
 ## Seats and teams
 
+**Geographic maps:** Florida & Caribbean, West Asia & Middle East, and Ancient Gaul & Armorica are ordinary map choices in Solo, Watch and Multiplayer. They retain the shipped authored coastlines, rivers and regional game-resource clusters, use fixed Colossal (448 × 448) geometry, and support two to twelve normal seats with ordinary opening supplies, factions and rules. The seed affects the ordinary opening scatter, not the real-world-inspired coastline. The original editable scenarios remain in Scenario Builder → Library.
+
 Every map takes two to twelve seats. On the setup screen open more seats from the Commander column (the list grows as you open seats) and pick a nation, a colour (twelve) and a team for each. **None** plays free for all; Team 1 to Team 6 form alliances. Teammates share vision and victory, cannot target each other, and their direct fire, shells and bombs never hurt each other. Each commander keeps control of their own units and resources. Your own area fire still lands on your own troops, and a nuclear blast hurts everyone in it. If you lose your last producer, your teammate can still win for both of you. Computer players respect alliances.
 
 Two and four seats keep the original start positions. Other seat counts place the starts on an even ring around the centre, each moved to the best nearby land, with teammates next to each other. Crowded rings on Small maps widen the land until every start fits. Every seat on a ring gets the same outlying woodlines, berries, steel and oil, nearer it than any other start, and the open ground between seats is copied to every gap. The preview shows the starts for the current seats and teams.
