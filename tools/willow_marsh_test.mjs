@@ -32,7 +32,7 @@ function checkWorld(w,tag){
  const land=w.land.reduce((a,b)=>a+b,0)/w.land.length
  minLand=Math.min(minLand,land);maxLand=Math.max(maxLand,land)
  assert(land>.77&&land<.94,tag+' broad but distinct land '+land)
- assert.equal(w.cliffs.length,0,tag+' clear city terrain')
+ for(const run of w.cliffs)for(const [x,y] of run)assert(w.block[cell(x,y)]===-1&&hqs.every(h=>Math.hypot(h.x-x,h.y-y)>=27),tag+' cliff inside city terrain')
  const worker=w.owned.find(o=>o.i===0&&o.k==='worker')
  const {labels}=regions(w,worker,n,false),home=labels[cell(hqs[0].x+3,hqs[0].y+3)]
  assert(home>0,tag+' no starting ground region')

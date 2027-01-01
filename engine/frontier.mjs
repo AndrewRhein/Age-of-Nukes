@@ -3,6 +3,7 @@ import {types,sight} from './roster.mjs'
 import {wildlifeEnabled} from './match_options.mjs'
 import {attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {alpinePassClear} from './maps.mjs'
+import {cliffMap,installCliffs} from './cliffs.mjs'
 import {damage} from './dispatch.mjs'
 import {drop,bombStep} from './airfields.mjs'
 import {strikeBlocked,STRIKE_COOLDOWN} from './hero_power_status.mjs'
@@ -99,7 +100,9 @@ export function populate(w,alpine=null){
  // A clear apron leaves a route around both ends. Never join two banks,
  // block an oil pad or change ground height, visibility or firing range.
  // Heartland is deliberately open building country rather than ridge country.
- if(w.room.map>=8&&w.room.map<=10){
+ // An authored scenario keeps the exact ground it was drawn on.
+ if(!w.room.scenario&&cliffMap(w.room.map))installCliffs(w)
+ else if(w.room.map>=8&&w.room.map<=10){
   w.ids[-1]={id:-1,k:'cliff',i:-1}
   const free=(x,y)=>safe(x,y)&&open(w,x,y)
   for(let attempt=0,count=0;attempt<300&&count<w.n/23;attempt++){
