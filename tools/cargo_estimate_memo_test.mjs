@@ -76,6 +76,27 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  }
  equal(...edges,count+' seats unload boundary and corner paths')
 
+ for(const f of edges){
+  const {w}=f,u=id(f,'worker'),west=id(f,'west'),p=w.players[0]
+  // A one-tile lane between two valid camps. The distant HQ precedes
+  // both, and only the facing edges of the two camps are accessible.
+  const neighbor=w.add(0,'mine',35,40)
+  u.x=33.5;u.y=40.5
+  w.land.fill(0)
+  const j=33+40*w.n
+  w.land[j]=1;w.layoutChanged()
+  const serial=w.nav?.serial,stock=p.stock[2]
+  assert(dispatch(f));assert.equal(target(f),west.id,'first adjacent depot in building order')
+  assert(dispatch(f,'worker',2,'west'));assert.equal(target(f),neighbor.id,'exclude first adjacent depot')
+  assert.equal(w.nav?.serial,serial,'neither adjacent handoff starts a route')
+  assert.equal(p.stock[2],stock)
+  w.work(u);assert.equal(p.stock[2],stock+17.5);assert.equal(u.cargo,0)
+  w.land[j]=0;w.layoutChanged()
+  assert(!dispatch(f));assert.equal(u.job,'blocked');assert.equal(u.cargo,17.5)
+  assert.equal(p.stock[2],stock+17.5,'no second receipt without access')
+ }
+ equal(...edges,count+' seats competing adjacent depots and lost access')
+
  const a=arena(baseline,count,size),b=arena(candidate,count,size)
  const both=[a,b]
  const tick=a.w.tick
@@ -87,6 +108,20 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  equal(a,b,'initial')
  run('warm route',f=>{assert(dispatch(f));assert(id(f,'worker').path?.length)})
  run('repeat and second worker',f=>{assert(dispatch(f));assert(dispatch(f,'second'))})
+ run('filter disconnected depots before routing and restore them in order',f=>{
+  const {w}=f,u=id(f,'worker')
+  w.land.fill(0)
+  for(let x=39;x<=48;x++)w.land[x+40*w.n]=1
+  w.layoutChanged()
+  const serial=w.nav?.serial
+  assert(dispatch(f));assert.equal(target(f),f.ids.east)
+  assert.equal(w.nav?.serial,serial,'one reachable site skips multi-goal search')
+  for(let x=33;x<39;x++)w.land[x+40*w.n]=1
+  w.layoutChanged()
+  assert(dispatch(f));assert.equal(target(f),f.ids.west);assert(u.path?.length)
+  w.land.fill(1);w.layoutChanged()
+  assert(dispatch(f));assert(dispatch(f,'second'))
+ })
  run('exclude ordered chosen depot',f=>{
   const prior=target(f)
   const exclude=['west','east','far','pending'].find(k=>f.ids[k]===prior)

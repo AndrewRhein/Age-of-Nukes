@@ -57,8 +57,8 @@ export const dropFor=(u,o,r=u.carry)=>o?.hp>0&&o.i===u.i&&!o.build&&(o.k==='hq'|
 function estimate(sites,x,y){
  let best=Infinity
  for(const site of sites){
-  const a=Math.max(0,Math.abs(x-site.o.x)-site.wide)
-  const b=Math.max(0,Math.abs(y-site.o.y)-site.half)
+  const a=Math.max(0,Math.abs(x-site.x)-site.wide)
+  const b=Math.max(0,Math.abs(y-site.y)-site.half)
   best=Math.min(best,Math.max(a,b)+.4142*Math.min(a,b))
  }
  return best
@@ -69,19 +69,24 @@ function estimate(sites,x,y){
 // snapshot on every haul. Re-evaluate eligibility and access beforehand.
 const haulEstimates=new WeakMap()
 const ESTIMATE_SITE_MIN=8,ESTIMATE_SITE_LIMIT=128,ESTIMATE_LIMIT=16384,ESTIMATE_BUCKET_LIMIT=4096
+function depotRing(o){
+ return {o,x:o.x,y:o.y,wide:(o.span||o.size)/2+.5,half:o.size/2+.5}
+}
 function sameEstimateSites(signature,sites){
  if(signature.length!==sites.length)return false
  for(let i=0;i<sites.length;i++){
-  const s=sites[i],v=signature[i]
-  if(v.o!==s.o||v.x!==s.o.x||v.y!==s.o.y||v.wide!==s.wide||v.half!==s.half)return false
+  const o=sites[i],v=signature[i]
+  if(v.o!==o||v.x!==o.x||v.y!==o.y||v.wide!==(o.span||o.size)/2+.5||v.half!==o.size/2+.5)return false
  }
  return true
 }
 function haulEstimate(w,u,sites){
  // Small or huge live lists and unusual old save state retain the original
  // cheap uncached behavior. Only a repeated substantial haul allocates cells.
- if(sites.length<ESTIMATE_SITE_MIN||sites.length>ESTIMATE_SITE_LIMIT||!Number.isInteger(u.i)||u.i<0||u.i>=12||!Number.isInteger(u.carry)||u.carry<0||u.carry>=3)
-  return (x,y)=>estimate(sites,x,y)
+ if(sites.length<ESTIMATE_SITE_MIN||sites.length>ESTIMATE_SITE_LIMIT||!Number.isInteger(u.i)||u.i<0||u.i>=12||!Number.isInteger(u.carry)||u.carry<0||u.carry>=3){
+  const rings=sites.map(depotRing)
+  return (x,y)=>estimate(rings,x,y)
+ }
  let frame=haulEstimates.get(w)
  if(!frame||frame.tick!==w.tick||frame.layout!==w.layout||frame.n!==N){
   frame={tick:w.tick,layout:w.layout,n:N,count:0,buckets:new Map()}
@@ -92,10 +97,10 @@ function haulEstimate(w,u,sites){
  // Store independent numeric values, not mutable building coordinates.
  // Object identity and ordered geometry must both match, including exclusions.
  if(!bucket||!sameEstimateSites(bucket.signature,sites)){
-  const signature=sites.map(s=>({o:s.o,x:s.o.x,y:s.o.y,wide:s.wide,half:s.half}))
+  const signature=sites.map(depotRing)
   bucket={signature,goal:null}
   frame.buckets.set(key,bucket)
-  return (x,y)=>estimate(sites,x,y)
+  return (x,y)=>estimate(signature,x,y)
  }
  if(!bucket.goal){
   const values=new Map()
@@ -103,7 +108,7 @@ function haulEstimate(w,u,sites){
    // World.route visits only tile centers; use the same cell identifier.
    const j=cell(x,y),old=values.get(j)
    if(old!==undefined)return old
-   const result=estimate(sites,x,y)
+   const result=estimate(bucket.signature,x,y)
    if(values.size<ESTIMATE_BUCKET_LIMIT&&frame.count<ESTIMATE_LIMIT){values.set(j,result);frame.count++}
    return result
   }
@@ -129,34 +134,39 @@ function dropBuildings(owned){
  return index.buildings
 }
 function haul(w,u,exclude){
- const sites=[],worker=u.k==='worker'
- // The ordered live scan below does not move the worker or change the
- // layout. Only the same worker's region lookup is shared within it.
+ const candidates=[]
  let labels,component
+ // Immediate unloads win in building order. Defer checking the rest of
+ // the depot rings until we know the worker actually needs a route.
  for(const o of dropBuildings(w.owned)){
-  if(!o.b||o===exclude||!dropFor(u,o))continue
-  if(worker){
-   if(!labels){
-    labels=regions(w,u,N,false).labels
-    component=labels[cell(u.x,u.y)]
-   }
-   if(!touches(labels,component,o))continue
-  }else if(!access(w,u,o))continue
-  const wide=(o.span||o.size)/2,half=o.size/2
-  // Either axis alone can rule out an immediate unload. Keep the exact
-  // gap test at corners and for nonrectangular footprints. Distant depots
-  // still participate in the same ordered route search.
-  const nearby=o.diagonal||(Math.abs(o.x-u.x)-wide<=REACH&&Math.abs(o.y-u.y)-half<=REACH)
-  if(nearby&&w.gap(u,o)<=REACH)return {o}
-  sites.push({o,wide:wide+.5,half:half+.5})
+  if(o.i!==u.i||!o.b||o===exclude||!dropFor(u,o))continue
+  if(!labels){
+   labels=regions(w,u,N,false).labels
+   component=labels[cell(u.x,u.y)]
+   if(!component)return
+  }
+  const nearby=o.diagonal||(Math.abs(o.x-u.x)-(o.span||o.size)/2<=REACH&&Math.abs(o.y-u.y)-o.size/2<=REACH)
+  if(nearby&&w.gap(u,o)<=REACH){
+   if(touches(labels,component,o))return {o}
+   continue
+  }
+  candidates.push(o)
  }
- if(sites.length<2)return sites[0]
+ // Compact in place without disturbing tie order.
+ let count=0
+ for(let i=0;i<candidates.length;i++){
+  const o=candidates[i]
+  if(touches(labels,component,o))candidates[count++]=o
+ }
+ if(!count)return
+ if(count===1)return {o:candidates[0]}
+ if(count<candidates.length)candidates.length=count
  // One search, terminating at the first legal unloading cell. All sites
  // have already passed the component check, so no fallback projection.
- const path=w.route(u,sites[0].o,.8,true,null,haulEstimate(w,u,sites))
+ const path=w.route(u,candidates[0],.8,true,null,haulEstimate(w,u,candidates))
  const j=path[0]??cell(u.x,u.y),x=j%N+.5,y=(j/N|0)+.5
- const site=sites.find(s=>Math.abs(x-s.o.x)<=s.wide&&Math.abs(y-s.o.y)<=s.half)
- if(site)return {o:site.o,path}
+ const site=candidates.find(o=>Math.abs(x-o.x)<=(o.span||o.size)/2+.5&&Math.abs(y-o.y)<=o.size/2+.5)
+ if(site)return {o:site,path}
 }
 export function nearestDrop(w,u,exclude){
  return haul(w,u,exclude)?.o??null
