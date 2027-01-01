@@ -2000,6 +2000,7 @@ func vehicle_motion(rig,d,u,time):
  rig.body.rotation.z=rig.pitch+rock*cos(rel)
  rig.body.rotation.x=rig.roll-rock*sin(rel)
  if sea and not d.get("sub",false):rig.body.position.y=heave
+ if rig.model.keys.has("legL"):stride(rig,speed,dt)
  if throttle:
   if rig.has("trail") and rig.trail.emitting:rig.trail.emitting=false
   return
@@ -2007,6 +2008,24 @@ func vehicle_motion(rig,d,u,time):
  if sea:return
  if moving or rig.has("trail"):
   leave_trail(rig,moving,sea,rig.root.position-heading*rig.model.footprint[0]*.5,-heading)
+
+# A walker swings its legs about the hips by the distance covered, so its feet
+# keep to the ground. The hull sinks as the legs spread and the free foot lifts.
+const STRIDE=2.1
+func stride(rig,speed,dt):
+ var gait=lerpf(rig.get("gait",0.),clampf(absf(speed)*1.6,0.,1.),1.-exp(-dt*6.))
+ rig.gait=gait if gait>.004 else 0.
+ rig.step=fposmod(rig.get("step",0.)+speed*dt/STRIDE*TAU,TAU)
+ var swing=sin(rig.step)*.42*rig.gait
+ var keys=rig.model.keys
+ for side in [1.,-1.]:
+  var j=keys.find("legL" if side>0. else "legR")
+  var hip=rig.model.frames[0][j]
+  rig.parts[j].rotation.z=swing*side
+  rig.parts[j].position.y=hip[2]+maxf(0.,cos(rig.step)*side)*.13*rig.gait
+ var height=float(rig.model.frames[0][keys.find("legL")][2])
+ rig.body.position.y=-height*(1.-cos(swing))
+ rig.body.rotation.x+=cos(rig.step)*.035*rig.gait
 
 # Dust behind wheels and tracks, foam behind a ship: a puff every fifth of a
 # second in the same batch as all other smoke.

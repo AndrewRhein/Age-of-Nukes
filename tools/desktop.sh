@@ -100,6 +100,7 @@ node tools/formation_envelope_test.mjs
 node tools/friendly_formation_yield_test.mjs
 node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
+nice node tools/special_armor_test.mjs
 node tools/oil_test.mjs
 node tools/tree_test.mjs
 node tools/trade_test.mjs

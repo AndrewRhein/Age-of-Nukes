@@ -162,6 +162,7 @@ const vehicles={
  flameTank:[14,.30,'T','B','muzzle'],
  // Units of single doctrines (engine/doctrine.mjs) and the sea mine.
  superTank:[2,.33,'T','GN','muzzle',special],superArty:[3,.315,'T','GN','muzzle',special],
+ walker:[30,.36,'T','GN','muzzle',special],char2c:[31,.33,'T','GN','muzzle',special],
  seaMine:[45,.42,null,null,null,rounds]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
@@ -367,6 +368,8 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
  const pivot=yaw==='pintle'?new V(-.33,2.81,0):yaw?world(groups[yaw]):origin
  const points={turret:pivot,barrel:pivot}
  if(dome)points.dome=world(groups[dome])
+ // A walker's legs swing about the hips.
+ for(const leg of ['legL','legR'])if(groups[leg])points[leg]=world(groups[leg])
  if(rotor){
   points.rotor=world(groups.rotor)
   // A tandem helicopter has a second main rotor in place of the tail rotor.
@@ -402,6 +405,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('rotor'))return 'rotor'
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(!own&&k!=='heavyBomber'&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
+  for(const leg of ['legL','legR'])if(names.includes(leg))return leg
   if(!yaw||!names.includes(yaw))return 'body'
   if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
@@ -471,7 +475,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
   s:1,keys,frames,tip:muzzle?arr(muzzle.multiplyScalar(scale)):null,tipPart:keys.indexOf(tipPart),
   ...d.b?siteStates(k,portrait):{},
   ...own?.canards?.includes(k)?{canard:true}:{},
-  turret:!!yaw,recoil:['tank','heavyTank','superTank','superArty','lightTank','arty','atGun'].includes(k)?.113:.046}
+  turret:!!yaw,recoil:['tank','heavyTank','superTank','superArty','walker','char2c','lightTank','arty','atGun'].includes(k)?.113:.046}
  if(!d.sea)catalog[k].cast=machine(sunKey(k),batches,parts)
  console.log(k,keys.join('/'),Object.values(batches).reduce((n,b)=>n+b.paint.length,0))
 }
@@ -1265,6 +1269,15 @@ function standardSites(types,catalog,encode){
  // A town center is another headquarters: the same building, its own name.
  if(types.townCenter)catalog.townCenter={...catalog.hq,name:'Town center'}
 }
+// Bakes a few shared vehicles alone (tools/bake_unit.mjs) to look at while modelling.
+export function bakeUnits(keys,types,catalog,encode){
+ const mounts={}
+ for(const k of keys){
+  const [folder,list]=[[ground,vehicles],[air,planes],[standard,guns]].find(([,l])=>l[k])
+  mobile(k,list[k],folder,types,catalog,encode,mounts)
+ }
+ return {mounts,atlas,side}
+}
 export function bakeKit(types,catalog,encode){
  const mounts={}
  for(const [folder,list] of [[ground,vehicles],[air,planes],[standard,guns]]){
@@ -1465,7 +1478,7 @@ export const JOBS={builder:'work',lumberjack:'chop',miner:'mine',farmer:'farm'}
 export const people=Object.keys(soldiers)
 // Hull length, width and wingspan of the shared vehicles in tiles, guns not counted.
 const SIZES={lightTank:[1.95,.98],tank:[2.45,1.2],heavyTank:[2.6,1.17],lav:[1.9,.75],apc:[1.89,.8],destroyer:[2.1,1.15],flameTank:[2.4,1.09],arty:[2.3,1.1],mlrs:[2.25,.9],
- aa:[2.2,.9],sam:[2.2,.9],radar:[2.2,.9],humvee:[1.6,.85],recovery:[1.78,.88],truck:[3.7,1.36],trade:[3.2,.9],superTank:[3.1,1.39],superArty:[3.1,1.33],drone:[1.6,2.05],strikeDrone:[2.1,2.75]}
+ aa:[2.2,.9],sam:[2.2,.9],radar:[2.2,.9],humvee:[1.6,.85],recovery:[1.78,.88],truck:[3.7,1.36],trade:[3.2,.9],superTank:[3.1,1.39],superArty:[3.1,1.33],walker:[1.45,1.75],char2c:[3.4,1.08],drone:[1.6,2.05],strikeDrone:[2.1,2.75]}
 function civModel(file){
  const dir='civs/'+own.civ+'/models/',glb=dir+file+'.glb'
  if(fs.existsSync(glb)){return {...readGlb(glb,{THREE,createCanvas,Image}),real:true,file:own.civ+'/'+file,spec:{name:file}}}

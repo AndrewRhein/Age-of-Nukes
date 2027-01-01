@@ -70,6 +70,16 @@ export const mounts={
   0,
   0
  ],
+ "walker": [
+  0,
+  0,
+  0.72
+ ],
+ "char2c": [
+  0.5115,
+  0,
+  0
+ ],
  "atGun": [
   0,
   0,
