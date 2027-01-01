@@ -22,7 +22,10 @@ export const CIVILIAN_UNITS=Object.freeze(['worker','trade','fishing','cargo'])
 // custom stats, attack orders, strategic/transient assets or special
 // airborne/berth/deployment states are accepted by this palette.
 export const ROSTER_SITES=Object.freeze([...CIVILIAN_SITES,'camp','academy','garage','mill','works','heliport','shipyard','armory','repair','guard','bunker','fort','reinforced','lab','atGun','flak','coastal','fieldRepair'])
-export const ROSTER_UNITS=Object.freeze([...CIVILIAN_UNITS,'rifle','mg','sniper','mortar','medic','engineer','scout','dog','special','flamer','humvee','lav','apc','lightTank','tank','heavyTank','destroyer','flameTank','arty','aa','radar','recovery','superTank','superArty'])
+export const ROSTER_UNITS=Object.freeze([...CIVILIAN_UNITS,'rifle','mg','sniper','mortar','medic','engineer','scout','dog','special','flamer','humvee','lav','apc','lightTank','tank','heavyTank','destroyer','flameTank','arty','aa','radar','recovery','superTank','superArty',
+ // Jan 1: melee troops and national ground units. Hind (flight) and Dongfeng
+ // (missile) stay out, like the gunship and rocket launcher they derive from.
+ 'raider','breacher','gurkha','sas','legion','shield','samurai','exo','warDog','tyulpan','walker','char2c'])
 // V4 adds ordinary existing naval hulls and owned-facility berths, not
 // arbitrary flight, weapon, deployment, payload or strategic states.
 export const V4_SITES=Object.freeze([...ROSTER_SITES,'airport'])

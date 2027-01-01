@@ -126,7 +126,7 @@ func check():
  game.dragging=true
  key(KEY_F5)
  if not deck.tree_open or deck.branch!=deck.NATION or game.dragging:return false
- var expected={"United States":["heavyBomber"],"Israel":["heavyBomber"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
+ var expected={"United States":["exo","heavyBomber"],"Israel":["warDog","heavyBomber"],"Russia":["tyulpan","hind"],"China":["shield","dongfeng"],"Japan":["samurai","walker"],"United Kingdom":["gurkha","sas"],"France":["legion","char2c"],"Germany":["superTank","superArty"],"Iran":["shahed","kamikaze","seaMine"]}
  for nation in custom:
   expected[nation.name]=game.db.types.keys().filter(func(k):return game.db.types[k].has("only_for") and k in nation.offered)
  # Online rooms deliberately omit local Standard Solo/Watch studies.

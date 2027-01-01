@@ -8,8 +8,9 @@ import {CHARTER,CHARTER_TIME,sanctuary} from '../engine/invocation.mjs'
 const buildings=Object.values(types).filter(d=>d.b)
 const units=Object.values(types).filter(d=>!d.tech&&!d.b)
 // Local-only civilian visual test units: Invoker and Prophet.
-assert.equal(units.length,62)
-assert.equal(units.filter(d=>!['invoker','prophet'].includes(d.k)).length,60)
+// Jan 1: two melee troops for everyone and twelve national units (was 62).
+assert.equal(units.length,76)
+assert.equal(units.filter(d=>!['invoker','prophet'].includes(d.k)).length,74)
 assert.equal(types.invoker.pop,3)
 assert.equal(types.invoker.magicLocal,true)
 assert.equal(types.invoker.look,'worker')

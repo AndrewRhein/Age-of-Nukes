@@ -102,7 +102,8 @@ export const banned=(civ,k)=>{
 // A second training site for existing ground units. Germany and custom
 // packs retain the exclusive Fortress products in the shared roster.
 const fortress=new Map([
- ['France',['mg','lav']],
+ // The landship is built nowhere else, so this list must keep it.
+ ['France',['char2c','mg','lav']],
  ['United States',['tank','special']],
  ['United Kingdom',['sniper','destroyer']],
  ['Russia',['arty','heavyTank']],

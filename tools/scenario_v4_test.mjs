@@ -29,7 +29,7 @@ function port(s){
 }
 {
  const s=fixture(),p=scenarioPalette(4,'builtin:france',2)
- assert.equal(p.sites.length,35);assert.equal(p.units.length,36);assert.equal(p.berths.length,6)
+ assert.equal(p.sites.length,35);assert.equal(p.units.length,48);assert.equal(p.berths.length,6)
  const airport=p.sites.find(o=>o.id==='airport');assert(airport.turnAllowed&&airport.footprint[0]===11&&airport.footprint[1]===3)
  const a=p.berths.find(o=>o.id==='airlift'),l=p.berths.find(o=>o.id==='lift')
  assert.equal(a.facility,'airport');assert.equal(a.capacity,12);assert.equal(a.state,'inside-ready')

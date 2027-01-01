@@ -1143,7 +1143,7 @@ func actions():
    if producers[0][1] in ["airport","carrier"]:
     slots.append_array(SORTIES.keys())
     slots.append("standDown")
-   if slots.size()<15 and group.size()==1:slots.append("demolition")
+   if slots.size()<18 and group.size()==1:slots.append("demolition")
    var research_only=not producers[0][17].is_empty() and producers[0][17].all(func(k):return db.types.get(k,{}).get("tech",false))
    title="Research" if research_only else "Production"
    suffix="" if research_only else "Shift  ×5"
@@ -1188,9 +1188,13 @@ func actions():
   var dr=Rect2(254,top+9,24,24)
   frame(dr,pressable(dr,["do","demolition"],["demolition","","Del"],true),false)
   icon("demolition",dr.grow(-2),faction,false)
+ # Three rows fit the panel. A full barracks narrows its tiles instead of
+ # dropping a fourth row under the edge.
+ var columns=maxi(5,ceili(slots.size()/3.))
+ var pitch=53 if columns==5 else int(265./columns)
  for j in slots.size():
   var k=slots[j]
-  var r=Rect2(18+53*(j%5),top+36+int(j/5)*44,50,41)
+  var r=Rect2(18+pitch*(j%columns),top+36+int(j/columns)*44,pitch-3,41)
   var disabled=blocked(k) if db.types.has(k) else order_blocked(k)
   if not disabled:disabled=market_card_blocker(k)
   var hot={"attack":"X","demolition":"Del","rally":"R","workers":"B","army":"G","homebase":Hotkeys.label(g,"hq"),"idle":Hotkeys.label(g,"idle"),"clear":"Esc"}.get(k,KEYS[j] if j<KEYS.length() else "")

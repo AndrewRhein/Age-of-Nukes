@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {World,types,price,T,queueMembers,queuePrice,queuePopulation,queueDuration} from '../engine/sim.mjs'
+import {World,nations,types,price,T,queueMembers,queuePrice,queuePopulation,queueDuration} from '../engine/sim.mjs'
 import {spec,offered} from '../engine/doctrine.mjs'
 import {setEpoch} from '../engine/rules.mjs'
 import {encode,decode} from '../engine/save.mjs'
@@ -7,9 +7,11 @@ import {Results} from '../engine/results.mjs'
 import {squadRoutes} from '../engine/unit_rows.mjs'
 import {slots} from '../engine/formations.mjs'
 
-const expected={mg:6,rocket:4,manpad:4,sniper:2,mortar:2,medic:2,engineer:3,scout:4,operator:2,special:6,flamer:6}
+const expected={mg:6,rocket:4,manpad:4,sniper:2,mortar:2,medic:2,engineer:3,scout:4,operator:2,special:6,flamer:6,
+ raider:8,breacher:4,gurkha:4,sas:4,legion:4,shield:6,samurai:3,warDog:3}
+const nation={gurkha:'United Kingdom',sas:'United Kingdom',legion:'France',shield:'China',samurai:'Japan',exo:'United States',warDog:'Israel'}
 assert.equal(types.rifle.squad,15);assert.equal(types.rifle.pop,10)
-assert.deepEqual(Object.keys(types).filter(k=>types[k].category==='Infantry'&&!types[k].b&&k!=='dog').sort(),['rifle',...Object.keys(expected)].sort())
+assert.deepEqual(Object.keys(types).filter(k=>types[k].category==='Infantry'&&!types[k].b&&k!=='dog').sort(),['rifle','exo',...Object.keys(expected)].sort())
 for(const k of ['worker','dog','president','prophet','invoker','fpv'])assert(!types[k].squad,k+' is not an infantry squad')
 function arena(civ=0){
  const w=new World({players:[{civ,bot:false},{civ:0,bot:false}],map:0,seed:3},true),p=w.players[0]
@@ -26,12 +28,12 @@ const move=(w,ids,x,y,queue=false,what='unit')=>w.command(0,{kind:'go',ids,x:Mat
 const run=(w,n)=>{while(n--)w.step()}
 const troops=(w,k,site)=>w.owned.filter(u=>u.i===0&&u.k===k&&u.home===site.id&&u.hp>0)
 for(const [k,count] of Object.entries(expected)){
- const {w,p,camp,academy}=arena(),d=types[k],site=d.facility==='camp'?camp:academy
+ const {w,p,camp,academy}=arena(nation[k]?nations.findIndex(n=>n[0]===nation[k]):0),d=types[k],site=d.facility==='camp'?camp:academy
  assert(offered(p.civ,k),k+' fixture nation')
  assert.equal(d.squad,count);assert.equal(d.pop,count)
  // MG has a deliberate current whole-order discount; historic single
  // receipts remain independent. All other specialist quotes are unchanged.
- assert.deepEqual(price(p,k),k==='mg'?[216,0,0,0,18]:d.singleCost.map(n=>n*count),k+' whole-order quote')
+ assert.deepEqual(price(p,k),k==='mg'?[216,0,0,0,18]:d.singleCost.map(n=>(k==='shield'?Math.round(n*.8):n)*count),k+' whole-order quote') // China: infantry -20%
  const stock=p.stock.slice(),used=p.used
  train(w,site,k);const q=site.q[0]
  assert(q&&q.members===count&&q.left===queueDuration(p,q)*T,k+' actual training offer')
