@@ -1004,6 +1004,8 @@ func dispatch_effects():
   if session.stress:opts.stress=true
   if f.k in ["guard","fort"] and f.has("from"):
    opts.burst=vis.burst_socket.bind(int(f.from))
+  elif vis.fx.RIPPLE.has(f.k) and f.has("from") and not to_air and vis.Shots.salvo(int(f.t)):
+   opts.burst=vis.rack_socket.bind(int(f.from),int(f.t))
   if f.get("bomb",false):
    opts.style="bomb"
    opts.flight=.1*f.flight

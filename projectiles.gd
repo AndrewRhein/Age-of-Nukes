@@ -53,6 +53,7 @@ static func round_scale(style,launcher):
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
  "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"hind":5,"corvette":2,"flamer":7,"flameTank":9}
+const RIPPLE={"hind":4}
 
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
@@ -205,14 +206,18 @@ func fire(a:Vector3,b:Vector3,k,opts={}):
   a.y=.03
   b.y=.03
  var count=1 if p.has("body") else int(BURST.get(k,1))
+ # Unguided rockets ripple out of the pods, one after the other.
+ var ripple=style=="agm" and RIPPLE.has(k) and not opts.get("stress",false)
+ if ripple:count=int(RIPPLE[k])
  var sc=round_scale(style,float(opts.get("launcher",1.)))
  var spread=clampf(a.distance_to(b)*.03,.05,.35)
+ if ripple:sc*=.72
  var made=[]
  for j in count:
   var end=b
   if j:end+=Vector3(rng.randf_range(-spread,spread),rng.randf_range(-.08,.12),rng.randf_range(-spread,spread))
   var flight=duration(style,a.distance_to(end),float(opts.get("flight",0.)))
-  var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*float(p.get("gap",.07)),"flight":flight,
+  var r={"style":style,"k":k,"a":a,"b":end,"born":born+j*(.11 if ripple else float(p.get("gap",.07))),"flight":flight,
    "top":apex(style,a,end),"seat":seat,"node":null,"body_key":"","scale":sc,
    "hit":p.has("hit"),"muzzle":j>0 and not p.has("body") and j%2==1,"air":opts.get("to_air",false),"to":int(opts.get("to",0)),"off":Vector3.ZERO}
   if j and opts.has("burst"):

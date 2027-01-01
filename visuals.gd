@@ -2347,6 +2347,14 @@ func burst_socket(index,id):
  rig.fire=0.
  return rig.parts[int(model.tipPart)].to_global(Vector3(tip[0],tip[1],tip[2]+side))
 
+# The pod mouth of the next rocket in a ripple, wherever the gunship is by then.
+func rack_socket(index,id,tick):
+ var rig=objs.get(id)
+ if not rig or not rig.get("model") or not rig.model.has("racks"):return null
+ var mouths=rig.model.racks.ground
+ var t=mouths[((tick>>3)+index)%mouths.size()]
+ return rig.parts[int(rig.model.tipPart)].to_global(Vector3(t[0],t[1],t[2]))
+
 func muzzle(f):
  var src=Vector3(f.x,flight_height(unit_defs.get(f.k,{})) if f.get("sky",false) else 0.,f.y)
  var rig=objs.get(int(f.get("from",-1)))
