@@ -153,6 +153,8 @@ var supply_center=null
 var supply_edge=0
 var supply_revision=-1
 var supply_sight_id=0
+var supply_tiles:=PackedInt32Array()
+var supply_known:=PackedByteArray()
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -216,6 +218,8 @@ func reset():
  supply_center=null
  supply_revision=-1
  supply_sight_id=0
+ supply_tiles.clear()
+ supply_known.clear()
  supply_lines.clear()
  supply_colors.clear()
  close_research_browser()
@@ -2246,28 +2250,69 @@ func draw_launch(warning):
 func marker_scale():
  return clampf(184./float(g.vis.mapn),.59,1.)
 
+# The grid supplies immutable, non-tree anchors in draw order. Retain
+# one L8 offset and one explored flag per anchor, never the fog image.
+func index_supply_tiles(candidates:Array,edge:int)->bool:
+ supply_tiles.resize(candidates.size())
+ supply_known.resize(candidates.size())
+ for i in candidates.size():
+  var n=candidates[i]
+  var x=int(n[1])
+  var y=int(n[2])
+  if x<0 or x>=edge or y<0 or y>=edge:return false
+  supply_tiles[i]=x+y*edge
+ return true
+
+# Supply marks depend on exploration (nonzero), not current sight.
+# Read only the base L8 image, even when raw fog includes mip levels.
+func supply_exploration_changed(pixels:PackedByteArray)->bool:
+ var changed=false
+ for i in supply_tiles.size():
+  var known=int(pixels[supply_tiles[i]]!=0)
+  if supply_known[i]!=known:
+   supply_known[i]=known
+   changed=true
+ return changed
+
 func draw_supplies():
  var width=1.8*marker_scale()
  var sight=g.vis.visibility
  var sight_id=sight.get_instance_id() if sight else 0
  var revision=g.minimap_supply_revision() if g.has_method("minimap_supply_revision") else -1
- if supply_center!=map_center or supply_edge!=g.vis.mapn or supply_revision!=revision or supply_sight_id!=sight_id:
+ var layout_changed=supply_center!=map_center or supply_edge!=g.vis.mapn
+ if layout_changed or supply_revision!=revision or supply_sight_id!=sight_id:
+  var rebuild=true
+  var candidates
+  var source=g.minimap_supply_source_revision() if g.has_method("minimap_supply_source_revision") else -1
+  var indexed=source>=0 and sight and sight.get_format()==Image.FORMAT_L8 and sight.get_size()==Vector2i(g.vis.mapn,g.vis.mapn)
+  var refresh=supply_tiles.is_empty() or supply_edge!=g.vis.mapn or source>supply_revision
+  if indexed and refresh:
+   candidates=g.minimap_resources()
+   indexed=index_supply_tiles(candidates,g.vis.mapn)
+  if indexed:
+   # Always update flags before drawing, including source and layout changes.
+   rebuild=supply_exploration_changed(sight.get_data()) or refresh or layout_changed
+  else:
+   supply_tiles.clear()
+   supply_known.clear()
   supply_edge=g.vis.mapn
   supply_revision=revision
   supply_sight_id=sight_id
-  var half_line=Vector2(width*.5,0.)
   supply_center=map_center
-  supply_lines.clear()
-  supply_colors.clear()
-  var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
-  for n in candidates:
-   # Trees are part of the terrain texture. Keep remembered bushes and
-   # steel on explored tiles, but never mark an unexplored resource.
-   if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
-   var pt=map_point(Vector2(n[1],n[2]))
-   supply_lines.append(pt-half_line)
-   supply_lines.append(pt+half_line)
-   supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
+  if rebuild:
+   var half_line=Vector2(width*.5,0.)
+   supply_lines.clear()
+   supply_colors.clear()
+   if candidates==null:candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
+   for i in candidates.size():
+    var n=candidates[i]
+    if indexed:
+     if not supply_known[i]:continue
+    elif n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
+    var pt=map_point(Vector2(n[1],n[2]))
+    supply_lines.append(pt-half_line)
+    supply_lines.append(pt+half_line)
+    supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
 # Retain the ordered batches only across exact accepted source transitions.

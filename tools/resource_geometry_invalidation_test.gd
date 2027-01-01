@@ -5,6 +5,12 @@ extends SceneTree
 const SnapshotTest=preload("res://tools/snapshot_reconcile_performance.gd")
 const Deck=preload("res://command.gd")
 const Intake=preload("res://intake.gd")
+class CountingDeck extends Deck:
+ var projections=0
+ func map_point(p):
+  projections+=1
+  return super.map_point(p)
+
 class Ink:
  var lines=PackedVector2Array()
  var colors=PackedColorArray()
@@ -157,11 +163,19 @@ func behavior(g,info,news,deltas,ink,initial):
  g.receive(prepared);refresh_deferred(g)
  check(g.minimap_supply_revision()>revision,"actual worker-prepared nonempty full fog revision")
  check(checked(g,d,ink,true,"actual prepared reveal")==initial,"exact full geometry after reveal")
- # Nonempty identical fog is conservatively a source update.
+ # Nonempty identical fog still requires validation, not projection.
  var same=deltas[0].duplicate(true);same.fog=news.fog;same.shade=news.shade
  revision=g.minimap_supply_revision();g.receive(same);refresh_deferred(g)
  check(g.minimap_supply_revision()>revision,"identical nonempty fog still invalidates")
  check(checked(g,d,ink,true,"same nonempty fog")==initial,"identical fog same output")
+ check(g.minimap_supply_source_revision()<=revision,"fog alone retains the source index")
+ var rgb=partial.duplicate()
+ rgb.convert(Image.FORMAT_RGB8)
+ g.vis.visibility=rgb
+ checked(g,d,ink,true,"non-L8 fallback")
+ check(d.supply_tiles.is_empty() and d.supply_known.is_empty(),"fallback discards packed index")
+ g.vis.visibility=full
+ check(checked(g,d,ink,true,"L8 after fallback")==initial,"rebuild all explored flags")
  # True resource membership changes. Same-count swaps must not compare
  # only size, and restored insertion order must match nodes.
  revision=g.minimap_supply_revision()
@@ -173,6 +187,10 @@ func behavior(g,info,news,deltas,ink,initial):
  revision=g.minimap_supply_revision()
  g.forget_resource(b);g.restore_resource(a)
  check(g.minimap_resources().size()==count and g.minimap_supply_revision()>revision,"same-count different known resource revision")
+ # More than one visibility update may coalesce with a source swap.
+ # All tiles stay explored here, so a visibility-only key would be stale.
+ g.receive(same.duplicate(true));g.receive(same.duplicate(true));refresh_deferred(g)
+ check(g.minimap_supply_source_revision()>d.supply_revision,"pending source change survives fog packets")
  check(checked(g,d,ink,true,"same-count swap")!=missing,"different actual marker set/order")
  revision=g.minimap_supply_revision()
  g.restore_resource(a)
@@ -201,7 +219,9 @@ func behavior(g,info,news,deltas,ink,initial):
  checked(g,d,ink,true,"map layout/resize")
  d.x1-=73;d.top-=29;d.map_layout()
  check(checked(g,d,ink,true,"return original layout")==initial,"same original geometry")
- d.reset();setup_ink(d,ink);d.update_data()
+ d.reset()
+ check(d.supply_tiles.is_empty() and d.supply_known.is_empty(),"reset releases explored index")
+ setup_ink(d,ink);d.update_data()
  check(checked(g,d,ink,true,"deck reset")==initial,"exact reset original geometry")
  # Actual match/rejoin init invokes reset + index + fog.
  g.receive(info.duplicate(true));g.receive(news.duplicate(true))
@@ -266,9 +286,57 @@ func sample(fixture):
  var after_mem=Performance.get_monitor(Performance.MEMORY_STATIC)
  var encoded=var_to_bytes([ink.lines,ink.colors,ink.width]).size()
  var old_encoded=var_to_bytes([old_ink.lines,old_ink.colors,old_ink.width]).size()
- check(encoded==old_encoded and ink.lines.size()==old_ink.lines.size() and ink.colors.size()==old_ink.colors.size(),"same retained geometry sizes, no new resource arrays")
- print(JSON.stringify({"fixture":"actual paired isolated native civilian resource geometry old/current","map":info.n,"seats":info.players.size(),"supplyCandidates":g.minimap_resources().size(),"warmup":8,"samples":48,"oldRebuildUsec":stats(old_ms),"currentHitUsec":stats(current_ms),"pairedRatio":stats(ratios),"lineVertices":ink.lines.size(),"colors":ink.colors.size(),"oldGeometryEncodedBytes":old_encoded,"currentGeometryEncodedBytes":encoded,"approxGlobalStaticMemoryBeforeBytes":before_mem,"approxGlobalStaticMemoryAfterBytes":after_mem,"retainedNewState":"two deck scalar cache keys plus one Game revision; no Image reference or extra full geometry/node array","exactOrderedGeometryHash":initial,"warning":"isolated native geometry elapsed; global memory is engine-wide/noisy, no FPS or rendering claim"}))
+ check(encoded==old_encoded and ink.lines.size()==old_ink.lines.size() and ink.colors.size()==old_ink.colors.size(),"same retained geometry sizes")
+ print(JSON.stringify({"fixture":"actual paired isolated native civilian resource geometry old/current","map":info.n,"seats":info.players.size(),"supplyCandidates":g.minimap_resources().size(),"warmup":8,"samples":48,"oldRebuildUsec":stats(old_ms),"currentHitUsec":stats(current_ms),"pairedRatio":stats(ratios),"lineVertices":ink.lines.size(),"colors":ink.colors.size(),"oldGeometryEncodedBytes":old_encoded,"currentGeometryEncodedBytes":encoded,"approxGlobalStaticMemoryBeforeBytes":before_mem,"approxGlobalStaticMemoryAfterBytes":after_mem,"packedSupplyIndexBytes":g.deck.supply_tiles.size()*4+g.deck.supply_known.size(),"exactOrderedGeometryHash":initial,"warning":"isolated native geometry elapsed; global memory is engine-wide/noisy, no FPS or rendering claim"}))
  behavior(g,info,news,deltas,ink,initial)
+ g.dispose()
+
+# Keep the actual generated map and resource order. Alternate L8 sight
+# frames where a supply is remembered, visible or no longer explored.
+func fog_sample(fixture,prior):
+ var g=SnapshotTest.SnapshotGame.new()
+ root.add_child(g);g.setup_fixture(fixture.init,fixture.news)
+ var ink=Ink.new();setup_ink(g.deck,ink)
+ var decks=[g.deck];var inks=[ink]
+ if prior:
+  var old=prior.new(g);var before=Ink.new()
+  setup_ink(old,before);decks.append(old);inks.append(before)
+ var rows=g.minimap_resources()
+ var anchor=Vector2i(rows.back()[1],rows.back()[2])
+ var visible=g.vis.visibility.duplicate()
+ visible.set_pixelv(anchor,Color.WHITE)
+ var remembered=visible.duplicate()
+ remembered.set_pixelv(anchor,Color8(108,108,108))
+ var hidden=visible.duplicate()
+ hidden.set_pixelv(anchor,Color.BLACK)
+ # Assert reuse directly, independently of the elapsed time measurements.
+ var probe=CountingDeck.new(g)
+ var capture=Ink.new();setup_ink(probe,capture)
+ for frame in [visible,remembered,hidden,visible]:
+  g.vis.visibility=frame
+  probe.projections=0
+  draw(g,probe,capture)
+  var projected=0 if frame==remembered else capture.colors.size()
+  check(probe.projections==projected,"project only when explored membership changes")
+  reference(probe,g,capture,"counted projection")
+ for changed in [false,true]:
+  var frames=[visible,hidden if changed else remembered]
+  var expected=[]
+  for frame in frames:
+   g.vis.visibility=frame
+   expected.append(draw(g,g.deck,ink)[2])
+   check(g.deck.supply_known.size()==rows.size() and g.deck.supply_tiles.size()==rows.size(),"one visibility entry per supply")
+   reference(g.deck,g,ink,"independent fog transition")
+  check((expected[0]!=expected[1])==changed,"only exploration changes supply marks")
+  var times=[[],[]]
+  for r in range(56):
+   g.vis.visibility=frames[r%2]
+   # Swap order every pair so each deck runs first for both images.
+   for k in ([0] if not prior else ([0,1] if r%4<2 else [1,0])):
+    var result=draw(g,decks[k],inks[k])
+    check(result[2]==expected[r%2],"exact ordered fog output")
+    if r>=8:times[k].append(result[1])
+  print(JSON.stringify({"fixture":"supply fog revalidation","seats":fixture.init.players.size(),"edge":g.vis.mapn,"anchors":rows.size(),"explorationChanged":changed,"currentUsec":stats(times[0]),"priorUsec":stats(times[1]) if prior else null}))
  g.dispose()
 
 func _initialize():call_deferred("run")
@@ -284,6 +352,17 @@ func run():
  for name in ["small","colossal"]:
   var fixture=JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(name+".json")))
   await sample(fixture)
+  await process_frame
+ var prior
+ var fog_path=OS.get_environment("AON_SUPPLY_FOG_BASELINE")
+ if not fog_path.is_empty():
+  prior=GDScript.new()
+  prior.source_code=FileAccess.get_file_as_string(fog_path)
+  check(prior.source_code.contains("func draw_supplies():") and prior.reload()==OK,"load baseline Deck for paired fog samples")
+ for name in ["small","medium","colossal","score-privacy"]:
+  var path=dir.path_join(name+".json")
+  if not FileAccess.file_exists(path):continue
+  fog_sample(JSON.parse_string(FileAccess.get_file_as_string(path)),prior)
   await process_frame
  if failures:quit(1)
  else:

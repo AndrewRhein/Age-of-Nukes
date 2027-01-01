@@ -122,6 +122,7 @@ var nodes={}
 var resource_grid
 # Derived minimap resource geometry only; no game/fog state is changed.
 var supply_geometry_revision=0
+var supply_source_revision=0
 var survey=0:
  set(value):
   if survey and not value and state:send({"op":"inspect","id":0})
@@ -720,7 +721,7 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
-   invalidate_minimap_supplies()
+   invalidate_minimap_supplies(true)
   state=p
   validate_neutral_selection()
   if state.get("note","")=="" and not shared_hero_notice.is_empty() and Time.get_ticks_msec()<shared_hero_notice_until:state.note=shared_hero_notice
@@ -827,8 +828,14 @@ func refresh_deck_data():
  else:deck.update_data()
  chart_dirty=true
 
-func invalidate_minimap_supplies():
+func invalidate_minimap_supplies(fog_only=false):
  supply_geometry_revision+=1
+ if not fog_only:supply_source_revision=supply_geometry_revision
+
+# The deck may see several packets at once. A later fog packet must
+# never mask an earlier resource removal, replay restore or new map.
+func minimap_supply_source_revision():
+ return supply_source_revision if resource_grid else -1
 
 func minimap_supply_revision()->int:
  return supply_geometry_revision
