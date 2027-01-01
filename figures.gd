@@ -38,6 +38,7 @@ func figure(parent,k):
  var dark="251e1c"
  var horse=k=="horse"
  var cow=k=="cow"
+ var sheep=k=="sheep"
  if k=="cave":
   for j in 11:
    var a=PI*j/10.
@@ -47,16 +48,18 @@ func figure(parent,k):
   finish(body)
   return [body,legs]
  else:
-  var coat="985435" if horse else "e6decb" if cow else "746d61"
-  var h=.62 if horse else .54 if cow else .36
-  var width=.41 if horse else .55 if cow else .25
+  var coat="985435" if horse else "e6decb" if cow else "ece6d6" if sheep else "746d61"
+  var h=.62 if horse else .54 if cow else .4 if sheep else .36
+  var width=.41 if horse else .55 if cow else .42 if sheep else .25
   part(coat,Vector3(0,h,0),Vector3(1.17,width+.05,width))
   part(coat,Vector3(.45,h+.15,0),Vector3(.35,.72 if horse else .4,width*.74),-.44)
   var face=Vector3(.665,h+(.43 if horse else .19),0)
   part(coat,face,Vector3(.454,.32,width*.67),-.63)
-  part("c78679" if cow else dark,face+Vector3(.169,-.102,0),Vector3(.201,.139,width*.55))
+  part("c78679" if cow else "3a3330" if sheep else dark,face+Vector3(.169,-.102,0),Vector3(.201,.139,width*.55))
   part(dark,Vector3(-.62,h-.09,0),Vector3(.12,.49,.09),-.42)
   if horse:part(dark,Vector3(.32,h+.26,0),Vector3(.14,.61,.15),-.47)
+  # A sheep is a round fleece with a dark face.
+  if sheep:part(coat,Vector3(-.05,h+.12,0),Vector3(.9,.32,width*.9))
   for s in [-1,1]:
    part(dark,face+Vector3(.06,.045,s*width*.293),Vector3(.046,.047,.043))
    part("e6c887" if cow else coat,face+Vector3(-.068,.163,s*width*.26),Vector3(.074,.18,.065),-.23)
