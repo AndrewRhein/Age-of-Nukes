@@ -1563,7 +1563,8 @@ export function bakeCiv(plan,types,catalog,encode,shared){
  for(const [k,config] of Object.entries(plan.models))why(k,()=>civUnit(k,config,shared[k],types[k],catalog,encode))
  for(const [k,files] of Object.entries(plan.buildings))why(k,()=>civBuilding(k,files,shared[k],types[k],catalog))
  if(catalog.hq&&!catalog.townCenter&&types.townCenter)catalog.townCenter={...catalog.hq,name:own.names?.townCenter||types.townCenter.name}
- for(const k of Object.keys(plan.looks))why(k,()=>infantry(catalog,k))
+ // A soldier is drawn as wide as his sheet's span, so giants carry their size in it.
+ for(const k of Object.keys(plan.looks))why(k,()=>{infantry(catalog,k);if(types[k]?.grow)catalog[k].span*=types[k].grow})
  if(Object.keys(own.jobs).length)why('worker',()=>workerSprite(catalog))
  if(next>256||topNext>64)throw Error('Too many own models in civs/'+plan.key)
  for(const e of Object.values(catalog)){e.shared='shared-'+own.key;e.tops='tops-'+own.key;for(const s of e.skins||[])s.shared=e.shared}
