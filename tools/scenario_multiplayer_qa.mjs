@@ -1296,6 +1296,23 @@ if(only.startsWith('ordinary-geographic-'))for(const map of [15,16,17])for(const
   console.log('  Actual ordinary map',map,count,'seats, Colossal, matching digest',da.digest,count===8&&mode===0?'with disk rejoin':mode===6?'Death Match':'')
  }finally{await dispose(p)}
 })
+// New geographic choices must not admit an older ordinary client.
+if(only==='ordinary-geographic-previous-build')await runCase('ordinary-geographic-previous-build',async()=>{
+ const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact previous desktop source')
+ const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href);assert.equal(previous.mark,civMark)
+ for(const map of [15,16,17]){
+  const p=await pair({guestBackend:resolve(old)})
+  try{
+   const options={title:'New geographic QA',map,size:5,level:0,mode:0,seats:[{civ:0,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+   const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error);assert.equal(opened.lobby.room.options.map,map)
+   const joins=p.relay.count('join'),code=opened.lobby.room.code
+   assert.equal((await p.guest.ordinary('list')).lobby.rooms.length,0)
+   assert.match((await p.guest.ordinary('join',{code})).error,/version/i)
+   assert.equal(p.relay.count('join'),joins);assert.equal(p.relay.scene().members.length,1)
+  }finally{await dispose(p)}
+ }
+ console.log('  Actual previous desktop rejects all new geographic ordinary rooms before membership')
+})
 // Run against the exact frozen pre-Willow main checkout for release QA.
 if(only==='ordinary-willow-previous-build')await runCase('ordinary-willow-previous-build',async()=>{
  const old=process.env.AON_ORDINARY_OLD_BACKEND;assert(old,'Set exact frozen pre-Willow backend')
