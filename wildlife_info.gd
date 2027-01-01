@@ -6,7 +6,8 @@ static func describe(kind:String)->Dictionary:
   "cave":return {"title":"Wolf cave","lines":["Neutral wildlife habitat","Read-only · current sight only"]}
   "wolf":return {"title":"Wild wolf","lines":["Neutral wildlife"]}
   "horse":return {"title":"Wild horse","lines":["Neutral wildlife"]}
-  "cow":return {"title":"Wild cow","lines":["Neutral wildlife"]}
+  "cow":return {"title":"Wild cow","lines":["Neutral wildlife","Grazes near its pasture"]}
+  "sheep":return {"title":"Sheep","lines":["Neutral wildlife","Grazes near its pasture"]}
  return {}
 
 static func visible_cell(point:Vector2,visibility:Image)->bool:
