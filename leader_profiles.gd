@@ -4,6 +4,7 @@ extends RefCounted
 const FIRST=1001
 const SIZE=192
 const SHEET=preload("res://art/leader_profiles.webp")
+const Invented=preload("res://invented_heroes.gd")
 const NAMES=[
  "Nicolás Maduro",
  "Marco Rubio",
@@ -63,11 +64,17 @@ static func region(id:int)->Rect2:
  var i=id-FIRST
  return Rect2(i%8*SIZE,floori(i/8.)*SIZE,SIZE,SIZE)
 
+# A portrait leader or an invented hero: any identity a seat may wear.
+static func is_identity(id:int)->bool:
+ return has_id(id) or Invented.has_id(id)
+
 static func identity(id:int)->Dictionary:
+ if Invented.has_id(id):return Invented.identity(id)
  if not has_id(id):return {}
  return {"name":NAMES[id-FIRST],"heroModel":id}
 
 static func choices(models:Array)->Array:
  var all=models.duplicate()
  for i in NAMES.size():all.append(identity(i+FIRST))
+ for i in Invented.HEROES.size():all.append(Invented.identity(i+Invented.FIRST))
  return all

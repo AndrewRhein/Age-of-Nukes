@@ -310,6 +310,7 @@ func profile_art(k,seat):
   if g.vis.has_method("seat_hero"):number=int(g.vis.seat_hero(seat).get("heroModel",-1))
  elif k!="prophet":return []
  if LeaderProfiles.has_id(number):return [LeaderProfiles.SHEET,LeaderProfiles.region(number)]
+ if LeaderProfiles.Invented.has_id(number):return [LeaderProfiles.Invented.portrait(number),Rect2(0,0,LeaderProfiles.Invented.SIZE,LeaderProfiles.Invented.SIZE)]
  var region=hero_face_region(number)
  return [HERO_FACES,region] if region.has_area() else []
 
@@ -2597,7 +2598,9 @@ func card_face(portrait:Rect2,look:Dictionary,health:bool):
  var extended=LeaderProfiles.has_id(number)
  var crop=LeaderProfiles.region(number) if extended else hero_face_region(number)
  var tint=Color.WHITE if health else Color(.6,.6,.6,.65)
- if crop.has_area():
+ if LeaderProfiles.Invented.has_id(number):
+  h.draw_texture_rect(LeaderProfiles.Invented.portrait(number),portrait,false,tint)
+ elif crop.has_area():
   var trim=(crop.size.y-crop.size.x*portrait.size.y/portrait.size.x)*.5
   var source=Rect2(crop.position+Vector2(0,trim),crop.size-Vector2(0,trim*2.))
   h.draw_texture_rect_region(LeaderProfiles.SHEET if extended else HERO_FACES,portrait,source,tint)

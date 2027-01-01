@@ -2603,7 +2603,7 @@ func hero_choice_active():
 func hero_choice_model(id:int):
  # Random/unselected is not a gallery identity. No lookup is needed.
  if id<0:return {}
- if LeaderProfiles.has_id(id):return LeaderProfiles.identity(id)
+ if LeaderProfiles.is_identity(id):return LeaderProfiles.identity(id)
  for m in vis.presidents:
   if int(m.get("heroModel",-2))==id:return m
  return {}
