@@ -48,7 +48,7 @@ func seed(fresh:Dictionary,rows:Array,known:Dictionary,focus:Vector2,size:Vector
   members[id]=i
 
 # Keep at most one set of changes between draws. A delta with no changed
-# or removed rows copies the dictionary but leaves every row in place.
+# or removed rows can share the entire table with the previous snapshot.
 func advance(old:Dictionary,fresh:Dictionary,changed:Dictionary,gone,reset:bool):
  if reset or fresh.size()<MIN_ROWS:
   invalidate()

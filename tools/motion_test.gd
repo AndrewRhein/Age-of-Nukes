@@ -26,6 +26,11 @@ func run_checks():
   return
  print("Pass: simultaneous strike clouds and continuous missile exhaust")
  var clock=preload("res://motion.gd").new()
+ if not check_shared_frames(clock):
+  printerr("Shared unit tables changed motion step timing")
+  quit(6)
+  return
+ print("Pass: shared tables, buffered steps, same-tick replacement and rewind")
  var models=preload("res://visuals.gd")
  for k in models.AIR_LENGTH:
   var old_size=2.05*pow(models.AIR_LENGTH[k]/19.,.55)
@@ -178,6 +183,30 @@ func check_strikes(fx):
  fx.clear()
  fx.detonate(a,15.)
  return not fx.flashes.is_empty()
+
+func check_shared_frames(clock):
+ var rows={1:[1]}
+ for online in [false,true]:
+  clock.reset(online)
+  for tick in [10,11,11]:
+   clock.push(tick,rows)
+   clock.advance(0.,1.,false)
+   if not clock.stepped or clock.from_tick!=10 or clock.to_tick!=tick:return false
+   clock.stepped=false
+   clock.advance(0.,1.,false)
+   if clock.stepped:return false
+  # A queued sample only becomes a step once it reaches the active pair.
+  clock.push(12,rows)
+  clock.push(12,rows)
+  clock.advance(0.,1.,false)
+  if clock.stepped or clock.frames.size()!=3:return false
+  clock.advance(0.,1.,true)
+  if not clock.stepped or clock.from_tick!=11 or clock.to_tick!=12:return false
+  clock.stepped=false
+  clock.push(9,rows)
+  clock.advance(0.,1.,false)
+  if not clock.stepped or clock.from_tick!=9 or clock.to_tick!=9:return false
+ return true
 
 func check_trails(fx,frames):
  fx.clear()

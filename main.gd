@@ -653,7 +653,7 @@ func receive(p):
   visible_squads=null
   hud_owned_index.invalidate()
   viewport_index.invalidate()
-  units.clear()
+  units={}
   units_in_view.clear()
   others=[]
   steps=[]
@@ -735,10 +735,8 @@ func receive(p):
   # Units that did not change keep the very same row.
   var full=p.get("full",true)
   var gone=p.get("gone",[])
-  var fresh={} if full else units.duplicate()
   var changed=p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p)
-  fresh.merge(changed,true)
-  for id in gone:fresh.erase(int(id))
+  var fresh=snapshot_rows(full,changed,gone)
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
@@ -800,6 +798,15 @@ func receive(p):
   waiting_fx.append_array(p.fx)
   refresh()
   lap("  panel")
+
+# Empty deltas still advance fog, effects, selection and the motion clock.
+# Only the immutable ID table can be shared across these snapshots.
+func snapshot_rows(full,changed:Dictionary,gone)->Dictionary:
+ if not full and changed.is_empty() and gone.is_empty():return units
+ var fresh={} if full else units.duplicate()
+ fresh.merge(changed,true)
+ for id in gone:fresh.erase(int(id))
+ return fresh
 
 # Check the live IDs after squad arrivals, even on same-size swaps.
 # Both paths detach from saved arrays and preserve selection order.
@@ -877,6 +884,8 @@ func reconcile_replay(correction):
  # retain their IDs. Never attach an old selection or rig to a new unit.
  visible_squads=null
  var stable=int(correction.stable)
+ # Earlier motion frames can share the latest table. Detach before pruning.
+ units=units.duplicate()
  for registry in [units,last_seen]:
   for id in registry.keys():
    if id>stable:
@@ -6938,6 +6947,7 @@ func qa():
   if test_stage==0:
    hud_owned_index.invalidate()
    deck.invalidate_marker_source()
+   units=units.duplicate()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -7082,6 +7092,7 @@ func qa():
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
   hud_owned_index.invalidate()
   deck.invalidate_marker_source()
+  units=units.duplicate()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)
