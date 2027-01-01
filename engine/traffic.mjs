@@ -498,6 +498,8 @@ export function convoy(units,w){
  return {members:units,speed:units.reduce((m,u)=>Math.min(m,spec(w?.players[u.i],u.k).speed),Infinity),tick:-1,lag:0,count:0}
 }
 export function pace(w,u,speed){
+ // The last yards of an assault are run, not marched.
+ if(u.charge>=w.tick-1)return speed*1.25
  const c=u.convoy
  if(!c||u.job!=='move'&&u.job!=='advance'||!u.dest)return speed
  if(c.tick!==w.tick){

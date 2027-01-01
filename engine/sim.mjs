@@ -5,6 +5,7 @@ import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
 import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
 import {dealHeroes,openingHero,localHeroRecruitment,replacementHero,completedHeroIdentity} from './heroes.mjs'
+import * as melee from './melee.mjs'
 import {heroMeleeTarget,attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
 import {standing,standings,scale} from './investment.mjs'
@@ -754,9 +755,10 @@ export class World{
      a.march=null;a.path=null;a.approach=null;a.rankStep=null
     }
    }
+   const brawl=melee.fighter(m[0].k)
    for(const a of m){
     const t=this.ids[a.foe]
-    if(focus&&focus!==t&&a.stance!=='passive'&&(!a.escort||a.escort.guard)&&(a.job==='idle'||a.job==='advance')&&this.can(a,focus)){
+    if(focus&&focus!==t&&!(brawl&&t?.hp>0)&&a.stance!=='passive'&&(!a.escort||a.escort.guard)&&(a.job==='idle'||a.job==='advance')&&this.can(a,focus)){
      const range=spec(this.players[a.i],a.k).range
      if((!t||t.hp<=0||this.gap(a,t)>range)&&(a.stance!=='stand'||this.gap(a,focus)<=range))a.foe=focus.id
     }
@@ -765,7 +767,7 @@ export class World{
     // rank or two of ground, so it does not screen its own teammates.
     if(focus)a.halt=null
     a.closeRanks=0
-    if(focus&&goal===focus){
+    if(focus&&goal===focus&&!brawl){
      const forward=((a.x-cx)*(focus.x-cx)+(a.y-cy)*(focus.y-cy))/Math.max(.1,nearest)
      // Leave a tile for the following squads to get into range. Even
      // the last rank can otherwise hold the firing line at maximum
@@ -774,6 +776,7 @@ export class World{
      a.closeRanks=clamp(.35+Math.min(1.32,m.length*.1)+forward,reserve,3)
     }
     a.rankPace=1
+    if(brawl&&melee.charging(this,a))continue
     if(paceRanks(a)&&lag-dist(a,a.dest)>2)a.rankPace=.5
     if(!goal)continue
     // Pace a detour along the actual path. A rear file may be closer
@@ -800,6 +803,8 @@ export class World{
     const far=Math.hypot(a.x-cx,a.y-cy)
     if(far<=SQUAD_LEASH||a.march?.pursuit||a.patrol?.[0].regroup||a.job==='idle'&&a.route[0]?.squadLeg)return
     const t=this.ids[a.foe]||this.ids[a.target]
+    // Hand to hand, every man fights where his opponent stands.
+    if(brawl&&t?.hp>0&&t.i!==a.i&&this.gap(a,t)<=melee.CHARGE)return
     // A marching soldier that went its own way round an obstacle walks
     // over to the main body, then carries on to its place in the block.
     if((a.job==='move'||a.job==='advance')&&a.dest&&!a.march&&!a.patrol&&!a.route.length&&!(t?.hp>0)&&a!==mid&&Math.hypot(a.x-mid.x,a.y-mid.y)>SQUAD_REJOIN){
@@ -2264,11 +2269,13 @@ export class World{
  const hold=u.b||(!manual&&!bombard&&u.stance==='stand')||(u.job==='move'&&swivel)||(u.job==='idle'&&!!u.route[0]?.squadLeg)
  const scan=hold?range:view
  const acquire=u.k!=='operator'&&(!d.oneWay||u.job==='advance')&&d.damage&&u.stance!=='passive'&&(!u.escort||u.escort.guard)&&(!moving||swivel||u.job==='advance')
+ const brawler=melee.fighter(u.k)
  let target=bombard?u.dest:manual?this.ids[u.target]:acquire?this.ids[u.foe]:null
  // A direct order owns the weapon. Transport, diving, a grounded jet
  // or a closed route may pause it but cannot hand it to auto-acquisition.
  if(manual){
   if(!target||target.hp<=0||this.allied(u.i,target.i)&&!authorized(this,u,target)){this.idle(u);return}
+  if(u.sq&&brawler)target=melee.spread(this,u,target)
   // A formerly parked plane is no longer a legal infantry contact after
   // takeoff. Release the stale attack so the squad can resume its orders.
   if(excludedFlyingPlane(d,types[target.k],target.landed)){this.idle(u);return}
@@ -2282,7 +2289,19 @@ export class World{
   const threat=u.attacker&&this.tick-u.hit<=20&&this.ids[u.attacker]
   const squad=u.sq&&squadFire?.get(u.sq)
   const focus=squad?.aim,spotter=squad?.spotter,contact=squad?.contact
-  if(threat&&this.can(u,threat)&&this.gap(u,threat)<=leash){
+  if(brawler){
+   // Hit back at whoever is shooting, but never run past one enemy to
+   // chase the last one that fired.
+   const answer=(!target||!this.can(u,target)||this.gap(u,target)>leash)&&threat&&this.can(u,threat)&&this.gap(u,threat)<=leash
+   target=melee.pick(this,u,answer?threat:target&&this.gap(u,target)<=leash?target:null,scan)
+   if(!target&&spotter&&spotter!==u&&spotter.i===u.i&&sharesPursuit(u)&&this.can(u,contact)&&dist(u,spotter)<=2*SQUAD_FIGHT)target=contact
+   u.foe=target?.id
+   // Fleeing bait cannot lead idle troops across the map.
+   if(target&&u.job==='idle'&&!hold&&u.stance!=='defensive'){
+    u.anchor??={x:u.x,y:u.y}
+    if(dist(u,u.anchor)>melee.CHASE&&this.gap(u,target)>1.5)target=null
+   }
+  }else if(threat&&this.can(u,threat)&&this.gap(u,threat)<=leash){
    target=threat;u.foe=threat.id
   }else if(focus&&this.can(u,focus)&&this.gap(u,focus)<=Math.min(range,leash)){
    target=focus;u.foe=focus.id
@@ -2318,6 +2337,7 @@ export class World{
   u.anchor=null
  }
  if(target&&d.melee)range=this.meleeReach(u,target)
+ if(target&&brawler&&!hold&&this.gap(u,target)<=melee.CHARGE)u.charge=this.tick
  const rolls=!u.b&&!d.air&&!d.sea&&!foot(u)&&range>=1
  let reach=rolls&&target&&u.closing===target.id?Math.max(.6,range*.85-.3):range
  if(reach<range&&this.gap(u,target)<=reach){u.closing=0;reach=range}
@@ -2326,7 +2346,7 @@ export class World{
   if(manual&&this.tick<u.retryAt&&u.retryLayout===this.layout)return
   if(u.extend)u.extend=0
   if(rolls)u.closing=target.id
-  const advanced=manual&&u.march?.pursuit?this.advanceSquad(u,target,reach):
+  const advanced=manual&&u.march?.pursuit&&!(brawler&&u.charge===this.tick)?this.advanceSquad(u,target,reach):
    d.melee?this.approachMelee(u,target,reach):this.moveTo(u,target,reach)
   if(!advanced&&(!u.closeRanks||this.gap(u,target)>range)){
    if(manual){
