@@ -137,7 +137,7 @@ function decode(r,mine=false){
  if(mine)known={room:r.code,setup:code,lines,title:r.name,mask}
  const setup=lobby.decode(code)
  // Only the title codec defines ordinary shared rules, never relay extras.
- const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,...raw}=r
+ const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,enableMud:ignoredMud,mud:ignoredRawMud,...raw}=r
  return {...raw,...setup,...mask?{wireTitle:r.name}:{},setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
   ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}

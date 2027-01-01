@@ -2499,7 +2499,7 @@ func apply_local_playtest_rules(draft:Dictionary,match_draft=null):
  if not local_match_setup_allowed():return
  if match_draft is Dictionary:
   local_match_options={}
-  for key in ["disableMagic","disableWildlife"]:
+  for key in ["disableMagic","disableWildlife","enableMud"]:
    if match_draft.get(key,false)==true:local_match_options[key]=true
  if not local_playtest_setup_allowed():
   setup_ui()
