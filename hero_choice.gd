@@ -188,6 +188,12 @@ func icon(id:int):
  if id<RANDOM+1:return null
  if not icons.has(id):
   var index=id-189
+  if LeaderProfiles.Invented.has_id(id):
+   var badge=AtlasTexture.new()
+   badge.atlas=LeaderProfiles.Invented.portrait(id)
+   badge.region=Rect2(0,0,LeaderProfiles.Invented.SIZE,LeaderProfiles.Invented.SIZE)
+   icons[id]=badge
+   return badge
   var extended=LeaderProfiles.has_id(id)
   if not extended and (index<0 or index>=37):return null
   var crop=AtlasTexture.new()
