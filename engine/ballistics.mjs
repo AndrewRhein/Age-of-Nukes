@@ -16,7 +16,7 @@ export function advantage(k,against){
  const d=types[k],v=types[against]
  let f=1
  if(k==='rocket')f*=v.b||v.armor?2:.6
- if(d.melee&&(v.b||v.armor||v.sea))f*=.3
+ if(d.melee&&(v.b||v.armor||v.sea))f*=d.breach??.3
  // Raised from 2.5 when vehicles got slower guns and dearer (Dec 27), so
  // anti-aircraft guns still beat helicopters for their price.
  if(k==='aa'&&v.air)f*=4.2

@@ -58,7 +58,7 @@ export const perks={
  sharedSight:[()=>['net',true],()=>'Units share what they see and converge on an enemy that a nearby unit is fighting'],
 }
 // Units that belong to single nations. A civ can be given them, but not new ones.
-export const specials=['superTank','superArty','heavyBomber','shahed','kamikaze','seaMine']
+export const specials=['superTank','superArty','heavyBomber','shahed','kamikaze','seaMine','gurkha','sas','legion','shield','samurai','exo','warDog','tyulpan','walker','char2c','hind','dongfeng']
 const spaced=k=>k.replace(/[A-Z]/g,c=>' '+c.toLowerCase())
 const capital=s=>s[0].toUpperCase()+s.slice(1)
 const listed=v=>Array.isArray(v)?v:[v]
