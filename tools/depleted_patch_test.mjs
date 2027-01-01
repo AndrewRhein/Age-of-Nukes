@@ -25,11 +25,12 @@ const current=await load(fileURLToPath(new URL('..',import.meta.url)))
 const base=process.argv[2]?await load(process.argv[2]):null
 
 // Four seats, each with up to 20 resource districts and 25 workers at
-// each district. All trees/metal deposits are genuine World.node objects;
+// each district, plus a stress case with one large crew per seat.
+// All trees/metal deposits are genuine World.node objects;
 // all jobs use the normal gathering assignment path. The last swing is
 // prepared at an intermediate labor count so the first worker actually
 // exhausts the source and carries its final fractional load.
-function fixture(e,perSeat,live=false,r=2){
+function fixture(e,perSeat,remaining,crewSize,r=2){
  const w=new e.World({players:[0,1,2,3].map(civ=>({civ})),seed:301,map:0,size:perSeat<=25?1:5})
  w.owned=w.players.map(p=>p.hq);w.objs=w.owned.slice();w.ids=Object.fromEntries(w.owned.map(o=>[o.id,o]))
  w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear();w.layoutChanged()
@@ -37,15 +38,16 @@ function fixture(e,perSeat,live=false,r=2){
  const sites=[],crew=[]
  for(const [i,p] of w.players.entries()){
   const X=20+(i%2)*180,Y=20+Math.floor(i/2)*160
-  for(let j=0;j<Math.ceil(perSeat/25);j++){
+  for(let j=0;j<Math.ceil(perSeat/crewSize);j++){
    const x=X+j%5*30,y=Y+(j/5|0)*30
    const source=w.node(x,y,r)
    const drop=w.add(i,r===2?'mine':'lumber',x+2,y+.5)
    const hands=[]
-   for(let k=0;k<Math.min(25,perSeat-j*25);k++){
+   const width=crewSize>25?20:5
+   for(let k=0;k<Math.min(crewSize,perSeat-j*crewSize);k++){
     // The finisher stands on the next tile, within hand-tool reach;
     // other crew approach in adjacent lanes.
-    const u=w.add(i,'worker',k===0?x-.24:x-2-(k%5)*.8,k===0?y+.5:y-1+(k/5|0)*.8)
+    const u=w.add(i,'worker',k===0?x-.24:x-2-(k%width)*.8,k===0?y+.5:y-1+(k/width|0)*.8)
     hands.push(u);crew.push(u)
    }
    sites.push({source,drop,hands})
@@ -56,9 +58,9 @@ function fixture(e,perSeat,live=false,r=2){
   for(const u of hands)e.startPatch(w,u,{patch:e.assignment(source),id:source.id})
   assert(hands.every(u=>u.job==='gather'&&u.target===source.id&&u.task))
  }
- if(live)for(const {source} of sites){
+ if(remaining)for(const {source} of sites){
   w.node(source.x+5.5,source.y+2.5,r)
-  w.node(source.x+7.5,source.y-2.5,r)
+  if(remaining>1)w.node(source.x+7.5,source.y-2.5,r)
  }
  for(const {source,hands} of sites){
   const u=hands[0];source.stock=7.5;u.busy=e.workTicks(w.players[u.i],r)-1
@@ -67,6 +69,7 @@ function fixture(e,perSeat,live=false,r=2){
   assert.equal(source.hp,0)
   assert.equal(u.cargo,7.5)
   assert.equal(u.job,'return')
+  assert.equal(e.patch(w,hands[1].task).length,remaining,'actual replacement count')
  }
  return {w,sites,crew:crew.filter(u=>u.job==='gather')}
 }
@@ -84,12 +87,18 @@ function describe(f){
   finishers:f.sites.map(({hands})=>hands[0].id)}
 }
 function cpu(fn){const t=process.cpuUsage();fn();const c=process.cpuUsage(t);return (c.user+c.system)/1000}
-function median(list){return list.sort((a,b)=>a-b)[list.length>>1]}
+function median(list){
+ const sorted=list.slice().sort((a,b)=>a-b),mid=sorted.length>>1
+ return (sorted[mid]+sorted[(sorted.length-1)>>1])/2
+}
+function p95(list){return list.slice().sort((a,b)=>a-b)[Math.ceil(list.length*.95)-1]}
 
 const profileOnly=process.env.AON_DEPLETION_PROFILE==='1'
-for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,false],[500,true]]){
- console.log('Fixture',size,live)
- const f=fixture(current,size,live),layout=describe(f),ids=f.crew.map(u=>u.id)
+const waves=[[3,0],[3,1],[3,2],[500,0],[500,1],[500,2],[500,1,500]]
+for(const [size,remaining,crewSize=Math.min(size,25)] of profileOnly?[[500,0]]:waves){
+ const live=remaining>0
+ console.log('Fixture',size,remaining,crewSize)
+ const f=fixture(current,size,remaining,crewSize),layout=describe(f),ids=f.crew.map(u=>u.id)
  console.log('Fixture ready',f.w.objs.length)
  const prepared=current.encode(f.w),checkpoint=digest(prepared)
  if(profileOnly){
@@ -125,16 +134,17 @@ for(const [size,live] of profileOnly?[[500,false]]:[[3,false],[3,true],[500,fals
   same(base.encode(old),expected,'exact previous world graph after civilian wave')
   // Alternate paired samples to reduce drift. State preparation and
   // whole-world serialization are explicitly outside the CPU region.
-  const times=[[],[]]
-  for(let rep=0;rep<13;rep++){
+  const times=[[],[]],warmup=4,samples=20
+  for(let rep=0;rep<warmup+samples;rep++){
    for(const i of rep%2?[1,0]:[0,1]){
     const e=i?current:base,w=restore(e,prepared)
     const ms=cpu(()=>run(w,ids))
-    if(rep>2)times[i].push(ms)
+    if(rep>=warmup)times[i].push(ms)
     same(e.encode(w),expected,'paired graph')
    }
   }
-  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,oldCpuMs:median(times[0]),newCpuMs:median(times[1])}))
+  console.log(JSON.stringify({workers:size*4,reassignments:ids.length,live,remaining,crewSize,warmup,samples,
+   oldCpuMs:median(times[0]),newCpuMs:median(times[1]),oldP95CpuMs:p95(times[0]),newP95CpuMs:p95(times[1])}))
  }
  assert.equal(digest(prepared),checkpoint,'immutable paired checkpoint')
  console.log('Pass:',size*4,'workers,',live?'reachable replacement resources':'exhausted patch',ids.length,'actual work continuations; exact restore')
@@ -197,7 +207,15 @@ function blockedSearch(e){
  isolated.layoutChanged()
  isolated.stepOrders(worker,isolated.players[worker.i],e.types.worker)
  assert.equal(worker.job,'gather');assert.equal(worker.target,east.id)
- return [...snapshots,e.encode(isolated)]
+ // With no alternative, the same isolated node must still fail access.
+ const lone=restore(e,blocked),waiting=lone.ids[id]
+ lone.ids[next].stock=0
+ lone.closed=new Set(isolated.closed);lone.layoutChanged()
+ assert.deepEqual(e.patch(lone,waiting.task).map(v=>v.id),[north.id])
+ lone.stepOrders(waiting,lone.players[waiting.i],e.types.worker)
+ assert.equal(waiting.job,'blocked');assert.equal(waiting.source,target)
+ assert.equal(waiting.retryLayout,lone.layout)
+ return [...snapshots,e.encode(isolated),e.encode(lone)]
 }
 if(!profileOnly){
  const snapshots=blockedSearch(current)
