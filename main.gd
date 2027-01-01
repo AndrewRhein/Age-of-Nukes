@@ -682,7 +682,7 @@ func receive(p):
    squad_floor.material=ShaderMaterial.new()
    squad_floor.material.shader=preload("res://squad_floor.gdshader")
    squad_floor.material.set_shader_parameter("units",vis.outlines.mask.get_texture())
-  for ridge in p.get("cliffs",[]):preload("res://figures.gd").new().ridge(world,ridge)
+  preload("res://cliffs.gd").build(world,p.get("cliffs",[]))
   index_resources(p.nodes)
   focus=Vector2(p.center[0],p.center[1])+Vector2(1.8,1.8)
   zoom=FIELD_ZOOM

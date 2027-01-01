@@ -81,7 +81,7 @@ func load_validated(packet,bytes,surface="auto"):
  if rebuild:
   var info={"n":n,"map":packet.get("map",-1),"biome":packet.get("biome",""),"stress":false,"players":data.players,"terrain":Marshalls.raw_to_base64(bytes),"nodes":data.nodes,"oilFields":data.oilFields,"surfaceMask":packet.get("surfaceMask","")}
   vis.battlefield(info,surface)
-  for ridge in data.cliffs:preload("res://figures.gd").new().ridge(world,ridge)
+  preload("res://cliffs.gd").build(world,data.cliffs)
   drawn.clear();shown.clear();wanted.clear();pending_ids.clear()
   signature=next.duplicate(true)
  elif raw!=bytes or surface_code!=packet.get("surfaceMask",""):
