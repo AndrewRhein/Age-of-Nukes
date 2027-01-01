@@ -139,7 +139,9 @@ func test():
    select_kind(guide,1)
    search_for(guide,guide.name_for(fort,civ))
    var products=fort.national.get(str(civ),{}).get("train",fort.train)
-   assert(products.size()==2)
+   # France's Fortress also builds its landship.
+   products=products.filter(func(k):return guide.offered(db.types[k],civ))
+   assert(products.size()==(3 if "char2c" in products else 2))
    assert(guide.visible_keys.size()==products.size())
    for product in products:assert(guide.visible_keys.has(product))
  guide.reset_filters()
