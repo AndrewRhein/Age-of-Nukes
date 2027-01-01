@@ -1,7 +1,7 @@
 name: Windows game update
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-combined-performance-8ddf066c-jan01]
   workflow_dispatch:
     inputs:
       fresh:
@@ -22,11 +22,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 2
+          ref: 8ddf066cd0219dc59ab4476e075d99bf54511032
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -57,43 +59,37 @@ jobs:
             .godot/kept-imports.json
           key: art-none
           restore-keys: art-
+      - name: Exact pinned product and cross-engine civilian parity
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "8ddf066cd0219dc59ab4476e075d99bf54511032"
+          test "$(git rev-parse HEAD^{tree})" = "29d396f8e0776a192659f0a3dccad66ead45c92a"
+          test "$(git rev-parse HEAD:engine)" = "a948f9e89d703910835f136dce44f6d6eb0f1118"
+          test "$(git rev-parse HEAD:data)" = "c7ac6dbd3158f58574ca0004afce248bd02592b9"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          echo "Exact candidate $(git rev-parse HEAD) tree $(git rev-parse HEAD^{tree})"
+          BASE="$(mktemp -d "$RUNNER_TEMP/aon-exact-base.XXXXXXXX")"
+          export BASE
+          git archive f7b020586e8297cb31c723fef59db21750543915 engine tools | tar -x -C "$BASE"
+          node --version
+          node tools/depleted_patch_test.mjs "$BASE"
+          node tools/civilian_claim_buckets_test.mjs "$BASE/engine"
+          node --max-old-space-size=1024 tools/civilian_coherent_interaction_test.mjs "$BASE/engine"
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import {pathToFileURL} from 'node:url';
+          import {join} from 'node:path';
+          const {runCase:old}=await import(pathToFileURL(join(process.env.BASE,'tools/conquest_ai_benchmark.mjs')));
+          const {runCase:cur}=await import('./tools/conquest_ai_benchmark.mjs');
+          for(const c of [{map:0,size:0,seats:2,seed:41,pop:500,ticks:720,sample:120},{map:6,size:1,seats:4,seed:77,pop:300,ticks:720,sample:120},{map:13,size:2,seats:12,seed:321,pop:200,ticks:720,sample:120},{map:15,size:5,seats:8,seed:731,pop:500,ticks:1800,sample:300}]){
+            const a=old(c),b=cur(c);assert.deepEqual(b,a);console.log('Exact paired',b.map,b.config.seats,b.actualTicks,b.digest);
+          }
+          JS
+          rm -rf "$BASE"
       - name: Bake, test and export the Windows game content
         env:
           BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
         run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
