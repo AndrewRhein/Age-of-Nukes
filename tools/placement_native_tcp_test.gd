@@ -174,10 +174,16 @@ func cancel_road(g,last,hq,mode,viewport)->Dictionary:
   check(not g.field_placement_suspended,mode+" failed to resume input")
  elif mode=="F1 help":
   key_event(g,KEY_F1);check(g.desk.page=="help",mode+" did not open actual help")
+  var modal_writes=g.writes.size()
+  g.preview_site(route.to)
+  check(g.writes.size()==modal_writes and not g.preview_pending and g.check.is_empty(),mode+" requested a new preview behind the modal")
   g.focus=route.to;event(g,g.screen(route.to),false,true)
   key_event(g,KEY_F1);check(g.desk.page=="",mode+" failed to close")
  else:
   key_event(g,KEY_ENTER);check(g.chatting,mode+" did not open actual chat")
+  var modal_writes=g.writes.size()
+  g.preview_site(route.to)
+  check(g.writes.size()==modal_writes and not g.preview_pending and g.check.is_empty(),mode+" requested a new preview behind the modal")
   g.focus=route.to;event(g,g.screen(route.to),false,true)
   g.close_chat();check(not g.chatting,mode+" failed to close")
  check(g.pipe_start==0 and not g.preview_pending and g.check.is_empty() and g.place=="road",mode+" modal/focus cancellation lost placement mode or kept stale quote")

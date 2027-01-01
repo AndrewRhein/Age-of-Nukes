@@ -88,12 +88,12 @@ func run():
   g.units.erase(hq)
   g.units[hall]=actual[hall].duplicate(true)
   g.units[hall][9]=1
-  verify(guide,g,"townCenter","Needs building",0,"Build a Headquarters or Town center")
+  verify(guide,g,"townCenter","Needs building",0,"Build a Town Center (Capital) or Town Center")
   g.units[hall][9]=0
   g.units[hall][2]=1
-  verify(guide,g,"hq","Needs building",0,"Build a Headquarters or Town center")
+  verify(guide,g,"hq","Needs building",0,"Build a Town Center (Capital) or Town Center")
   g.units.erase(hall)
-  verify(guide,g,"hq","Needs building",0,"Build a Headquarters or Town center")
+  verify(guide,g,"hq","Needs building",0,"Build a Town Center (Capital) or Town Center")
   g.units[hall]=actual[hall].duplicate(true)
   verify(guide,g,"hq","Available",hall,"Town center")
   guide.locate_site()
