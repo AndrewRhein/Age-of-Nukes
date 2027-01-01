@@ -212,7 +212,7 @@ func rebuild():
   list.add_item("Random · seeded deal")
  for m in LeaderProfiles.choices(g.vis.presidents):
   var id=int(m.get("heroModel",NONE))
-  if rows.has(id) or ((id<189 or id>225) and not LeaderProfiles.has_id(id)):continue
+  if rows.has(id) or ((id<189 or id>225) and not LeaderProfiles.is_identity(id)):continue
   if not query.is_empty() and not search_key(str(m.name)).contains(query):continue
   rows.append(id)
   var allowed=not replacement or g.hero_choice_available(id)
@@ -237,6 +237,7 @@ func detail():
  identity.text=("Random" if picked==RANDOM else str(chosen.get("name",""))) if visible_row else "Select a hero"
  availability.text="The match seed draws unique identities." if visible_row and picked==RANDOM else ("Requested identity · resolved when every seat confirms" if visible_row and not replacement and g.in_room() else "Available · appearance only" if visible_row else "Choose an available row. Your current selection is not visible in this search.")
  if visible_row and LeaderProfiles.has_id(picked):availability.text+="\nField unit: security detail"
+ if visible_row and LeaderProfiles.Invented.has_id(picked):availability.text+="\nInvented character · field unit: security detail"
  apply_button.disabled=not visible_row or (replacement and not g.hero_choice_available(picked))
 
 func confirm():

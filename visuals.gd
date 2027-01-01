@@ -341,7 +341,7 @@ func save_models(cfg):
 func seat_hero(seat):
  if seat>=0 and roster and seat<roster.size():
   var number=int(roster[seat].get("heroModel",-1))
-  if LeaderProfiles.has_id(number):return LeaderProfiles.identity(number)
+  if LeaderProfiles.is_identity(number):return LeaderProfiles.identity(number)
   for model in presidents:
    if int(model.get("heroModel",-2))==number:return model
  return db.catalog.president
@@ -355,6 +355,7 @@ const TUNICS=[38,39,44,45]
 func commander(id):
  var set=db.catalog.get("commander",{}).get("skins",[])
  if set.size()<6:return db.catalog.special
+ if LeaderProfiles.Invented.has_id(id):return set[LeaderProfiles.Invented.dress(id)]
  var i=id-LeaderProfiles.FIRST
  if i in WOMEN:return set[2]
  if i in TUNICS:return set[5]
@@ -369,7 +370,7 @@ func model_for(k,civ,seat=-1):
   if studying:return president_model(clampi(study_skin,0,presidents.size()-1))
   var hero=seat_hero(seat)
   # The portrait is a commander. Its field representative is the existing security unit.
-  if LeaderProfiles.has_id(int(hero.get("heroModel",-1))):hero=commander(int(hero.heroModel))
+  if LeaderProfiles.is_identity(int(hero.get("heroModel",-1))):hero=commander(int(hero.heroModel))
   if not textures.has(hero.texture):textures[hero.texture]=load("res://art/"+hero.texture+".png")
   return hero
  if not studying and assignments and assignments.resolved.has(k) and int(civ)>=0 and int(civ)<assignments.keys.size():

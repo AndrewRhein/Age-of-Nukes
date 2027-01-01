@@ -249,7 +249,7 @@ func run():
   check(is_instance_valid(modal),"Existing recruit action did not open same chooser")
   if not is_instance_valid(modal):continue
   bounds(modal,viewport)
-  check(modal.rows.size()==85 and modal.picked==own_id,"Replacement initially shows existing identity")
+  check(modal.rows.size()==95 and modal.picked==own_id,"Replacement initially shows existing identity")
   var unavailable=modal.rows.find(other_id)
   check(unavailable>=0 and modal.list.is_item_disabled(unavailable),"Another player's assigned identity was selectable")
   if viewport.x==1024:measure(modal,"Replacement hero")
