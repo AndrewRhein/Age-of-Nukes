@@ -96,14 +96,23 @@ function haulEstimate(w,u,sites){
   haulEstimates.set(w,frame)
  }
  const key=u.i*3+u.carry
- let bucket=frame.buckets.get(key)
- // Store independent numeric values, not mutable building coordinates.
- // Object identity and ordered geometry must both match, including exclusions.
+ // Crews can alternate between disconnected districts. Keep two
+ // ordered ring lists per owner and cargo type, sharing the same cell
+ // budget. Even a hit must match every live object and its geometry.
+ let pair=frame.buckets.get(key)
+ if(!pair){
+  pair={first:null,second:null,count:0}
+  frame.buckets.set(key,pair)
+ }
+ let bucket=pair.first
  if(!bucket||!sameEstimateSites(bucket.signature,sites)){
-  const signature=sites.map(depotRing)
-  bucket={signature,goal:null}
-  frame.buckets.set(key,bucket)
-  return (x,y)=>estimate(signature,x,y)
+  bucket=pair.second
+  if(!bucket||!sameEstimateSites(bucket.signature,sites)){
+   const signature=sites.map(depotRing)
+   pair.second=pair.first
+   pair.first={signature,goal:null}
+   return (x,y)=>estimate(signature,x,y)
+  }
  }
  if(!bucket.goal){
   const values=new Map()
@@ -112,7 +121,9 @@ function haulEstimate(w,u,sites){
    const j=cell(x,y),old=values.get(j)
    if(old!==undefined)return old
    const result=estimate(bucket.signature,x,y)
-   if(values.size<ESTIMATE_BUCKET_LIMIT&&frame.count<ESTIMATE_LIMIT){values.set(j,result);frame.count++}
+   if(pair.count<ESTIMATE_BUCKET_LIMIT&&frame.count<ESTIMATE_LIMIT){
+    values.set(j,result);pair.count++;frame.count++
+   }
    return result
   }
  }
@@ -136,6 +147,23 @@ function dropBuildings(owned){
  index.length=owned.length
  return index.buildings
 }
+// A region label array is immutable once built. A new layout, loaded
+// save or clone gets its own labels. Keep at most two component tests
+// per live depot on that map, so workers on opposite banks can alternate.
+// Eligibility, exclusions and immediate unloading remain live decisions.
+const haulAccess=new WeakMap()
+function depotAccess(cache,labels,component,o){
+ let entry=cache.get(o)
+ if(!entry||entry.n!==N||entry.x!==o.x||entry.y!==o.y||entry.size!==o.size||entry.span!==o.span){
+  entry={n:N,x:o.x,y:o.y,size:o.size,span:o.span,first:0,second:0,firstHit:false,secondHit:false}
+  cache.set(o,entry)
+ }
+ if(component===entry.first)return entry.firstHit
+ if(component===entry.second)return entry.secondHit
+ entry.second=entry.first;entry.secondHit=entry.firstHit
+ entry.first=component;entry.firstHit=touches(labels,component,o)
+ return entry.firstHit
+}
 function haul(w,u,exclude){
  const candidates=[]
  let labels,component
@@ -155,11 +183,17 @@ function haul(w,u,exclude){
   }
   candidates.push(o)
  }
+ // Short candidate lists and adjacent unloads need no extra index.
+ let cache
+ if(candidates.length>=ESTIMATE_SITE_MIN){
+  cache=haulAccess.get(labels)
+  if(!cache)haulAccess.set(labels,cache=new WeakMap())
+ }
  // Compact in place without disturbing tie order.
  let count=0
  for(let i=0;i<candidates.length;i++){
   const o=candidates[i]
-  if(touches(labels,component,o))candidates[count++]=o
+  if(cache?depotAccess(cache,labels,component,o):touches(labels,component,o))candidates[count++]=o
  }
  if(!count)return
  if(count===1)return {o:candidates[0]}
