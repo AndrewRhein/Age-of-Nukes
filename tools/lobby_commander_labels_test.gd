@@ -6,7 +6,7 @@ class Game extends "res://main.gd":
  func _ready():set_process(false)
  func request_preview():pass
  func save_profile():pass
- func request(action,args={}):requests.append([action,args.duplicate(true)])
+ func request(action,args={},_scope:Dictionary={}):requests.append([action,args.duplicate(true)])
 func check(ok,why):
  if not ok:
   printerr("ROOM LABELS: "+why)
