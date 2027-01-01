@@ -48,6 +48,7 @@ const PROCEDURAL=[
  ['P-026','cow','Wild cow','tools/wildlife.mjs'],
  ['P-027','wolf','Gray wolf','tools/wildlife.mjs'],
  ['P-028','cave','Wolf den','tools/wildlife.mjs'],
+ ['P-029','sheep','Sheep','tools/wildlife.mjs'],
  ['P-001','ship','Arleigh Burke-class destroyer','tools/models.js'],
  ['P-002','worker','Civilian worker','tools/models.js'],
  ['P-003','fpv','FPV one-way drone','tools/kit.mjs'],

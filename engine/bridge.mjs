@@ -99,14 +99,14 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2027010210'
+const protocol='AoN2027010220'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2027010211'
-const scenarioProtocolV2='AoN2027010212'
-const scenarioProtocolV3='AoN2027010213'
-const scenarioProtocolV4='AoN2027010214'
-const scenarioProtocolV5='AoN2027010215'
-const scenarioProtocolV6='AoN2027010216'
+const scenarioProtocol='AoN2027010221'
+const scenarioProtocolV2='AoN2027010222'
+const scenarioProtocolV3='AoN2027010223'
+const scenarioProtocolV4='AoN2027010224'
+const scenarioProtocolV5='AoN2027010225'
+const scenarioProtocolV6='AoN2027010226'
 // QA changes transport only, never the production room identity.
 // A requested but malformed loopback override must never fall back to the public relay.
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
@@ -116,7 +116,7 @@ const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4
 const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
 const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
 const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioProtocolV7='AoN2027010217'
+const scenarioProtocolV7='AoN2027010227'
 const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
 const scenarioBuild=version=>version===VERSION7?scenarioProtocolV7:version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
@@ -137,7 +137,7 @@ function decode(r,mine=false){
  if(mine)known={room:r.code,setup:code,lines,title:r.name,mask}
  const setup=lobby.decode(code)
  // Only the title codec defines ordinary shared rules, never relay extras.
- const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,...raw}=r
+ const {sharedRules:ignoredMask,sharedRulesVersion:ignoredVersion,matchOptionsVersion:ignoredOptions,disableMagic:ignoredMagic,disableWildlife:ignoredWildlife,enableMud:ignoredMud,mud:ignoredRawMud,...raw}=r
  return {...raw,...setup,...mask?{wireTitle:r.name}:{},setup:code,options:lobby.parse(code),name:roomTitleOf(r).name,
   ...(Array.isArray(r.chat)?{chat:log,sync}:{}),
   ...(Array.isArray(r.players)?{players:r.players.map((p,i)=>({...p,color:setup.seats[i]?.color,team:setup.seats[i]?.team|0}))}:{})}
@@ -361,7 +361,8 @@ function terrain(){
  resources=nodes.map(o=>({id:o.id,tile:cell(o.x,o.y),stage:0}))
  placement=new PlacementView(w,seat,resources)
  const p=w.players[seat]
- const appearance=surfaceBytes(w.room.scenario,N)
+ // Generated mud patches show as the dead grass appearance.
+ const appearance=surfaceBytes(w.room.scenario,N)||(w.mud&&Uint8Array.from(w.mud,v=>v?2:0))
  const playtest=localPlaytestReport(room),shared=sharedRuleReport(room),heroOutcome=openingOutcome(room,w,seat)
  send({init:true,...room.scenario?.triggers?.triggers?.some(t=>t.effects.some(e=>e.kind==='showCue'))?{scenarioCueResume}:{},...Object.keys(matchOptionsReport(room)).length?{matchOptions:matchOptionsReport(room)}:{},...heroOutcome?{heroOpeningOutcome:heroOutcome}:{},...online&&shared?{sharedRules:shared,...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...sharedEnabled(room,'civilianPlanner')?{civilianPlanner:1}:{}}:{},...!online&&seat===0&&playtest.version===1?{localPlaytestRules:playtest,...heroChoiceRoom(room)?{heroChoice:true}:{},...finiteFarms(room)?{finiteFarmRules:1}:{},...unifiedRoads(room)?{unifiedRoads:true}:{},...room.civilianPlanner===1?{civilianPlanner:1}:{}}:{},...civicReview()?{civicReview:true}:{},...!online&&idleAssignmentAllowed(w,p)?{idleAssignment:true}:{},...municipalRoom(room)?{municipalWorks:true,freightResearch:true}:{},...room.scenario?{scenarioHash:room.scenarioHash,scenarioName:room.scenario.name,...room.scenario.version>=VERSION2?{scenarioVersion:room.scenario.version,scenarioDescription:room.scenario.description,scenarioTags:room.scenario.tags}:{}}:{},...housingPlanner(room)&&!p.bot&&seat===0?{housingPlanner:true,...magicEnabled(room)?{invoker:true}:{},...civicReview()?{depotAnnex:true}:{}}:{},...!online?{seed:room.seed}:{},...!online&&room.depositAbundance?{depositAbundance:room.depositAbundance}:{},...!online&&w.players[0].gatherPace?{gatherPace:w.players[0].gatherPace}:{},...!online&&room.aiTargets?.length?{aiTargets:w.players.map(p=>p.bot?aiCeiling(w,p):0)}:{},...!online&&localEconomicProfile(room)&&room.aiEconomy?.length?{aiEconomy:room.aiEconomy}:{},...!online&&localSeatEras(room)&&room.seatEras?.length?{seatEras:room.seatEras}:{},...resumedFrom?{from:resumedFrom}:{},victory:w.victory||"conquest",limit:w.deadlineTick||0,...!online&&w.secondaryDeadlineTick?{secondaryLimit:w.secondaryDeadlineTick}:{},popLimit:w.pop,n:N,seat,online,stress,watch,conquest:!!room.conquest,front:!!room.front,center:room.front?[102.2,102.2]:stress?[104,76]:[p.hq.x,p.hq.y],
    cheats:w.allowGod&&online,map:room.map|0,biome:biomes[room.map|0]||'temperate',

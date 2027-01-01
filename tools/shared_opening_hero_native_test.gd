@@ -45,7 +45,7 @@ func run():
    if not is_instance_valid(entry):continue
    await button_click(entry);var modal=g.hero_choice_modal
    if not is_instance_valid(modal):check(false,"Actual modal did not open");continue
-   hero_bounds(modal,viewport);check(modal.rows.size()==86 and modal.rows[0]==-1,"Random, 37 modelled heroes and 48 portrait leaders")
+   hero_bounds(modal,viewport);check(modal.rows.size()==96 and modal.rows[0]==-1,"Random, 37 modelled heroes, 48 portrait leaders and 10 invented heroes")
    check(modal.picked==-1 and modal.search.has_focus(),"Random default and keyboard focus")
    await button_click(modal.cancel_button)
    check(g.sent.size()==before and g.shared_hero_current_draft()==-1,"Cancel changed no match preference or packet")
@@ -70,5 +70,5 @@ func run():
  check(guest.shared_hero_notice.contains("duplicate request resolved") and host.shared_hero_notice.contains("your choice confirmed"),"Own native identity outcome note")
  check(not host.session.has("openingHeroChoices") and not guest.session.has("openingHeroChoices") and not host.hero_choice_active() and not guest.hero_choice_active(),"No private vector or online replacement activation")
  await clean_up()
- if not failures:print("Pass: actual native shared opening host/guest, three viewport sizes, 85 identities, exact draft acknowledgement, Ready lock, duplicate seat resolution and private own confirmed outcome")
+ if not failures:print("Pass: actual native shared opening host/guest, three viewport sizes, 95 identities, exact draft acknowledgement, Ready lock, duplicate seat resolution and private own confirmed outcome")
  quit(int(failures>0))

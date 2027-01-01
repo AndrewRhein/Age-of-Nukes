@@ -117,7 +117,7 @@ func run():
   if not is_instance_valid(default_panel):continue
   rules_bounds(default_panel,viewport)
   for k in default_panel.checks:check(default_panel.checks[k].button_pressed==defaults.has(k),"Incorrect default checkbox "+k)
-  check(default_panel.match_checks.size()==2 and default_panel.match_checks.values().all(func(n):return not n.button_pressed),"Magic and wildlife should be enabled by default")
+  check(default_panel.match_checks.size()==3 and default_panel.match_checks.values().all(func(n):return not n.button_pressed),"Magic and wildlife should be enabled, and mud off, by default")
   click(default_panel.match_checks.disableMagic.get_global_rect().get_center());await settle()
   click(default_panel.match_checks.disableWildlife.get_global_rect().get_center());await settle()
   click(default_panel.reset_button.get_global_rect().get_center());await settle()
@@ -202,7 +202,7 @@ func run():
   check(is_instance_valid(modal),"Click did not open native chooser")
   if not is_instance_valid(modal):continue
   bounds(modal,viewport)
-  check(modal.rows.size()==86 and modal.rows[0]==-1 and modal.picked==-1,"Random, 37 modelled heroes and 48 portrait leaders")
+  check(modal.rows.size()==96 and modal.rows[0]==-1 and modal.picked==-1,"Random, 37 modelled heroes, 48 portrait leaders and 10 invented heroes")
   for at in range(1,modal.rows.size()):
    check(modal.list.get_item_icon(at) is AtlasTexture,"Gallery row missing actual portrait")
   if viewport.x==1024:
@@ -249,7 +249,7 @@ func run():
   check(is_instance_valid(modal),"Existing recruit action did not open same chooser")
   if not is_instance_valid(modal):continue
   bounds(modal,viewport)
-  check(modal.rows.size()==85 and modal.picked==own_id,"Replacement initially shows existing identity")
+  check(modal.rows.size()==95 and modal.picked==own_id,"Replacement initially shows existing identity")
   var unavailable=modal.rows.find(other_id)
   check(unavailable>=0 and modal.list.is_item_disabled(unavailable),"Another player's assigned identity was selectable")
   if viewport.x==1024:measure(modal,"Replacement hero")
@@ -306,5 +306,5 @@ func run():
  if layout_path!="":
   var file=FileAccess.open(layout_path,FileAccess.WRITE);file.store_string(JSON.stringify(layouts))
  g.free()
- if not failures:print("Pass: actual native three-rule Standard defaults, Start/Cancel/Random/Legacy and five-rule local setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 85-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
+ if not failures:print("Pass: actual native three-rule Standard defaults, Start/Cancel/Random/Legacy and five-rule local setup, Enable/Apply/Cancel, individual choice, legacy preset/reset isolation, shared 95-identity chooser, exact start and paid replacement, three viewports and default/Watch/online/scenario isolation")
  quit(1 if failures else 0)

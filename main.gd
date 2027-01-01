@@ -2499,7 +2499,7 @@ func apply_local_playtest_rules(draft:Dictionary,match_draft=null):
  if not local_match_setup_allowed():return
  if match_draft is Dictionary:
   local_match_options={}
-  for key in ["disableMagic","disableWildlife"]:
+  for key in ["disableMagic","disableWildlife","enableMud"]:
    if match_draft.get(key,false)==true:local_match_options[key]=true
  if not local_playtest_setup_allowed():
   setup_ui()
@@ -2603,7 +2603,7 @@ func hero_choice_active():
 func hero_choice_model(id:int):
  # Random/unselected is not a gallery identity. No lookup is needed.
  if id<0:return {}
- if LeaderProfiles.has_id(id):return LeaderProfiles.identity(id)
+ if LeaderProfiles.is_identity(id):return LeaderProfiles.identity(id)
  for m in vis.presidents:
   if int(m.get("heroModel",-2))==id:return m
  return {}

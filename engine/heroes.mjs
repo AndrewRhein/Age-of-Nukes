@@ -5,7 +5,9 @@ export const heroModels = Object.freeze([190,189,191,192,193,194,195,
   ...Array.from({length:30},(_,i)=>196+i)])
 
 // Portrait identities have no bakeable player model. Keep heroModels stable.
-export const heroIdentities=Object.freeze([...heroModels,...Array.from({length:48},(_,i)=>1001+i)])
+// Invented characters by role (invented_heroes.gd names them) follow, from 2001.
+export const inventedHeroes=Object.freeze(Array.from({length:10},(_,i)=>2001+i))
+export const heroIdentities=Object.freeze([...heroModels,...Array.from({length:48},(_,i)=>1001+i),...inventedHeroes])
 
 export function dealHeroes(players,seed,rng,room){
   const pool=room&&(heroChoiceRoom(room)||sharedOpeningHeroes(room))?heroIdentities:heroModels

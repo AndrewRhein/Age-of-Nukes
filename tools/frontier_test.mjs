@@ -158,7 +158,12 @@ for(const map of [8,9,10]){
  const guard=w.add(0,'guard',x-dx*3,y-dy*3),target=w.add(1,'rifle',x+dx*3,y+dy*3)
  w.recount();w.step()
  assert(w.fx.some(f=>f.from===guard.id&&f.to===target.id))
- for(const k of ['horse','cow','cave','wolf'])assert(w.wild.some(v=>v.k===k))
+ for(const k of ['horse','cow','sheep','cave','wolf'])assert(w.wild.some(v=>v.k===k))
+ // Cows and sheep graze near their pasture; wild horses roam.
+ assert(w.wild.filter(v=>v.k==='cow'||v.k==='sheep').every(v=>v.pasture))
+ assert(w.wild.filter(v=>v.k==='horse').every(v=>!v.pasture))
+ for(let t=0;t<600;t++)w.step()
+ for(const v of w.wild)if(v.pasture&&v.hp>0)assert(Math.hypot(v.x-v.pasture.x,v.y-v.pasture.y)<7,v.k+' wandered off its pasture')
 }
 // Keep both ordinary automatic defense and an explicitly passive
 // cave-clearing unit. The rebalanced game vehicle can clear the den
