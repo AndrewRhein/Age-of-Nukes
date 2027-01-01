@@ -36,14 +36,45 @@ const TWO=[
  {r:[.30,1.0,.14],rd:[.75,.5,0],two:-.26},{r:[.24,1.05,.2],rd:[.5,.85,.05],two:-.26}]
 const SHIELD={l:[.34,1.06,-.16],ld:[0,1,0]}
 const withShield=list=>list.map((p,i)=>({...p,...SHIELD,l:[.34+[-.04,-.06,.04,.12,.1,.06,.02,0][i],1.08,-.17]}))
+// Trench club: ash shaft, iron collar and studs. A spade hangs on the back.
+function trenchClub(g){
+ const w=g.hold('r_')
+ g.part(w,g.rod(.021,.52,.028),g.wood,[.13,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.rod(.046,.17,.05),g.iron,[.40,0,0],[0,0,-Math.PI/2])
+ for(let i=0;i<12;i++){const a=i*Math.PI/2+(i%3)*.5,c=Math.cos(a),q=Math.sin(a);g.part(w,g.box(.03,.03,.03),g.steel,[.34+(i%3)*.055,c*.056,q*.056],[a,0,0])}
+ const back=g.node('chest')
+ g.part(back,g.rod(.016,.5),g.wood,[-.25,.08,.06],[.45,0,0])
+ g.part(back,g.box(.02,.24,.17),g.iron,[-.26,-.20,-.07],[.45,0,0])
+}
+// A tall ballistic shield on the left forearm: dark plate, glass slit, a band
+// of the owner's colour.
+function ballisticShield(g){
+ const w=new g.THREE.Group(),plate=g.paint(0x2c3135),rim=g.paint(0x565d62)
+ w.position.set(.0,-.073,.031);w.name='shield';g.node('l_hand').add(w)
+ // +X runs up the grip, so the plate is tall along X and faces +Y (fingers, forward).
+ const face=-.10
+ g.part(w,g.box(.98,.035,.52),plate,[-.06,face,.05]);g.part(w,g.box(1.02,.022,.56),rim,[-.06,face+.014,.05])
+ g.part(w,g.box(.10,.05,.30),g.paint(0x9cc4cf),[.27,face,.05])
+ g.part(w,g.box(.11,.05,.50),g.team,[-.02,face,.05])
+}
+function sledge(g){
+ const w=g.hold('r_')
+ g.part(w,g.rod(.019,.72),g.wood,[.20,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.box(.105,.25,.105),g.iron,[.55,0,0]);for(const s of [-1,1])g.part(w,g.box(.115,.03,.115),g.steel,[.55,s*.12,0])
+}
+function baton(g){
+ const w=g.hold('r_'),black=g.paint(0x17191b)
+ g.part(w,g.rod(.022,.64,.026),black,[.22,0,0],[0,0,-Math.PI/2]);g.part(w,g.rod(.028,.05),g.steel,[.53,0,0],[0,0,-Math.PI/2])
+ g.part(w,g.rod(.018,.13),black,[.10,0,.07],[Math.PI/2,0,0])
+}
 export const MELEE={
- raider:{model:['vehicles',162],strip:['rifle'],blow:OVER,
+ raider:{model:['vehicles',162],strip:['rifle'],gear:trenchClub,blow:OVER,
   carry:{r:[.24,1.06,.27],rd:[.55,.83,.05],l:[.20,1.02,-.27]}},
- breacher:{model:['vehicles',101],strip:['rifle'],blow:withShield(OVER),
+ breacher:{model:['vehicles',101],strip:['rifle'],gear(g){ballisticShield(g);sledge(g)},blow:withShield(OVER),
   carry:{r:[.16,1.10,.30],rd:[-.35,.93,.1],...SHIELD}},
  legion:{model:['vehicles',111],strip:['rifle'],weapon:'axe',blow:TWO,
   carry:{r:[.24,1.02,.2],rd:[.35,.92,.1],two:-.26}},
- shield:{model:['vehicles',117],strip:['rifle'],blow:withShield(OVER),
+ shield:{model:['vehicles',117],strip:['rifle'],gear:baton,blow:withShield(OVER),
   carry:{r:[.20,1.02,.28],rd:[.5,.86,.1],...SHIELD}},
  // Rows below belong to claude/push2-melee-art2.
  gurkha:null,
@@ -51,4 +82,135 @@ export const MELEE={
  sas:null,
  exo:null,
  warDog:null
+}
+
+// Joint lengths and hand layout are the same on every soldier model.
+const FIST=[-.002,-.073,-.031]
+function rigOf(THREE,root,team){
+ const V=THREE.Vector3,Q=THREE.Quaternion,node=name=>root.getObjectByName(name)
+ const orient=(o,world)=>{o.quaternion.copy(o.parent.getWorldQuaternion(new Q()).invert().multiply(world));o.updateMatrixWorld(true)}
+ const basis=(x,y)=>new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,new V().crossVectors(x,y)))
+ const paint=(c,o)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),...o})
+ return {THREE,root,node,team,paint,wood:paint(0x8a5f36),iron:paint(0x3a3f43),steel:paint(0xb4bcc0),gold:paint(0xc9a040),
+  box:(x,y,z)=>new THREE.BoxGeometry(x,y,z),rod:(r,h,top=r)=>new THREE.CylinderGeometry(top,r,h,10),
+  part(parent,geometry,material,at=[0,0,0],turn=[0,0,0]){const m=new THREE.Mesh(geometry,material);m.position.set(...at);m.rotation.set(...turn);parent.add(m);return m},
+  hold(p){const g=new THREE.Group();g.name=p==='r_'?'weapon':'offhand';g.position.set(FIST[0],FIST[1],p==='r_'?FIST[2]:-FIST[2]);node(p+'hand').add(g);return g},
+  // Put a fist at `at` with the top of what it holds pointing along `top`.
+  arm(s,at,top,pole=[-.5,-.8,s*.7]){
+   const p=s<0?'l_':'r_',upper=node(p+'upperarm'),fore=node(p+'forearm'),hand=node(p+'hand')
+   root.updateMatrixWorld(true)
+   const from=upper.getWorldPosition(new V()),x=new V(...top).normalize(),fist=new V(...at),a=fore.position.length(),b=hand.position.length()
+   // The fingers go on along the forearm as far as the grip allows.
+   let y=from.clone().lerp(fist,.35).add(new V(0,-.12,0)).sub(fist);y.addScaledVector(x,-y.dot(x))
+   if(y.lengthSq()<1e-4)y.set(0,1,0).addScaledVector(x,-x.y);y.normalize()
+   const grip=basis(x,y),wrist=fist.clone().sub(new V(FIST[0],FIST[1],s>0?FIST[2]:-FIST[2]).applyQuaternion(grip))
+   const axis=wrist.sub(from),dist=Math.min(a+b-.004,Math.max(Math.abs(a-b)+.01,axis.length()));axis.normalize()
+   const proj=(a*a-b*b+dist*dist)/(2*dist),side=new V(...pole);side.addScaledVector(axis,-side.dot(axis)).normalize()
+   const elbow=axis.clone().multiplyScalar(proj).addScaledVector(side,Math.sqrt(Math.max(0,a*a-proj*proj)))
+   const d=elbow.clone().normalize(),e=axis.clone().multiplyScalar(dist).sub(elbow).normalize(),bend=e.clone().addScaledVector(d,-e.dot(d))
+   if(bend.lengthSq()<1e-6)bend.set(1,0,0).addScaledVector(d,-d.x);bend.normalize()
+   orient(upper,basis(bend,d.clone().negate()))
+   fore.rotation.set(0,0,Math.acos(Math.max(-1,Math.min(1,d.dot(e)))));fore.updateMatrixWorld(true)
+   orient(hand,grip)
+   for(const f of ['index','middle','ring','pinky']){node(p+f)?.rotation.set(s*1.25,0,0);node(p+f+'2')?.rotation.set(s*1.4,0,0)}
+   node(p+'thumb')?.rotation.set(s*1.0,0,.6,'ZXY');node(p+'thumb2')?.rotation.set(s*.6,0,0)
+   root.updateMatrixWorld(true)
+  },
+  leg(s,x,y,z,pitch){
+   const p=s<0?'l_':'r_',thigh=node(p+'thigh'),shin=node(p+'shin'),foot=node(p+'foot'),a=shin.position.length(),b=foot.position.length()
+   root.updateMatrixWorld(true)
+   const axis=new V(x,y,z).sub(thigh.getWorldPosition(new V())),dist=Math.max(Math.abs(a-b)+.001,Math.min(a+b-.001,axis.length()));axis.normalize()
+   const proj=(a*a-b*b+dist*dist)/(2*dist),pole=new V(1,0,s*.19);pole.addScaledVector(axis,-pole.dot(axis)).normalize()
+   const knee=axis.clone().multiplyScalar(proj).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-proj*proj))).normalize()
+   orient(thigh,new Q().setFromUnitVectors(new V(0,-1,0),knee))
+   shin.rotation.set(0,0,-Math.acos(Math.max(-1,Math.min(1,(dist*dist-a*a-b*b)/(2*a*b)))));shin.updateMatrixWorld(true)
+   orient(foot,new Q().setFromEuler(new THREE.Euler(0,-s*.13,pitch,'YZX')))
+  }}
+}
+// Arm targets are given for a man standing straight. They move with the chest.
+function arms(g,pose,sway=0){
+ const V=g.THREE.Vector3,top=new V(...pose.rd).normalize(),r=new V(...pose.r)
+ r.x+=sway*.05;r.y+=Math.abs(sway)*.02
+ g.arm(1,r.toArray(),top.toArray(),pose.rp)
+ if(pose.two)g.arm(-1,r.clone().addScaledVector(top,pose.two).toArray(),top.toArray(),pose.lp)
+ else if(pose.ld)g.arm(-1,[pose.l[0],pose.l[1]+Math.abs(sway)*.02,pose.l[2]],pose.ld,pose.lp)
+ else{const l=pose.l||[.12,.9,-.3];g.arm(-1,[l[0]-sway*.22,l[1]+Math.abs(sway)*.05,l[2]],[.8,.5,.2],pose.lp)}
+}
+export function poseMelee(THREE,root,i,row,team){
+ const c=meleeClips,g=rigOf(THREE,root,team),{node}=g
+ if(i>=c.salute&&i<c.cheer){
+  poseInfantry(THREE,root,base.salute+i-c.salute)
+  return
+ }
+ const stand=(height,x=0)=>{
+  for(const n of ['hips','spine','chest','neck','head','l_clavicle','r_clavicle'])node(n)?.rotation.set(0,0,0)
+  node('hips').position.set(x,height,0)
+ }
+ const carry=row.carry,run=row.run||carry
+ stand(.915)
+ if(i>=c.run&&i<c.work){
+  // The legs and torso of the infantry's run, with the weapon kept in hand.
+  poseInfantry(THREE,root,base.run+i-c.run)
+  arms(g,run,Math.cos(2*Math.PI*(i-c.run)/c.strides))
+ }else if(i>=c.fall&&i<c.salute){
+  arms(g,carry)
+  poseInfantry(THREE,root,base.fall+i-c.fall)
+ }else if(i>=c.work&&i<c.work+c.workFrames){
+  const f=i-c.work,t=(row.lean||LEAN)[f],on=Math.max(0,t),back=Math.max(0,-t),turn=row.turn??.38
+  stand(.9-.07*on-.02*back,.15*on-.05*back)
+  node('hips').rotation.y=turn*.35*t;node('spine').rotation.set(0,turn*.5*t,.05*back-.20*on);node('chest').rotation.set(0,turn*.5*t,.06*back-.14*on)
+  node('head').rotation.set(0,-turn*.9*t,.12*on)
+  g.leg(1,-.16+.52*on,.095,.15,0);g.leg(-1,.16-.34*on,.095+.03*on,-.14,-.35*on)
+  arms(g,row.blow[f])
+ }else if(i>=c.cheer){
+  const up=i===c.cheer
+  stand(up?.93:.88);node('chest').rotation.z=up?.08:-.03;node('head').rotation.z=up?.2:.05
+  g.leg(1,-.02,.095,.16,0);g.leg(-1,.02,.095,-.16,0)
+  arms(g,{...carry,two:0,r:up?[.16,1.86,.28]:[.24,1.62,.30],rd:[.25,1,-.1]})
+ }else{
+  // On guard: knees soft, left foot forward.
+  stand(.885);node('spine').rotation.z=-.07;node('head').rotation.z=.06
+  g.leg(-1,.18,.095,-.14,0);g.leg(1,-.16,.095,.14,0)
+  arms(g,carry)
+ }
+ root.updateMatrixWorld(true)
+}
+// The 3D model of one pose, and the whole sheet. `kit` carries the bake's own
+// tools so this file needs nothing from kit.mjs (which imports it).
+export function meleeModel(kit,row){
+ const {THREE,load}=kit,model=load(...row.model),root=model.root
+ for(const name of row.strip||[]){const o=root.getObjectByName(name);o?.parent.remove(o)}
+ if(row.weapon)root.getObjectByName(row.weapon).name='weapon'
+ const team=model.team
+ row.gear?.(rigOf(THREE,root,team))
+ return model
+}
+export function meleeSprite(kit,catalog,k,row=MELEE[k]){
+ const {THREE,collect,simplify,raster,drawSheet,lighter,atlas,side,write,retainStudy}=kit,V=THREE.Vector3
+ const n=96,dirs=16,scale=.49*(row.height||1),poses=meleeClips.all,frames=[],base=meleeModel(kit,row),light=base.real?2.1:1.33
+ let radius=.94,top=1.08,bottom=.77
+ for(let i=0;i<poses;i++){
+  const root=base.root.clone(true)
+  poseMelee(THREE,root,i,row,base.team)
+  const batches=collect({...base,root},scale,new V(),{},()=>'body',.009)
+  batches.body=simplify(batches.body,.009)
+  frames.push(batches)
+  const v=batches.body.vertices
+  for(const q of batches.body.indices){
+   const j=q*3,r=Math.hypot(v[j],v[j+1])
+   radius=Math.max(radius,r);top=Math.max(top,r*.5+.866026*v[j+2]);bottom=Math.max(bottom,r*.5-.866026*v[j+2])
+  }
+ }
+ const span=Math.max(2*radius,top+bottom)*1.055,frame={span,anchor:.5+(top-bottom)/(2*span)}
+ const texture='infantry_'+k,portrait=kit.portrait()
+ retainStudy(k,frames[0].body)
+ raster(atlas,portrait,side,frames[0],{},0,null,light)
+ write(texture,lighter(drawSheet('raster',frames,{n,dirs,frame,look:light,border:k})))
+ catalog[k]={kit:true,marine:true,source:base.spec.id,name:base.spec.name,texture,tip:null,turret:false,tips:[],clips:meleeClips,
+  footprint:[.68,.51],portrait,...frame,dirs,poses}
+ console.log('Baked melee',k,base.spec.id,dirs*poses,'span',span.toFixed(2))
+}
+// Everyone in the table who has a figure yet.
+export function meleeSprites(kit,catalog,only=Object.keys(MELEE)){
+ for(const k of only)if(MELEE[k]?.model)meleeSprite(kit,catalog,k)
 }

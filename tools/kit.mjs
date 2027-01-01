@@ -7,6 +7,7 @@ import {poseFigure} from './figure_pose.mjs'
 import {lighter} from './lighter.mjs'
 import {wildlife,poseWild,wildClips,wildScale,wildStride} from './wildlife.mjs'
 import {poseInfantry,clips} from './infantry_motion.mjs'
+import {MELEE,meleeSprites} from './melee_sprites.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {createRequire} from 'node:module'
@@ -663,6 +664,16 @@ function infantry(catalog,k,portraitId,geometryOnly=false){
  fs.writeFileSync('art/'+texture+'.png',hero?pictures:lighter(pictures))
  console.log('Baked',k,spec.id,dirs*poses)
 }
+// Hand-to-hand soldiers come from a table of their own (tools/melee_sprites.mjs).
+// A `gun` row there is an ordinary armed soldier.
+const bench=()=>({THREE,load,collect,simplify,raster,drawSheet,lighter,atlas,side,retainStudy,portrait:()=>next++,
+ write:(name,png)=>fs.writeFileSync('art/'+name+'.png',png)})
+function melee(catalog,only=Object.keys(MELEE)){
+ for(const k of only)if(MELEE[k]?.gun){const [folder,id,joint,bore]=MELEE[k].gun;soldiers[k]??=[id,joint,bore,folder];infantry(catalog,k)}
+ meleeSprites(bench(),catalog,only)
+}
+// One sheet at a time for looking at: tools/melee_preview.mjs.
+export function bakeMelee(only){const catalog={};melee(catalog,only);return catalog}
 // The comparison uses the exact posed meshes that the regular benchmark's
 // infantry sprite sheets were baked from. This build-only path skips raster
 // output and doesn't add entries to the normal model inventory.
@@ -1280,6 +1291,7 @@ export function bakeKit(types,catalog,encode){
  freight(types,catalog,encode)
  const shots=projectiles(encode)
  for(const k of Object.keys(soldiers))if(k!=="rifle")infantry(catalog,k)
+ melee(catalog)
  workerSprite(catalog)
  dogSprite(types,catalog)
  bakePresidents(catalog)
