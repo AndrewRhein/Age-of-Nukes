@@ -98,7 +98,7 @@ export function raiseForces(w,p,m,s){
   const d=types[k]
   if(options.has(k)||d.tech||!d.damage||d.civilian||d.sea||d.sub||['scout','engineer','operator','strikeDrone'].includes(k)||d.oneWay||!offered(p.civ,k)||requirement(p,d,types)||w.limitReason(p,k))continue
   // Scouts and carriers with a gun are not line units.
-  if(d.carry>=8||d.vision>=18&&d.damage<20)continue
+  if(d.carry>=8&&!d.like||d.vision>=18&&d.damage<20)continue
   if((k==='bomber'||k==='heavyBomber')&&w.tick<(w.room.conquest?1200:4200))continue
   // Craft carry foot soldiers only, so an island army is mostly infantry
   // and aircraft, with fewer places left for troops that cannot cross.
