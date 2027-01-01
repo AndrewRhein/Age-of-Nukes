@@ -223,6 +223,15 @@ static func glyph(kind:String)->String:
   "trade","humvee","lav","apc","recovery","radar","aa","sam","mlrs":return truck_sign(kind)
   "apache","lift","drone","fpv","strikeDrone","shahed","kamikaze","fighter","jet","cas","bomber","heavyBomber","airlift","awacs":return air_sign(kind)
   "fishing","cargo","boat","landing","corvette","frigate","ship","cruiser","battleship","sub","missileSub","carrier","tender":return vessel_sign(kind)
+  # Hand-to-hand troops carry a distinct tool beside the soldier.
+  "raider","gurkha","samurai":return group(human(),"translate(-6 8) scale(.72)")+line("M44 50 L58 8" if kind=="samurai" else "M46 44 Q58 32 52 12" if kind=="gurkha" else "M50 52 V12",6.)
+  "breacher","legion":return group(human(),"translate(-6 8) scale(.72)")+line("M50 54 V14",5.)+(path("M40 6 H61 V20 H40Z") if kind=="breacher" else path("M48 6 H53 Q62 8 62 24 L48 20Z"))
+  "shield":return group(human(),"translate(-6 8) scale(.72)")+path("M40 12 H61 V44 Q61 52 50 57 Q40 52 40 44Z")
+  "sas","exo":return group(human(),"translate(-3 8) scale(.72)")+(path("M44 8 L60 8 L52 30Z") if kind=="sas" else cross_sign())
+  "warDog":return glyph("dog")
+  "tyulpan","walker","char2c":return tank_sign({"tyulpan":"arty","walker":"tank","char2c":"heavyTank"}[kind])
+  "dongfeng":return truck_sign("mlrs")
+  "hind":return air_sign("apache")
   "seaMine":return star_sign()
  return ""
 
