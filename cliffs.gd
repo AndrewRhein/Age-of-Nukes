@@ -4,7 +4,7 @@ extends RefCounted
 # shadow mesh per map chunk, so a map full of cliffs costs a few draw calls.
 const CHUNK=48.
 const STEPS=4 # cross sections per tile
-const LATTICE=3 # shadow samples per tile
+const LATTICE=2 # shadow samples per tile
 const CAST=Vector2(-1.,.42)/1.55 # sun.gdshaderinc
 # Height share, half width, recess shade: two chipped ledges under the rim.
 const FACE=[[0.,.66,.62],[.34,.56,.9],[.40,.47,.6],[.72,.43,.95],[.78,.36,.66],[.97,.36,1.]]
