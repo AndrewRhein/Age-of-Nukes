@@ -31,7 +31,13 @@ function rotated(u,v,k,sym){
 }
 // Cells joined edge to edge, so that nothing slips through a diagonal.
 function cells(points,n){
- const out=[],seen=new Set(),add=(x,y)=>{const j=y*n+x;if(!seen.has(j)){seen.add(j);out.push([x,y])}}
+ const out=[],seen=new Map()
+ const add=(x,y)=>{
+  // Rounding a bend can step back onto the line: erase that small loop.
+  const j=y*n+x,at=seen.get(j)
+  if(at===undefined){seen.set(j,out.length);out.push([x,y])}
+  else while(out.length>at+1){const [a,b]=out.pop();seen.delete(b*n+a)}
+ }
  let px,py
  for(const [fx,fy] of points){
   const x=Math.floor(fx),y=Math.floor(fy)
@@ -121,6 +127,7 @@ export function planCliffs(w){
    }
   }
   // Each pass, and the space to another copy, stays wide enough to march.
+  if(copies.some(list=>list.length<SHORTEST))continue
   check:for(let i=0;i<copies.length;i++)for(const [x,y] of copies[i]){
    if(shut[y*n+x]){good=false;break check}
    for(let b=-MIN_PASS;b<=MIN_PASS;b++)for(let a=-MIN_PASS;a<=MIN_PASS;a++){

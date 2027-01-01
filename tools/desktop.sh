@@ -259,6 +259,7 @@ node tools/workers_test.mjs
 node tools/players_test.mjs
 node tools/river_valley_test.mjs
 node tools/alpine_pass_test.mjs
+node tools/cliffs_test.mjs
 node tools/willow_marsh_test.mjs
 node tools/willow_marsh_peer_gate.mjs | real time
 node tools/build_geographic_standard.mjs --check | ^Pass: | no errors

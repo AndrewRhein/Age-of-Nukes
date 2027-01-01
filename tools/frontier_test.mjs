@@ -212,6 +212,9 @@ console.log('Cliffs block tanks and foundations, preserve fire. Wolves attack, r
 // rest of the pack so we can check both sides of the contact rule.
 function clearing(){
  const w=match(10),den=w.wild.find(v=>v.k==='cave')
+ // Clear the eastern approach, whatever this seed grew there.
+ for(let a=1;a<9;a++)for(const b of [-1,0,1]){const j=(Math.floor(den.y)+b)*w.n+Math.floor(den.x)+a;w.block[j]=0;assert(w.land[j])}
+ w.layoutChanged()
  const wolf=w.wild.find(v=>v.home===den.id)
  w.wild=[den]
  return {w,den,wolf}
@@ -219,7 +222,6 @@ function clearing(){
 {
  const {w,den}=clearing()
  const {x,y}=den
- // This seed leaves an open approach east of the first cave.
  const crew=Array.from({length:6},(_,i)=>w.add(0,'worker',x+4+i*.7,y))
  w.recount()
  w.command(0,{kind:'up',what:'hunt',target:den.id,ids:crew.map(u=>u.id)})

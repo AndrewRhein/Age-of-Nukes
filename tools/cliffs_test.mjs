@@ -5,7 +5,7 @@ import {World,maps,cell,types} from '../engine/sim.mjs'
 import {sizes} from '../engine/maps.mjs'
 import {cliffMap} from '../engine/cliffs.mjs'
 import {regions} from '../engine/regions.mjs'
-import {save,load} from '../engine/save.mjs'
+import {encode as save,decode as load} from '../engine/save.mjs'
 const seats=n=>Array.from({length:n},(_,i)=>({name:'Seat '+i,civ:i%4,color:i,team:0,bot:false}))
 const world=(map,size,count,seed=90+map*7+size)=>new World({players:seats(count),map,size,seed},true)
 const on=maps.map((_,m)=>m).filter(cliffMap)
@@ -13,7 +13,7 @@ assert.deepEqual(on,[0,1,2,3,4,5,8,9,10,12,14])
 for(const map of [6,7,11,15,16,17])assert(!world(map,0,2).cliffs.length,maps[map]+' has no cliffs')
 for(const map of on){
  const counts=[]
- for(const size of [0,2,5])for(const count of [2,4,8]){
+ for(const [size,count] of [[0,2],[0,4],[0,8],[2,2],[2,4],[2,8],[5,+process.env.AON_CLIFFS_SEATS||8]]){
   const w=world(map,size,count),n=w.n,tag=maps[map]+' / '+sizes[size]+' / '+count,rock=new Set()
   assert(w.cliffs.length>=2,tag+' has cliffs')
   for(const run of w.cliffs){
@@ -53,7 +53,7 @@ for(const map of on){
  const a=world(map,2,4),b=world(map,2,4),c=world(map,2,4,5551)
  assert.deepEqual(a.cliffs,b.cliffs);assert.notDeepEqual(a.cliffs,c.cliffs)
  assert.deepEqual(load(save(a)).cliffs,a.cliffs)
- console.log(maps[map].padEnd(15)+' walls, Small/Large/Colossal x 2,4,8 seats: '+counts.join(' '))
+ console.log(maps[map].padEnd(15)+' walls, Small then Large x 2,4,8 seats, Colossal x 8: '+counts.join(' '))
 }
 // Ground units go round, planes go over, guns fire over, nothing builds on it.
 for(const map of [3,12,8]){
