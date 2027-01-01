@@ -1,5 +1,5 @@
 import {damage} from './dispatch.mjs'
-import {types,foot,excludedFlyingPlane} from './roster.mjs'
+import {types,cls,foot,excludedFlyingPlane} from './roster.mjs'
 import {spec,label} from './doctrine.mjs'
 import {beginReaction} from './dome_surge.mjs'
 
@@ -40,14 +40,15 @@ export function advantage(k,against){
 
 // Indirect fire commits to a point. Movement after launch matters and a
 // round already in flight survives the loss of its firing unit.
-export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'
+export const indirect=k=>k==='arty'||k==='mlrs'||k==='mortar'||k==='superArty'||k==='tyulpan'||k==='dongfeng'
 export function launch(w,u,target,power,round=0){
  const rocket=u.k==='mlrs'
  const cross=round===0?0:round===1?-.76:.76
  const angle=u.turret??u.angle
  const x=target.x-Math.sin(angle)*cross,y=target.y+Math.cos(angle)*cross
  const range=Math.hypot(x-u.x,y-u.y)
- const flight=Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
+ // A ballistic missile crosses the map: one round, longer in the air.
+ const flight=u.k==='dongfeng'?Math.min(20,Math.round(5+range*.5)):Math.min(13,Math.round((rocket?3:4)+range*(rocket?.44:.62)))
  const k=u.k
  w.shells.push({x,y,from:u.id,i:u.i,k,power:rocket?power/3:power,splash:spec(w.players[u.i],k).splash,due:w.tick+flight})
  w.fx.push({from:u.id,k,x:u.x,y:u.y,tx:x,ty:y,t:w.tick,angle,seat:u.i,flight,round})
@@ -65,6 +66,7 @@ for(const k of ['sam','samSite','manpad'])GUNS[k]='sam'
 for(const k of ['bradley','lav','aa','flak','humvee','boat','fort'])GUNS[k]='autocannon'
 const SHIPS=new Set(['ship','frigate','cruiser','battleship','corvette','coastal'])
 export function round(k,air,tick){
+ k=cls(k)
  if(SHIPS.has(k))return air?'aam':'naval'
  if(k==='fighter'||k==='jet')return air?'aam':'agm'
  if(k==='apache')return air?'aam':tick%2===0?'agm':'autocannon'
@@ -94,7 +96,7 @@ export function land(w,h){
  // Reuse the authored game fall/recover sequence for infantry surviving a
  // hit by the existing armored breakthrough classes. Already recovering
  // members finish that sequence before another hit can trigger it.
- const knock=['lightTank','tank','heavyTank','superTank','destroyer'].includes(h.k)
+ const knock=['lightTank','tank','heavyTank','superTank','destroyer'].includes(cls(h.k))
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
   const before=v.hp
@@ -138,16 +140,16 @@ export function resolve(w){
  let keep=0
  for(const s of w.shells){
   if(s.due>w.tick){w.shells[keep++]=s;continue}
-  const radius=s.splash??types[s.k].splash
+  const kind=cls(s.k),radius=s.splash??types[s.k].splash
   for(const v of w.nearby(s,radius)){
    if(v.hp<=0||v.plan||v.depth==='submerged'||v.inside||w.allied(v.i,s.i)&&(s.k==='mortar'||v.i!==s.i)||v.i<0||types[v.k].air&&!v.landed)continue
    const r=w.gap(s,v)
    if(r>=radius)continue
    const p=w.players[v.i]
    let amount=s.power*(r<=.47?1:.38)
-   if((s.k==='arty'||s.k==='superArty'||s.bomb)&&v.b)amount*=1.45
+   if((kind==='arty'||kind==='superArty'||s.bomb)&&v.b)amount*=1.45
    // Artillery does 20% less to buildings than it did.
-   if((s.k==='arty'||s.k==='mlrs'||s.k==='superArty')&&v.b)amount*=.8
+   if((kind==='arty'||kind==='mlrs'||kind==='superArty')&&v.b)amount*=.8
    if(types[v.k].armor&&p.tech.armorTech)amount*=.8
    damage(w,v,amount,s.i,s.from,s.god)
    if(v.b&&(!p.lastNote||w.tick-p.lastNote>100)){

@@ -1,4 +1,5 @@
 extends RefCounted
+const UnitClass=preload("res://unit_class.gd")
 const ImpactPaint=preload("res://impact_paint.gd")
 # Battlefield rounds, trails, muzzle blasts and explosions as real objects in
 # the 3D field, lit and depth-sorted with the units that fire them. Direct hits
@@ -57,6 +58,7 @@ const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3
 # The weapon a unit fires decides the round. Aircraft and ships switch to
 # missiles against aircraft; attack helicopters alternate gun and Hellfire.
 static func look(k,to_air=false,tick=0):
+ k=UnitClass.of(k)
  if k=="flamer":return "flame"
  if k=="flameTank":return "flame_heavy"
  if k=="sub":return "torpedo"

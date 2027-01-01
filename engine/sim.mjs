@@ -113,7 +113,7 @@ const paceRanks=a=>a.march?.pursuit||a.patrol&&a.job==='advance'
 // Hulls turn on the spot when the way ahead is more than this far off
 // their nose (radians), at this rate per tick.
 const PIVOT=1.3,PIVOT_RATE=.26
-const TRAMPLERS=new Set(['heavyTank','superTank'])
+const TRAMPLERS=new Set(['heavyTank','superTank','char2c','walker'])
 // Approach and swing at the same point, including the individual panels
 // of a diagonal gate. Mobile reach is already measured along the center line.
 function meleePoint(u,t){

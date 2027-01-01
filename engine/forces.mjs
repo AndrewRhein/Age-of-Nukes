@@ -17,9 +17,9 @@ const guns=['arty','mlrs','mortar','superArty']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
 export const styles=[
  {name:'balanced',nerve:1,raids:1,bias:()=>1},
- {name:'armor',nerve:1.08,raids:.8,bias:d=>d.armor&&!guns.includes(d.k)?1.14:1},
+ {name:'armor',nerve:1.08,raids:.8,bias:d=>d.armor&&!guns.includes(d.like||d.k)?1.14:1},
  {name:'infantry',nerve:1,raids:1.1,bias:d=>d.category==='Infantry'?1.13:1},
- {name:'gunner',nerve:.94,raids:.7,bias:d=>guns.includes(d.k)?1.25:1},
+ {name:'gunner',nerve:.94,raids:.7,bias:d=>guns.includes(d.like||d.k)?1.25:1},
  {name:'airborne',nerve:1,raids:1.25,bias:d=>d.air?1.2:1},
  {name:'raider',nerve:.96,raids:1.6,bias:d=>d.speed>3.3&&!d.air?1.15:1}
 ]

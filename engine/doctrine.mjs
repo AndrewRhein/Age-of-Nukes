@@ -31,7 +31,7 @@ const DOCTRINES={
   title:'Guns and armor',
   text:['Artillery: +15% range and +10% blast','Tanks: +15% health','Oil pumps deliver 10% more','Refineries cost 30% less','Tyulpan siege mortar and Hind gunship'],
   units:['tyulpan','hind'],oil:1.1,
-  change:d=>({range:guns.has(d.k)?1.15:1,splash:guns.has(d.k)?1.1:1,hp:tanks.has(d.k)?1.15:1,cost:d.k==='refinery'?.7:1})
+  change:d=>({range:guns.has(d.like||d.k)?1.15:1,splash:guns.has(d.like||d.k)?1.1:1,hp:tanks.has(d.like||d.k)?1.15:1,cost:d.k==='refinery'?.7:1})
  },
  'China':{
   title:'Numbers',
@@ -54,8 +54,8 @@ const DOCTRINES={
   text:['Factories, airfields, helipads and naval yards produce 20% faster','Infantry moves 10% faster, tanks 15% faster','Artillery: fires 30% sooner, +10% range, costs 15% more','Anti-aircraft guns: +25% damage, +10% range','Super heavy tank and super heavy artillery','No light tank, light armored vehicle, mortar or silo','Weak air force: planes 15% weaker, no modern bomber'],
   units:['superTank','superArty'],banned:['lightTank','lav','mortar'],
   factory:1.2,caps:{bomber:1},
-  change:d=>({speed:foot(d)?1.1:tanks.has(d.k)?1.15:1,cost:guns.has(d.k)?1.15:1,delay:guns.has(d.k)?.7:1,
-   range:guns.has(d.k)||d.k==='aa'||d.k==='flak'?1.1:1,
+  change:d=>({speed:foot(d)?1.1:tanks.has(d.like||d.k)?1.15:1,cost:guns.has(d.like||d.k)?1.15:1,delay:guns.has(d.like||d.k)?.7:1,
+   range:guns.has(d.like||d.k)||d.k==='aa'||d.k==='flak'?1.1:1,
    damage:d.k==='aa'||d.k==='flak'?1.25:plane(d)?.85:1,hp:plane(d)?.85:1})
  },
  'France':{
@@ -102,7 +102,7 @@ export const banned=(civ,k)=>{
 // A second training site for existing ground units. Germany and custom
 // packs retain the exclusive Fortress products in the shared roster.
 const fortress=new Map([
- ['France',['mg','lav']],
+ ['France',['mg','lav','char2c']],
  ['United States',['tank','special']],
  ['United Kingdom',['sniper','destroyer']],
  ['Russia',['arty','heavyTank']],

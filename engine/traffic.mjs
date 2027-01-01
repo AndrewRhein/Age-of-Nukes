@@ -9,7 +9,10 @@ import {felled} from './gathering.mjs'
 // the full width so columns still squeeze through one-tile gates. Ships
 // and soft-skinned units keep their old discs.
 const HULLS={humvee:.56,lav:.5,apc:.56,bradley:.58,lightTank:.58,tank:.62,heavyTank:.62,destroyer:.6,
- arty:.6,mlrs:.52,aa:.5,sam:.5,radar:.5,recovery:.56}
+ arty:.6,mlrs:.52,aa:.5,sam:.5,radar:.5,recovery:.56,
+ tyulpan:.6,walker:.62,char2c:.62,dongfeng:.52}
+// Tanks push through idle squads.
+const SHOVERS=new Set(['lightTank','tank','heavyTank','superTank','walker','char2c'])
 export function hullRadius(k){
  const d=types[k]
  return HULLS[k]??(d.armor||d.sea?.55:.25)
@@ -523,7 +526,7 @@ export function pace(w,u,speed){
 // without replacing its explicit order or settled formation slot. The
 // existing rank recovery brings it back once the lane is clear.
 function easeSquad(w,u,b,dx,dy,n){
- if(!['lightTank','tank','heavyTank','superTank'].includes(u.k)||!b.sq||!b.halt||b.foe||
+ if(!SHOVERS.has(u.k)||!b.sq||!b.halt||b.foe||
   b.job!=='idle'||b.move||b.route.length||b.escort||b.patrol||b.inside||b.hp<=0||
   b.i!==u.i||types[b.k].category!=='Infantry'||b.shovedAt===w.tick)return false
  const len=Math.hypot(dx,dy)
@@ -556,7 +559,7 @@ function easeSquad(w,u,b,dx,dy,n){
 export function makeWay(w,u,dx,dy,n){
  const b=w.blocker
  if(b&&easeSquad(w,u,b,dx,dy,n))return true
- if(!b||b.sq&&b.halt&&['lightTank','tank','heavyTank','superTank'].includes(u.k)||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
+ if(!b||b.sq&&b.halt&&SHOVERS.has(u.k)||b.i!==u.i||b.job!=='idle'||b.b||b.braced||b.stance==='stand'||b.move||b.route.length||b.escort||b.patrol)return false
  if(types[b.k].air||types[b.k].buoy||!!types[b.k].sea!==!!types[u.k].sea||b.shovedAt>w.tick-10)return false
  const len=Math.hypot(dx,dy)
  if(len<1e-6)return false

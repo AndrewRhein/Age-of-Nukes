@@ -7,7 +7,7 @@ import * as air from './airfields.mjs'
 // a C-17 class airlifter holds 32 soldiers, five main battle tanks or
 // eight personnel carriers.
 const WEIGHT={truck:3,humvee:3,radar:3,lav:4,apc:4,bradley:4,aa:4,sam:4,recovery:4,lightTank:4,
- tank:6,destroyer:6,arty:6,mlrs:6,heavyTank:8}
+ tank:6,destroyer:6,arty:6,mlrs:6,tyulpan:6,heavyTank:8,walker:8,dongfeng:8}
 // Overflow never sends a soldier across the map to find a seat.
 const REACH=30
 // A boarding order lapses after a minute if no seat is reachable.

@@ -79,7 +79,7 @@ function droneOrders(w,p,m,own){
   for(const e of m.sighted){
    const v=w.ids[e.id],d=types[e.k]
    if(!v||claimed.has(e.id)||d.peaceful||!w.can(u,v)||w.gap(u,v)>types.operator.range)continue
-   const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(v.k)?5:d.armor?4:v.b?2:1)-gap(u,v)*.025
+   const rank=(['mlrs','arty','tank','heavyTank','sam'].includes(d.like||v.k)?5:d.armor?4:v.b?2:1)-gap(u,v)*.025
    if(rank<=score)continue
    best=v;score=rank
   }

@@ -11,6 +11,8 @@ export const nations=['France','United States','Germany','United Kingdom','Russi
 export const builtIn=nations.length-civs.length
 export const maps=['Sapphire Coast','Pine Inlet','Sunset Basin','Great Desert','Desert Oasis','Dune Sea','Islands','Team Islands','Four Lakes','Ring Basin','Crossroads','Heartland','River Valley','Alpine Pass','Willow Marsh','Florida & Caribbean','West Asia & Middle East','Ancient Gaul & Armorica'],ages=epochs,res=resources
 export const types={}
+// The shared class a national special stands in for (`like`), or the kind itself.
+export const cls=k=>types[k]?.like||k
 const categories=['Civil','Infantry','Vehicles','Air','Navy','Economy','Military','Defense','Infrastructure']
 let category
 // Workers build at a quarter of their old pace: every site takes four times
@@ -175,11 +177,11 @@ unit('char2c','Char 2C landship','tank','fort',980,1.35,13,7.4,64,12,[0,0,360,19
 category=categories[3]
 unit('hind','Hind gunship','apache','heliport',330,4,15,7.6,40,12,[0,0,190,140,40],18,'Russian flying tank. Attacks like a gunship and carries eight soldiers into the fight.',{anti:true,rotor:true,carry:8,pop:3,look:'apache',like:'apache'})
 category=categories[2]
-unit('dongfeng','Dongfeng launcher','arty','works',210,1.9,16,21,190,150,[0,0,330,230,180],28,'Chinese truck-borne ballistic missile. Strikes from across the map, one missile at a time, and is helpless up close.',{age:2,pop:3,splash:2.4,look:'mlrs',like:'mlrs'})
+unit('dongfeng','Dongfeng launcher','arty','works',210,1.9,16,30,190,150,[0,0,330,230,180],28,'Chinese truck-borne ballistic missile. Strikes from across the map, one missile at a time, and is helpless up close.',{age:2,pop:3,splash:2.4,look:'mlrs',like:'mlrs'})
 
 // These hulls share forest routes with dogs, but only the hulls fell trees.
 // Keep this independent of national stat bonuses and the infantry trample rule.
-for(const k of ['tank','heavyTank','flameTank','superTank','superArty']){
+for(const k of ['tank','heavyTank','flameTank','superTank','superArty','char2c']){
  types[k].woods=true
  types[k].fellsTrees=true
 }
@@ -288,7 +290,7 @@ export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 export const excludedFlyingPlane=(d,v,landed=false)=>!landed&&v?.air&&v.facility==='airport'&&d?.category==='Infantry'&&d.k!=='manpad'
 // Tanks fire high-explosive rounds that hurt every soldier near the burst
 // (engine/ballistics.mjs land): blast radius in tiles.
-for(const [k,r] of [['lightTank',1.9],['tank',2.5],['heavyTank',2.9],['superTank',3.5],['destroyer',2.1]])if(types[k])types[k].blast=r
+for(const [k,r] of [['lightTank',1.9],['tank',2.5],['heavyTank',2.9],['superTank',3.5],['destroyer',2.1],['walker',2.5],['char2c',3]])if(types[k])types[k].blast=r
 // Surface-only crowd reach for armed ground vehicles that otherwise have
 // no area effect. No additional effect on structures or other vehicles.
 for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b&&d.damage&&!d.splash&&!d.blast&&d.only!=='air')d.blast=.85
@@ -320,7 +322,7 @@ function legacyMgPrice(p,q){
  return queueMembers(q)===1?old:old.map(v=>v*members('mg'))
 }
 export const queuePrice=(p,q)=>q.paid||(q.k==='rifle'?legacyRiflePrice(p):q.k==='mg'?legacyMgPrice(p,q):types[q.k]?.specialistSquad&&queueMembers(q)===1?spec(p,q.k).singleCost:price(p,q.k))
-export const swivels=u=>(u.k in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
+export const swivels=u=>(u.k in mounts||types[u.k].like in mounts||types[u.k].art==='ship')&&!!types[u.k].damage
 // Retired construction options remain in the roster for existing saves and
 // authored scenarios. This rule applies only to new live placement.
 export const liveConstructionReason=k=>k==='fieldRepair'?'Field repair stations are no longer available for construction.':''

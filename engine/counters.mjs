@@ -16,7 +16,7 @@ export function dps(a,b){
   n=d.damage*10/d.delay
   if(a==='operator')n*=.7
   else if(STICK[a]&&!v.air)n*=STICK[a].share*STICK[a].n*(v.b?1.45:.8)*(a==='jet'?.5:1)
-  else if(indirect(a))n*=v.b?a==='arty'?1.45:1:v.category==='Infantry'?1.1:.6
+  else if(indirect(a))n*=v.b?(d.like||a)==='arty'?1.45:1:v.category==='Infantry'?1.1:.6
   else n*=advantage(a,b)
   // A blast catches the rest of a crowd. Foot soldiers bunch up the most.
   if(d.splash&&!v.b)n*=1+d.splash*(v.category==='Infantry'?.95:.2)

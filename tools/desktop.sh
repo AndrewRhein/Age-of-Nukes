@@ -114,6 +114,7 @@ node tools/market_restock_test.mjs
 node tools/units_test.mjs
 node tools/anti_infantry_defense_test.mjs
 node tools/doctrine_test.mjs
+node tools/national_units_test.mjs
 90 node tools/civ_economy_audit.mjs
 180 node tools/civ_economy_peer_test.mjs | ^Pass: | no errors
 node tools/civs_test.mjs

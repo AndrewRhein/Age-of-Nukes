@@ -5,7 +5,7 @@ const ImpactPaint=preload("res://impact_paint.gd")
 const DIAMETERS={
  "fpv":29., "mortar":43., "rocket":36., "manpad":34., "lightTank":38.,
  "heavyTank":55., "superTank":80., "superArty":120., "heavyBomber":150., "seaMine":40., "battleship":76., "missileSub":89., "mlrs":65.,
- "arty":82., "bomber":112., "samSite":62., "sam":57.
+ "tyulpan":118., "dongfeng":140., "char2c":60., "walker":50., "arty":82., "bomber":112., "samSite":62., "sam":57.
 }
 
 static func sprite(g,at,extent,frame,tint,angle=0.):
@@ -28,7 +28,7 @@ static func wave(g,at,radius,width,opacity,tone):
  g.hud.draw_set_transform(Vector2.ZERO)
 
 static func diameter(style,key,def):
- if style=="wreck":return 91. if key=="heavyTank" else 76.
+ if style=="wreck":return 91. if key in ["heavyTank","char2c"] else 76.
  if style=="blast":
   if def.get("b",false):return clampf(32.+def.size*22.,32.,152.)
   if key=="fpv":return 29.

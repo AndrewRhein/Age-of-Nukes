@@ -313,7 +313,7 @@ console.log('Pass: no nation dodges automatically')
 // A Fortress can keep production alive without the usual factory, but
 // grants neither free research nor access to another nation's equipment.
 for(const [civ,...products] of [
- [FR,'mg','lav'],[US,'tank','special'],[DE,'superTank','superArty'],
+ [FR,'mg','lav','char2c'],[US,'tank','special'],[DE,'superTank','superArty'],
  [UK,'sniper','destroyer'],[RU,'arty','heavyTank'],[IL,'rocket','sam'],
  [IR,'mortar','operator'],[CN,'rifle','rocket'],[JP,'aa','tank']
 ]){
@@ -339,7 +339,7 @@ for(const [civ,...products] of [
  assert(!p.dead&&p.producers===1)
  for(const k of products)assert.equal(w.owned.filter(u=>u.i===0&&u.k===k).length,types[k].squad||1,k)
 }
-assert.deepEqual(types.fort.train,['superTank','superArty'])
+assert.deepEqual(types.fort.train,['superTank','superArty','char2c'])
 for(let civ=builtIn;civ<nations.length;civ++){
  const w=match(civ),fort=place(w,0,'fort',90.5,90.5)
  assert.deepEqual(w.orders(fort),types.fort.train.filter(k=>offered(civ,k)),nations[civ][0])

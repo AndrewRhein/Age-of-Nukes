@@ -1,4 +1,5 @@
 extends RefCounted
+const UnitClass=preload("res://unit_class.gd")
 const LeaderProfiles=preload("res://leader_profiles.gd")
 var db
 const Diagonal=preload("res://diagonal.gd")
@@ -36,7 +37,7 @@ var study_skin=0
 var plume=ShaderMaterial.new()
 var fx
 var burnt
-const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
+const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam","tyulpan","walker","char2c","dongfeng"]
 var surface
 var palette=[]
 # Seat colours follow the setup screen. The base lists keep the catalog order.
@@ -110,6 +111,7 @@ func _init(parent,source=null):
   editor_only=true;editor_source=source
   surface_edges=Terrain.edge_preference(source.surface_edges)
   db=source.db.duplicate(true);unit_defs=db.types
+  UnitClass.fill(unit_defs)
   textures=source.textures.duplicate();meshes=source.meshes.duplicate()
   nation_art=source.nation_art.duplicate(true)
   nature_mask=source.nature_mask;nature_frame=source.nature_frame;nature=source.nature
@@ -130,6 +132,7 @@ func _init(parent,source=null):
  presidents=db.catalog.get("president",{}).get("skins",[])
  if presidents:select_president("us-president")
  unit_defs=db.types
+ UnitClass.fill(unit_defs)
  for key in ["armor","cover","crops","defense","effects","fighters","flags","fleet","grass","icons","materials","people","planes","poses-infantry","poses-layers","poses-aviation","runway","ships","tanks","town","warships"]:
   textures[key]=load("res://art/"+key+".webp")
  textures.flags=preload("res://civs.gd").flags(db,textures.flags)
@@ -1090,7 +1093,7 @@ func lot(model,x,y):
 # relative to the previous 85% size ladder; retain rotor/drone sizes.
 # Drones are drawn small on purpose: a TB2 or Reaper is a light airframe, not a jet.
 const AIR_LENGTH={"fighter":19.,"jet":17.,"cas":16.,"bomber":40.,"heavyBomber":54.,"kamikaze":17.,"airlift":44.,"awacs":46.,
- "apache":17.7,"lift":30.,"drone":4.5,"strikeDrone":6.}
+ "apache":17.7,"hind":21.5,"lift":30.,"drone":4.5,"strikeDrone":6.}
 const FIXED_WINGS=["fighter","jet","cas","bomber","heavyBomber","kamikaze","airlift","awacs"]
 static func air_growth(k):
  return 1.20 if k in ["bomber","heavyBomber"] else 1.15 if k in FIXED_WINGS else 1.
@@ -1927,7 +1930,7 @@ func make_lights(rig,u,d):
 # the cabin of a helicopter ahead of its tail boom, the hold of an aircraft
 # or a boat. Each window sits on the highest point of the centerline there
 # over the hull, never on a turret, a spinning rotor or landing gear.
-const HOLD={"lift":[.5,.8],"airlift":[.3,.7]}
+const HOLD={"lift":[.5,.8],"hind":[.5,.8],"airlift":[.3,.7]}
 static func roof_line(rig,d,n):
  var verts=[]
  for j in rig.parts.size():
@@ -1953,8 +1956,8 @@ static func roof_line(rig,d,n):
   out.append(Vector3(x,top,0.))
  return out
 
-const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36}
-const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
+const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36,"tyulpan":.8,"dongfeng":.9}
+const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs","dongfeng"]
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
 # ride a slow swell. Land vehicles raise dust and ships push a wake.
@@ -2206,7 +2209,7 @@ func pose_barrel(rig,lift,kick):
  if kick>0.:part.position-=part.basis*axis*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
-const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]
+const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub","tyulpan","dongfeng"]
 # amount runs 0..1 over the last moments before a queued launch, so the first
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):

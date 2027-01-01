@@ -1,4 +1,5 @@
 extends RefCounted
+const UnitClass=preload("res://unit_class.gd")
 
 # One camera mix per local player. Never use the simulation's random stream.
 # Each entry is a minimum interval in milliseconds and a level in dB.
@@ -134,7 +135,7 @@ func play(g,key,location=null,pitch=1.,gain=0.):
 # Match the projectile the player actually sees, including aircraft that
 # alternate between their gun and missile mounts.
 static func weapon(k,air=false,tick=0):
- match k:
+ match UnitClass.of(k):
   "mg":return "mg"
   "sniper":return "sniper"
   "mortar":return "mortar"
@@ -188,7 +189,7 @@ func finish_frame(g,dt):
     # One nearby crew represents all construction, even along a long wall.
     if u[1] in ["worker","engineer"] and u[11]==2 and u[15]=="build":
      offer(g,"hammer",Vector2(u[3],u[4]))
-    elif u[1] in ["apache","lift"]:
+    elif u[1] in ["apache","hind","lift"]:
      var d=g.screen(Vector2(u[3],u[4]))/g.size-Vector2(.5,.5)
      var level=MIX.rotor[1]-d.length_squared()*34.
      if level>rotor_goal and d.length_squared()<.58:

@@ -18,7 +18,7 @@ if(fetched)for(const f of list(fetched)){if(/^[a-z][a-z0-9-]*\.json$/.test(f))ci
 else if(process.env.CIVS!=='none')for(const key of list(fileURLToPath(home)))if(/^[a-z]/.test(key)&&fs.existsSync(new URL(key+'/civ.mjs',home)))civs.push({key,...(await import(new URL(key+'/civ.mjs',home))).default})
 
 // Groups a bonus can name in `who`, besides single unit and building ids.
-const ids=(...list)=>d=>list.includes(d.k)
+const ids=(...list)=>d=>list.includes(d.like||d.k)
 export const groups={
  everything:()=>true,
  units:d=>!d.b,

@@ -29,7 +29,7 @@ const PEARL={
 static func for_event(key):
  match key:
   "bomber","heavyBomber":return CINDER
-  "mlrs","missileSub":return PEARL
+  "mlrs","dongfeng","missileSub":return PEARL
   _:return EARTH
 
 static func for_casualty(style,definition):
