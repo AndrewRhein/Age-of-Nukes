@@ -512,7 +512,10 @@ static func locator_idle(u)->bool:
 
 # Field supplies have their own Workforce/Needs warning, not a route.
 static func locator_stalled(u)->bool:
- return u is Array and u.size()>=32 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked")) and locator_alive(u)
+ if not u is Array or u.size()<32:return false
+ var job=u[15]
+ if job=="blocked":return u[31]!="Waiting for field supplies" and locator_alive(u)
+ return (job=="build" or job=="trade") and u[31]=="Route blocked" and locator_alive(u)
 
 # Re-read the actual current rows at action time. The rendered deck cache
 # can be a packet behind while Main coalesces summary rebuilds.
@@ -528,9 +531,9 @@ func live_worker_locators(k)->Array:
 func update_snapshot_data(owned_rows=null):
  var reuse=marker_reusable and marker_source_matches()
  marker_reusable=false
- update_data(owned_rows,reuse)
+ update_data(owned_rows,reuse,true)
 
-func update_data(owned_rows=null,reuse_markers=false):
+func update_data(owned_rows=null,reuse_markers=false,snapshot=false):
  # Resource geometry has its own source revision.
  if not reuse_markers:
   marker_center=null
@@ -549,30 +552,41 @@ func update_data(owned_rows=null,reuse_markers=false):
  held=[[],[],[]]
  var needs_collect=g.has_method("economy_needs_collecting") and g.economy_needs_collecting()
  var needs_summary=EconomyNeeds.summary() if needs_collect else {}
+ # Main.own compares row[2] to this seat. On a full or dense snapshot
+ # read it once for this synchronous scan. Direct callers keep their
+ # own predicate, and the next refresh always reads the current seat.
+ var seat=g.session.seat if needs_collect or (snapshot and owned_rows==null) else null
+ var needs_owner=int(seat) if needs_collect else -1
  # The packet receiver may provide precisely ordered live owned rows.
  # Direct callers and invalid/unknown sources retain the original scan.
  for u in owned_rows if owned_rows!=null else g.units.values():
-  if owned_rows==null and not g.own(u):continue
+  if owned_rows==null:
+   if snapshot:
+    if u[2]!=seat:continue
+   elif not g.own(u):continue
   own.append(u)
-  if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
+  if needs_collect:EconomyNeeds.add(needs_summary,u,needs_owner)
+  var kind=u[1]
+  var job=u[15]
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
-  if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
+  if (kind=="townCenter" or kind=="farm" or kind=="lumber" or kind=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
   if locator_stalled(u):stalled.append(u)
-  if u[1]=="worker":
+  if kind=="worker":
    staff.append(u)
-   if locator_idle(u):idle.append(u)
+   if job=="idle" and locator_idle(u):idle.append(u)
+   if job!="blocked" and job!="gather" and job!="return":continue
    var r=crew_resource(u)
    if r>=0:
-    if u[15]=="blocked":held[r].append(u)
-    elif u[15] in ["gather","return"]:
+    if job=="blocked":held[r].append(u)
+    else:
      totals[r]+=1
-     if u[15]=="return":hauling[r]+=u[21]
-  elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
+     if job=="return":hauling[r]+=u[21]
+  elif kind!="fpv" and db.types[kind].category!="Civil" and not db.types[kind].get("b",false):troops.append(u)
  if needs_collect:g.desk.observe_needs(needs_summary)
 func crew_resource(u):
  # A reassigned worker finishes hauling the previous resource first.
- if u[15] in ["return","blocked"] and u[21]:return int(u[22])
+ if (u[15]=="return" or u[15]=="blocked") and u[21]:return int(u[22])
  return int(u[26])
 
 # Orders that are not roster entries but can still be unavailable, with the

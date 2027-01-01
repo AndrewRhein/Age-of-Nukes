@@ -1,7 +1,6 @@
 extends SceneTree
-# Actual current civilian HUD data summary read-only differential profile.
-# The exact unchanged baseline source is supplied independently; the one
-# tested product line must reverse exactly. No drawing/model/gameplay.
+# Compare native summary paths with the independent pre-change Deck
+# from e23d05b. No drawing, models or simulation changes.
 const Game=preload("res://main.gd")
 const Deck=preload("res://command.gd")
 const Intake=preload("res://intake.gd")
@@ -56,13 +55,18 @@ func fingerprint(d,g):
 func equal(decks,games,label):
  for j in 2:verify_refs(decks[j],games[j])
  check(fingerprint(decks[0],games[0])==fingerprint(decks[1],games[1]),label+" exact ordered summaries, callback and current observer state")
- check(decks[0].marker_center==null and decks[1].marker_center==null and decks[0].supply_center==null and decks[1].supply_center==null,label+" existing layer invalidation")
+ for d in decks:check(d.marker_center==null,label+" direct marker invalidation")
 func rebuild(decks,games,label):
- for j in 2:
-  decks[j].marker_center=Vector2(2,3)
-  decks[j].supply_center=Vector2(4,5)
-  decks[j].update_data()
- equal(decks,games,label)
+ for path in ["direct","snapshot","indexed"]:
+  for j in 2:
+   var d=decks[j]
+   d.marker_center=Vector2(2,3)
+   d.supply_center=Vector2(4,5)
+   if path=="direct":d.update_data()
+   elif path=="snapshot":d.update_snapshot_data()
+   else:d.update_snapshot_data(games[j].units.values().filter(games[j].own))
+   check(d.supply_center==Vector2(4,5),label+" supply layer has its own revision")
+  equal(decks,games,label+" "+path)
 func build_pair(info,news,local,probe=false):
  var games=[setup(info,news,local,probe),setup(info,news,local,probe)]
  return [games,[prior.new(games[0]),Deck.new(games[1])]]
@@ -99,6 +103,24 @@ func stage(g):
    if u.size()<35:u.resize(35)
    u[34]={"district":{"left":99},"annex":{"left":99}}
   g.units[int(u[0])]=u
+# Exercise less common states on copies of real bridge rows. Keep the
+# owner, order and ID intact while changing jobs and queues in place.
+func mixed_jobs(g):
+ var jobs=["gather","return","blocked","build","idle","move","blocked","idle"]
+ var i=0
+ for u in g.units.values():
+  if not g.own(u):continue
+  if u[1]=="hq":
+   u[18]=[["worker",0]]
+  if u[1]!="worker":continue
+  var k=i%jobs.size()
+  u[15]=jobs[k];u[26]=i%3
+  u[21]=17.5 if k in [1,2,5] else 0
+  u[22]=(i+1)%3
+  u[30]=["queued"] if k==4 else []
+  u[31]="Waiting for field supplies" if k==6 else "Route blocked" if k==3 else ""
+  i+=1
+
 func apply_packet(g,p):
  # Exact receive row semantics for the already parsed real packet; no
  # rendering or new sight decisions in this data-only harness.
@@ -120,6 +142,10 @@ func behavior(fixture):
  rebuild(decks,games,"legacy/site/job civic disabled")
  check(decks[0].installations.map(func(u):return int(u[0])).has(90000000),"live district")
  check(not decks[0].installations.map(func(u):return int(u[0])).has(90000002),"annex disabled")
+ for g in games:mixed_jobs(g)
+ rebuild(decks,games,"mixed queues, prior cargo, blocked routes and field supplies")
+ check(not decks[1].production.is_empty() and decks[1].hauling.max()>0,"queued worker and returning cargo")
+ check(decks[1].stalled.all(func(u):return u[31]!="Waiting for field supplies"),"field wait excluded from stalled")
  for g in games:g.session.civicReview=true
  rebuild(decks,games,"active paid site civic enabled")
  var ids=decks[0].installations.map(func(u):return int(u[0]))
@@ -147,9 +173,13 @@ func behavior(fixture):
 func stats(a):
  var sorted=a.duplicate();sorted.sort()
  return {"p50":(sorted[(sorted.size()-1)/2]+sorted[sorted.size()/2])*.5,"p95":sorted[ceili(sorted.size()*.95)-1],"max":sorted[-1]}
-func profile(fixture,local):
+func profile(fixture,local,indexed=false,mixed=false):
  var pair=build_pair(fixture.init,fixture.news,local)
  var games=pair[0];var decks=pair[1]
+ if mixed:
+  for g in games:mixed_jobs(g)
+ var subsets=[]
+ for g in games:subsets.append(g.units.values().filter(g.own) if indexed else null)
  var samples=[[],[]];var ratios=[]
  var reps=8 if int(fixture.init.n)>200 else 24
  var warm=8;var measured=48
@@ -157,24 +187,20 @@ func profile(fixture,local):
   var times=[0.,0.]
   for j in ([0,1] if i%2==0 else [1,0]):
    var start=Time.get_ticks_usec()
-   for k in reps:decks[j].update_data()
+   for k in reps:decks[j].update_snapshot_data(subsets[j])
    times[j]=float(Time.get_ticks_usec()-start)/reps
    if i>=warm:samples[j].append(times[j])
   equal(decks,games,"timed unchanged snapshot")
   if i>=warm:ratios.append(times[1]/maxf(times[0],.01))
  var own=decks[0].own
- var possible=own.filter(func(u):return u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine").size()
- print(JSON.stringify({"fixture":"actual generated civilian packet, native data summary only","map":fixture.init.n,"seats":fixture.init.players.size(),"rows":games[0].units.size(),"owned":own.size(),"ownedWorkers":decks[0].staff.size(),"possibleInstallationRows":possible,"guaranteedEmptyCallsAvoided":own.size()-possible,"localObserverEnabled":local,"warmupPairs":warm,"samplePairs":measured,"callsPerSample":reps,"baselineUsec":stats(samples[0]),"candidateUsec":stats(samples[1]),"pairedRatio":stats(ratios),"orderedParity":true}))
+ print(JSON.stringify({"map":fixture.init.n,"seats":fixture.init.players.size(),"rows":games[0].units.size(),"owned":own.size(),"indexed":indexed,"mixed":mixed,"needs":local,"warmupPairs":warm,"samplePairs":measured,"callsPerSample":reps,"baselineUsec":stats(samples[0]),"candidateUsec":stats(samples[1]),"pairedRatio":stats(ratios),"orderedParity":true}))
  for g in games:dispose(g)
 func _initialize():call_deferred("run")
 func run():
- var src=FileAccess.get_file_as_string("res://command.gd")
- var before='  if site_installation(u).get("left",0)>0:installations.append(u)'
- var after='  if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)'
  var old_path=OS.get_environment("AON_HUD_BASELINE_COMMAND")
  check(not old_path.is_empty(),"exact unchanged command.gd baseline")
  var old_src=FileAccess.get_file_as_string(old_path)
- check(src.count(after)==1 and old_src.count(before)==1 and src.replace(after,before)==old_src,"one exact product line and byte-identical supplied original")
+ check(old_src.sha256_text()=="8b42a4e91a74a9959d5a48a47fbb4a306bc16e3b85b14a2aa5dbbfc53918fe88","expected command.gd from e23d05b")
  prior=GDScript.new();prior.source_code=old_src
  check(prior.reload()==OK,"in-memory exact unchanged native command source loads")
  db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
@@ -185,6 +211,9 @@ func run():
   check(f is Dictionary and f.deltas.size()==8,"actual fixture/deltas")
   behavior(f)
   profile(f,false);profile(f,true)
+  if name=="colossal":
+   profile(f,false,true);profile(f,true,true)
+   profile(f,true,false,true);profile(f,true,true,true)
   await process_frame
  if failures:quit(1)
  else:
