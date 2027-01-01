@@ -5,7 +5,7 @@ const ImpactPaint=preload("res://impact_paint.gd")
 const DIAMETERS={
  "fpv":29., "mortar":43., "rocket":36., "manpad":34., "lightTank":38.,
  "heavyTank":55., "superTank":80., "superArty":120., "heavyBomber":150., "seaMine":40., "battleship":76., "missileSub":89., "mlrs":65.,
- "arty":82., "bomber":112., "samSite":62., "sam":57.
+ "arty":82., "tyulpan":115., "dongfeng":145., "bomber":112., "samSite":62., "sam":57.
 }
 
 static func sprite(g,at,extent,frame,tint,angle=0.):

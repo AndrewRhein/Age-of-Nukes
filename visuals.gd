@@ -36,7 +36,7 @@ var study_skin=0
 var plume=ShaderMaterial.new()
 var fx
 var burnt
-const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","mlrs","bradley","lav","apc","aa","sam"]
+const ARMOR=["tank","lightTank","heavyTank","superTank","superArty","destroyer","arty","tyulpan","dongfeng","mlrs","bradley","lav","apc","aa","sam"]
 var surface
 var palette=[]
 # Seat colours follow the setup screen. The base lists keep the catalog order.
@@ -1953,8 +1953,9 @@ static func roof_line(rig,d,n):
   out.append(Vector3(x,top,0.))
  return out
 
-const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36}
-const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs"]
+# The siege mortar is modelled raised. The missile stands almost upright.
+const ELEVATE={"arty":.52,"superArty":.52,"mlrs":.36,"dongfeng":1.42}
+const WHEELED=["lav","apc","humvee","truck","trade","recovery","radar","sam","mlrs","dongfeng"]
 # Hulls answer to their own movement: they squat when they pull away, dip when
 # they stop, lean out of turns and rock back when the main gun fires. Ships
 # ride a slow swell. Land vehicles raise dust and ships push a wake.
@@ -2206,7 +2207,7 @@ func pose_barrel(rig,lift,kick):
  if kick>0.:part.position-=part.basis*axis*kick
 
 # Weapons that lay on the target or open a hatch before the round leaves.
-const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","missileSub"]
+const WINDUP=["guard","fort","coastal","hq","townCenter","mortar","arty","superArty","mlrs","tyulpan","dongfeng","missileSub"]
 # amount runs 0..1 over the last moments before a queued launch, so the first
 # round of an engagement already leaves a raised gun or an open tube.
 func aim_launch(f,amount):

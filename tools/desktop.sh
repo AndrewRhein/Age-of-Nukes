@@ -441,6 +441,7 @@ godot --headless --script tools/kit_test.gd
 godot --headless --script tools/fx_test.gd
 90 godot --headless --audio-driver Dummy --script tools/submarine_effect_presentation_test.gd | ^Pass: | no errors
 35 godot --headless --audio-driver Dummy --script tools/impact_paint_test.gd | ^Pass: | no errors
+35 godot --headless --audio-driver Dummy --script tools/siege_rounds_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/magic_vfx_asset_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/unit_effect_paint_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/magic_vfx_capture.gd | ^Pass: | no errors

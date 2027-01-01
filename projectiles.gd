@@ -26,6 +26,10 @@ const LOOKS={
  "artillery":{"arc":.32,"body":"shell","trail":"wisp","muzzle":"howitzer","indirect":true},
  "mortar":{"arc":.62,"body":"mortar","muzzle":"mortar","indirect":true},
  "mlrs":{"arc":.2,"body":"rocket","flame":.5,"trail":"dense","muzzle":"salvo","indirect":true},
+ # A 240 mm mortar bomb climbs out of sight and drops; a ballistic missile
+ # goes straight up, pitches over and dives.
+ "siege":{"arc":1.1,"body":"mortar","size":2.3,"trail":"wisp","muzzle":"howitzer","indirect":true},
+ "ballistic":{"body":"slbm","size":1.5,"flame":.9,"trail":"dense","muzzle":"liftoff","indirect":true},
  "bomb":{"body":"bomb","indirect":true},
  "torpedo":{"speed":7.,"arc":0.,"body":"torpedo","trail":"wake","hit":"splash"},
  # The simulation sends a separate impact when the submarine missile hits.
@@ -49,7 +53,7 @@ static func round_scale(style,launcher):
  var key=LOOKS[style].get("body","")
  if key=="":return clampf(sqrt(launcher/2.),.7,1.15)
  var rule=BODY_SIZE[key]
- return clampf(float(rule[0])*launcher,float(rule[1]),float(rule[2]))/float(BODY_LENGTH[key])
+ return clampf(float(rule[0])*launcher,float(rule[1]),float(rule[2]))/float(BODY_LENGTH[key])*float(LOOKS[style].get("size",1.))
 # Rounds per trigger pull for automatic weapons.
 const BURST={"mg":4,"bunker":4,"guard":3,"special":2,"hq":2,"fort":3,"bradley":3,"lav":2,"aa":4,"flak":4,
  "humvee":3,"boat":3,"carrier":5,"cas":6,"apache":4,"corvette":2,"flamer":7,"flameTank":9}
@@ -64,6 +68,8 @@ static func look(k,to_air=false,tick=0):
  if k=="arty" or k=="superArty":return "artillery"
  if k=="mortar":return "mortar"
  if k=="mlrs":return "mlrs"
+ if k=="tyulpan":return "siege"
+ if k=="dongfeng":return "ballistic"
  if k=="bomber" or k=="heavyBomber":return "bomb"
  if k in ["tank","lightTank","heavyTank","superTank","destroyer","atGun"]:return "sabot"
  if k in ["sam","samSite","manpad"]:return "sam"
@@ -84,7 +90,7 @@ static func indirect(style):
 static func duration(style,distance,sim_flight=0.):
  if sim_flight>0.:return sim_flight
  if style=="breach":return clampf(.6+distance*.04,.7,1.4)
- if style in ["artillery","mortar","mlrs"]:return clampf(.3+distance*.09,.5,1.3)
+ if style in ["artillery","mortar","mlrs","siege","ballistic"]:return clampf(.3+distance*.09,.5,1.3)
  if style=="bomb":return .8
  return clampf(distance/float(LOOKS[style].speed),.06,1.6)
 
@@ -93,6 +99,7 @@ static func apex(style,a:Vector3,b:Vector3):
  if arc<=0.:return 0.
  var d=Vector2(b.x-a.x,b.z-a.z).length()
  if style=="sam":return clampf(d*arc,.25,1.4)
+ if style=="siege":return clampf(d*arc,4.,11.)
  return clampf(d*arc,1.2 if style=="mortar" else .9,6.)
 
 # Position along the flight. Direct fire is a straight line from the muzzle.
@@ -108,6 +115,11 @@ static func point(a:Vector3,b:Vector3,t:float,style,top=-1.):
   # Clear the water vertically, pitch over, then descend on the target.
   var q=a.lerp(b,smoothstep(.08,1.,t))
   q.y=lerpf(a.y,b.y,t)+4.*t*(1.-t)*clampf(a.distance_to(b)*.29,1.8,4.6)
+  return q
+ if style=="ballistic":
+  # Straight up off the rail, over the top, then a steep dive.
+  var q=a.lerp(b,smoothstep(.12,.96,t))
+  q.y=lerpf(a.y,b.y,t)+4.*t*(1.-t)*clampf(a.distance_to(b)*.5,4.,11.)
   return q
  var p=a.lerp(b,t)
  p.y+=4.*top*t*(1.-t)
@@ -241,6 +253,8 @@ func blast(at:Vector3,k,born=-1.):
   "silo":detonate(at,born)
   "mortar":boom(at,born,.75,paint)
   "mlrs":boom(at,born,1.,paint)
+  "tyulpan":heavy_boom(at,born,1.6,paint)
+  "dongfeng":heavy_boom(at,born,2.,paint)
   "bomber":boom(at,born,1.55,paint)
   "missileSub":boom(at,born,1.25,paint,false)
   _:boom(at,born,1.15,paint)
@@ -319,6 +333,19 @@ func boom(at,born,s,paint=ImpactPaint.CINDER,show_ring=true):
  for j in 3:
   var dir=Vector3(rng.randf_range(-1,1),rng.randf_range(1.2,2.4),rng.randf_range(-1,1))*s*1.9
   puff(at+Vector3(0,.3,0),dir,born,.6,.07*s,.03*s,Color(1.,.72,.30,1.),.01,-2.4)
+
+# A siege bomb or ballistic missile: the same explosion, larger, with a second
+# dust wall rolling out past it and a fountain of earth.
+func heavy_boom(at,born,s,paint):
+ boom(at,born,s,paint)
+ if at.y>=1.2:return
+ ring(at,born+.12,1.2*s,4.6*s,1.1,Color(paint.dust,.5))
+ for j in 8:
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/8.+rng.randf()*.3)
+  puff(at+dir*.7*s+Vector3(0,.2,0),dir*3.4*s,born+.04,2.6,.55*s,1.5*s,Color(paint.dust,.55),2.8,.1)
+ for j in 7:
+  var dir=Vector3(rng.randf_range(-.5,.5),rng.randf_range(2.4,3.8),rng.randf_range(-.5,.5))*s*1.5
+  puff(at+Vector3(0,.2,0),dir,born,1.1,.16*s,.11*s,paint.debris,.01,-2.6)
 
 # A smaller burst where a round strikes armor, a wall or an aircraft.
 func burst(at,born,s,smoke_tint=Color(.25,.23,.22,.7),lit=true):
@@ -413,6 +440,15 @@ func muzzle(r):
   "mortar":
    flash(a,born,.07,.6,Color(1.,.75,.4),2)
    puff(a,Vector3(0,1.4,0),born,1.,.3,1.,Color(.76,.73,.67,.6),2.,.4)
+  "liftoff":
+   # Flame under the tail and smoke rolling out flat around the truck.
+   var g=Vector3(a.x,.1,a.z)
+   flash(a,born,.25,2.2,Color(1.,.76,.4),0)
+   flash(g,born,.5,5.,Color(1.,.62,.28,.55),5)
+   ring(g,born,.6,3.6,.9,Color(.70,.66,.58,.45))
+   for j in 9:
+    var out=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/9.+rng.randf()*.4)
+    puff(g+Vector3(0,.25,0),out*rng.randf_range(1.6,3.)+Vector3(0,.2,0),born+.02*j,2.2+.15*j,.6,2.1,Color(.84,.81,.75,.72),2.,.3)
   "salvo":
    var m=float(r.get("scale",1.))
    flash(a,born,.1,1.*m,Color(1.,.72,.35),0)
@@ -620,7 +656,7 @@ func emit_trail(r,t,pose):
   var start=pose_at(r,0.)
   r.tail=start[0]-start[1]*back
  var steps=1
- if r.top>0. or r.style=="breach":steps=ceili((t-from_t)*32.)
+ if r.top>0. or r.style in ["breach","ballistic"]:steps=ceili((t-from_t)*32.)
  var prev_t=from_t
  var offset=r.get("trail_left",spacing)
  for i in range(1,steps+1):

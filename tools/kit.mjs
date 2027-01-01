@@ -110,6 +110,30 @@ function load(folder,id,aim=false){
    .replace('[-1.12,-.22,.72,1.32].forEach','const clamps=P.children.length; [-1.12,-.22,.72,1.32].forEach')
    .replace('// ammunition feed from','P.children.slice(clamps).forEach(m=>m.userData.clamp=true); // ammunition feed from')
  }
+ // The missile truck in Chinese service: one big missile lying open between
+ // the bed walls, on an erector hinged at the tail, in place of two under a hood.
+ if(folder===ground&&id===18){
+  const swap=(a,b)=>{const next=src.replace(a,b);if(next===src)throw Error('Missile truck section missing: '+a);src=next}
+  src=src.replaceAll("'#55603a', '#9c8c5e', '#2e2a20'","'#77855a', '#b3a272', '#4a593c'")
+  swap('0x4f5934','0x68764c');swap('0x3d4529','0x4d5a39')
+  swap(/\/\/ missiles 9M723[\s\S]*?(?=\n  \/\/ roof halves)/,`const E = group(-6.0, DECK1 + 0.62, 0); E.userData.part = 'B';
+  const coat = paint(0xc9ccbd), tip = paint(0x5d6b45), band = M(0xb3261c), R = 0.74, MY = 0.34;
+  add(cyl(R, R, 6.2, 18), coat, 3.45, MY, 0, E).rotation.z = Math.PI/2;
+  const pts = []; for(let i=0;i<=8;i++){ const t = i/8; pts.push(new THREE.Vector2(R*Math.sqrt(1 - t*t*0.99), t*1.7)); }
+  add(new THREE.LatheGeometry(pts, 18), tip, 6.55, MY, 0, E).rotation.z = -Math.PI/2;
+  [[1.2, seam], [3.6, seam], [5.9, band], [6.15, band]].forEach(([x, m]) => add(cyl(R + 0.012, R + 0.012, 0.09, 18), m, x, MY, 0, E).rotation.z = Math.PI/2);
+  add(cyl(0.5, 0.62, 0.3, 14), dark, 0.22, MY, 0, E).rotation.z = Math.PI/2;
+  for(let i=0;i<4;i++){ const a = Math.PI/4 + i*Math.PI/2; const f = add(box(0.7, 0.42, 0.05, 0.01), tip, 0.75, MY + Math.sin(a)*(R + 0.14), Math.cos(a)*(R + 0.14), E); f.rotation.x = Math.PI/2 - a; }
+  [-0.5, 0.5].forEach(z => add(box(6.9, 0.16, 0.2, 0.02), greenD, 3.3, -0.44, z, E));
+  [1.0, 3.0, 5.0].forEach(x => { add(box(0.24, 0.3, 1.5, 0.02), steel, x, -0.3, 0, E); [-1, 1].forEach(sd => add(box(0.2, 0.7, 0.08, 0.02), steel, x, 0.1, sd*0.79, E)); });
+`)
+  swap('for(let i=0;i<4;i++){\n      const x0 = segs[i] + 0.015','for(let i=0;i<0;i++){\n      const x0 = segs[i] + 0.015')
+  swap(/\n  add\(box\(segs\[4\] - segs\[0\], 0\.04[^\n]*/,'')
+  swap(/\n  frustum\(\[\[HX0, -BW\][^\n]*/,'')
+  swap('[HX1, 2.5], [HX1 - 0.25, 3.2], [HX1 - 0.35, 3.2]]','[HX1, 2.56]]')
+  swap(/\n  add\(box\(0\.06, 1\.25, BW\*2 - 0\.25[^\n]*/,'')
+  swap(/\n  add\(cyl\(0\.12, 0\.14, 0\.08, 8\), dark, 1\.5, 3\.25[^\n]*\n[^\n]*/,'')
+ }
  // F-35 skin and panel meshes are anonymous. Tag just the two
  // stabilator passes in the in-memory build, leaving fixed fins alone.
  if(folder===air&&id===22){
@@ -162,6 +186,8 @@ const vehicles={
  flameTank:[14,.30,'T','B','muzzle'],
  // Units of single doctrines (engine/doctrine.mjs) and the sea mine.
  superTank:[2,.33,'T','GN','muzzle',special],superArty:[3,.315,'T','GN','muzzle',special],
+ // The Russian siege mortar and the Chinese missile truck.
+ tyulpan:[35,.25,'T','T',[0,8.03,0]],dongfeng:[18,.215,'B','B',[8.25,.34,0]],
  seaMine:[45,.42,null,null,null,rounds]
 }
 const planes={drone:[69,2.05],strikeDrone:[39,2.75],apache:[31,4.7],lift:[32,4.95],
@@ -403,7 +429,7 @@ function mobile(k,config,folder,types,catalog,encode,mounts){
    if(names.includes('tail')||names.includes('TR'))return 'tail'
   }else if(!own&&k!=='heavyBomber'&&d.air&&center.y+extent.y*.5<size.y*.23)return 'gear'
   if(!yaw||!names.includes(yaw))return 'body'
-  if(['mlrs','aa','sam','flameTank'].includes(k))return 'turret'
+  if(['mlrs','aa','sam','flameTank','tyulpan','dongfeng'].includes(k))return 'turret'
   if(yaw==='pintle')return /MG|ammo|brake/.test(o.name)?'barrel':'turret'
   if(socket!==yaw)return names.includes(socket)?'barrel':'turret'
   return center.x-pivot.x>1.55&&Math.abs(center.z-pivot.z)<.23?'barrel':'turret'
@@ -1570,3 +1596,23 @@ export function bakeCiv(plan,types,catalog,encode,shared){
 
 // For tools/figure_preview.mjs.
 export {load as loadModel,collect as collectModel,simplify as simplifyModel}
+// A few shared vehicles alone, for tools/bake_unit.mjs. Nothing in data/ or art/ is written.
+export function previewVehicles(keys,raise,types,folder){
+ const catalog={},mounts={},meshes=[],encode=m=>meshes.push(m)-1
+ for(const k of keys){
+  mobile(k,vehicles[k],ground,types,catalog,encode,mounts)
+  const c=catalog[k],parts={},batches={}
+  c.keys.forEach((key,i)=>{const [mesh,...at]=c.frames[0][i];batches[key]=meshes[mesh];parts[key]=at})
+  for(const a of raise){
+   const turned=Object.fromEntries(Object.entries(batches).map(([key,m])=>{
+    if(key==='body'||!a)return [key,m]
+    const v=m.vertices.slice()
+    for(let i=0;i<v.length;i+=3){const x=v[i],y=v[i+2];v[i]=x*Math.cos(a)-y*Math.sin(a);v[i+2]=x*Math.sin(a)+y*Math.cos(a)}
+    return [key,{...m,vertices:v}]}))
+   const png=new PNG({width:512,height:512})
+   photo(png,0,512,turned,parts,0,null,{meters:4})
+   fs.writeFileSync(folder+'/'+k+'-'+Math.round(a*57.3)+'.png',PNG.sync.write(png))
+  }
+  console.log(k,JSON.stringify({tip:c.tip,tipPart:c.keys[c.tipPart],frames:c.frames,mount:mounts[k],footprint:c.footprint}))
+ }
+}
