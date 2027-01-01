@@ -318,7 +318,7 @@ function pick(w,u,nodes,origin,claims,exclude,reachable){
   // The penalty is a nonnegative integer. A tied geometric lower bound
   // cannot win the existing strict comparison, even with zero claims.
   if(base>=score)continue
-  const rank=base+9*(claims.get(v.id)||0)
+  const rank=base+9*(claims?.get(v.id)||0)
   if(!(rank<score))continue
   if(reachable){
    if(!reachable(w,u,v))continue
@@ -461,9 +461,10 @@ export function startPatch(w,u,v){
 
 function reassign(w,u,origin,exclude){
  const list=patch(w,u.task)
- // A depleted patch has nothing to rank. Avoid a world-wide claims
- // tally for every worker separately in a large crew leaving it.
- const o=list.length?pick(w,u,list,origin,patchClaims(w,u),exclude):null
+ // Claims only rank competing sources. A lone node still needs the
+ // same exclusion, eligibility and reachability checks in pick.
+ const claims=list.length>1?patchClaims(w,u):null
+ const o=list.length?pick(w,u,list,origin,claims,exclude):null
  if(o){
   u.job='gather';setGatherSource(w,u,o.id);u.target=o.id;u.dest={x:o.x,y:o.y}
  }else if(list.some(v=>sourceFor(u,v))){
