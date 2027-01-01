@@ -2,6 +2,7 @@ extends RefCounted
 const LeaderProfiles=preload("res://leader_profiles.gd")
 var db
 const Diagonal=preload("res://diagonal.gd")
+const WildlifeInfo=preload("res://wildlife_info.gd")
 const Arrivals=preload("res://sky_arrivals.gd")
 var diagonals=Diagonal.new()
 var meshes=[]
@@ -488,15 +489,16 @@ func wildlife(rows,dt,time):
    var node=Node3D.new()
    scene.add_child(node)
    node.position=at
-   var look=wild_look(v.k,id)
+   var art=WildlifeInfo.art_kind(v.k),grow=WildlifeInfo.art_scale(v.k)
+   var look=wild_look(art,id)
    # The den's picture includes its own worn ground, so its shade stays behind it.
-   var shadow=add_shadow(node,1.5 if v.k=="cave" else 1.15,1.1 if v.k=="cave" else .44)
-   if v.k=="cave":shadow.position=Vector3(-.75,.006,-.35)
+   var shadow=add_shadow(node,(1.5 if art=="cave" else 1.15)*grow,(1.1 if art=="cave" else .44)*grow)
+   if art=="cave":shadow.position=Vector3(-.75,.006,-.35)*grow
    var sprite=piece(node,quad,sheet(look.texture,0,int(look.dirs),int(look.poses),0,look.anchor))
-   sprite.scale=Vector3.ONE*look.span
-   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
+   sprite.scale=Vector3.ONE*look.span*grow
+   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":art,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
   var a=animals[id]
-  if v.k=="cave":
+  if WildlifeInfo.is_den(v.k):
    a.node.position=at
    continue
   var blend=1.-exp(-dt*18.)
@@ -509,8 +511,8 @@ func wildlife(rows,dt,time):
   if dt>0.:a.speed=lerpf(a.speed,minf(step/dt,9.),1.-exp(-dt*6.))
   a.bite+=dt
   # A wolf that has stopped against something it can reach is biting it.
-  if v.k=="wolf" and not dead and not v.move and a.bite>1.2 and prey_near(a.node.position):a.bite=0.
-  a.pose=wild_pose(v.k,id,a,dead,bool(v.move),time)
+  if a.k=="wolf" and not dead and not v.move and a.bite>1.2 and prey_near(a.node.position):a.bite=0.
+  a.pose=wild_pose(a.k,id,a,dead,bool(v.move),time)
   # A fallen animal keeps the heading it died with.
   var look=a.look
   var direction=posmod(roundi(a.yaw*look.dirs/TAU),int(look.dirs))

@@ -4,10 +4,25 @@ extends RefCounted
 static func describe(kind:String)->Dictionary:
  match kind:
   "cave":return {"title":"Wolf cave","lines":["Neutral wildlife habitat","Read-only · current sight only"]}
+  "bearDen":return {"title":"Bear den","lines":["Neutral wildlife habitat","Read-only · current sight only"]}
+  "boarDen":return {"title":"Boar wallow","lines":["Neutral wildlife habitat","Read-only · current sight only"]}
   "wolf":return {"title":"Wild wolf","lines":["Neutral wildlife"]}
+  "bear":return {"title":"Wild bear","lines":["Neutral wildlife"]}
+  "boar":return {"title":"Wild boar","lines":["Neutral wildlife"]}
   "horse":return {"title":"Wild horse","lines":["Neutral wildlife"]}
   "cow":return {"title":"Wild cow","lines":["Neutral wildlife"]}
  return {}
+
+# Bears and boars wear the wolf's art, larger or smaller, and their dens the
+# cave's, until they have pictures of their own.
+static func is_den(kind)->bool:
+ return kind in ["cave","bearDen","boarDen"]
+
+static func art_kind(kind)->String:
+ return "cave" if is_den(kind) else "wolf" if kind in ["bear","boar"] else str(kind)
+
+static func art_scale(kind)->float:
+ return {"bear":1.7,"boar":1.15,"bearDen":1.25,"boarDen":.85}.get(kind,1.)
 
 static func visible_cell(point:Vector2,visibility:Image)->bool:
  if visibility==null or visibility.is_empty() or not point.is_finite():return false
@@ -42,7 +57,7 @@ static func nearest(rows:Array,pointer:Vector2,project:Callable,visibility:Image
  for row in rows:
   if not visible(row,visibility) or require_identity and identity(row)==0:continue
   var d=pointer.distance_to(project.call(row))
-  var radius=clampf((36. if row.k=="cave" else 18.)*zoom,12.,54.)
+  var radius=clampf((36. if is_den(row.k) else 18.)*zoom,12.,54.)
   if d<=radius and d<best:
    found=row
    best=d

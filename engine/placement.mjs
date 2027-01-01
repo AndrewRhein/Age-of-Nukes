@@ -41,7 +41,7 @@ export class PlacementView{
   }
   this.players={[this.seat]:{id:this.seat,civ:player.civ,god:player.god,stock:player.stock.slice(),tech:{...player.tech}}}
   this.vis=vis
-  this.dens=(w.wild||[]).filter(v=>v.k==="cave"&&v.hp>0&&vis[cell(v.x,v.y)]===255).map(v=>cell(v.x,v.y))
+  this.dens=(w.wild||[]).filter(v=>["cave","bearDen","boarDen"].includes(v.k)&&v.hp>0&&vis[cell(v.x,v.y)]===255).map(v=>cell(v.x,v.y))
   this.ready=false
   this.army=[]
   // Match main.gd's last_seen rules. Moving contacts never persist.
