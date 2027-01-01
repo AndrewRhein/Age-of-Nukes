@@ -5,13 +5,15 @@
 import {poseInfantry,clips} from './infantry_motion.mjs'
 import {dress} from './figure.mjs'
 const GRIP=[-.004,-.072,-.031],LEFT=[.006,-.073,.031]
-// Same rows as the soldiers without the peacetime ones, then the blow: wind-up,
-// two frames down, the bite, and the recovery. Aim and fire are its raised and
-// landed poses, for code that only knows those.
-export const strikeClips={strike:31,strikeFrames:6}
-const {salute:_s,saluteFrames:_sf,cheer:_c,cheerFrames:_cf,all:_a,...field}=clips
-export const meleeClips={...field,...strikeClips}
-export const meleePoses=strikeClips.strike+strikeClips.strikeFrames
+// Rows: stand, walk, the blow (wind-up, two frames down, the bite, follow-through,
+// recovery), fall, then salute and cheer. The blow has the worker's clip names, as
+// in tools/melee_sprites.mjs: the client plays it on every hit with no code of its own.
+const BLOW=6
+export const meleeClips={idle:0,run:1,strides:clips.strides,strideLength:clips.strideLength,
+ // Nobody here carries cargo or takes aim. The names keep code that asks for them safe.
+ carry:1,work:13,workFrames:BLOW,aim:0,fire:16,kneel:0,low:0,lowFire:16,
+ fall:19,fallFrames:clips.fallFrames,salute:30,saluteFrames:2,cheer:32,cheerFrames:2,all:34}
+export const meleePoses=meleeClips.all
 
 const maker=THREE=>{
  const mats=new Map()
@@ -161,7 +163,7 @@ function rig(THREE,root){
 }
 export function poseMelee(THREE,root,i,k){
  const c=meleeClips,m=moves[k],two=meleeFigures[k].two,{node,V,grab}=rig(THREE,root)
- const striking=i>=c.strike&&i<c.strike+c.strikeFrames
+ const striking=i>=c.work&&i<c.work+BLOW
  // Facing square to the front: the donor rig is turned to carry a machine gun.
  for(const n of ['hips','spine','chest','neck','head','l_clavicle','r_clavicle'])node(n).rotation.set(0,0,0)
  const hold=(move,dy=0,dx=0)=>{
@@ -176,16 +178,23 @@ export function poseMelee(THREE,root,i,k){
   const along=o.clone().sub(end),cut=g.localToWorld(new V(0,-1,0)).sub(o)
   grab(-1,end.toArray(),along.toArray(),cut.toArray())
  }
- if(striking||i===c.aim||i===c.fire||i===c.lowFire){
-  const f=striking?i-c.strike:i===c.aim?0:3
+ if(i>=c.salute){
+  // Blade upright before the face, then raised overhead and shaken.
+  const f=i-c.salute
+  lunge(THREE,root,0,f<2?.915:f===2?.92:.88)
+  return hold({...m.idle,turn:0,lean:f<2?0:-.06,...f<2?{at:[[.30,1.22,.12],[.26,1.38,.06]][f],blade:[.05,1,0],cut:[1,-.05,0]}:
+   {at:f===2?[.14,1.84,.20]:[.20,1.72,.22],blade:f===2?[.15,1,.1]:[.45,.9,.1],cut:[1,-.2,0]}})
+ }
+ if(striking){
+  const f=i-c.work
   // Weight goes from the back foot onto the front one with the blow.
-  poseInfantry(THREE,root,c.idle)
+  poseInfantry(THREE,root,clips.idle)
   const into=[-.05,-.02,.06,.11,.10,.03][f]
   lunge(THREE,root,into,[.91,.91,.88,.84,.84,.88][f])
   return hold(m.strike[f],(f>1?-.05:0),into)
  }
- if(i>=c.run&&i<c.aim){
-  poseInfantry(THREE,root,i)
+ if(i>=c.run&&i<c.work){
+  poseInfantry(THREE,root,clips.run+i-c.run)
   const t=(i-c.run)/c.strides*2*Math.PI,y=node('hips').position.y-.925,swing=Math.cos(t)
   const move={...m.run,at:[...m.run.at],off:m.run.off&&[...m.run.off]}
   // The free arm pumps against the legs. Two hands on one grip only bob.
@@ -193,11 +202,11 @@ export function poseMelee(THREE,root,i,k){
   if(!two)move.off[0]-=.16*swing
   return hold(move,y+.02*Math.sin(2*t),.10)
  }
- // Standing, kneeling and falling keep the guard: take it up first, then let the
+ // Standing and falling keep the guard: take it up first, then let the
  // body carry it down.
  lunge(THREE,root,0,.905)
  hold(m.idle)
- poseInfantry(THREE,root,i)
+ if(i>=c.fall)poseInfantry(THREE,root,clips.fall+i-c.fall)
 }
 // Left foot forward, right foot back, hips at a height between them.
 function lunge(THREE,root,x,height){
