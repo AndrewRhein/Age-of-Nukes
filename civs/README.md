@@ -52,12 +52,16 @@ bonuses:[
  {who:'planes',health:-10},            // a weakness, to keep it fair
 ],
 perks:{income:5,oil:10},
-specialUnits:['superTank'],            // special units that only some nations have
+specialUnits:['lancer','walker'],      // special units that only some nations have
 without:['silo'],                      // things your civ cannot build
 ```
 
 - `who` is a group or any unit or building: everything, units, buildings, infantry, vehicles, tanks, artillery, antiair, planes, helicopters, drones, ships, submarines, defenses, factories.
 - Numbers are percentages of cost, health, damage, speed, range, sight, blast, capacity, buildTime and reload. For cost, buildTime and reload, less is better.
+- `specialUnits` is any of these. A name in `names` makes them yours:
+  - Made for the civs here: lancer (cavalry, the first blow of a charge hits hardest), brute (one giant whose blows hit everyone around), krampus (forest stalker, heals from its blows).
+  - Hand to hand: gurkha, legion, shield, samurai, warDog. Riflemen: sas, exo.
+  - Machines: superTank, superArty, char2c, walker, tyulpan, dongfeng, hind, heavyBomber, shahed, kamikaze, seaMine.
 - Perks are income, trade, oil, oilLasts, factorySpeed, moneyPerBuilding, peoplePerBuilding, copiedResearch (all numbers) and `sharedSight:true`.
 
 `check` adds it all up and warns when a civ is much too strong. The text in the nation menu writes itself.
@@ -75,11 +79,11 @@ soldiers:{
 workers:{everyone:{hat:'headband'},farmer:{hat:'straw'}},
 ```
 
-- Soldiers: rifle, mg, rocket, manpad, sniper, mortar, medic, engineer, scout, operator, special, flamer. Workers: builder, lumberjack, miner, farmer.
+- Soldiers: rifle, mg, rocket, manpad, sniper, mortar, medic, engineer, scout, operator, special, flamer, raider, breacher, and lancer, brute, krampus or shield if your civ has them. The other special troops keep their borrowed look. Workers: builder, lumberjack, miner, farmer.
 - Colours are written `'#rrggbb'`. **`'team'` is the player's colour. Give every soldier some of it**, or nobody can tell whose they are. `null` takes a piece off again.
 - Colours to set: skin, hair, beard, moustache, glasses, shirt, sleeves, trousers, boots, gloves, belt, vest, coat, skirt, apron, collar, scarf, cape, pack, sash, badge, stripes, hatColor, hatBand, weaponColor.
 - `hat`: cowboy, top, santa, elf, bowler, cap, helmet, horned, crown, hood, shako, wizard, straw, tricorn, fur, headband, feather, chef, antlers.
-- `weapon`: lever, longrifle, gatling, blunderbuss, tube, bow, candy. Without it they keep the usual one.
+- `weapon`: lever, longrifle, gatling, blunderbuss, tube, bow, candy, lance, club, hammer, fists (bare hands). Without it they keep the usual one.
 - `longHair:true`, `belly:1`, `beardLength:1.5`, `height:.9` and `bulk:1.2` change the shape.
 - `extra` adds simple shapes to a joint, for anything not listed: `extra:[{on:'head',shape:'cone',at:[0,.3,0],size:[.1,.3,.1],color:'#d9b04a'}]`. Joints are head, chest, spine, hips, leftHand, rightHand and weapon; shapes are box, ball, cylinder and cone; `at` is forward, up, right in metres.
 

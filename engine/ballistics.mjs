@@ -94,7 +94,7 @@ export function land(w,h){
  // Reuse the authored game fall/recover sequence for infantry surviving a
  // hit by the existing armored breakthrough classes. Already recovering
  // members finish that sequence before another hit can trigger it.
- const knock=['lightTank','tank','heavyTank','superTank','destroyer'].includes(h.k)
+ const knock=d.knock||['lightTank','tank','heavyTank','superTank','destroyer'].includes(h.k)
  const hurt=(v,amount)=>{
   if(w.players[v.i].tech.armorTech&&types[v.k].armor)amount*=.8
   const before=v.hp

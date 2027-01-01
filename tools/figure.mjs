@@ -3,7 +3,7 @@
 // the poses and whatever is in the hands stay; the body, clothes and hat are new.
 // Joint space: +X is forward, +Y up, +Z the figure's right. Metres.
 export const hats=['cowboy','top','santa','elf','bowler','cap','helmet','horned','crown','hood','shako','wizard','straw','tricorn','fur','headband','feather','chef','antlers']
-export const weapons=['lever','longrifle','gatling','blunderbuss','tube','bow','candy']
+export const weapons=['lever','longrifle','gatling','blunderbuss','tube','bow','candy','lance','club','hammer','fists']
 const defaults={skin:'#c08a66',hair:'#3b2c22',shirt:'#6b6a4a',trousers:'#4d4a3a',boots:'#2f2620',height:1,bulk:1}
 export const options=['skin','hair','longHair','beard','beardLength','moustache','glasses','shirt','sleeves','trousers','boots','gloves','belt','vest','coat','skirt','apron','belly','collar','scarf','cape','pack','sash','badge','stripes','hat','hatColor','hatBand','weapon','weaponColor','tool','height','bulk','extra']
 // The bake's sun is strong. This much less light, and a colour looks as written.
@@ -124,6 +124,9 @@ export function dress(THREE,root,look,team){
   else if(f.weapon==='tube'){along(wood,.12,1.0,.07,.07,.05);for(const x of [-.36,.1,.6])along(brass,x,.04,.078,.078,.05);along(iron,.63,.05,.085,.07,.05);box(gun,iron,.04,-.05,0,.05,.12,.04)}
   else if(f.weapon==='bow'){for(const s of [-1,1]){cyl(gun,wood,.4,s*.2,0,.014,.018,.44,[1,1,1],[0,0,s*18],6);cyl(gun,'#d8cba8',.22,s*.2,0,.004,.004,.44,[1,1,1],[0,0,-s*28],4)}along(wood,.3,.75,.009);along('#b3342a',.62,.2,.032);along(brass,.74,.05,.012)}
   else if(f.weapon==='candy'){const a=main||'#e9e2d2',c=metal||'#b3231d';for(let i=0;i<9;i++)along(i%2?a:c,-.2+i*.11,.11,.036);torus(gun,c,-.3,-.06,0,.07,.034,[1,1,1],[0,0,0])}
+  else if(f.weapon==='lance'){along(wood,.45,1.9,.02,.026);along(iron,1.47,.16,.002,.04);box(gun,'team',1.18,-.07,0,.3,.14,.012)}
+  else if(f.weapon==='club'){along(wood,.22,.8,.055,.026);for(const x of [.42,.54])along(iron,x,.03,.062)}
+  else if(f.weapon==='hammer'){along(wood,.24,.95,.022);box(gun,iron,.7,0,0,.15,.34,.15);for(const s of [-1,1])box(gun,brass,.7,s*.15,0,.165,.03,.165)}
  }else if(gun&&f.weaponColor){
   const list=[f.weaponColor].flat();let i=0
   gun.traverse(o=>{if(o.isMesh&&o.material!==team)o.material=mat(list[i++%list.length])})

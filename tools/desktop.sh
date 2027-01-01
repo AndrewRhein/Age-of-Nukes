@@ -117,6 +117,7 @@ node tools/doctrine_test.mjs
 90 node tools/civ_economy_audit.mjs
 180 node tools/civ_economy_peer_test.mjs | ^Pass: | no errors
 node tools/civs_test.mjs
+node tools/civ_specials_test.mjs
 node tools/projects_test.mjs
 node tools/building_test.mjs
 node tools/ballistics_test.mjs

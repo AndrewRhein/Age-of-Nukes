@@ -1,4 +1,13 @@
 // Wild West. How a civ is put together: civs/README.md
+// The trooper's horse, hung on his hips: body, neck, head, mane, tail, legs, saddle cloth.
+const horse=(coat,dark)=>[
+ {on:'hips',shape:'ball',at:[.05,-.2,0],size:[1.35,.52,.46],color:coat},{on:'hips',shape:'ball',at:[-.42,-.14,0],size:[.56,.56,.5],color:coat},{on:'hips',shape:'ball',at:[.5,-.14,0],size:[.5,.56,.44],color:coat},
+ {on:'hips',shape:'cylinder',at:[.76,.15,0],size:[.24,.66,.19],turn:[0,0,-32],color:coat},{on:'hips',shape:'ball',at:[1.05,.4,0],size:[.5,.2,.18],turn:[0,0,-28],color:coat},{on:'hips',shape:'box',at:[.67,.22,0],size:[.09,.62,.05],turn:[0,0,-32],color:dark},
+ ...[-1,1].map(s=>({on:'hips',shape:'cone',at:[.92,.55,s*.06],size:[.06,.14,.05],color:coat})),
+ {on:'hips',shape:'cone',at:[-.72,-.28,0],size:[.14,.6,.14],turn:[0,0,162],color:dark},
+ ...[[.5,-1,14],[.5,1,-10],[-.46,-1,-12],[-.46,1,10]].flatMap(([x,s,lean])=>[{on:'hips',shape:'cylinder',at:[x,-.55,s*.14],size:[.13,.62,.12],turn:[0,0,lean],color:coat},{on:'hips',shape:'box',at:[x+lean*.006,-.85,s*.14],size:[.13,.12,.12],color:dark}]),
+ {on:'hips',shape:'box',at:[-.03,-.04,0],size:[.5,.2,.5],color:'team'},
+]
 export default {
  name:'Wild West',
  title:'High Noon',
@@ -9,7 +18,7 @@ export default {
   {who:'planes',health:-10},
  ],
  perks:{oil:10},
- specialUnits:['superArty'],
+ specialUnits:['superArty','lancer','warDog'],
  // --- names ------------------------------------------------------------------
  names:{
   hq:'Saloon and Jail',home:'Log Cabin',flats:'Grand Hotel',office:'Assay Office',farm:'Longhorn Barn',field:'Three Sisters Field',lumber:'Timber Company',mine:'Gold Diggings',
@@ -19,6 +28,7 @@ export default {
   reinforced:'Ironwood Palisade',gate:'Palisade Gate',fort:'Great Lodge',fieldRepair:'Wheelwright',
   worker:'Prospector',trade:'Chuck Wagon',fishing:'Fishing Canoe',cargo:'Cargo Steamboat',rifle:'Gunslinger',mg:'Gatling Granny',rocket:'Dynamite Archer',manpad:'Sky Archer',
   sniper:'Buffalo Robe Marksman',mortar:'Bean-Pot Cook',medic:'Snake-Oil Doctor',engineer:'Powder Prospector',scout:'Trail Scout',dog:'Prairie Hound',operator:'Hat Wrangler',special:'Moustache Marshal',flamer:'Moonshine Dragon',
+  raider:'Barroom Brawler',breacher:'Safe Cracker',lancer:'Cavalry Trooper',warDog:'Ranch Mastiff',
   humvee:'Plains Rider',lav:'Express Stagecoach',apc:'Armored Stagecoach',lightTank:'Light War Wagon',tank:'War Wagon',heavyTank:'Iron Buffalo',destroyer:'Tank-Buster Wagon',flameTank:'Firewater Wagon',
   arty:'Six-Shooter Siege Gun',mlrs:'Thunder Quiver',aa:'Windmill Gatling',sam:'Twister Battery',radar:'Smoke Signal Wagon',recovery:'Wrecker Wagon',superArty:'The Big Iron',
   drone:'Hat Scout',fpv:'Angry Hornet',strikeDrone:'Ten-Gallon Bomber',apache:'Flying Outhouse',lift:'Double-Wide Outhouse',fighter:'Eagle Interceptor',jet:'War Eagle',cas:'Diving Eagle',bomber:'Sky Saloon',airlift:'Sky Hotel',awacs:'High Lookout Saloon',
@@ -39,6 +49,9 @@ export default {
   operator:{vest:'team',shirt:'#e5e0d2',glasses:'#b08a3c'},
   special:{hatColor:'#e5dcc4',vest:'team',shirt:'#e5e0d2',moustache:'#2a1d14',badge:'#d9b04a',trousers:'#2a2826'},
   flamer:{coat:'#4a3222',scarf:'team',beard:'#8a4a22',pack:'#9a4f28',weaponColor:['#9a4f28','#3a3836']},
+  raider:{hat:'bowler',shirt:'#e5e0d2',vest:'#5a2a20',sleeves:'#e5e0d2',moustache:'#2a1d14',trousers:'#2a2826',sash:'team',weapon:'club'},
+  breacher:{hat:'bowler',coat:'#2c2a28',beard:'#2a1d14',pack:'#5a4028',scarf:'team',weapon:'hammer',bulk:1.15},
+  lancer:{hatColor:'#2c3a52',shirt:'#3a4a66',trousers:'#8a9098',boots:'#1d1713',gloves:'#d8c48a',scarf:'team',moustache:'#8a4a22',stripes:null,weapon:'lance',extra:horse('#7a4a28','#2a1a10')},
  },
  workers:{
   everyone:{hat:'cowboy',hatColor:'#7a6040',beard:'#cfcabd',shirt:'#8a2a20',trousers:'#4e5a6a',boots:'#3a2618',scarf:'team',belt:'#2a1a10'},

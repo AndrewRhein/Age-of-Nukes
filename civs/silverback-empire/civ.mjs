@@ -23,7 +23,7 @@ export default {
   {who:'ships',speed:-5},
  ],
  perks:{copiedResearch:25},
- specialUnits:['superTank'],
+ specialUnits:['superTank','brute','shield'],
  // --- names ------------------------------------------------------------------
  names:{
   hq:'Temple of the Big Ape',home:'Treehouse',flats:'Tree & Breakfast',office:'Word Office',farm:'Banana Barn',field:'Banana Patch',lumber:'Branch Office',mine:'Ape Mouth Mine',
@@ -33,6 +33,7 @@ export default {
   reinforced:'Temple Wall',gate:'Bamboo Gate',fort:'Fort Knuckle',fieldRepair:'Wrench Tent',silo:'The Final Banana',
   worker:'Chimp Laborer',trade:'Banana Trike',fishing:'Fishing Outrigger',cargo:'Fruit Freighter',rifle:'Chimp Rifleman',mg:'Gorilla Gunner',rocket:'Bazooka Chimp',manpad:'Fruit Slinger',
   sniper:'Canopy Sniper',mortar:'Coconut Lobber',medic:'Witty Doctor',engineer:'Wrench Monkey',scout:'Vine Runner',dog:'Watch Baboon',operator:'Drone Wrangler',special:'Old Silverback',flamer:'Pepper Breather',
+  raider:'Club Chimp',breacher:'Coconut Cracker',brute:'Gorilla Brawler',shield:'Turtleshell Guard',
   humvee:'Knuckle Runner',lav:'Barrel Scout',apc:'Barrel Bus',lightTank:'Barrel Tankette',tank:'Stoneface Tank',heavyTank:'Temple Tank',destroyer:'Stoneface Hunter',flameTank:'Pepper Tank',
   arty:'Coconut Howitzer',mlrs:'Banana Barrage',aa:'Typewriter Flak',sam:'Top Banana Battery',radar:'Gong Wagon',recovery:'Scrap Wagon',superTank:'The Crowned Colossus',
   drone:'Coconut Scout',fpv:'Angry Fig',strikeDrone:'Coconut Bomber',apache:'Coconut Copter',lift:'Big Coconut',fighter:'Peel Interceptor',jet:'Peel Fighter',cas:'Banana Splitter',bomber:'Treehouse Bomber',airlift:'Flying Treehouse',awacs:'Lookout Treehouse',heavyBomber:'Bunch Bomber',
@@ -53,6 +54,14 @@ export default {
   operator:{glasses:'#c79a32',vest:'team',hat:'cap',hatColor:'#5a3420',hatBand:'team'},
   special:{...gorilla,height:1.1,bulk:1.4,hat:'crown',cape:'team',beard:'#8f8d88',weapon:'blunderbuss'},
   flamer:{...gorilla,scarf:'team',pack:'#8f1f1a',hat:'horned',hatColor:'#6c6d6a',hatBand:'team',weaponColor:['#8f1f1a','#3a3836']},
+  raider:{hat:'headband',hatBand:'team',sash:'team',vest:'#5a3420',weapon:'club'},
+  breacher:{...gorilla,hat:'helmet',hatColor:'#6b5442',hatBand:'team',sash:'team',weapon:'hammer'},
+  // Bare fists, as broad as he is tall, with the silver saddle of an old male.
+  brute:{...gorilla,height:1.2,bulk:1.85,hat:null,belt:'#4a2c19',sash:'team',weapon:'fists',extra:[...gorilla.extra,
+   ...[-1,1].map(s=>({on:'chest',shape:'ball',at:[0,.2,s*.3],size:[.34,.34,.3],color:'#2b2420'})),
+   ...['leftHand','rightHand'].flatMap(on=>[{on,shape:'ball',at:[.02,-.06,0],size:[.24,.26,.22],color:'#4a3d35'},{on,shape:'cylinder',at:[0,.06,0],size:[.2,.1,.2],color:'team'}]),
+  ]},
+  shield:{...orang,hat:'helmet',hatColor:'#5e8430',hatBand:'team',weapon:'club',extra:[...orang.extra,{on:'leftHand',shape:'ball',at:[.1,0,0],size:[.14,.8,.66],color:'#4b6a2c'},{on:'leftHand',shape:'ball',at:[.15,0,0],size:[.1,.3,.24],color:'team'}]},
  },
  workers:{
   everyone:{...chimp,vest:'team',belt:'#4a2c19'},

@@ -168,6 +168,12 @@ unit('shield','Shield trooper','rifle','camp',290,2.45,10,0,18,10,[92,0,10,0,7],
 unit('samurai','Samurai guard','rifle','academy',185,3.1,12,0,46,10,[135,0,10,0,18],9,'Japanese guard with a katana. Few blows, each one a kill.',{melee:true,look:'special'})
 unit('exo','Exo trooper','rifle','academy',310,2.9,15,6,30,8,[240,0,40,15,40],14,'American powered armor. One soldier with the strength of a squad and a heavy gun in each hand.',{age:2,anti:true,look:'special'})
 unit('warDog','Attack dog','dog','academy',80,4.6,16,0,22,7,[55,0,0,0,7],4,'Israeli war dog. Runs down infantry through any forest. Cannot hurt armor.',{woods:true,melee:true,look:'dog'})
+// Made for the custom civs (civs/). `charge` multiplies the first blow after
+// three seconds without one, `knock` throws survivors off their feet and
+// `leech` gives back that share of each blow as health.
+unit('lancer','Lancer','rifle','camp',175,4.3,13,0,34,10,[110,0,5,0,10],7,'Mounted troops who ride down infantry. The first blow of a charge lands at more than double strength. Little use against armor.',{melee:true,charge:2.2,look:'special'})
+unit('brute','Brute','rifle','camp',980,2.55,11,0,96,14,[330,0,40,0,70],16,'One giant with fists like wrecking balls. Each blow hits everyone around the target and knocks squads down. Dents buildings and armor too.',{age:1,pop:4,melee:true,breach:.8,knock:true,splash:1.3,look:'special',grow:1.35})
+unit('krampus','Krampus','rifle','academy',460,3.7,15,0,58,8,[240,0,0,0,110],14,'A horned terror that stalks through any forest and heals from every blow it lands on the living. Alone against guns in the open it dies fast.',{pop:3,woods:true,melee:true,leech:.5,look:'special',grow:1.2})
 category=categories[2]
 unit('tyulpan','Tyulpan siege mortar','arty','works',300,1.5,14,13,160,52,[0,0,260,170,90],22,'Russian 240 mm self-propelled mortar. Slow, short-legged and ruinous to buildings.',{age:1,splash:1.9,look:'arty',like:'arty'})
 unit('walker','Combat walker','tank','mill',520,2.9,15,7.2,58,13,[0,0,290,160,120],24,'Japanese two-legged war machine. Steps over ditches, rubble and trees that stop tanks, and tramples infantry.',{age:2,pop:3,woods:true,look:'tank',like:'tank'})
@@ -238,7 +244,7 @@ for(const d of Object.values(types))if(d.category==='Infantry'&&!d.b){
 // and population, not the former one-person price for a multi-person order.
 // Retain old single-member quotes for paid legacy queues without receipts.
 for(const [k,count] of Object.entries({mg:6,rocket:4,manpad:4,sniper:2,mortar:2,medic:2,engineer:3,scout:4,operator:2,special:6,flamer:6,
- raider:8,breacher:4,gurkha:4,sas:4,legion:4,shield:6,samurai:3,warDog:3})){
+ raider:8,breacher:4,gurkha:4,sas:4,legion:4,shield:6,samurai:3,warDog:3,lancer:4})){
  const d=types[k]
  d.specialistSquad=true;d.squad=count;d.singleCost=d.cost.slice();d.singleTime=d.time
  d.cost=d.cost.map(v=>v*count);d.pop=count;d.time=Math.ceil(d.time*count*.65)

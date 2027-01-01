@@ -9,7 +9,7 @@ export default {
   {who:'infantry',damage:-5},
  ],
  perks:{factorySpeed:5,trade:10},
- specialUnits:['superTank'],
+ specialUnits:['superTank','krampus','walker'],
  // --- names ------------------------------------------------------------------
  names:{
   hq:"Santa's Castle",home:'Gingerbread Cottage',flats:'Advent Tower',office:'Wish List Office',farm:'Reindeer Stable',field:'Peppermint Field',lumber:'Tree Lot',mine:'Ornament Mine',
@@ -19,6 +19,7 @@ export default {
   reinforced:'Iced Gingerbread Wall',gate:'Gingerbread Gate',fort:'Nutcracker Fort',fieldRepair:'Mending Tent',
   worker:'Toymaker Elf',trade:'Gift Cart',fishing:'Narwhal Fishing Boat',cargo:'Gift Freighter',rifle:'Nutcracker Guard',mg:'Blizzard Gunner',rocket:'Nutcracker Rocketeer',manpad:'Star Shooter',
   sniper:'Snow Owl Marksman',mortar:'Snow Globe Mortar',medic:'Cocoa Medic',engineer:'Elf Engineer',scout:'Reindeer Ranger',dog:'Sled Dog',operator:'Toy Pilot',special:'Santa',flamer:'Chimney Sweep',
+  raider:'Snow Shoveler',breacher:'Nutcracker Hammerer',krampus:'Krampus',walker:'Nutcracker Walker',
   humvee:'Scout Half-Track',lav:'Candy Half-Track',apc:'Elf Carrier',lightTank:'Gingersnap Tank',tank:'Gingerbread Tank',heavyTank:'Fruitcake Tank',destroyer:'Gingerbread Tank Hunter',flameTank:'Mulled Fire Tank',
   arty:'Yule Log Howitzer',mlrs:'Toybox Launcher',aa:'Snowball Flak Cat',sam:'Star Launcher',radar:'Bell Listener',recovery:'Toy Mender',superTank:'The Eternal Fruitcake',
   drone:'Snow Globe Drone',fpv:'Wind-Up Wasp',strikeDrone:'Shaken Globe Drone',apache:'Ornament Gunship',lift:'Ornament Lifter',fighter:'Reindeer Interceptor',jet:'Sleigh Fighter',cas:'Coal Dropper',bomber:'Heavy Cargo Sleigh',airlift:'Gift Airlift',awacs:'All-Seeing Sleigh',
@@ -39,6 +40,14 @@ export default {
   operator:{glasses:'#c79a32',vest:'team',shirt:'#8f1f1a'},
   special:{hat:'santa',height:1.06,coat:'#a81d18',shirt:'#a81d18',trousers:'#8f1a16',boots:'#1a1715',gloves:'#1a1715',belly:1,beard:'#ece8dc',beardLength:1.7,moustache:'#ece8dc',weapon:'blunderbuss'},
   flamer:{hat:'top',height:1,shirt:'#2c2a28',coat:'#262422',trousers:'#2c2a28',boots:'#1a1715',collar:null,pack:'#8f1f1a',hatBand:'team',weaponColor:['#8f1f1a','#3a3836']},
+  raider:{hat:'fur',hatBand:'team',height:1,coat:'#5a6a72',shirt:'#8f1f1a',beard:'#a8672e',weapon:'club',weaponColor:['#8a6a45','#9aa4aa']},
+  breacher:{hat:'shako',height:1.04,bulk:1.15,shirt:'#1f3a5a',trousers:'#e0dac8',boots:'#1d1916',collar:null,scarf:null,stripes:'#c89a35',sash:'team',beard:'#e5e0d2',weapon:'hammer',weaponColor:['#a81d18','#c79a32']},
+  // Goat horns, a red tongue, a basket of chains and shaggy black fur.
+  krampus:{hat:null,height:1.14,bulk:1.2,skin:'#4a2f26',hair:'#1d1816',longHair:true,beard:'#1d1816',beardLength:1.5,shirt:'#2a211d',trousers:'#2a211d',boots:'#120f0e',gloves:'#4a2f26',collar:'#1d1816',scarf:null,belt:'#8a8472',cape:'team',weapon:'fists',extra:[
+   ...[-1,1].flatMap(s=>[{on:'head',shape:'cylinder',at:[-.02,.25,s*.1],size:[.06,.24,.06],turn:[s*24,0,14],color:'#8a7a60'},{on:'head',shape:'cone',at:[-.11,.44,s*.17],size:[.05,.26,.05],turn:[s*12,0,42],color:'#b8a888'},{on:'head',shape:'ball',at:[.112,.1,s*.042],size:[.03,.03,.04],color:'#e0a020'},{on:'chest',shape:'ball',at:[-.03,.2,s*.2],size:[.28,.24,.22],color:'#1d1816'}]),
+   {on:'head',shape:'box',at:[.15,-.05,0],size:[.02,.16,.045],turn:[0,0,10],color:'#b3231d'},
+   ...['leftHand','rightHand'].flatMap(on=>[-.03,0,.03].map(z=>({on,shape:'cone',at:[.03,-.16,z],size:[.022,.13,.022],turn:[180,0,0],color:'#d8cba8'}))),
+  ]},
  },
  workers:{
   everyone:{hat:'elf',height:.86,shirt:'#2f6b38',trousers:'#a81d18',boots:'#3a2618',belt:'#1d1713',collar:'#e5e0d2',scarf:'team'},

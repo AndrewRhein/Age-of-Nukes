@@ -1462,7 +1462,10 @@ export const pictured=d=>!!d.b&&!d.surface&&!NO_PICTURE.has(d.k)
 const NO_MODEL=new Set(['fpv','seaMine','dog','missileSub','worker'])
 export const modelled=d=>!d.b&&!d.tech&&!NO_MODEL.has(d.k)&&d.category!=='Infantry'
 export const JOBS={builder:'work',lumberjack:'chop',miner:'mine',farmer:'farm'}
-export const people=Object.keys(soldiers)
+// Troops without a shared model of their own (roster.mjs `look`) get one in a
+// civ that dresses them, posed like the soldier named here.
+const civSoldiers={raider:soldiers.engineer,breacher:soldiers.engineer,shield:soldiers.engineer,lancer:soldiers.special,brute:soldiers.special,krampus:soldiers.special,...soldiers}
+export const people=Object.keys(civSoldiers)
 // Hull length, width and wingspan of the shared vehicles in tiles, guns not counted.
 const SIZES={lightTank:[1.95,.98],tank:[2.45,1.2],heavyTank:[2.6,1.17],lav:[1.9,.75],apc:[1.89,.8],destroyer:[2.1,1.15],flameTank:[2.4,1.09],arty:[2.3,1.1],mlrs:[2.25,.9],
  aa:[2.2,.9],sam:[2.2,.9],radar:[2.2,.9],humvee:[1.6,.85],recovery:[1.78,.88],truck:[3.7,1.36],trade:[3.2,.9],superTank:[3.1,1.39],superArty:[3.1,1.33],drone:[1.6,2.05],strikeDrone:[2.1,2.75]}
@@ -1555,7 +1558,7 @@ function civBuilding(k,files,base,d,catalog){
 }
 // `plan` comes from tools/civ_plan.mjs: which file stands for which role.
 export function bakeCiv(plan,types,catalog,encode,shared){
- own={key:'civ-'+plan.key,civ:plan.key,name:plan.name,names:plan.names,photo:true,soldiers,outlets:{},hinges:{},sockets:{},looks:plan.looks,jobs:Object.fromEntries(Object.entries(JOBS).flatMap(([name,job])=>plan.jobs[name]?[[job,plan.jobs[name]]]:[]))}
+ own={key:'civ-'+plan.key,civ:plan.key,name:plan.name,names:plan.names,photo:true,soldiers:civSoldiers,outlets:{},hinges:{},sockets:{},looks:plan.looks,jobs:Object.fromEntries(Object.entries(JOBS).flatMap(([name,job])=>plan.jobs[name]?[[job,plan.jobs[name]]]:[]))}
  const why=(k,work)=>{try{work()}catch(e){e.message='civs/'+plan.key+', '+k+': '+e.message;throw e}}
  for(const [k,config] of Object.entries(plan.models))why(k,()=>civUnit(k,config,shared[k],types[k],catalog,encode))
  for(const [k,files] of Object.entries(plan.buildings))why(k,()=>civBuilding(k,files,shared[k],types[k],catalog))

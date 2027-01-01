@@ -2092,7 +2092,11 @@ export class World{
  dmg*=advantage(u.k,t.k)
  // Contact weapons land at once. Every other round has to get there first.
  if(d.melee){
+  // Cavalry: the first blow after a break is the charge.
+  if(d.charge&&this.tick-(u.fired??-30)>=30)dmg*=d.charge
+  const before=t.hp
   land(this,{u,i:u.i,k:u.k,target:t,power:dmg})
+  if(d.leech&&!t.b&&!types[t.k].armor)u.hp=Math.min(u.max,u.hp+Math.max(0,before-Math.max(0,t.hp))*d.leech)
   u.fired=this.tick
   this.fx.push({from:u.id,seat:u.i,x:u.x,y:u.y,k:u.k,t:this.tick,melee:true});return
  }

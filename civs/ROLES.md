@@ -44,6 +44,7 @@ Give these roles individual overrides under `soldiers` and `workers` as needed. 
 |---|---|---|
 | Line and specialist infantry | `rifle`, `mg`, `sniper`, `scout`, `special` | Different weapon lengths, optics, field kit and outlines |
 | Heavy weapons | `rocket`, `manpad`, `mortar`, `flamer` | Anti-tank tube, anti-air launcher, mortar and fuel pack |
+| Hand to hand | `raider`, `breacher`, and with `specialUnits` `lancer`, `brute`, `krampus`, `shield` | Short weapons and bulk. No firearm in the hands |
 | Support | `medic`, `engineer`, `operator` | Aid bag, tools, drone controller |
 | Worker outfits | `builder`, `lumberjack`, `miner`, `farmer` | Hammer, axe, pick and hoe remain visible during work |
 

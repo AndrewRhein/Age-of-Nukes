@@ -25,11 +25,11 @@ export const groups={
  buildings:d=>!!d.b,
  infantry:d=>d.category==='Infantry',
  vehicles:d=>d.category==='Vehicles',
- tanks:ids('lightTank','tank','heavyTank','superTank','flameTank'),
- artillery:ids('arty','mlrs','superArty'),
+ tanks:ids('lightTank','tank','heavyTank','superTank','flameTank','walker','char2c'),
+ artillery:ids('arty','mlrs','superArty','tyulpan','dongfeng'),
  antiair:ids('aa','flak','sam','samSite'),
  planes:d=>!!d.air&&d.facility==='airport',
- helicopters:ids('apache','lift'),
+ helicopters:ids('apache','lift','hind'),
  drones:ids('drone','fpv','strikeDrone','shahed','operator'),
  ships:d=>!!d.sea&&!d.b,
  submarines:ids('sub','missileSub'),
@@ -58,7 +58,9 @@ export const perks={
  sharedSight:[()=>['net',true],()=>'Units share what they see and converge on an enemy that a nearby unit is fighting'],
 }
 // Units that belong to single nations. A civ can be given them, but not new ones.
-export const specials=['superTank','superArty','heavyBomber','shahed','kamikaze','seaMine','gurkha','sas','legion','shield','samurai','exo','warDog','tyulpan','walker','char2c','hind','dongfeng']
+export const specials=['superTank','superArty','heavyBomber','shahed','kamikaze','seaMine','gurkha','sas','legion','shield','samurai','exo','warDog','tyulpan','walker','char2c','hind','dongfeng','lancer','brute','krampus']
+// Those made for the civs in civs/: no built-in nation has them.
+export const madeFor=['lancer','brute','krampus']
 const spaced=k=>k.replace(/[A-Z]/g,c=>' '+c.toLowerCase())
 const capital=s=>s[0].toUpperCase()+s.slice(1)
 const listed=v=>Array.isArray(v)?v:[v]

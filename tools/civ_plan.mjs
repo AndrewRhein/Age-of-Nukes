@@ -61,7 +61,9 @@ export function planOf(civ,types,roles,nations){
  }
  const looks={},{everyone,...single}=civ.soldiers||{},base=everyone&&look('soldiers everyone',everyone)
  for(const k of Object.keys(single))known('soldiers',k,roles.people)
- for(const k of roles.people)if(base||single[k])looks[k]={...base,...single[k]&&look('soldiers '+k,single[k])}
+ // Another nation's special troops are not worth a sheet of their own.
+ const mine=[civ.specialUnits||[]].flat()
+ for(const k of roles.people)if((base||single[k])&&(!specials.includes(k)||mine.includes(k)))looks[k]={...base,...single[k]&&look('soldiers '+k,single[k])}
  const jobs={},{everyone:crew,...trade}=civ.workers||{},boss=crew&&look('workers everyone',crew),kinds=['builder','lumberjack','miner','farmer']
  for(const k of Object.keys(trade))known('workers',k,kinds)
  if(civ.workers)for(const k of kinds)jobs[k]={...boss,...trade[k]&&look('workers '+k,trade[k])}
