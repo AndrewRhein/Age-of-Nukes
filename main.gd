@@ -2,6 +2,7 @@ extends Node3D
 const DestinationEmblems=preload("res://destination_emblems.gd")
 const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
+const Crowd=preload("res://crowd.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
@@ -6067,6 +6068,13 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  # Another seat's colour shows as a small tab at the bar's left end.
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
+# Borrow the crowd's membership only for this draw. Input or a packet can
+# still change the selection after the crowd update and before paint().
+func field_selection_marks():
+ if selected.size()<=16 or vis.objs.size()<=16:return selected
+ if vis.crowd is Crowd and selected==vis.crowd.picked_ids:return vis.crowd.picked
+ return id_set(selected)
+
 func paint():
  if not db or page=="model_table":return
  if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps","hotkeys"]:
@@ -6149,9 +6157,7 @@ func paint():
     diamond(v,Vector2.ONE,tint)
     caption("×",screen(v)+Vector2(-7,6),21,tint)
  draw_squad_ranges()
- # Avoid scanning the entire army once per visible rig. Small selections
- # and nearly empty views are cheaper to check directly.
- var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
+ var marked=field_selection_marks()
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]

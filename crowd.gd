@@ -832,6 +832,7 @@ func advance(now:float):
 
 # Only selected units own a health bar, regardless of team or damage.
 var picked={}
+var picked_ids=[]
 var home_seat=0
 func mark(rig,u):
  var p=rig.get("place")
@@ -849,10 +850,16 @@ func mark(rig,u):
  marks.set_custom(p.mark,Color(clampf(float(u[7])/u[8],0.,1.),int(ring)+(2 if vis.unit_defs[u[1]].get("armor",false) else 0)+(0 if int(u[2])==home_seat else 4),int(u[2]),0.))
 
 func choose(ids,seat):
- if seat==home_seat and ids.size()==picked.size() and ids.all(func(id):return picked.has(id)):return
+ # Input can edit the array in place or replace it with an identical copy.
+ # A size check and subset test would miss [a,b] becoming [a,a].
+ if seat==home_seat and ids==picked_ids:return
+ picked_ids=ids.duplicate()
+ var current={}
+ for id in ids:current[id]=true
+ # Reordering a group or repeating an ID doesn't change its live marks.
+ if seat==home_seat and current==picked:return
  var stale=picked
- picked={}
- for id in ids:picked[id]=true
+ picked=current
  home_seat=seat
  for id in picked:stale[id]=true
  for id in stale:

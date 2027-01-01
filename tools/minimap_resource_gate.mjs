@@ -9,6 +9,12 @@ try{
  const env={...process.env,CIVS:'none',AON_QA_DELTA_FIXTURE:'1',AON_QA_SCORE_PRIVACY:'1',AON_QA_HUD_SUMMARY:'1',AON_MINIMAP_FIXTURE_DIR:dir}
  const run=spawnSync(process.execPath,['tools/minimap_resource_fixture.mjs',dir],{stdio:'inherit',env,timeout:120000})
  assert.equal(run.status,0,'actual generated civilian fixture')
+ const marks=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/selection_marks_test.gd'],{encoding:'utf8',env,timeout:60000})
+ process.stdout.write(marks.stdout ?? '')
+ process.stderr.write(marks.stderr ?? '')
+ assert.equal(marks.status,0,'actual crowd selection and field marks')
+ assert.doesNotMatch(marks.stderr,/ERROR:/)
+ assert.equal(marks.stdout.match(/"case":"unchanged selection and field marks"/g)?.length,6,'local and full selections at all three sizes')
  const scoreRoot=join(dir,'score-profile')
  mkdirSync(scoreRoot,{recursive:true})
  const score=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/minimap_score_test.gd'],{stdio:'inherit',env:{...env,XDG_DATA_HOME:scoreRoot,AON_SCORE_PROFILE_ROOT:scoreRoot},timeout:120000})
