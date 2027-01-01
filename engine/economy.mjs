@@ -198,6 +198,11 @@ export function assignment(o){
  return {x:o.x,y:o.y,r:o.r,field:o.k==='field'?o.id:0}
 }
 const patchRadius=12
+// Sparse mining districts benefit from skipping empty ground. In the
+// generated timber benchmark (55+ trees per search), indirect tile
+// lookups cost more than walking the contiguous grid. Keep one extra
+// entry to distinguish overflow from a complete list of 32 cells.
+const sparseLimit=32
 export function patch(w,task,radius=patchRadius){
  if(task.field)return [w.ids[task.field]].filter(Boolean)
  return scanPatch(w,task,radius)
@@ -215,7 +220,7 @@ function scanPatch(w,task,radius,cells){
   for(let j=y*N+left,end=y*N+right;j<=end;j++){
    const id=w.block[j]
    if(!id)continue
-   if(cells)cells.push(j)
+   if(cells&&cells.length<=sparseLimit)cells.push(j)
    const o=w.ids[id]
    if(liveNode(o,task,radius2))result.push(o)
   }
@@ -235,9 +240,10 @@ function replacementPatch(w,task){
  if(!prior||prior.tick!==w.tick||prior.layout!==w.layout||prior.n!==N||prior.x!==x||prior.y!==y){
   const cells=[]
   const result=scanPatch(w,task,patchRadius,cells)
-  lastPatch.set(w.block,{tick:w.tick,layout:w.layout,n:N,x,y,cells})
+  lastPatch.set(w.block,{tick:w.tick,layout:w.layout,n:N,x,y,cells:cells.length<=sparseLimit?cells:null})
   return result
  }
+ if(!prior.cells)return patch(w,task)
  const result=[]
  for(const j of prior.cells){
   const id=w.block[j]

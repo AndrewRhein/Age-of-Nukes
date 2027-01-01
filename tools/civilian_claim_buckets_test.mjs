@@ -345,6 +345,15 @@ for(let v=1;v<=5;v++){
  assert.equal(measure(4),cold,'new tick scans the full square')
  w.block=observe(block.slice())
  assert.equal(measure(5),cold,'a new occupancy grid cannot borrow the old square')
+ // A dense square must fall back to the full scan. Place the only
+ // live source after all the dead ones in row-major order.
+ for(let y=-8;y<=-3;y++)for(let x=-5;x<=5;x++)w.node(g.x+x,g.y+y,1).stock=0
+ const last=w.node(g.x,g.y+9,1)
+ last.stock=0
+ assert.equal(measure(6),cold,'layout change invalidates sparse cells')
+ assert.equal(measure(7),cold,'dense patch stays on the direct scan')
+ last.stock=10
+ assert.equal(resume(e,w,g,8).source,last.id,'late source after dense fallback')
  console.log('Pass: exhausted patch grid reads',cold,'then',warm,'with live checks')
 }
 console.log('Civilian claim cache differential gate passed')
