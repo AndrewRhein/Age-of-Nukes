@@ -128,6 +128,7 @@ node tools/carrier_production_test.mjs
 node tools/naval_test.mjs
 node tools/transport_test.mjs
 node tools/strategy_test.mjs
+node tools/national_ai_test.mjs
 node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs

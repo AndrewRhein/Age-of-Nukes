@@ -3,7 +3,7 @@ import {sharedEnabled} from './shared_rules.mjs'
 // where, new towns, oil fields, trade roads and the market. Every purchase
 // is an ordinary command with ordinary prices.
 import {types,price} from './roster.mjs'
-import {spec} from './doctrine.mjs'
+import {spec,trait} from './doctrine.mjs'
 import {T} from './sim.mjs'
 import {requirement,income} from './rules.mjs'
 import {maintain,restoreSupply,quote as pipeQuote} from './oil.mjs'
@@ -615,6 +615,8 @@ export function agenda(w,p,m,s){
   flood('works',2,p.stock[2]>900&&p.stock[3]>450)
   flood('airport',w.islands?3:2,p.stock[2]>1100&&p.stock[3]>700)
   flood('heliport',w.islands?3:2,p.stock[2]>1000&&p.stock[3]>600)
+  // A nation whose own armor comes out of a fortress wants one early.
+  if(!has('fort')&&!w.room.peace&&n>26&&p.stock[2]>900&&p.stock[1]>650&&(trait(p,'units')||[]).some(k=>types[k].facility==='fort'&&!types[k].b&&!requirement(p,types[k],types)))add('fort',{dir:front,spread:1.4})
   // Answer what the enemy fields: guns against armor, flak against aircraft.
   const seen=foes(m,e=>!e.b&&armed(e)),air=seen.filter(e=>types[e.k].air).length,tanks=seen.filter(e=>types[e.k].armor).length
   const ships=seen.filter(e=>types[e.k].sea&&e.k!=='boat').length

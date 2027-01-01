@@ -135,8 +135,9 @@ export function raiseForces(w,p,m,s){
  const pick=[...options.keys()].filter(k=>types[k].melee&&types[k].breach).sort((a,b)=>types[b].breach-types[a].breach)
  for(const k of pick)plan.set(k,Math.min(.1,Math.max(Math.min(plan.get(k)||0,.07),walls>=6?.06:.025)))
  // A nation's own specialty always has a place in its army.
- for(const k of trait(p,'units')||[])if(options.has(k)&&!types[k].melee)plan.set(k,Math.max(plan.get(k)||0,.06))
- const own=(trait(p,'units')||[]).find(k=>options.has(k)&&types[k].melee)
+ const national=new Set(trait(p,'units')||[])
+ for(const k of national)if(options.has(k)&&!types[k].melee)plan.set(k,Math.max(plan.get(k)||0,.06))
+ const own=[...national].find(k=>options.has(k)&&types[k].melee)
  if(own)plan.set(own,Math.max(plan.get(own)||0,.05))
  m.plan=plan
  let value=500
@@ -151,9 +152,13 @@ export function raiseForces(w,p,m,s){
   if(w.islands&&!['airport','heliport'].includes(a.k)&&strength>m.limit*.45&&!under)continue
   if(!list.length||a.k==='airport'&&available(a)<1)continue
   const deep=s.age>8&&p.stock[a.k==='camp'||a.k==='academy'?0:2]>1500?2:0
-  list.sort((x,y)=>owed(y)/worth(y)-owed(x)/worth(x))
+  // The first of a nation's own kind goes to the head of the line.
+  const turn=k=>national.has(k)&&!n(k)?99:owed(k)/worth(k)
+  list.sort((x,y)=>turn(y)-turn(x))
   for(const k of list.slice(0,3)){
    if(owed(k)<=0&&p.stock[0]<700)break
+   // Spare food buys guns, never a mob with clubs.
+   if(types[k].melee&&owed(k)<=0)continue
    // Pocket change for a rifleman never holds up a refinery.
    const reserve=hold&&(paid(p,k)[4]||0)<=12?[...hold.slice(0,4),0]:hold
    if(train(a,k,reserve,deep))break
