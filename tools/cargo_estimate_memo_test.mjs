@@ -1,4 +1,4 @@
-// Exact civilian cargo parity: warm same-tick memo versus a cold clone, or
+// Exact civilian cargo parity: warm distance memo versus a cold clone, or
 // the optional pristine engine supplied by release QA. No engine test flag,
 // cached routes, combat, timing threshold, or synthetic resource credit.
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ const from=process.argv[2]?pathToFileURL(resolve(process.argv[2])+'/'):null
 const load=async base=>{
  const get=p=>import(new URL(p,base))
  const sim=await get('sim.mjs'),economy=await get('economy.mjs'),save=await get('save.mjs'),cloning=await get('clone.mjs'),gathering=await get('gathering.mjs')
- return {World:sim.World,deliver:economy.deliver,dropFor:economy.dropFor,encode:save.encode,decode:save.decode,clone:cloning.clone,workTicks:gathering.workTicks,capacity:gathering.capacity}
+ return {World:sim.World,T:sim.T,deliver:economy.deliver,dropFor:economy.dropFor,encode:save.encode,decode:save.decode,clone:cloning.clone,workTicks:gathering.workTicks,capacity:gathering.capacity}
 }
 const candidate=await load(new URL('../engine/',import.meta.url)),baseline=from?await load(from):candidate
 const graph=(api,w)=>deserialize(api.encode(w))
@@ -52,7 +52,48 @@ function dispatch(f,key='worker',r=2,exclude=null){
 }
 const target=(f,key='worker')=>id(f,key).target
 function fresh(f){f.w=f.api.clone(f.w)}
+// Observe the actual distance callback passed to the route search. Probe
+// the same tile after each edit, even if the new path avoids that tile.
+function probe(f){
+ const proto=f.api.World.prototype,original=proto.route
+ let goal
+ proto.route=function(u,o,range,projected,busy,goals){
+  goal=goals
+  return original.call(this,u,o,range,projected,busy,goals)
+ }
+ try{assert(dispatch(f))}finally{proto.route=original}
+ assert.equal(typeof goal,'function')
+ return goal
+}
+function staggered(count,size){
+ const a=arena(baseline,count,size),b=arena(candidate,count,size)
+ const check=(tick,edit=()=>{})=>{
+  if(!from)fresh(a)
+  for(const f of [a,b]){f.w.tick=tick;edit(f)}
+  const old=probe(a),now=probe(b)
+  assert.equal(now(34.5,40.5),old(34.5,40.5))
+  equal(a,b,count+' seats staggered cargo tick '+tick)
+  return now
+ }
+ check(0)
+ const warm=check(0)
+ assert.equal(check(1),warm,'reuse identical live rings across ticks')
+ assert.equal(check(candidate.T-1),warm,'hits do not slide the expiry')
+ assert.notEqual(check(candidate.T),warm,'expire after one simulation second')
+ const next=check(candidate.T)
+ assert.notEqual(check(1),next,'rewind before the window')
+ const rewound=check(1)
+ assert.notEqual(check(2,f=>f.w.layoutChanged()),rewound,'layout revision')
+ const stable=check(2)
+ const wider=check(3,f=>{id(f,'west').span=4})
+ assert.notEqual(wider(34.5,40.5),stable(34.5,40.5),'live span change without a layout revision')
+ check(3)
+ const transferred=check(4,f=>{id(f,'west').i=1})
+ assert.notEqual(transferred(34.5,40.5),wider(34.5,40.5),'foreign depot dropped')
+ assert.notEqual(target(b),b.ids.west)
+}
 for(const [count,size] of [[2,0],[4,2],[12,5]]){
+ staggered(count,size)
  const edges=[arena(baseline,count,size),arena(candidate,count,size)]
  for(const f of edges){
   const {w}=f,u=id(f,'worker'),o=id(f,'west'),p=w.players[u.i]
@@ -216,7 +257,7 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  })
  run('same tick reconnected and reconsidered',f=>{f.w.land.fill(1);f.w.layoutChanged();assert(dispatch(f))})
  assert.equal(a.w.tick,tick);assert.equal(b.w.tick,tick)
- run('next tick fresh memo',f=>{f.w.tick++;assert(dispatch(f));assert(dispatch(f,'second'))})
+ run('next tick live candidates',f=>{f.w.tick++;assert(dispatch(f));assert(dispatch(f,'second'))})
  run('actual cleanup of dead source and depot',f=>{f.w.step();assert(!f.w.ids[f.ids.source]);assert(!f.w.ids[f.ids.pending]);assert(dispatch(f))})
  // A loaded or cloned World must not inherit any module-private memo.
  const c={...b,w:candidate.clone(b.w)},d={...b,w:candidate.decode(candidate.encode(b.w))}

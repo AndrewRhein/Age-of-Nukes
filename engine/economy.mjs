@@ -88,8 +88,11 @@ function haulEstimate(w,u,sites){
   return (x,y)=>estimate(rings,x,y)
  }
  let frame=haulEstimates.get(w)
- if(!frame||frame.tick!==w.tick||frame.layout!==w.layout||frame.n!==N){
-  frame={tick:w.tick,layout:w.layout,n:N,count:0,buckets:new Map()}
+ // Staggered crews revisit the same cells over several ticks. Keep the
+ // bounded scalar cache for one simulation second, without extending its
+ // lifetime on hits. Live access and ordered geometry still gate every use.
+ if(!frame||w.tick<frame.start||w.tick-frame.start>=T||frame.layout!==w.layout||frame.n!==N){
+  frame={start:w.tick,layout:w.layout,n:N,count:0,buckets:new Map()}
   haulEstimates.set(w,frame)
  }
  const key=u.i*3+u.carry
