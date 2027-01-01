@@ -108,6 +108,12 @@ func run():
   if g.desk.page!="help":press(g,KEY_F1)
   check(g.desk.page=="help","F1 did not open manual")
   var layout=inspect_layout(g)
+  var formation_rows=g.desk.manual_sections()[0].rows.filter(func(row):return row[0]=="FORMATIONS")
+  check(formation_rows.size()==1,"F1 Controls lost the formation gesture row")
+  if formation_rows.size()==1:
+   var hint=str(formation_rows[0][1])
+   for detail in ["own squad","multiple mobile units","Hold right-click on empty ground","selected unit to turn in place","farther for a wider line","back inward for more rows","Shift at press","Esc cancels","quick right-click"]:
+    check(detail in hint,"F1 formation control missing "+detail)
   check("Shift+Alt+V" in g.desk.finding_help() and "Ctrl+Alt+J" in g.desk.production_help(),"Configured chords missing")
   for section in layout.groups.size():
    for subpage in layout.groups[section].pages.size():

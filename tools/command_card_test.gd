@@ -123,6 +123,17 @@ func run():
   check("Slower reload and a smaller area of effect" in text_(g),"Mortar tooltip has stale balance text")
   g.mouse=Vector2(-1,-1);select_(g,row("rifle"));await draw_(g)
   check("Surface + helicopters/drones" in text_(g),"Selected rifle target class is misleading")
+  # The existing formation hover is a discoverable native entry point.
+  # It must explain the held gesture without issuing a game command.
+  var member=row("rifle");member[36]=17
+  g.mouse=Vector2(-1,-1);select_(g,member);await draw_(g)
+  var packet_count=g.sent.size()
+  for preset in ["line","box","staggered","flank"]:
+   await tooltip_check(g,preset)
+   var gesture=text_(g)
+   for detail in ["one squad or multiple mobile units","Hold right-click on empty ground","selected unit to turn in place","farther = wider","inward = more rows","Shift at press queues","Esc cancels"]:
+    check(detail in gesture,"Formation hover missing "+detail)
+  check(g.sent.size()==packet_count,"Read-only formation hover issued an order")
   g.mouse=Vector2(-1,-1);select_(g,row("manpad"));await draw_(g)
   check("Air only" in text_(g),"Dedicated anti-air lost its target caption")
   g.mouse=Vector2(-1,-1);select_(g,row("mortar"));await draw_(g)

@@ -83,6 +83,26 @@ function resume(e,w,g,i){
  e.E.resumeGather(w,u,h(w,g,'a'))
  return u
 }
+// A lone replacement needs no ranking, but the next worker may have
+// two options in the same tick. Its ranking must see the new claim.
+{
+ const worlds=api.map(e=>{
+  const {w,groups:[g]}=prepare(e,2)
+  const a=h(w,g,'a'),b=h(w,g,'b'),c=h(w,g,'c'),d=h(w,g,'d')
+  for(const id of g.warm)e.E.resumeGather(w,w.ids[id],a)
+  for(const id of g.warm)order(w,w.ids[id],d)
+  const stock=c.stock
+  c.stock=d.stock=0
+  assert.deepEqual(e.E.patch(w,e.E.assignment(a)).map(v=>v.id),[b.id])
+  const first=resume(e,w,g,0)
+  assert.equal(first.source,b.id)
+  c.stock=stock
+  // The initial claims on b and c were tied. The new claim breaks it.
+  assert.equal(resume(e,w,g,2).source,c.id)
+  return w
+ })
+ check(...worlds,'single replacement followed by a ranked pick')
+}
 // An appended reference to an existing worker counts twice in a full
 // scan. Its two claims must move together when the worker changes jobs.
 {

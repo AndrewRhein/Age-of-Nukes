@@ -193,7 +193,7 @@ class Client{
  room(action,params={}){return this.scenario('room',{action,...params})}
  async ordinary(action,args={}){
   const from=this.messages.length
-  this.send({op:'room',name:this.name,civ:0,action,args})
+  this.send({op:'room',name:this.name,civ:this.civ??0,action,args})
   return this.wait(p=>p.lobby||p.error||p.init||p.starting,'ordinary '+action,from)
  }
  async stop(){
@@ -630,7 +630,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version>=3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
-  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010207',civMark)+' '),'native exported V7 uses production identity')
+  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010217',civMark)+' '),'native exported V7 uses production identity')
   await awaitConfirmations(r)
   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,s.version),scenarioAnnouncement(expected.hash,s.version)])
   p.relay.advance(r,95)
@@ -919,6 +919,51 @@ const expandedUnits=p=>{
  }
  return rows
 }
+// Generic fictional game formation envelopes through two independent actual
+// desktop bridges, the existing isolated relay and saved rejoin. Movement only.
+if(only==='v3-formation-envelope')await runCase('v3-formation-envelope',async()=>{
+ const p=await pair({digestAt:350})
+ try{
+  const s=scenarioV3();s.name='Formation envelope peer QA'
+  await prepareMatch(p,s);const room=await launchMatch(p);await awaitConfirmations(room);p.relay.advance(room,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  assert.equal(a.scenarioHash,b.scenarioHash)
+  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'actual initial game formation rows')
+  const owned=expandedUnits(frame).filter(u=>u[2]===0)
+  const groups=[...new Set(owned.filter(u=>u[36]>0).map(u=>u[36]))]
+  const independent=owned.find(u=>u[1]==='worker')
+  assert.equal(groups.length,2);assert(independent)
+  const ids=[...groups.map(id=>-id),independent[0]].sort((x,y)=>x-y)
+  const send=async(data,serial)=>{
+   const at=p.host.messages.length
+   p.host.send({op:'squadPreview',request:serial,data})
+   const preview=await first(p.host,v=>v.squadPreview===serial,'actual local envelope preview',at)
+   assert.deepEqual(preview.entities.map(x=>x.token),ids,'Preview lost canonical game entity identity')
+   const from=room.orders.length
+   p.host.send({op:'command',mark:serial,data})
+   const marked=await first(p.host,v=>v.mark===serial,'actual local confirmed envelope mark',at)
+   assert.deepEqual(marked.entities.map(x=>[x.token,x.kind,x.count]),preview.entities.map(x=>[x.token,x.kind,x.count]))
+   await waitFor(()=>room.orders.slice(from).some(o=>o.seat===0&&isDeepStrictEqual(JSON.parse(o.data),data)),'actual envelope movement relay order',15000)
+  }
+  await send({kind:'go',what:'unit@90:1',ids,x:6500,y:6200,target:0,queue:false,attack:false},701)
+  p.relay.advance(room,45);await Promise.all([tickFor(p.host,35),tickFor(p.guest,35)])
+  await send({kind:'go',what:'unit@315:'+ids.length,ids,x:7000,y:6600,target:0,queue:true,attack:false},702)
+  p.relay.advance(room,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
+  await waitFor(()=>[p.host,p.guest].every(client=>existsSync(join(client.home,'match.json'))&&existsSync(join(client.home,'match.bin'))),'formation envelope actual saved matches',30000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+  const left=deserialize(Buffer.from(x.bytes)),right=deserialize(Buffer.from(y.bytes))
+  assert.equal(x.meta.tick,y.meta.tick)
+  assert(isDeepStrictEqual(left,right),'Independent saved game formation Worlds differ')
+  for(const id of groups)assert.equal(left.owned.filter(u=>u.sq===id&&u.i===0).length,owned.filter(u=>u[36]===id).length)
+  const resumed=await restart(p.guest,room.code)
+  assert.equal(resumed.init.from,y.meta.tick)
+  p.relay.advance(room,370)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'host movement envelope digest'),first(p.guest,v=>v.digest&&v.at===350,'rejoined movement envelope digest')])
+  assert.equal(da.digest,db.digest)
+  console.log('  actual independent formation movement peer orders, saved tick',x.meta.tick,'and identical rejoined game digest tick350',da.digest)
+ }finally{await dispose(p)}
+})
+
 const verifyReadyReport=(packet,seat)=>{
  const rows=expandedUnits(packet)
  const own=rows.find(u=>u[1]==='airport'&&u[2]===seat),other=rows.find(u=>u[1]==='airport'&&u[2]!==seat)
@@ -1196,10 +1241,10 @@ if(only==='civilization-previous-build')await runCase('civilization-previous-bui
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
  const previousV6=text.match(/^const scenarioProtocolV6='([^']+)'$/m)?.[1];if(previousV6)previousTokens.push(previousV6)
  const previousV7=text.match(/^const scenarioProtocolV7='([^']+)'$/m)?.[1];if(previousV7)previousTokens.push(previousV7)
- const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))],['AoN2027010190',...Array.from({length:7},(_,i)=>'AoN202701019'+(i+1))]]
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))],['AoN2027010190',...Array.from({length:7},(_,i)=>'AoN202701019'+(i+1))],['AoN2027010200',...Array.from({length:7},(_,i)=>'AoN202701020'+(i+1))]]
  const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
  assert(known,'expected exact known previous desktop protocol block, got '+previousTokens.join(','))
- const currentTokens=['AoN2027010200','AoN2027010201','AoN2027010202','AoN2027010203','AoN2027010204','AoN2027010205','AoN2027010206','AoN2027010207']
+ const currentTokens=['AoN2027010210','AoN2027010211','AoN2027010212','AoN2027010213','AoN2027010214','AoN2027010215','AoN2027010216','AoN2027010217']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]
@@ -1296,6 +1341,61 @@ if(only.startsWith('ordinary-geographic-'))for(const map of [15,16,17])for(const
   console.log('  Actual ordinary map',map,count,'seats, Colossal, matching digest',da.digest,count===8&&mode===0?'with disk rejoin':mode===6?'Death Match':'')
  }finally{await dispose(p)}
 })
+// An ordinary geographic match uses the same held group movement syntax.
+// Only civilian game actors and local isolated relay traffic are exercised.
+if(only==='ordinary-formation-envelope')await runCase('ordinary-formation-envelope',async()=>{
+ const p=await pair({digestAt:350})
+ try{
+  const custom=process.env.AON_FORMATION_CUSTOM_SEAT==='1'
+  const {civs}=await engine('civs'),{builtIn}=await engine('sim')
+  if(custom)assert(civs.length>0,'custom formation proof requires actual installed packs')
+  const civ=custom?builtIn:0
+  // The ordinary bridge uses the actual player's civ on each room request,
+  // not the editable seat list alone, including the opening pick.
+  p.host.civ=civ
+  const options={title:'Ordinary formation QA',map:15,size:5,level:0,mode:0,seats:[{civ,color:0,team:0,bot:false},{civ:1,color:1,team:0,bot:false}]}
+  const opened=await p.host.ordinary('create',options);assert(opened.lobby&&!opened.error)
+  const code=opened.lobby.room.code
+  assert((await p.guest.ordinary('join',{code})).lobby)
+  assert((await p.guest.ordinary('ready',{ready:true})).lobby)
+  const h=await p.host.ordinary('start');assert(h.starting||h.init||h.lobby?.room.start)
+  const g=await p.guest.ordinary('poll');assert(g.starting||g.init||g.lobby?.room.start)
+  const room=p.relay.scene();await waitFor(()=>picks(room).length>=2,'ordinary formation opening picks')
+  p.relay.advance(room,10)
+  const [a,b]=await Promise.all([initFor(p.host),initFor(p.guest)])
+  for(const x of [a,b]){assert(x.online);assert.equal(x.map,15);assert.equal(x.n,448);assert(!x.scenarioHash);assert.equal(x.players[0].civ,civ)}
+  const frame=await first(p.host,v=>v.tick===0&&v.units?.length,'ordinary opening game rows')
+  const workers=expandedUnits(frame).filter(u=>u[2]===0&&u[1]==='worker'&&u[7]>0)
+  assert(workers.length>=2,'ordinary opening starts with multiple civilian actors')
+  const ids=workers.map(u=>u[0]).sort((x,y)=>x-y)
+  const center=[3,4].map(axis=>Math.round(workers.reduce((n,u)=>n+u[axis],0)*100/workers.length))
+  const send=async(data,serial)=>{
+   const at=p.host.messages.length
+   p.host.send({op:'squadPreview',request:serial,data})
+   const preview=await first(p.host,v=>v.squadPreview===serial,'ordinary held preview',at)
+   assert.deepEqual(preview.entities.map(e=>e.token),ids)
+   assert(preview.entities.every(e=>e.kind==='worker'&&e.count===1))
+   const from=room.orders.length
+   p.host.send({op:'command',mark:serial,data})
+   const mark=await first(p.host,v=>v.mark===serial,'ordinary committed mark',at)
+   assert.deepEqual(mark.entities.map(e=>[e.token,e.kind,e.count]),preview.entities.map(e=>[e.token,e.kind,e.count]))
+   await waitFor(()=>room.orders.slice(from).some(o=>o.seat===0&&isDeepStrictEqual(JSON.parse(o.data),data)),'ordinary exact movement order',15000)
+  }
+  await send({kind:'go',what:'unit@90:1',ids,x:center[0],y:center[1],target:0,queue:false,attack:false},801)
+  p.relay.advance(room,45);await Promise.all([tickFor(p.host,35),tickFor(p.guest,35)])
+  await send({kind:'go',what:'unit@315:'+ids.length,ids,x:center[0]+100,y:center[1]+100,target:0,queue:true,attack:false},802)
+  p.relay.advance(room,300);await Promise.all([tickFor(p.host,280),tickFor(p.guest,280)])
+  await waitFor(()=>[p.host,p.guest].every(c=>existsSync(join(c.home,'match.json'))&&readCheckpoint(c).meta.tick>=100),'ordinary held formation checkpoint',40000)
+  const x=readCheckpoint(p.host),y=readCheckpoint(p.guest)
+  assert.equal(x.meta.tick,y.meta.tick)
+  assert(isDeepStrictEqual(deserialize(Buffer.from(x.bytes)),deserialize(Buffer.from(y.bytes))),'ordinary saved Worlds diverged')
+  const reopened=await restart(p.guest,code);assert.equal(reopened.init.from,y.meta.tick);assert.equal(reopened.init.map,15)
+  p.relay.advance(room,370)
+  const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===350,'ordinary host formation digest'),first(p.guest,v=>v.digest&&v.at===350,'ordinary rejoin formation digest')]);assert.equal(da.digest,db.digest)
+  console.log('  Actual ordinary Colossal civilian formation peers, exact queued order, disk rejoin and tick350 digest',da.digest,custom?'installed custom seat':'built-in seat')
+ }finally{await dispose(p)}
+})
+
 // New geographic choices must not admit an older ordinary client.
 if(only==='ordinary-geographic-previous-build')await runCase('ordinary-geographic-previous-build',async()=>{
  const old=process.env.AON_PREVIOUS_DESKTOP_BACKEND;assert(old,'Set exact previous desktop source')

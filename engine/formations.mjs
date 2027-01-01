@@ -1,5 +1,16 @@
 // Assign slots in facing-relative coordinates. Depth order avoids swapping whole ranks.
 export const formations=['line','box','staggered','flank']
+// Explicit local game formation envelope: angle and requested entity columns.
+// The older unit@degrees command remains a separate one-squad format.
+export function formationEnvelope(c){
+ if(!c||c.kind!=='go'||c.target||c.attack||!Array.isArray(c.ids)||c.ids.length<2||c.ids.length>4000||
+    !c.ids.every(id=>Number.isSafeInteger(id)&&id!==0)||new Set(c.ids).size!==c.ids.length||typeof c.what!=='string')return null
+ const match=/^unit@(0|[1-9][0-9]{0,2}):([1-9][0-9]{0,3})$/.exec(c.what)
+ if(!match)return null
+ const degrees=Number(match[1]),columns=Number(match[2])
+ if(degrees>=360||columns>c.ids.length)return null
+ return {columns,heading:(degrees>180?degrees-360:degrees)*Math.PI/180}
+}
 export const squadWidth=(kind,count)=>Math.ceil(count/(!kind||kind==='rifle'?3:2))
 // Spacing is one number, or {side,front} when ranks need more depth than
 // width (vehicle hulls are long). Heading, when given, faces the slots that

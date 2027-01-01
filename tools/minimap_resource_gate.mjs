@@ -21,6 +21,8 @@ try{
  assert.equal(chart.status,0,'actual native unchanged chart and redraw correctness')
  const delta=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/snapshot_reconcile_performance.gd'],{stdio:'inherit',env,timeout:180000})
  assert.equal(delta.status,0,'actual native incremental snapshot presentation parity')
+ const viewport=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/viewport_coalescing_test.gd'],{stdio:'inherit',env,timeout:120000})
+ assert.equal(viewport.status,0,'native viewport parity across coalesced packets')
  const hud=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/hud_owned_rows_test.gd'],{stdio:'inherit',env,timeout:120000})
  assert.equal(hud.status,0,'actual native ordered HUD owned-row index and fallback parity')
  console.log('Pass: actual generated local bridge resource overview, native marker, chart redraw and incremental reconciliation parity')

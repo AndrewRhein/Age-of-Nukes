@@ -1,6 +1,6 @@
 extends SceneTree
-# Actual main receive path on real local bridge delta packets. The only
-# paired variable is whether the original missing-unit scan is forced.
+# Actual main receive path on real local bridge delta packets. Measure
+# the disappearance scan and selection validation separately.
 const Game=preload("res://main.gd")
 const Deck=preload("res://command.gd")
 const ChartTest=preload("res://tools/unchanged_chart_test.gd")
@@ -76,6 +76,60 @@ func packet(news,full,rows,gone,light=null):
   q.fog=Marshalls.raw_to_base64(light.get_data())
  else:q.fog="";q.shade=""
  return q
+
+func selection_samples(game,ids):
+ game.selected=ids.duplicate()
+ var repeats=clampi(5000/ids.size(),5,100)
+ var times=[[],[]]
+ for r in 30:
+  for k in ([0,1] if r%2==0 else [1,0]):
+   var result
+   var start=Time.get_ticks_usec()
+   if k==0:
+    for j in repeats:result=game.selected.filter(func(id):return game.units.has(id))
+   else:
+    for j in repeats:result=game.visible_selection()
+   var elapsed=Time.get_ticks_usec()-start
+   if r>=6:times[k].append(float(elapsed)/repeats)
+   check(result==ids and not is_same(result,game.selected),"ordered independent selection copy")
+ for series in times:series.sort()
+ print(JSON.stringify({"case":"intact selection","map":game.session.n,"selected":ids.size(),
+  "oldUsecPerCheckP50P95":percentiles(times[0]),"newUsecPerCheckP50P95":percentiles(times[1])}))
+
+func selection_behavior(fixture):
+ var info=fixture.init;var news=fixture.news
+ var game=setup(info,news,false)
+ var workers=news.units.filter(func(u):return u[1]=="worker")
+ var crew=workers.filter(func(u):return int(u[2])==int(info.seat))
+ crew.reverse()
+ var ids=crew.map(func(u):return int(u[0]))
+ game.selected=ids.duplicate()
+ for delta in fixture.deltas:
+  var previous=game.selected
+  game.receive(delta.duplicate(true))
+  check(game.selected==ids and not is_same(game.selected,previous),"ordered independent selection on a live delta")
+ selection_samples(game,ids)
+ # Observer stress only. Normal orders can include only the local workers.
+ if info.players.size()==12:selection_samples(game,workers.map(func(u):return int(u[0])))
+ var a=ids[0];var b=ids[1];var c=ids[2]
+ game.receive(packet(news,false,[],[c]))
+ var count=game.units.size()
+ game.groups[1]=[a,b,a]
+ game.selected=game.groups[1]
+ game.receive(packet(news,false,[],[]))
+ check(game.selected==[a,b,a] and not is_same(game.selected,game.groups[1]),"keep duplicates and detach the group")
+ game.selected.append(b)
+ game.receive(packet(news,false,[crew[2]],[a]))
+ check(game.units.size()==count and game.units.has(c) and game.selected==[b,b],"same-size swap removes all stale IDs")
+ check(game.groups[1]==[a,b,a],"selection edits do not mutate the saved group")
+ game.selected[0]=a
+ game.receive(packet(news,false,[],[]))
+ check(game.selected==[b],"recheck in-place selection edits even without removals")
+ check(game.command_ids(game.selected)==[b] and game.display_command_prefix(game.selected)==[b],"owned survivor and marker")
+ var transferred=game.units[b].duplicate(true);transferred[2]=1
+ game.receive(packet(news,false,[transferred],[]))
+ check(game.selected==[b] and game.command_ids(game.selected).is_empty() and game.display_command_prefix(game.selected).is_empty(),"ownership transfer keeps inspection only")
+ game.dispose()
 
 func behavior(info,news):
  # Inspect the same presentation data with a selected seat, rather than
@@ -309,6 +363,8 @@ func run():
  for size in ["small","medium","colossal"]:
   if size=="medium" and not FileAccess.file_exists(dir.path_join("medium.json")):continue
   var fixture=JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(size+".json")))
+  selection_behavior(fixture)
+  await process_frame
   if size!="medium":benchmark(fixture)
   await process_frame
   benchmark(fixture,true)

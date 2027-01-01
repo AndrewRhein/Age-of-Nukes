@@ -41,11 +41,13 @@ function warmUnload(a,seats){
  for(let j=0;j<520;j++)w.add((j%Math.max(1,seats-1))+1,'worker',3.5+j%26*.3,5.5+Math.floor(j/26)*.3)
  const x=Math.floor(h.x+dir*40),y=Math.floor(h.y+12)
  const depleted=w.node(x,y,1),other=w.node(x+dir,y+1,1)
+ // Two alternatives keep these requests on the claim-ranking path.
+ const alternate=w.node(x-dir,y+1,1)
  const warm=Array.from({length:10},(_,i)=>w.add(0,'worker',x+.5+i*.1,y-2.5))
  for(const u of warm)w.order(u,depleted.x,depleted.y,depleted)
  depleted.stock=0
  for(const u of warm)a.resumeGather(w,u,depleted)
- assert(warm.every(u=>u.source===other.id))
+ assert.deepEqual(new Set(warm.map(u=>u.source)),new Set([other.id,alternate.id]))
  const midpoint=w.node(Math.floor((far.x+near.x)/2),Math.floor((far.y+near.y)/2),1)
  const probe=w.add(0,'worker',midpoint.x+.5,midpoint.y+1),probe2=w.add(0,'worker',midpoint.x-.5,midpoint.y+1)
  w.order(probe,midpoint.x,midpoint.y,midpoint);w.order(probe2,midpoint.x,midpoint.y,midpoint);midpoint.stock=0

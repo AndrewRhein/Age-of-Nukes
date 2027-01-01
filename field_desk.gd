@@ -1381,6 +1381,7 @@ func manual_sections()->Array:
  return [
   {"name":"Controls","rows":[
    ["COMMAND","Right-click to move, gather or attack. X then click to attack-move. Shift queues orders."],
+   ["FORMATIONS","Select an own squad or multiple mobile units. Hold right-click on empty ground and drag to choose facing, or hold on a selected unit to turn in place. For several squads or units, drag farther for a wider line, back inward for more rows. Hold Shift at press to queue; release confirms; Esc cancels. A quick right-click stays normal."],
    ["FIND",finding_help()],
    ["GROUPS","Ctrl+number or Ctrl-click saves. Ctrl+Shift adds to the group; Shift selects in addition. Double-tap centers. Right-click a group slot clears it."],
    ["CITY VIEWS","Click Views beside the group strip. Ctrl+Alt+1–4 or + saves the current camera; Alt+1–4 or click recalls it. Ctrl-click a view saves; right-click clears. Returning to Groups leaves all shortcuts available. Active player views keep the fixed zoom and reset each match."],

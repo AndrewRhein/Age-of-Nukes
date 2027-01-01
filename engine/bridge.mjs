@@ -44,6 +44,7 @@ import {readFileSync,writeFileSync,mkdirSync,rmSync,renameSync} from 'node:fs'
 import {writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {Timeline} from './timeline.mjs'
+import {formationEnvelope} from './formations.mjs'
 import {clone} from './clone.mjs'
 import {encode as encodeMatch,decode as decodeMatch} from './save.mjs'
 import {World,N,nations,types,cell,sight,colors,basepoints,secondaryDeadlineMinutes,useSize,T,queueMembers,queueDuration} from './sim.mjs'
@@ -98,14 +99,14 @@ import {view as marketView,DEFAULT_CASH_FLOOR} from './market.mjs'
 // Commands are replayed locally. Bump this when movement or other match
 // rules change, even when the command format itself stays the same.
 // Games with different custom civs cannot play together either (engine/civs.mjs).
-const protocol='AoN2027010200'
+const protocol='AoN2027010210'
 // Scenario rooms use their own immutable content title and protocol.
-const scenarioProtocol='AoN2027010201'
-const scenarioProtocolV2='AoN2027010202'
-const scenarioProtocolV3='AoN2027010203'
-const scenarioProtocolV4='AoN2027010204'
-const scenarioProtocolV5='AoN2027010205'
-const scenarioProtocolV6='AoN2027010206'
+const scenarioProtocol='AoN2027010211'
+const scenarioProtocolV2='AoN2027010212'
+const scenarioProtocolV3='AoN2027010213'
+const scenarioProtocolV4='AoN2027010214'
+const scenarioProtocolV5='AoN2027010215'
+const scenarioProtocolV6='AoN2027010216'
 // QA changes transport only, never the production room identity.
 // A requested but malformed loopback override must never fall back to the public relay.
 const scenarioV6QARequested=process.env.AON_SCENARIO_V6_QA==='1'
@@ -115,7 +116,7 @@ const scenarioV6QA=scenarioV6QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4
 const scenarioV7QARequested=process.env.AON_SCENARIO_V7_QA==='1'
 const scenarioV7Relay=process.env.AON_SCENARIO_V7_QA_RELAY||''
 const scenarioV7QA=!scenarioV6QARequested&&scenarioV7QARequested&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/$/.test(scenarioV7Relay)&&Number(scenarioV7Relay.match(/:(\d+)\/$/)?.[1])<=65535
-const scenarioProtocolV7='AoN2027010207'
+const scenarioProtocolV7='AoN2027010217'
 const scenarioQARelay=scenarioV7QA?scenarioV7Relay:scenarioV6QA?scenarioV6Relay:null
 const scenarioBuild=version=>version===VERSION7?scenarioProtocolV7:version===VERSION6?scenarioProtocolV6:version===VERSION5?scenarioProtocolV5:version===VERSION4?scenarioProtocolV4:version===VERSION3?scenarioProtocolV3:version===VERSION2?scenarioProtocolV2:scenarioProtocol
 // After the version comes the match setup (lobby.mjs), a space and the name.
@@ -1210,9 +1211,9 @@ async function handle(m){
   // Use the same visibility-safe placement as the post-order marker.
   if(m.op==='squadPreview'){
    const c=m.data
-   if(!watch&&c?.kind==='go'&&c.ids?.length===1&&Number.isSafeInteger(c.ids[0])&&c.ids[0]<0&&
-      Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isSafeInteger(m.request))
-    send({squadPreview:m.request,squads:view.markers(seat,c,true).squads})
+   const legacy=c?.kind==='go'&&c.ids?.length===1&&Number.isSafeInteger(c.ids[0])&&c.ids[0]<0
+   if(!watch&&(legacy||formationEnvelope(c))&&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isSafeInteger(m.request))
+    send({squadPreview:m.request,...view.markers(seat,c,true,true)})
    return
   }
   if(m.op==='follow'){
@@ -1228,7 +1229,7 @@ async function handle(m){
     const {heroModel:ignored,...ordinary}=m.data
     m.data=ordinary
    }
-   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true)})
+   if(m.mark)send({mark:m.mark,...view.markers(seat,m.data,true,true)})
    if(online){queue.push(m.data);push(generation);return}
    w.command(seat,m.data)
    // A demolished building stays on the field until the next step reports its
