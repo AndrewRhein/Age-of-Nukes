@@ -61,7 +61,7 @@ func run():
  check(rig.body.scale.is_equal_approx(expected),"native default articulated body uniformly +15%")
  check(rig.root.scale==Vector3.ONE and rig.body.position==Vector3.ZERO,"grounded root/center unchanged")
  var footprint=Vector2(data.catalog.fort.footprint[0],data.catalog.fort.footprint[1])
- check(rig.shadow.scale.is_equal_approx(Vector3(footprint.x*1.15,1.,footprint.y*1.15)),"contact shadow follows visual dimensions")
+ check(rig.shadow.scale.is_equal_approx(Vector3(footprint.x,1.,footprint.y)) and is_zero_approx(rig.shadow.position.x) and is_zero_approx(rig.shadow.position.z),"contact shadow stays centered in the exact logical lot")
  for child in rig.parts:
   var base=child.get_aabb().size*float(data.catalog.fort.s)
   check((child.get_aabb().size*rig.body.scale).is_equal_approx(base*1.15),"native part geometry +15%")
@@ -71,10 +71,12 @@ func run():
  check(art.fixture_cast.get_shader_parameter("pose")==null or art.fixture_cast.get_shader_parameter("pose").is_equal_approx(Vector3(0,0,1)),"base shared cast remains unchanged")
  art.light_site(rig,data.catalog.fort,false)
  check(is_same(rig.shadow.material_override,art.shades[1]),"construction contact shadow preserved")
+ check(rig.shadow.scale.is_equal_approx(Vector3(footprint.x,1.,footprint.y)) and is_zero_approx(rig.shadow.position.x) and is_zero_approx(rig.shadow.position.z),"construction contact keeps exact lot after returning from completed cast")
  var plan=row(2,"fort",int(data.types.fort.time*10*.6))
  var staged=art.make(plan)
  art.update_kit(staged,plan,data.types.fort,0,false,0.,0)
  check(staged.has("sprite") and staged.body.scale.is_equal_approx(expected),"native construction art inherits growth")
+ check(is_same(staged.shadow.material_override,art.shades[1]) and staged.shadow.scale.is_equal_approx(Vector3(footprint.x,1.,footprint.y)) and is_zero_approx(staged.shadow.position.x) and is_zero_approx(staged.shadow.position.z),"new construction contact uses original lot-bounded shade")
  check(staged.sprite.scale.is_equal_approx(Vector3.ONE*data.catalog.fort.work[1].span),"stage's native visual span unchanged before parent scaling")
  # Actual national articulated model plus legacy flat fallback representation.
  var national=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas-france.json"))

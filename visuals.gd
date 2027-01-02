@@ -1139,7 +1139,7 @@ func make(u):
  # Water already shades the hull. The flat ground shadow appears as a
  # dark floating patch beside a turning ship or above a submerged boat.
  if not def.get("sea",false) and not def.get("surface",false) and k!="field":
-  rig.shadow=add_shadow(root,dim.x*growth,dim.y*growth,b)
+  rig.shadow=add_shadow(root,dim.x,dim.y,b)
   if not b and model and model.has("cast") and not crowd:
    rig.shadow.material_override=sunlight(model.cast).duplicate()
    rig.individual_cast=true
