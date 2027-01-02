@@ -24,7 +24,7 @@ import {localEconomicProfile,normalizedEconomies} from './economic_personality.m
 import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers,localSeatEras,normalizedSeatEras,depositAbundance} from './handicaps.mjs'
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
-import {observe,observeResources,observeOil} from './recon.mjs'
+import {observe,observeResources,observeOil,unworkedBuilding} from './recon.mjs'
 import {mergeExplored,fogShade} from './fog_transport.mjs'
 import {byteBase64 as b64} from './byte_encoding.mjs'
 import {encodeCivilianDelta} from './civilian_row_cache.mjs'
@@ -509,8 +509,11 @@ function snapshot(){
  // Once the match is decided there is nothing left to hide.
  if(stress||watch||p.god||w.win!==-1||room.reveal===2)vis.fill(255)
  else observe(w,p,vis)
+ // Full map reveal is not permission to inspect an opponent's unworked
+ // reservation. Preserve existing spectator/admin/end/debug observations.
+ const concealed=u=>u.b&&u.build>0&&!stress&&!watch&&!p.god&&w.win===-1&&!w.allied(u.i,seat)&&unworkedBuilding(w,u,T)
  for(const u of w.active){
-  if(u.plan&&u.i!==seat)continue
+  if(u.plan&&u.i!==seat||concealed(u))continue
   // A mine is only on the map of those who laid it or have a ship close by.
   if(u.k==='seaMine'&&!stress&&!watch&&!p.god&&!seeMine(u))continue
   if(u.i!==seat&&!stress){
@@ -552,7 +555,7 @@ function snapshot(){
   const reason=requirement(p,d,types)||w.limitReason(p,d.k)
   if(reason)locks[d.k]=reason
  }
- const deposits=observeOil(w,seat,vis)
+ const deposits=observeOil(w,seat,vis,concealed)
  placement.update(w,units,vis,deposits,correction?.stable)
  // Local UI selection only. Never return a live count through fog.
  // Keep the running cache cadence, but pause may stop on any tick and

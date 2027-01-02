@@ -710,7 +710,7 @@ func receive(p):
    # Save both old sightings and buildings still visible on entry.
    scouted_buildings=last_seen.duplicate()
    for id in units:
-    if enemy_building(units[id]):scouted_buildings[id]=units[id]
+    if rememberable_enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:reset_preview()
   # What this seat could see before this update, to tell a tree that was
   # watched as it fell from one that is found lying there.
@@ -916,9 +916,22 @@ func reconcile_replay(correction):
 func enemy_building(u):
  return not friendly(u[2]) and db.types[u[1]].get("b",false)
 
+# Older senders may have exposed a just-committed site before its first
+# work tick. Use the same owner-specific build time as the progress card;
+# do not turn that unworked row into persistent fog memory.
+func rememberable_enemy_building(u):
+ if not enemy_building(u):return false
+ if u.size()<=9 or u[9]<=0:return true
+ var players=session.get("players",[])
+ var owner=int(u[2])
+ if deck and deck.has_method("spec") and owner>=0 and owner<players.size() and players[owner] is Dictionary and players[owner].has("civ"):
+  var definition=deck.spec(u[1],int(players[owner].civ))
+  if definition.has("time") and float(definition.time)>0. and float(u[9])>=10.*float(definition.time):return false
+ return true
+
 func lose_sight(id,ending_god):
  var u=units[id]
- if not ending_god and enemy_building(u):
+ if not ending_god and rememberable_enemy_building(u):
   last_seen[id]=u
  else:vis.remove(id)
 
