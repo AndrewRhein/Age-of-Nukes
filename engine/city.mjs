@@ -372,7 +372,7 @@ export function builders(w,s,site,most=1,kind=site.k,productive=null){
  return productive?productiveCrew(w,productive,ranked,most,T):ranked.slice(0,most).map(a=>a[1])
 }
 export function raise(w,p,m,s,k,spot,critical=false){
- const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k,productiveCrewAllowed(w,p,m,k,critical)?p:null)
+ const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k,productiveCrewAllowed(w,p,m,s,k,critical)?p:null)
  if(!crew.length)return false
  const delayed=canDefer(w,p,k,critical)?crew.filter(u=>nearComplete(w,u)):[]
  if(delayed.length){
