@@ -1,5 +1,6 @@
 import {types,sight} from './roster.mjs'
 import {nodeStage} from './gathering.mjs'
+import {spec} from './doctrine.mjs'
 
 // Same center-cell rule for commanders and the PC bridge. Memory can only
 // be updated by an observation. Never retain a pointer to a live building.
@@ -40,15 +41,21 @@ export function observeResources(w,memory,vis,god=false){
  return {lost,restored,drain}
 }
 
+// Remaining construction time is authoritative. The reservation flag can
+// clear while a worker is still approaching its first actual labor tick.
+export function unworkedBuilding(w,o,ticksPerSecond){
+ return !!(o?.b&&o.build>0&&o.build>=spec(w.players[o.i],o.k).time*ticksPerSecond)
+}
+
 // Unstarted plans are private to their owner. Hiding the reserve beneath
 // another seat's blueprint would disclose that order before work begins.
 // A bare, drained field can still be inspected and distinguished from a pump.
-export function observeOil(w,seat,vis){
+export function observeOil(w,seat,vis,concealed=()=>false){
  const deposits=[]
  for(const [tile,a] of w.reserves){
   if(vis[tile]!==255)continue
   const pump=w.ids[w.block[tile]]
-  if(pump&&(!pump.plan||pump.i===seat))continue
+  if(pump&&(!pump.plan||pump.i===seat)&&!concealed(pump))continue
   deposits.push([a.x,a.y,a.stock,a.initialStock])
  }
  return deposits
