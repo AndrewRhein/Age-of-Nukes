@@ -21,13 +21,36 @@ static func bake(raw:PackedByteArray,mapn:int,out:PackedByteArray):
  mask.resize(coarse,coarse,Image.INTERPOLATE_BILINEAR)
  mask.resize(mapn,mapn,Image.INTERPOLATE_BILINEAR)
  var keep=mask.get_data()
+ # Only pixels with a positive shore factor can use the noise.
+ # Keep a broad ordered span per row (including any interior water),
+ # and the exact clamped two-tile stencil needed by those spans.
+ var first=PackedInt32Array();first.resize(mapn);first.fill(mapn)
+ var last=PackedInt32Array();last.resize(mapn);last.fill(-1)
+ var need_first=PackedInt32Array();need_first.resize(mapn);need_first.fill(mapn)
+ var need_last=PackedInt32Array();need_last.resize(mapn);need_last.fill(-1)
+ for y in mapn:
+  var row=y*mapn
+  var lo=0
+  while lo<mapn and keep[row+lo]<=152:lo+=1
+  if lo==mapn:continue
+  var hi=mapn-1
+  while hi>lo and keep[row+hi]<=152:hi-=1
+  first[y]=lo;last[y]=hi
+  need_first[y]=mini(need_first[y],maxi(lo-2,0))
+  need_last[y]=maxi(need_last[y],mini(hi+2,mapn-1))
+  var above=maxi(y-2,0);var below=mini(y+2,mapn-1)
+  need_first[above]=mini(need_first[above],lo)
+  need_last[above]=maxi(need_last[above],hi)
+  need_first[below]=mini(need_first[below],lo)
+  need_last[below]=maxi(need_last[below],hi)
  var h=PackedFloat32Array()
  h.resize(mapn*mapn)
  for y in mapn:
-  for x in mapn:
-   var i=y*mapn+x
-   h[i]=noise.get_noise_2d(x,y)
+  var row=y*mapn
+  for x in range(need_first[y],need_last[y]+1):
+   h[row+x]=noise.get_noise_2d(x,y)
  out.resize(mapn*mapn*2)
+ out.fill(128)
  # Height increases against the light on a sun-facing slope.
  var sun=Vector2(-1.,.42).normalized()
  var shore_lut=PackedFloat64Array()
@@ -46,13 +69,10 @@ static func bake(raw:PackedByteArray,mapn:int,out:PackedByteArray):
   var row=y*mapn
   var below=mini(y+2,mapn-1)*mapn
   var above=maxi(y-2,0)*mapn
-  for x in mapn:
+  for x in range(first[y],last[y]+1):
    var i=row+x
    var shore=shore_lut[keep[i]]
-   if shore==0.:
-    out[2*i]=128
-    out[2*i+1]=128
-    continue
+   if shore==0.:continue
    var gx=h[row+right[x]]-h[row+left[x]]
    var gy=h[below+x]-h[above+x]
    # Dry land is 200 in the terrain bytes, beaches 140: full hills from

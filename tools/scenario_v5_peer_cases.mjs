@@ -6,6 +6,7 @@ import {isDeepStrictEqual} from 'node:util'
 import {resolve,join} from 'node:path'
 import {existsSync,writeFileSync} from 'node:fs'
 import {deserialize,serialize} from 'node:v8'
+import {waitForCompletedCheckpoints} from './scenario_checkpoint_poll.mjs'
 export function scenarioV5RegionFixture(){
  return {format:'age-of-nukes-scenario',version:5,name:'Civilian arrival QA',description:'Named region and continuous dwell objective',tags:['civic','qa'],template:{map:'heartland',size:'small',seed:42,kind:'blank',opening:'minimal',fairStarts:false},
   rules:{level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:1},
@@ -72,8 +73,7 @@ export async function registerV5Cases(h){
    assert(!guest.scenarioObjectives.objectives.some(o=>o.id==='arrival'));assert(!JSON.stringify(guest.scenarioObjectives).includes('Private arrival'))
    for(const packet of [host.scenarioObjectives,guest.scenarioObjectives])for(const key of ['regionHolds','regions','counts','holdTicks'])assert(!Object.hasOwn(packet,key),'hidden region progress leaked')
    const [da,db]=await Promise.all([first(p.host,v=>v.digest&&v.at===650,'V5 host digest'),first(p.guest,v=>v.digest&&v.at===650,'V5 rejoined digest')]);assert.equal(da.digest,db.digest)
-   await waitFor(()=>[p.host,p.guest].every(c=>readCheckpoint(c).meta.tick>=400),'actual V5 post-rejoin saved Worlds',30000)
-   const postA=readCheckpoint(p.host),postB=readCheckpoint(p.guest)
+   const [postA,postB]=await waitForCompletedCheckpoints([p.host,p.guest],[x.meta,y.meta],400,waitFor,'actual V5 post-rejoin saved Worlds',30000)
    assert.equal(postA.meta.tick,postB.meta.tick)
    const postLeft=deserialize(Buffer.from(postA.bytes)),postRight=deserialize(Buffer.from(postB.bytes))
    assert(isDeepStrictEqual(postLeft,postRight),'post-rejoin saved World graphs diverged')
