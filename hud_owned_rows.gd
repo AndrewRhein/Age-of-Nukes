@@ -70,3 +70,8 @@ func rows(current:Dictionary,seat):
  pending_work=0
  pending_packets=0
  return owned.values()
+
+# Read-only display reuse must not consume the coalescing budget.
+func peek_rows(current:Dictionary,seat):
+ if not valid or owner!=seat or not is_same(current,source):return null
+ return owned.values()

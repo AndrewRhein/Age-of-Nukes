@@ -686,7 +686,8 @@ func current_workers():
  if not is_same(worker_source,g.units) or worker_seat!=int(g.session.seat):
   worker_source=g.units
   worker_seat=int(g.session.seat)
-  worker_groups=WorkerBoard.collect(g.units,worker_seat)
+  var subset=g.workforce_display_rows() if g.has_method("workforce_display_rows") else null
+  worker_groups=WorkerBoard.collect(g.units,worker_seat,subset)
  return worker_groups
 
 func choose_workers(category,locate):
