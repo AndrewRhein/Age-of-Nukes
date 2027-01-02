@@ -73,9 +73,30 @@ func indexed_selection(g):
  key(g,KEY_B,true)
  check(click(g,"worker_select",Board.FIELD_SUPPLIES) and g.selected==[9],"Field wait did not stay separate")
  key(g,KEY_B,true)
+ # This accepted packet still belongs to the previous viewer's index.
+ # Display fallback must preserve the index; input authority must retire it.
+ g.motion.push(1,g.units)
+ var index=g.hud_owned_index
+ var prior_source=index.source
+ var prior_owned=index.owned
+ var prior_rows=index.owned.values().duplicate()
+ var prior_keys=index.owned.keys().duplicate()
+ var prior_budget=[index.pending_work,index.pending_packets,index.can_seed]
+ check(index.valid and index.owner==0 and is_same(prior_source,g.units) and g.workforce_display_rows()!=null,"Expected live old-seat index before display switch")
  g.session.seat=1
- check(g.desk.current_workers()[Board.ALL].size()==301 and not g.hud_owned_index.valid,"Seat switch reused private index")
+ check(g.workforce_display_rows()==null and g.desk.dashboard_display_rows()==null,"Wrong seat could peek at private rows")
+ var exact=Board.collect(g.units,1)
+ var displayed=g.desk.current_workers()
+ check(displayed==exact and displayed[Board.ALL].size()==301,"Seat switch display did not use authoritative full current-seat groups")
+ for i in Board.ALL+1:
+  for u in displayed[i]:
+   check(int(u[2])==1 and is_same(u,g.units[int(u[0])]),"Seat switch leaked previous private row or lost live reference")
+ check(index.valid and index.owner==0 and is_same(index.source,prior_source) and is_same(index.owned,prior_owned) and index.owned.keys()==prior_keys and [index.pending_work,index.pending_packets,index.can_seed]==prior_budget,"Wrong-seat display consumed or invalidated the read-only index")
+ for i in prior_keys.size():check(is_same(index.owned[prior_keys[i]],prior_rows[i]),"Display changed old-seat row identity")
+ check(g.desk.dashboard_owned_rows()==null and not index.valid,"Seat switch reused private index at original action authority lookup")
+ check(click(g,"worker_select",Board.ALL) and g.selected==exact[Board.ALL].map(func(u):return int(u[0])),"Wrong-seat display fallback failed real current-seat selection")
  g.session.seat=0
+ key(g,KEY_B,true)
  g.units=g.units.duplicate()
  for id in [8,9,3]:g.units.erase(id)
  g.hud_owned_index.seed(g.units,0,[])
