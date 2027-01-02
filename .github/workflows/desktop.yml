@@ -1,32 +1,106 @@
-name: Windows game update
+name: Combined UI full556 no-publish QA
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/qa-ui-display-full556-jan02]
 permissions:
   contents: read
-
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: cf54b40bf5631ab65f2c08c90e15cdd086e91b35
+          fetch-depth: 4
+      - name: Checkout actual merged field predecessor (normal publishing separately)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: a89a40d4294f2cb2345ccec6560ecc2d7f3f20d9
+          path: prior-field-main
+          fetch-depth: 1
+      - name: Exact checked out predecessor and product, prepare distinct peer source directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cf54b40bf5631ab65f2c08c90e15cdd086e91b35
+          test "$(git rev-parse HEAD^{tree})" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git rev-parse HEAD^)" = d5d0a5ab937a1d29b0770053fade4ac4c9522905
+          test "$(git rev-parse HEAD^^)" = 22737484db6d4b5fe7def963a2820f237f079557
+          test "$(git rev-parse HEAD^^^{tree})" = 4368e8c8046b9a1253a0b944d4d8babfc463b8ba
+          test "$(git diff --name-only HEAD^ HEAD)" = tools/worker_dashboard_test.gd
+          test "$(git diff --name-only HEAD^^ HEAD | wc -l)" = 23
+          test "$(git -C prior-field-main rev-parse HEAD)" = a89a40d4294f2cb2345ccec6560ecc2d7f3f20d9
+          test "$(git -C prior-field-main rev-parse HEAD^{tree})" = "$(git rev-parse HEAD^^^{tree})"
+          for d in engine data art vehicle-models; do
+            test "$(git rev-parse HEAD:$d)" = "$(git -C prior-field-main rev-parse HEAD:$d)"
+          done
+          test "$(git rev-parse HEAD:engine)" = 5d3461cd22b73f0c16015b583f23628c1ebdac4f
+          test "$(git rev-parse HEAD:engine/bridge.mjs)" = 8794c6d097d154141ae0912c7713fcc2ee2a7ede
+          test "$(git rev-parse HEAD:engine/sim.mjs)" = b8b5c3a70e8a778b26a9beb09bb6148b20d167f3
+          test "$(git rev-parse HEAD:command.gd)" = 313f2b3ea7ef226e0630967f1a080be76c7fd9c4
+          test "$(git ls-tree HEAD -- command.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:field_desk.gd)" = 41d790367cd063c7a637dfd82a4162e3055cafd4
+          test "$(git ls-tree HEAD -- field_desk.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:freight_board.gd)" = 08bbd46f739ea8afaeaa7c01061dee95fc6aa12c
+          test "$(git ls-tree HEAD -- freight_board.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:hud_owned_rows.gd)" = 6b8fcdbb02c96c8a741f2a62ccda37439ea6eee6
+          test "$(git ls-tree HEAD -- hud_owned_rows.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:main.gd)" = 26b45c71d88e3b8ca04b81ec4b7ace8ffad3f3c1
+          test "$(git ls-tree HEAD -- main.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = 5858a8986d15e9f3f46ba770279337c522bc2ab4
+          test "$(git ls-tree HEAD -- tools/desktop.sh | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/fixtures/ui-profile-baselines/command.gd.txt)" = c187489284928e9929236f3a33793a12c5305b9d
+          test "$(git ls-tree HEAD -- tools/fixtures/ui-profile-baselines/command.gd.txt | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/fixtures/ui-profile-baselines/freight_board.gd.txt)" = 3700350f0237508430d5ace12ddb927d997ffe2c
+          test "$(git ls-tree HEAD -- tools/fixtures/ui-profile-baselines/freight_board.gd.txt | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/fixtures/ui-profile-baselines/README.md)" = 9cd56540c59a50748cec63f37dd743d5b79a738e
+          test "$(git ls-tree HEAD -- tools/fixtures/ui-profile-baselines/README.md | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/fixtures/ui-profile-baselines/worker_board.gd.txt)" = 488d78d77d3917ac1c462cd1072fa16eaadf176c
+          test "$(git ls-tree HEAD -- tools/fixtures/ui-profile-baselines/worker_board.gd.txt | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/freight_board_test.gd)" = ead453315ef1ac84ab7b6ca0ea6cbce06756ae22
+          test "$(git ls-tree HEAD -- tools/freight_board_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/minimap_camera_test.gd)" = 345e50da17a8f17acc5ab078c154a6e819632e4b
+          test "$(git ls-tree HEAD -- tools/minimap_camera_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/minimap_marker_profile.gd)" = d333771a198e8af74dbaebc38bfc60f6e411e749
+          test "$(git ls-tree HEAD -- tools/minimap_marker_profile.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/neutral_selection_test.gd)" = 4d51691c47573c97b324b46f8ef9acda29e5ccff
+          test "$(git ls-tree HEAD -- tools/neutral_selection_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/production_navigation_profile.gd)" = fd2a7198678e50f76e4a13696ce42246514bc221
+          test "$(git ls-tree HEAD -- tools/production_navigation_profile.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/production_navigation_test.gd)" = d34b82b8dc4d01ee1163ff183c04562a98f7fff2
+          test "$(git ls-tree HEAD -- tools/production_navigation_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/squad_selection_test.gd)" = 61bfd5f380c7aa59ce5ab926862fe430b21b76ac
+          test "$(git ls-tree HEAD -- tools/squad_selection_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/ui_legacy_profiles_gate.mjs)" = 1484b5133850c81c2721bcb709675b50b402a89a
+          test "$(git ls-tree HEAD -- tools/ui_legacy_profiles_gate.mjs | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/worker_dashboard_profile.gd)" = da234f6548b84b20647222ee64a5b916b4d2c330
+          test "$(git ls-tree HEAD -- tools/worker_dashboard_profile.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/worker_dashboard_test.gd)" = 3795b9797ffd6c3faa50d2af4e7376afbd0649e2
+          test "$(git ls-tree HEAD -- tools/worker_dashboard_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/workforce_display_gate.mjs)" = 2ab47030b21f11e2ff045dd1699a73b165a7097c
+          test "$(git ls-tree HEAD -- tools/workforce_display_gate.mjs | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:tools/workforce_display_performance_test.gd)" = 0e911e8d48c6543d2da0705246a004f71117ec90
+          test "$(git ls-tree HEAD -- tools/workforce_display_performance_test.gd | cut -d' ' -f1)" = 100644
+          test "$(git rev-parse HEAD:worker_board.gd)" = 3e18fe64338b549687168659fd3e50ec0dc7c73b
+          test "$(git ls-tree HEAD -- worker_board.gd | cut -d' ' -f1)" = 100644
+          base="$RUNNER_TEMP/prior-field-main"
+          old="$RUNNER_TEMP/previous-pc316"
+          mkdir -p "$base" "$old"
+          git -C prior-field-main archive HEAD engine data | tar -x -C "$base"
+          git archive 6bc27c77a1b4b61a681b1d0c3953c43cf71897b8 engine data | tar -x -C "$old"
+          rm -rf prior-field-main
+          test "$(git hash-object "$base/engine/bridge.mjs")" = 8794c6d097d154141ae0912c7713fcc2ee2a7ede
+          test "$(git hash-object "$base/engine/sim.mjs")" = b8b5c3a70e8a778b26a9beb09bb6148b20d167f3
+          test "$(git hash-object "$old/engine/bridge.mjs")" = fd45430ef60153908cfea69e9ed5e497d0ff04b7
+          test "$(git hash-object "$old/engine/sim.mjs")" = 66d93ba6cf0398a02d6717182bd96854eea2d7ae
+          echo "AON_UI_FULL_EXACT_PRODUCT cf54b40bf5631ab65f2c08c90e15cdd086e91b35 3335c755b38def65ac3223c60b05d48acae82f70"
+          echo "AON_UI_FULL_EXACT_MERGED_FIELD_MAIN a89a40d4294f2cb2345ccec6560ecc2d7f3f20d9 4368e8c8046b9a1253a0b944d4d8babfc463b8ba"
+          git diff --exit-code
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -57,43 +131,133 @@ jobs:
             .godot/kept-imports.json
           key: art-none
           restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+      - name: Pinned runtime and exact protocol/runner assertions
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
+          set -euo pipefail
+          export CIVS=none
+          unset AGE_OF_NUKES_CIVS
+          test "$(node -p process.versions.node)" = 22.17.0
+          godot --headless --version | grep '^4.8.stable'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          const keys=['protocol','scenarioProtocol',...Array.from({length:6},(_,i)=>'scenarioProtocolV'+(i+2))]
+          for(const [label,path,prefix] of [['old',process.env.RUNNER_TEMP+'/previous-pc316/engine/bridge.mjs','AoN202701024'],['actual-merged',process.env.RUNNER_TEMP+'/prior-field-main/engine/bridge.mjs','AoN202701025'],['candidate','engine/bridge.mjs','AoN202701025']]){
+            const s=readFileSync(path,'utf8'),tokens=keys.map(k=>s.match(new RegExp("^const "+k+"='([^']+)'$",'m'))?.[1])
+            assert.deepEqual(tokens,keys.map((_,i)=>prefix+i))
+            console.log('AON_UI_FULL_TOKENS '+label+' '+tokens.join(','))
+          }
+          JS
+          for f in tools/ui_legacy_profiles_gate.mjs tools/workforce_display_gate.mjs tools/scenario_multiplayer_qa.mjs tools/civilian_field_endpoint_regression.mjs; do node --check "$f"; done
+          bash -n tools/desktop.sh
+          python3 tools/package_headroom_test.py
+          git diff --exit-code
+      - name: Official current 24 installed civilian data, exact SHA/CRC and equal mark
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); raw=(d/"index.json").read_bytes(); idx=json.loads(raw)
+          assert len(idx)==24, "Live custom pack index changed: re-evaluate current roster"
+          seen=set()
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert key not in seen; seen.add(key)
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+              print("AON_COMPAT_PACK",key,z.name,c["sha256"],z.stat().st_size,"CRC PASS")
+          assert len(list((d/"data").glob("*.json")))==24
+          print("AON_COMPAT_PACK_INDEX",hashlib.sha256(raw).hexdigest(),"Verified actual 24 live custom pack SHA/CRC")
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data" CIVS=none
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_COMPAT_NEW_PACK_MARK",mark,civs.length)'
+          (cd "$RUNNER_TEMP/prior-field-main"; node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_COMPAT_MERGED_FIELD_PACK_MARK",mark,civs.length)')
+      - name: Real previous/current both-way wire refusal and geographic refusal
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/civ-packs/data" CIVS=none
+          export AON_PREVIOUS_DESKTOP_BACKEND="$RUNNER_TEMP/previous-pc316"
+          for c in civilization-previous-build ordinary-geographic-previous-build; do
+            echo "AON_COMPAT_CASE_START $c"
+            AON_SCENARIO_CASE="$c" timeout 300s node tools/scenario_multiplayer_qa.mjs .
+            echo "AON_COMPAT_CASE_END $c"
+          done
+          git diff --exit-code
+      - name: Same-version ordinary, geographic and authored actual mixed save/rejoin, official installed packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/civ-packs/data" CIVS=none
+          unset AON_SCENARIO_V4_BACKEND AON_SCENARIO_V5_BACKEND AON_SCENARIO_V6_BACKEND AON_SCENARIO_V7_BACKEND
+          base="$RUNNER_TEMP/prior-field-main"
+          # Isolated exact harness; modify only the default guest backend and log
+          # the actual two source paths. No change to any assertions or commands.
+          cp tools/scenario_multiplayer_qa.mjs tools/ui_full_mixed_peer_scratch.mjs
+          trap 'rm -f tools/ui_full_mixed_peer_scratch.mjs' EXIT
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("tools/ui_full_mixed_peer_scratch.mjs")
+          s=p.read_text()
+          old="async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){"
+          new="async function pair({digestAt=650,maxCap=8,guestBackend=resolve(process.env.AON_CACHE_PEER_BASELINE||backend)}={}){\n console.log('AON_UI_FULL_MIXED_PAIR',backend,guestBackend)"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          echo "AON_UI_FULL_CASE_START ordinary-2-4-12"
+          timeout 360s node tools/match_options_peer_test.mjs
+          echo "AON_UI_FULL_CASE_END ordinary-2-4-12"
+          for c in ordinary-geographic-15-2 ordinary-geographic-16-4 ordinary-geographic-17-12; do
+            echo "AON_UI_FULL_CASE_START $c"
+            AON_SCENARIO_CASE="$c" timeout 360s node tools/scenario_multiplayer_qa.mjs .
+            echo "AON_UI_FULL_CASE_END $c"
+          done
+          for c in ordinary-room ordinary-geographic-16-8 match-save-rejoin v2-blank-rejoin v3-grouped-rejoin v4-facility-rejoin v5-region-rejoin v6-surface-rejoin v7-cue-rejoin v7-facing-rejoin ordinary-formation-envelope; do
+            unset AON_FORMATION_CUSTOM_SEAT
+            if [ "$c" = ordinary-formation-envelope ]; then export AON_FORMATION_CUSTOM_SEAT=1; fi
+            echo "AON_UI_FULL_MIXED_START candidate-host $c"
+            AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE="$c" timeout 360s node tools/ui_full_mixed_peer_scratch.mjs .
+            echo "AON_UI_FULL_MIXED_END candidate-host $c"
+            echo "AON_UI_FULL_MIXED_START merged-field-host $c"
+            AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE="$c" timeout 360s node tools/ui_full_mixed_peer_scratch.mjs "$base"
+            echo "AON_UI_FULL_MIXED_END merged-field-host $c"
+          done
+          rm tools/ui_full_mixed_peer_scratch.mjs
+          trap - EXIT
+          git diff --exit-code
+          echo "AON_UI_FULL_MIXED_COMPLETE"
+      - name: Bake, test and export exact Windows game content (no publish)
+        shell: bash
+        env:
+          BAKE_FRESH: ''
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          export CIVS=none
+          bash tools/desktop.sh 2>&1 | tee "$RUNNER_TEMP/ui-desktop-full.log"
+          grep -E '^All 556 checks passed on [0-9]+ processors$' "$RUNNER_TEMP/ui-desktop-full.log"
+          echo "AON_UI_FULL_556_COMPLETE"
+      - name: Actual imported native crowd presentation fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          unset AGE_OF_NUKES_CIVS
+          work="$RUNNER_TEMP/crowd-fixture"
+          mkdir -p "$work"
+          node tools/crowd_greet_fixture.mjs "$work"
+          AON_CROWD_LEADER_FIXTURE="$work/colossal.json" godot --headless --audio-driver Dummy --script tools/crowd_greet_noop_test.gd 2>&1 | tee "$work/crowd.log"
+          grep -q '^Pass:' "$work/crowd.log"
+          ! grep -q 'ERROR:' "$work/crowd.log"
+          echo "AON_UI_FULL_NATIVE_CROWD_COMPLETE"
