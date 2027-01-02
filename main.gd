@@ -1437,11 +1437,13 @@ func _process(dt):
    motion.stepped=false
   if step_at<steps.size():
    var last=mini(steps.size(),step_at+step_share)
+   vis.crowd.begin_gaze_slice()
    for i in range(step_at,last):
     var u=steps[i]
     var id=int(u[0])
     if not vis.crowd.plot(u,motion.prev.get(id),motion.following.get(id),motion.from_tick,motion.to_tick,visual_clock):others_next.append(u)
     elif unit_effect_paint.requested.has(id):unit_effect_paint.follow_crowd_pose(self,id)
+   vis.crowd.end_gaze_slice()
    step_at=last
    if step_at>=steps.size():others=others_next
   for u in others:

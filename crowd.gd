@@ -526,6 +526,12 @@ const SCAN_LASTS=130
 const GREET_KINDS={"president":true,"prophet":false,"invoker":false}
 # [position, seat, salute, tick it last walked] by hero id.
 var heroes={}
+# Immutable current watch-owned rows, grouped only for a synchronous plot
+# slice. Direct or replaced sources always retain the original lookup.
+var gaze_slice_active=false
+var gaze_slice_source={}
+var gaze_slice_by_seat={}
+const GAZE_EMPTY=[]
 # Seats whose soldiers cheer: the winners, once the match is over.
 var jubilant={}
 func watch_heroes(rows,following,tick:float):
@@ -537,8 +543,33 @@ func watch_heroes(rows,following,tick:float):
   if b==null:b=u
   var old=heroes.get(id)
   var walked=tick if int(b[11])==1 or (old!=null and old[0].distance_squared_to(Vector2(b[3],b[4]))>.0004) else (old[3] if old!=null else -99.)
-  seen[id]=[Vector2(b[3],b[4]),int(b[2]),GREET_KINDS[u[1]],walked]
+  var meta=[Vector2(b[3],b[4]),int(b[2]),GREET_KINDS[u[1]],walked]
+  meta.make_read_only()
+  seen[id]=meta
+ seen.make_read_only()
  heroes=seen
+
+func begin_gaze_slice():
+ end_gaze_slice()
+ # watch_heroes constructs immutable rows and a fresh immutable dictionary.
+ # An external/direct mutable dictionary (including nested arrays) is not
+ # an eligible source; do not assume its membership remains unchanged.
+ if not heroes.is_read_only() or heroes.size()<2:return
+ var grouped={}
+ for h in heroes.values():
+  if not h is Array or h.size()<4 or not h.is_read_only() or not h[1] is int:return
+  var seat=h[1]
+  if not grouped.has(seat):grouped[seat]=[]
+  grouped[seat].append(h)
+ gaze_slice_source=heroes
+ gaze_slice_by_seat=grouped
+ gaze_slice_active=true
+
+func end_gaze_slice():
+ if not gaze_slice_active:return
+ gaze_slice_active=false
+ gaze_slice_source={}
+ gaze_slice_by_seat={}
 
 # Answers true when this soldier's manner changed and it must be drawn again.
 func greet(p:Place,a,b,id:int,t1:float,glance:bool=false)->bool:
@@ -561,7 +592,8 @@ func greet(p:Place,a,b,id:int,t1:float,glance:bool=false)->bool:
  var best=GREET_RANGE*GREET_RANGE
  if idle and not cheer:
   var at=Vector2(b[3],b[4])
-  for h in heroes.values():
+  var visible=gaze_slice_by_seat.get(int(b[2]),GAZE_EMPTY) if gaze_slice_active and is_same(heroes,gaze_slice_source) else heroes.values()
+  for h in visible:
    if h[1]!=int(b[2]) or t1-h[3]>14.:continue
    var d=at.distance_squared_to(h[0])
    if d<best and d>.01:
