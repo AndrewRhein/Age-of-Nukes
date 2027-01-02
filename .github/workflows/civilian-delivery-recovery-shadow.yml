@@ -1,0 +1,128 @@
+name: Civilian delivery recovery shadow only
+on:
+  push:
+    branches: [dot/qa-civilian-delivery-recovery-jan02]
+permissions:
+  contents: read
+jobs:
+  shadow:
+    name: delivery-recovery-shadow (${{ matrix.id }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - id: caribbean731
+            map: 15
+            seats: 8
+            size: 5
+            seed: 731
+            ticks: 7200
+            hard: true
+            peace: false
+          - id: caribbean732
+            map: 15
+            seats: 8
+            size: 5
+            seed: 732
+            ticks: 7200
+            hard: true
+            peace: false
+          - id: ordinary-coast
+            map: 0
+            seats: 2
+            size: 3
+            seed: 41
+            ticks: 2400
+            hard: true
+            peace: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - name: Verify exact frozen gameplay and QA-only observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git rev-parse HEAD:tools/civilian_recovery_shadow.mjs)" = 2e7943b323ffe77de738e8158173a09fda71f497
+          test "$(git rev-parse HEAD:tools/civilian_recovery_shadow_expected.json)" = c1c1e04b5d03cd2baebefa5c054bd73488037308
+          echo "Exact frozen engine; read-only shadow observer only."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+
+      - name: Actual frozen graph and receipt parity, repeated shadow evidence
+        shell: bash
+        env:
+          CIVS: none
+          AON_CASE: ${{ matrix.id }}
+          AON_MAP: ${{ matrix.map }}
+          AON_SEATS: ${{ matrix.seats }}
+          AON_SIZE: ${{ matrix.size }}
+          AON_SEED: ${{ matrix.seed }}
+          AON_TICKS: ${{ matrix.ticks }}
+          AON_HARD: ${{ matrix.hard }}
+          AON_PEACE: ${{ matrix.peace }}
+        run: |
+          set -euo pipefail
+          node --check tools/civilian_recovery_shadow.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {readFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import {gzipSync} from 'node:zlib'
+          const e=process.env,spec={id:e.AON_CASE,map:Number(e.AON_MAP),seats:Number(e.AON_SEATS),size:Number(e.AON_SIZE),seed:Number(e.AON_SEED),ticks:Number(e.AON_TICKS),hard:e.AON_HARD==='true',peace:e.AON_PEACE==='true'}
+          assert.equal(process.version,'v22.17.0')
+          const expected=JSON.parse(readFileSync('tools/civilian_recovery_shadow_expected.json','utf8'))[spec.id]
+          assert(expected)
+          function run(observe,label){
+            console.log('AON_REC_CASE '+spec.id+' '+label)
+            const r=spawnSync(process.execPath,['tools/civilian_recovery_shadow.mjs'],{env:{...e,CIVS:'none',AON_REC_OBSERVE:observe?'1':'0',AON_REC_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:1200000,maxBuffer:64*1024*1024})
+            if(r.stderr)process.stderr.write(r.stderr)
+            if(r.error)throw r.error
+            assert.equal(r.status,0)
+            return JSON.parse(r.stdout.trim().split('\n').at(-1))
+          }
+          const graphFields=q=>q.graphs.map(x=>[x.label,x.tick,x.graph,x.objects])
+          const sampleFields=q=>q.snapshots.slice(1).map(a=>a.map(({tick,seat,stock,raw,spent,score,cap,hold})=>({tick,seat,stock,raw,spent,score,cap,hold})))
+          const pure=run(false,'pure'),observed=run(true,'observed'),repeat=run(true,'repeat')
+          for(const q of [pure,observed,repeat]){
+            assert.equal(q.tick,spec.ticks)
+            assert.deepEqual(graphFields(q),expected.graphs,'Original exact #709 complete ordered graph checkpoints')
+            assert.deepEqual(q.snapshots[0],expected.opening,'Original exact opening')
+            assert.deepEqual(sampleFields(q),expected.windows,'Original complete public/own sample windows')
+            assert.deepEqual(q.receiptWindows,expected.receipts,'Original actual accepted paid and civilian queue receipt windows')
+            assert.equal(q.win,pure.win)
+            assert.deepEqual(q.snapshots,pure.snapshots,'Every actual sample including RNG-state graph, holds, income, stock')
+            assert.equal(q.eventDigest,pure.eventDigest,'Complete ordered actual accepted debit, queue, site, cargo delivery and unload event digest')
+            assert.deepEqual(q.eventCounts,pure.eventCounts)
+          }
+          assert.equal(observed.evidenceHash,repeat.evidenceHash,'Deterministic repeat of complete shadow evidence')
+          assert.deepEqual(observed.evidence,repeat.evidence)
+          const rawEqual=pure.graphs.every((x,i)=>x.raw===observed.graphs[i].raw||x.repeatRaw===observed.graphs[i].repeatRaw)
+          const repeatRawEqual=observed.graphs.every((x,i)=>x.raw===repeat.graphs[i].raw||x.repeatRaw===repeat.graphs[i].repeatRaw)
+          const complete=Buffer.from(JSON.stringify(observed.evidence)),sha=v=>createHash('sha256').update(v).digest('hex')
+          assert.equal(sha(complete),observed.evidenceHash)
+          const compressed=gzipSync(complete),b64=compressed.toString('base64')
+          assert(b64.length<=240000,'Bounded complete evidence, do not truncate')
+          console.log('AON_REC_RESULT_START '+spec.id)
+          console.log(JSON.stringify({spec,tick:pure.tick,win:pure.win,parity:{originalOrderedGraphs:true,originalSamples:true,originalPaidQueueWindows:true,actualEventDigest:pure.eventDigest,actualEventCounts:pure.eventCounts,actualAllSamples:true,rawEqual,repeatRawEqual,repeatEvidence:true,graphs:observed.graphs},rows:observed.evidence.rows,qualifiedPairs:observed.evidence.pairs.filter(x=>x.qualifies),evidenceHash:sha(complete),evidenceCompressedHash:sha(compressed),completeBytes:complete.length,compressedBytes:compressed.length,b64Length:b64.length},null,2))
+          console.log('AON_REC_RESULT_END '+spec.id)
+          console.log('AON_REC_EVIDENCE_START '+spec.id)
+          for(let i=0;i<b64.length;i+=4096)console.log('AON_REC_CHUNK '+(i/4096)+' '+b64.slice(i,i+4096))
+          console.log('AON_REC_EVIDENCE_END '+spec.id)
+          JS
