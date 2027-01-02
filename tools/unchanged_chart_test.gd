@@ -92,12 +92,15 @@ class NativeChart extends Game:
   # Rebuild independently so comparing to a stale retained cache cannot
   # mask missed invalidation. Restore the production cache afterwards.
   var prior=[deck.marker_batches,deck.marker_center,deck.marker_mode,deck.marker_edge,deck.supply_lines,deck.supply_colors,deck.supply_center,deck.supply_edge,deck.supply_revision,deck.supply_sight_id]
+  var supply_prior=[deck.supply_tiles,deck.supply_known]
   var marker_prior=[deck.marker_source,deck.marker_seat,deck.marker_palette,deck.marker_reusable]
   deck.marker_batches=[];deck.marker_center=null
+  deck.supply_tiles=PackedInt32Array();deck.supply_known=PackedByteArray()
   deck.supply_lines=PackedVector2Array();deck.supply_colors=PackedColorArray();deck.supply_center=null
   var result=record_chart()
   deck.marker_batches=prior[0];deck.marker_center=prior[1];deck.marker_mode=prior[2];deck.marker_edge=prior[3]
   deck.marker_source=marker_prior[0];deck.marker_seat=marker_prior[1];deck.marker_palette=marker_prior[2];deck.marker_reusable=marker_prior[3]
+  deck.supply_tiles=supply_prior[0];deck.supply_known=supply_prior[1]
   deck.supply_lines=prior[4];deck.supply_colors=prior[5];deck.supply_center=prior[6];deck.supply_edge=prior[7];deck.supply_revision=prior[8];deck.supply_sight_id=prior[9]
   return result
  func record_lens():
@@ -397,6 +400,10 @@ func display_prefix_behavior(file):
  var fixture=JSON.parse_string(FileAccess.get_file_as_string(file))
  var info=fixture.init.duplicate(true);info.watch=false
  var g=NativePanel.new();root.add_child(g);g.setup_fixture(info,fixture.news,true);g.mouse=Vector2(-100,-100)
+ if not (g.vis.textures.get("flags") is Texture2D):
+  check(false,"Import art/flags.webp before comparing native panel draws")
+  g.queue_free()
+  return
  if g.deck_due:g.refresh_deck_data();g.deck_due=false
  var own_ids=g.units.values().filter(func(u):return g.own(u) and u[1]=="worker").map(func(u):return int(u[0]))
  var foreign=g.units.values().filter(func(u):return not g.own(u)).map(func(u):return int(u[0]))

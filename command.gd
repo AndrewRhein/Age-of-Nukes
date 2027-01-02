@@ -153,6 +153,8 @@ var supply_center=null
 var supply_edge=0
 var supply_revision=-1
 var supply_sight_id=0
+var supply_tiles:=PackedInt32Array()
+var supply_known:=PackedByteArray()
 var supply_lines=PackedVector2Array()
 var supply_colors=PackedColorArray()
 var round_trip=0
@@ -216,6 +218,8 @@ func reset():
  supply_center=null
  supply_revision=-1
  supply_sight_id=0
+ supply_tiles.clear()
+ supply_known.clear()
  supply_lines.clear()
  supply_colors.clear()
  close_research_browser()
@@ -512,7 +516,10 @@ static func locator_idle(u)->bool:
 
 # Field supplies have their own Workforce/Needs warning, not a route.
 static func locator_stalled(u)->bool:
- return u is Array and u.size()>=32 and u[31]!="Waiting for field supplies" and (u[15]=="blocked" or (u[15] in ["build","trade"] and u[31]=="Route blocked")) and locator_alive(u)
+ if not u is Array or u.size()<32:return false
+ var job=u[15]
+ if job=="blocked":return u[31]!="Waiting for field supplies" and locator_alive(u)
+ return (job=="build" or job=="trade") and u[31]=="Route blocked" and locator_alive(u)
 
 # Re-read the actual current rows at action time. The rendered deck cache
 # can be a packet behind while Main coalesces summary rebuilds.
@@ -528,9 +535,9 @@ func live_worker_locators(k)->Array:
 func update_snapshot_data(owned_rows=null):
  var reuse=marker_reusable and marker_source_matches()
  marker_reusable=false
- update_data(owned_rows,reuse)
+ update_data(owned_rows,reuse,true)
 
-func update_data(owned_rows=null,reuse_markers=false):
+func update_data(owned_rows=null,reuse_markers=false,snapshot=false):
  # Resource geometry has its own source revision.
  if not reuse_markers:
   marker_center=null
@@ -549,30 +556,41 @@ func update_data(owned_rows=null,reuse_markers=false):
  held=[[],[],[]]
  var needs_collect=g.has_method("economy_needs_collecting") and g.economy_needs_collecting()
  var needs_summary=EconomyNeeds.summary() if needs_collect else {}
+ # Main.own compares row[2] to this seat. On a full or dense snapshot
+ # read it once for this synchronous scan. Direct callers keep their
+ # own predicate, and the next refresh always reads the current seat.
+ var seat=g.session.seat if needs_collect or (snapshot and owned_rows==null) else null
+ var needs_owner=int(seat) if needs_collect else -1
  # The packet receiver may provide precisely ordered live owned rows.
  # Direct callers and invalid/unknown sources retain the original scan.
  for u in owned_rows if owned_rows!=null else g.units.values():
-  if owned_rows==null and not g.own(u):continue
+  if owned_rows==null:
+   if snapshot:
+    if u[2]!=seat:continue
+   elif not g.own(u):continue
   own.append(u)
-  if needs_collect:EconomyNeeds.add(needs_summary,u,int(g.session.seat))
+  if needs_collect:EconomyNeeds.add(needs_summary,u,needs_owner)
+  var kind=u[1]
+  var job=u[15]
   if u[9]>0:construction.append(u)
   if u[18]:production.append(u)
-  if (u[1]=="townCenter" or u[1]=="farm" or u[1]=="lumber" or u[1]=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
+  if (kind=="townCenter" or kind=="farm" or kind=="lumber" or kind=="mine") and site_installation(u).get("left",0)>0:installations.append(u)
   if locator_stalled(u):stalled.append(u)
-  if u[1]=="worker":
+  if kind=="worker":
    staff.append(u)
-   if locator_idle(u):idle.append(u)
+   if job=="idle" and locator_idle(u):idle.append(u)
+   if job!="blocked" and job!="gather" and job!="return":continue
    var r=crew_resource(u)
    if r>=0:
-    if u[15]=="blocked":held[r].append(u)
-    elif u[15] in ["gather","return"]:
+    if job=="blocked":held[r].append(u)
+    else:
      totals[r]+=1
-     if u[15]=="return":hauling[r]+=u[21]
-  elif u[1]!="fpv" and db.types[u[1]].category!="Civil" and not db.types[u[1]].get("b",false):troops.append(u)
+     if job=="return":hauling[r]+=u[21]
+  elif kind!="fpv" and db.types[kind].category!="Civil" and not db.types[kind].get("b",false):troops.append(u)
  if needs_collect:g.desk.observe_needs(needs_summary)
 func crew_resource(u):
  # A reassigned worker finishes hauling the previous resource first.
- if u[15] in ["return","blocked"] and u[21]:return int(u[22])
+ if (u[15]=="return" or u[15]=="blocked") and u[21]:return int(u[22])
  return int(u[26])
 
 # Orders that are not roster entries but can still be unavailable, with the
@@ -2247,28 +2265,94 @@ func draw_launch(warning):
 func marker_scale():
  return clampf(184./float(g.vis.mapn),.59,1.)
 
+# The grid supplies immutable, non-tree anchors in draw order. Retain
+# one L8 offset and one explored flag per anchor, never the fog image.
+func index_supply_tiles(candidates:Array,edge:int)->bool:
+ supply_tiles.resize(candidates.size())
+ supply_known.resize(candidates.size())
+ for i in candidates.size():
+  var n=candidates[i]
+  var x=int(n[1])
+  var y=int(n[2])
+  if x<0 or x>=edge or y<0 or y>=edge:return false
+  supply_tiles[i]=x+y*edge
+ return true
+
+# Supply marks depend on exploration (nonzero), not current sight.
+# Read only the base L8 image, even when raw fog includes mip levels.
+# Large changes use the linear rebuild instead of repeated array shifts.
+const SUPPLY_EDIT_LIMIT=8
+const SUPPLY_FOOD=Color("f6a557")
+const SUPPLY_STEEL=Color("c6d2e0")
+func update_supply_exploration(pixels:PackedByteArray,rebuild:bool,width:float)->bool:
+ var edits:=PackedInt32Array()
+ for i in supply_tiles.size():
+  var known=int(pixels[supply_tiles[i]]!=0)
+  if supply_known[i]!=known:
+   supply_known[i]=known
+   if not rebuild:
+    if edits.size()==SUPPLY_EDIT_LIMIT:rebuild=true
+    else:edits.append(i)
+ if rebuild:return true
+ if edits.is_empty():return false
+ # Apply in source order. Earlier edits already match the new flags, so
+ # the explored prefix gives the exact insertion or removal position.
+ var rows
+ var half_line=Vector2(width*.5,0.)
+ for i in edits:
+  var slot=supply_known.slice(0,i).count(1)
+  if supply_known[i]:
+   if rows==null:rows=g.minimap_resources()
+   var node=rows[i]
+   var pt=map_point(Vector2(node[1],node[2]))
+   supply_lines.insert(slot*2,pt-half_line)
+   supply_lines.insert(slot*2+1,pt+half_line)
+   supply_colors.insert(slot,SUPPLY_FOOD if node[5]==0 else SUPPLY_STEEL)
+  else:
+   supply_lines.remove_at(slot*2+1)
+   supply_lines.remove_at(slot*2)
+   supply_colors.remove_at(slot)
+ return false
+
 func draw_supplies():
  var width=1.8*marker_scale()
  var sight=g.vis.visibility
  var sight_id=sight.get_instance_id() if sight else 0
  var revision=g.minimap_supply_revision() if g.has_method("minimap_supply_revision") else -1
- if supply_center!=map_center or supply_edge!=g.vis.mapn or supply_revision!=revision or supply_sight_id!=sight_id:
+ var layout_changed=supply_center!=map_center or supply_edge!=g.vis.mapn
+ if layout_changed or supply_revision!=revision or supply_sight_id!=sight_id:
+  var rebuild=true
+  var candidates
+  var source=g.minimap_supply_source_revision() if g.has_method("minimap_supply_source_revision") else -1
+  var indexed=source>=0 and sight and sight.get_format()==Image.FORMAT_L8 and sight.get_size()==Vector2i(g.vis.mapn,g.vis.mapn)
+  var refresh=supply_tiles.is_empty() or supply_edge!=g.vis.mapn or source>supply_revision
+  if indexed and refresh:
+   candidates=g.minimap_resources()
+   indexed=index_supply_tiles(candidates,g.vis.mapn)
+  if indexed:
+   # Always update flags before drawing, including source and layout changes.
+   rebuild=update_supply_exploration(sight.get_data(),refresh or layout_changed,width)
+  else:
+   supply_tiles.clear()
+   supply_known.clear()
   supply_edge=g.vis.mapn
   supply_revision=revision
   supply_sight_id=sight_id
-  var half_line=Vector2(width*.5,0.)
   supply_center=map_center
-  supply_lines.clear()
-  supply_colors.clear()
-  var candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
-  for n in candidates:
-   # Trees are part of the terrain texture. Keep remembered bushes and
-   # steel on explored tiles, but never mark an unexplored resource.
-   if n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
-   var pt=map_point(Vector2(n[1],n[2]))
-   supply_lines.append(pt-half_line)
-   supply_lines.append(pt+half_line)
-   supply_colors.append(Color("f6a557") if n[5]==0 else Color("c6d2e0"))
+  if rebuild:
+   var half_line=Vector2(width*.5,0.)
+   supply_lines.clear()
+   supply_colors.clear()
+   if candidates==null:candidates=g.minimap_resources() if g.has_method("minimap_resources") else g.nodes.values()
+   for i in candidates.size():
+    var n=candidates[i]
+    if indexed:
+     if not supply_known[i]:continue
+    elif n[5]==1 or sight and sight.get_pixel(int(n[1]),int(n[2])).r==0:continue
+    var pt=map_point(Vector2(n[1],n[2]))
+    supply_lines.append(pt-half_line)
+    supply_lines.append(pt+half_line)
+    supply_colors.append(SUPPLY_FOOD if n[5]==0 else SUPPLY_STEEL)
  if not supply_lines.is_empty():h.draw_multiline_colors(supply_lines,supply_colors,width)
 
 # Retain the ordered batches only across exact accepted source transitions.
