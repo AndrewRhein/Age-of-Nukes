@@ -193,6 +193,7 @@ node tools/scenario_compare_test.mjs
 120 node tools/scenario_compare_performance_test.mjs | ^Pass | no errors
 node tools/scenario_compare_bridge_test.mjs
 node tools/scenario_v5_peer_gate.mjs | real time
+node tools/scenario_checkpoint_poll_test.mjs | ^Pass: | no errors
 node tools/scenario_v6_peer_gate.mjs | real time
 node tools/scenario_v7_peer_gate.mjs | real time
 node tools/handicaps_test.mjs
