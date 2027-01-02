@@ -53,16 +53,21 @@ function run(c){
  })
 }
 const node=checks.filter(c=>!c.godot),godot=checks.filter(c=>c.godot)
-// The online matches must catch up after a dropped player as fast as a PC would,
-// so they have a core to spare: the other checks get every core only when the
-// matches are over. One check to a core, because Godot's are timed as well.
+// Time-sensitive checks run one at a time and may spawn multiple children.
+// Reserve two slots (or the available processors) until this lane finishes.
+// The ordinary queue then uses all processors. Slots bound top-level checks,
+// not the number of processes spawned inside a check.
 const timed=node.filter(c=>c.timed),queue=node.filter(c=>!c.timed)
 const step=(name,command)=>({name,command,seconds:0,texts:[],clean:false,godot:false})
-let free=Math.max(1,cores-1),busy=0,finished
+const reserved=timed.length?Math.min(2,cores):0
+let free=cores-reserved,busy=0,finished,activeTimed=0
+function slots(event,lane,c){
+ console.log('CHECK_SLOTS '+JSON.stringify({event,lane,name:c.name,cores,activeTimed,activeRegular:busy,weighted:busy+activeTimed*reserved,at:performance.now()}))
+}
 const done=new Promise(ok=>finished=ok)
 function start(c,after=()=>{}){
- free--;busy++
- run(c).then(after).then(()=>{free++;busy--;fill()})
+ free--;busy++;slots('start','regular',c)
+ run(c).then(after).then(()=>{free++;busy--;slots('end','regular',c);fill()})
 }
 function fill(){
  while(queue.length&&free>0)start(queue.shift())
@@ -82,7 +87,15 @@ if(!artReady){
 if(artReady)queue.unshift({...check('godot --headless --export-pack Windows '+path.join(out,'game.pck')),name:'export'},...godot)
 else for(const c of godot)failed.push([c,'blocked: the art was not imported'])
 fill()
-await Promise.all([done,Promise.all(timed.map(run)).then(()=>{if(cores>1)free++;fill()})])
+async function timedLane(){
+ for(const c of timed){
+  activeTimed++;slots('start','timed',c)
+  await run(c)
+  activeTimed--;slots('end','timed',c)
+ }
+ free+=reserved;fill()
+}
+await Promise.all([done,timedLane()])
 for(const c of checks)if(!c.ran&&!failed.some(([f])=>f===c))failed.push([c,'never ran'])
 // Once more, alone. The online check names its cases, so only those play again.
 const first=failed.splice(0)
