@@ -1,0 +1,92 @@
+diff --git a/cliff_rock.gdshader b/cliff_rock.gdshader
+new file mode 100644
+index 0000000000000000000000000000000000000000..5350f99ac07350681a783040d02b552e1a033ddb
+--- /dev/null
++++ b/cliff_rock.gdshader
+@@ -0,0 +1,31 @@
++// Cliff-local material. Ordinary terrain, foliage and models use their
++// authored daylight and are unshaded: no dependency on scene Light3D nodes.
++shader_type spatial;
++render_mode unshaded;
++#include "res://sun.gdshaderinc"
++#include "res://atmosphere.gdshaderinc"
++uniform sampler2D mineral : filter_linear_mipmap, repeat_enable;
++uniform float mineral_scale = 1.8;
++varying vec3 ridge_pos;
++varying vec3 ridge_normal;
++void vertex(){
++ ridge_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
++ ridge_normal=normalize(mat3(MODEL_MATRIX)*NORMAL);
++}
++void fragment(){
++ vec3 n=normalize(ridge_normal);
++ vec3 w=pow(abs(n),vec3(4.));
++ w/=max(dot(w,vec3(1.)),.0001);
++ vec3 p=ridge_pos*mineral_scale;
++ // Preserve the original seamless grayscale rock texture and triplanar
++ // mapping; projected grain follows steep strata instead of stretching.
++ float stone=dot(w,vec3(texture(mineral,p.zy).r,texture(mineral,p.xz).r,texture(mineral,p.xy).r));
++ float weather=clamp(1.+(stone-.72)*1.5,.72,1.22);
++ // Match the game foliage's high screen-right sun and blue sky fill.
++ // Face and ledge shading comes from actual normals, not a flat tint.
++ float face=max(0.,dot(n,normalize(DAYLIGHT)));
++ float sky=.46+.18*clamp(n.y,0.,1.);
++ vec3 light=sky*vec3(.87,.96,1.08)+face*vec3(.91,.84,.73);
++ float contact=mix(.72,1.,smoothstep(0.,.24,ridge_pos.y));
++ ALBEDO=field_tone(clamp(COLOR.rgb*light*weather*contact,vec3(0.),vec3(1.)));
++}
+diff --git a/figures.gd b/figures.gd
+index e0d731bd91b0e74b381f26259df899c694cc8cb3..d63a4df53405f3ca0e91587a197a2570ff6c1f3b 100644
+--- a/figures.gd
++++ b/figures.gd
+@@ -83,7 +83,7 @@ func figure(parent,k):
+ # The integer occupied cells are authoritative: all relief ends at their
+ # outer edge, and the shared boundary samples prevent cracks at tight bends.
+ const RIDGE_STEPS=7
+-static var ridge_rock_material:StandardMaterial3D
++static var ridge_rock_material:ShaderMaterial
+ 
+ func ridge_height(point:Vector2,cells:Dictionary,noise:FastNoiseLite):
+  var tile=Vector2i(floori(point.x),floori(point.y))
+@@ -144,13 +144,10 @@ static func rock_material():
+    var tone=clampf(.57+.30*base+.16*small+.08*veins,.5,1.)
+    stone.set_pixel(x,y,Color(tone,tone,tone))
+  stone.generate_mipmaps()
+- ridge_rock_material=StandardMaterial3D.new()
+- ridge_rock_material.vertex_color_use_as_albedo=true
+- ridge_rock_material.albedo_texture=ImageTexture.create_from_image(stone)
+- ridge_rock_material.roughness=.94
+- ridge_rock_material.uv1_triplanar=true
+- ridge_rock_material.uv1_scale=Vector3(1.8,1.8,1.8)
+- ridge_rock_material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
++ ridge_rock_material=ShaderMaterial.new()
++ ridge_rock_material.shader=preload("res://cliff_rock.gdshader")
++ ridge_rock_material.set_shader_parameter("mineral",ImageTexture.create_from_image(stone))
++ ridge_rock_material.set_shader_parameter("mineral_scale",1.8)
+  return ridge_rock_material
+ 
+ func ridge(parent,run):
+diff --git a/tools/cliff_ridge_native_test.gd b/tools/cliff_ridge_native_test.gd
+index 971e1ffe81b3bde92c1e18d6b08b9875589bae1e..034c7168e6941f0925921a4be650f2186b97841f 100644
+--- a/tools/cliff_ridge_native_test.gd
++++ b/tools/cliff_ridge_native_test.gd
+@@ -51,7 +51,7 @@ func inspect(run,stage):
+  check(item!=null and item.mesh.get_surface_count()==1,"one mesh/surface per actual ridge")
+  var data=item.mesh.surface_get_arrays(0)
+  check(data[Mesh.ARRAY_VERTEX].size()==cells.size()*6*F.RIDGE_STEPS*F.RIDGE_STEPS,"exact native occupied tile coverage")
+- check(item.material_override.vertex_color_use_as_albedo,"exposed rock vertex palette")
++ check(item.material_override is ShaderMaterial and item.material_override.shader==preload("res://cliff_rock.gdshader"),"exposed rock uses cliff-local authored daylight shader")
+  var points={}
+  var high=0.
+  for i in data[Mesh.ARRAY_VERTEX].size():
+@@ -81,7 +81,9 @@ func inspect(run,stage):
+  var other=F.new().ridge(stage,run)
+  check(data==other.mesh.surface_get_arrays(0),"deterministic vertex geometry/material")
+  check(is_same(item.material_override,other.material_override),"shared immutable material")
+- check(item.material_override.uv1_triplanar and item.material_override.albedo_texture.get_width()==128,"native seamless rock material projection")
++ var mineral=item.material_override.get_shader_parameter("mineral")
++ check(mineral is ImageTexture and mineral.get_width()==128 and mineral.get_height()==128 and mineral.get_image().has_mipmaps(),"native unchanged seamless mineral texture/mipmaps")
++ check(is_equal_approx(item.material_override.get_shader_parameter("mineral_scale"),1.8),"unchanged triplanar detail scale")
+  item.free();other.free()
+ func _initialize():
+  var path=OS.get_environment("AON_CLIFF_FIXTURE")

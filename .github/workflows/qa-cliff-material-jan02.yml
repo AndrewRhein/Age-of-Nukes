@@ -1,0 +1,72 @@
+name: QA only alternate cliff material native review (no publish)
+on:
+  push:
+    branches: [dot/qa-cliff-material-jan02]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Freeze exact original draft and apply QA-only material patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 949d4c9051d54dd241795e90fca73f145e805a38
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 5
+          cp tools/qa_cliff_material.patch tools/visual_review_qa.gd tools/qa_cliff_exact_parity.gd tools/qa_cliff_alt_capture_runner.mjs "$RUNNER_TEMP/"
+          git checkout --detach 949d4c9051d54dd241795e90fca73f145e805a38
+          test "$(git rev-parse HEAD^{tree})" = 2f6c1aee3d53abc4982d3051eb9a2180724dd0fb
+          git show HEAD:figures.gd > "$RUNNER_TEMP/qa_ref_cliff_figures.gd"
+          test "$(git hash-object "$RUNNER_TEMP/qa_ref_cliff_figures.gd")" = e0d731bd91b0e74b381f26259df899c694cc8cb3
+          git apply --index "$RUNNER_TEMP/qa_cliff_material.patch"
+          test "$(git write-tree)" = 60114c4176cae610c2f1bc6da6fb839218ff080b
+          cp "$RUNNER_TEMP/visual_review_qa.gd" "$RUNNER_TEMP/qa_cliff_exact_parity.gd" "$RUNNER_TEMP/qa_ref_cliff_figures.gd" tools/
+      - name: Install pinned build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Restore same official PC323 art, read-only cache
+        id: art
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-58b635438bffb910bea5899ea29bcd2e
+          fail-on-cache-miss: true
+      - name: Strict native geometry parity and real GL material review
+        shell: bash
+        env:
+          CIVS: none
+          AON_UI_CACHE_HIT: ${{ steps.art.outputs.cache-hit }}
+          AON_VISUAL_MODE: cliff
+        run: |
+          set -euo pipefail
+          command -v xvfb-run
+          node "$RUNNER_TEMP/qa_cliff_alt_capture_runner.mjs"
+      - name: Retain actual native captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-visual-cliff-alternative
+          path: ${{ runner.temp }}/visual-capture/
+          if-no-files-found: warn
+          retention-days: 7
