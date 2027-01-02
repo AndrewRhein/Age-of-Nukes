@@ -34,7 +34,24 @@ func same_rows(expected,actual,why):
  for i in mini(expected.size(),actual.size()):
   check(is_same(expected[i],actual[i]),why+" live row and order")
 
+func former_title(deck):
+ var counts={}
+ for u in deck.group:counts[u[1]]=int(counts.get(u[1],0))+1
+ var title=deck.name_for(deck.group[0][1]) if counts.size()==1 else "Task force"
+ if deck.squad_totals:title=deck.squad_title(deck.group[0][1]) if deck.squad_totals.size()==deck.group.size() and counts.size()==1 else "Task force"
+ if deck.producers:title="Production sites"
+ return title
+
+func compare_selection(prior,deck,name):
+ prior.selection_rows()
+ deck.selection_rows()
+ same_rows(prior.group,deck.group,name+" group")
+ same_rows(prior.producers,deck.producers,name+" producers")
+ check(is_same(prior.unit,deck.unit) and prior.shape==deck.shape and prior.squad_totals==deck.squad_totals,name+" selection")
+ if deck.group.size()>1:check(former_title(prior)==deck.formation_title(),name+" title")
+
 func compare(prior,deck,name):
+ compare_selection(prior,deck,name)
  for mode in MODES:
   same_rows(prior.production_sites(mode),deck.production_sites(mode),name+" "+mode)
 
@@ -65,6 +82,37 @@ func preview(deck):
     same_rows(expected.slice(0,limit),result.cards,"preview")
    measure("staged queues %d blocked period %d"%[n,period],func():return former_list(deck),func():return deck.production_preview(12))
 
+# Record the actual panel twice with the same textures, presentation
+# settings and rows, including a page beyond the first set of portraits.
+func panel_parity(f):
+ var g=Snapshot.ChartTest.NativePanel.new()
+ root.add_child(g)
+ g.setup_fixture(f.init,f.news,true)
+ g.mouse=Vector2(-100,-100)
+ var current=g.deck
+ var prior=original.new(g)
+ # Each deck generates fresh background texture IDs at construction.
+ # Share those two handles so the recorder compares identical inputs.
+ prior.paper=current.paper
+ prior.plate=current.plate
+ prior.mode=current.mode
+ for deck in [prior,current]:
+  g.deck=deck
+  deck.update_data()
+ var ids=g.units.keys().filter(func(id):return g.own(g.units[id]) and g.units[id][1]=="worker")
+ var reversed=ids.duplicate()
+ reversed.reverse()
+ for selection in [ids,ids,reversed,ids.slice(0,2),ids.slice(0,1),[]]:
+  g.selected=selection.duplicate()
+  var captures=[]
+  for deck in [prior,current]:
+   g.deck=deck
+   deck.roster_page=1
+   captures.append(g.record_panel())
+  check(captures[0]==captures[1] and g.selected==selection,"ordered native draw, labels, buttons and page")
+ if is_instance_valid(g.civ_files):g.civ_files.free()
+ g.queue_free()
+
 func _initialize():call_deferred("run")
 func run():
  var path=OS.get_environment("AON_PRODUCTION_BASELINE")
@@ -86,11 +134,20 @@ func run():
   if name=="dense":
    # Staged fallback with all 2,000 workers on one seat.
    for u in f.news.units:u[2]=0
+  if name=="colossal":panel_parity(f)
   g.setup_fixture(f.init,f.news)
   g.refresh_deck_data()
   var prior=original.new(g)
   check(g.hud_owned_index.valid==(name=="colossal"),name+" opening index")
+  var own_ids=g.units.keys().filter(func(id):return g.own(g.units[id]) and g.units[id][1]=="worker")
+  var reversed=own_ids.duplicate()
+  reversed.reverse()
+  for ids in [[],[99999999],g.units.keys(),reversed,own_ids]:
+   g.selected=ids
+   compare_selection(prior,g.deck,name)
   compare(prior,g.deck,name)
+  measure(name+" selection "+str(own_ids.size()),prior.selection_rows,g.deck.selection_rows)
+  if own_ids.size()>1:measure(name+" title",former_title.bind(prior),g.deck.formation_title)
   for mode in MODES:
    measure(name+" "+mode,prior.production_sites.bind(mode),g.deck.production_sites.bind(mode))
   if name=="dense":preview(g.deck)
