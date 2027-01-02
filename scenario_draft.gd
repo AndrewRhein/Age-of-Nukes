@@ -108,9 +108,15 @@ func load_canonical(data,edge,reset_history=true):
  for key in ["terrain","resources","removals","sites","units","berths","surfaces"]:config.erase(key)
  terrain.clear();surfaces.clear();resources.clear();removals.clear();sites.clear();units.clear();berths.clear();dirty_points.clear();edit_mask.clear();resource_mask.clear();removal_mask.clear();blocked_points.clear()
  for row in runs:
-  for x in range(int(row[0]),int(row[0])+int(row[2])):terrain[Vector2i(x,int(row[1]))]=str(row[3])
+  var columns=range(int(row[0]),int(row[0])+int(row[2]))
+  if columns.is_empty():continue
+  var y=int(row[1]);var brush=str(row[3])
+  for x in columns:terrain[Vector2i(x,y)]=brush
  for row in surface_runs:
-  for x in range(int(row[0]),int(row[0])+int(row[2])):surfaces[Vector2i(x,int(row[1]))]=str(row[3])
+  var columns=range(int(row[0]),int(row[0])+int(row[2]))
+  if columns.is_empty():continue
+  var y=int(row[1]);var brush=str(row[3])
+  for x in columns:surfaces[Vector2i(x,y)]=brush
  for row in adds:resources[Vector2i(int(row[0]),int(row[1]))]=[str(row[2]),int(row[3])]
  for row in removed:removals[Vector2i(int(row[0]),int(row[1]))]=str(row[2])
  for row in buildings:
