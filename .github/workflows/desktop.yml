@@ -1,7 +1,7 @@
 name: Windows game update
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-optimization-batch8-supplement-58f623cc-jan02]
   workflow_dispatch:
     inputs:
       fresh:
@@ -20,13 +20,15 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 55
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: 58f623cc2c2c647fdb4c9a56eb4c2def43736dd6
+          fetch-depth: 5
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -57,43 +59,100 @@ jobs:
             .godot/kept-imports.json
           key: art-none
           restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+      - name: Exact frozen product and original normal native asset preparation
         shell: bash
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "58f623cc2c2c647fdb4c9a56eb4c2def43736dd6"
+          test "$(git rev-parse HEAD^{tree})" = "ebe821bf56c0e567b7ce56bc0b795551d96aad0a"
+          test "$(git rev-parse HEAD:engine)" = "d4f88ae0d9f2d725a6cb8774c847197d13d7a878"
+          test "$(node -p process.versions.node)" = 22.17.0
+          git diff --exit-code
+          base="$RUNNER_TEMP/prior-ui-product"
+          mkdir -p "$base"
+          git archive a14a77241a761bdab9380dfafb4f6c7be3ac812f engine data | tar -x -C "$base"
+          export CIVS=none
+          npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+          cp data/models.json "$RUNNER_TEMP/models-before-bake.json"
+          node tools/bake.mjs
+          node tools/model_index_test.mjs "$RUNNER_TEMP/models-before-bake.json"
+          node tools/lighter.mjs art/buildings
+          node tools/import_art.mjs 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          ! grep -q 'ERROR:' "$RUNNER_TEMP/native-import.log"
+          # The normal build intentionally rewrites tracked building PNGs.
+          # Refuse any changes outside that exact known directory, then retain
+          # exact path/status and binary content hash for every tracked change.
+          git diff --exit-code HEAD -- . ':!art/buildings'
+          git diff --cached --exit-code
+          # Cross-check all 371 tracked post-bake path and blob-prefix rows from
+          # the original failed job's printed binary diff against this rebuild.
+          python3 - "$RUNNER_TEMP/original-bake-witness.tsv" <<'PY'
+          import subprocess, sys
+          paths=subprocess.check_output(["git","diff","--name-only","-z","HEAD"]).split(b"\0")
+          paths=sorted(p for p in paths if p)
+          assert len(paths)==371 and all(p.startswith(b"art/buildings/") for p in paths)
+          rows=[]
+          for path in paths:
+              blob=subprocess.check_output(["git","hash-object","--",path]).strip()[:7]
+              rows.append(path+b"\t"+blob+b"\n")
+          with open(sys.argv[1],"wb") as out: out.write(b"".join(rows))
+          PY
+          test "$(git hash-object "$RUNNER_TEMP/original-bake-witness.tsv")" = 35a53ba6dca7b26666aeb2631515dc400c56126a
+          echo "Pass: all 371 tracked baked art path/blob-prefix witnesses match original job"
+          git status --porcelain=v1 -z --untracked-files=no > "$RUNNER_TEMP/post-bake-status"
+          git diff --binary HEAD | sha256sum > "$RUNNER_TEMP/post-bake-diff.sha256"
+          printf 'Tracked post-bake changes: '
+          git diff --name-only HEAD | wc -l
+          cat "$RUNNER_TEMP/post-bake-diff.sha256"
+      - name: Actual native shape export and mixed prior/current authored peers
+        shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          export CIVS=none
+          base="$RUNNER_TEMP/prior-ui-product"
+          work="$RUNNER_TEMP/shape-mixed-fixture"
+          mkdir -p "$work"
+          AON_QA_NODE="$(command -v node)" AON_QA_EXPORT="$work/shapes.json" XDG_DATA_HOME="$work" XDG_CONFIG_HOME="$work" XDG_CACHE_HOME="$work" godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd 2>&1 | tee "$work/shapes.log"
+          grep -q '^Pass: actual native exact shape guide' "$work/shapes.log"
+          ! grep -q 'ERROR:' "$work/shapes.log"
+          test "$(sha256sum "$work/shapes.json" | cut -d' ' -f1)" = 56e30c82ab35765fad9cbd9529c3d8de82f889556564628ba36cda71af612653
+          cp tools/scenario_multiplayer_qa.mjs tools/shape_mixed_peer_scratch.mjs
+          trap 'rm -f tools/shape_mixed_peer_scratch.mjs' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/shape_mixed_peer_scratch.mjs")
+          s=p.read_text()
+          old="async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){"
+          new="async function pair({digestAt=650,maxCap=8,guestBackend=resolve(process.env.AON_CACHE_PEER_BASELINE||backend)}={}){"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          AON_SCENARIO_AUTHORED_FILE="$work/shapes.json" AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE=native-authored node tools/shape_mixed_peer_scratch.mjs .
+          AON_SCENARIO_AUTHORED_FILE="$work/shapes.json" AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE=native-authored node tools/shape_mixed_peer_scratch.mjs "$base"
+          rm tools/shape_mixed_peer_scratch.mjs
+          trap - EXIT
+          git diff --exit-code HEAD -- . ':!art/buildings'
+          git diff --cached --exit-code
+          git status --porcelain=v1 -z --untracked-files=no > "$RUNNER_TEMP/post-test-status"
+          cmp "$RUNNER_TEMP/post-bake-status" "$RUNNER_TEMP/post-test-status"
+          git diff --binary HEAD | sha256sum > "$RUNNER_TEMP/post-test-diff.sha256"
+          cmp "$RUNNER_TEMP/post-bake-diff.sha256" "$RUNNER_TEMP/post-test-diff.sha256"
+          echo "Pass: exact post-bake tracked status and binary change digest unchanged"
+      - name: Actual imported native crowd presentation fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          work="$RUNNER_TEMP/crowd-fixture"
+          mkdir -p "$work"
+          node tools/crowd_greet_fixture.mjs "$work"
+          AON_CROWD_LEADER_FIXTURE="$work/colossal.json" godot --headless --audio-driver Dummy --script tools/crowd_greet_noop_test.gd 2>&1 | tee "$work/crowd.log"
+          grep -q '^Pass:' "$work/crowd.log"
+          ! grep -q 'ERROR:' "$work/crowd.log"
+          git diff --exit-code HEAD -- . ':!art/buildings'
+          git diff --cached --exit-code
+          git status --porcelain=v1 -z --untracked-files=no > "$RUNNER_TEMP/post-test-status"
+          cmp "$RUNNER_TEMP/post-bake-status" "$RUNNER_TEMP/post-test-status"
+          git diff --binary HEAD | sha256sum > "$RUNNER_TEMP/post-test-diff.sha256"
+          cmp "$RUNNER_TEMP/post-bake-diff.sha256" "$RUNNER_TEMP/post-test-diff.sha256"
+          echo "Pass: exact post-bake tracked status and binary change digest unchanged"
