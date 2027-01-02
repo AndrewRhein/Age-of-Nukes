@@ -25,7 +25,7 @@ export function scenarioPalette(version,civ,era){
   return {...common(k),footprint:[d.span||d.size,d.size],surface:!!d.surface,
    terrain:k==='oil'?'oil-field':k==='bridge'?'water-crossing':d.shore?'shore':'land',...version>=VERSION4?{turnAllowed:k==='airport'}:{}}
  })
- const units=(version>=VERSION4?V4_UNITS:version===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS).map(k=>{
+ const units=(version>=VERSION4?V4_UNITS:version===VERSION3?ROSTER_UNITS:CIVILIAN_UNITS).filter(k=>!types[k].retired).map(k=>{
   const d=types[k]
   if(!d||d.b||d.tech||d.air||d.transient)throw Error('Invalid existing unit palette entry.')
   return {...common(k),pop:d.pop||1,squadSize:d.squad||0,requiresGroup:!!d.squad,terrain:d.sea?(version>=VERSION4?'deep-water':'water'):'land',
