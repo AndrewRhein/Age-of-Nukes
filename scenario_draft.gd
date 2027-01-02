@@ -251,11 +251,18 @@ func mark_point(p):
 func begin_stroke():
  if painting:finish_stroke()
  stroke.clear();blocked_points.clear();error="";painting=true
-func stamp(p,brush,diameter=1,stock=1000):
+func stamp(p,brush,diameter=1,stock=1000,previous=null):
  if not painting or not error.is_empty():return
  var radius=clampi(int(diameter)/2,0,5)
  for y in range(p.y-radius,p.y+radius+1):
-  for x in range(p.x-radius,p.x+radius+1):
+  var lo=p.x-radius;var hi=p.x+radius+1
+  # The prior completed center of this same straight brush segment has
+  # already processed every tile in the overlap, in the same order.
+  if previous!=null and y>=previous.y-radius and y<=previous.y+radius:
+   if previous.x<p.x:lo=previous.x+radius+1
+   elif previous.x>p.x:hi=previous.x-radius
+   else:continue
+  for x in range(lo,hi):
    var at=Vector2i(x,y)
    if not in_bounds(at):continue
    if not paint_allowed(at,brush):blocked_points[at]=true;continue
@@ -368,12 +375,15 @@ func place_start(p,seat,color):
 # Integer Bresenham interpolation keeps a fast drag continuous.
 func line(a,b,brush,diameter=1,stock=1000):
  var p=a
+ var previous=null
+ var overlap=clampi(int(diameter)/2,0,5)>=2
  var dx=absi(b.x-a.x);var dy=-absi(b.y-a.y)
  var sx=1 if a.x<b.x else -1;var sy=1 if a.y<b.y else -1
  var e=dx+dy
  while true:
-  stamp(p,brush,diameter,stock)
+  stamp(p,brush,diameter,stock,previous)
   if p==b or not error.is_empty():break
+  if overlap:previous=p
   var f=2*e
   if f>=dy:e+=dy;p.x+=sx
   if f<=dx:e+=dx;p.y+=sy
