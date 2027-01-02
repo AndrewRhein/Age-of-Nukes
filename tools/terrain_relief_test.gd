@@ -42,7 +42,7 @@ func _initialize():
  var rng=RandomNumberGenerator.new()
  rng.seed=178
  var profile="--profile" in OS.get_cmdline_user_args()
- for side in [8,112,208,320,416]:
+ for side in [8,184,224,264,312,376,448]:
   mapn=side
   for mode in range(5):
    var raw=PackedByteArray()
@@ -72,7 +72,7 @@ func _initialize():
     printerr("Geometry key mismatch")
     quit(1)
     return
-   if profile and side>=112 and mode<4:
+   if profile and side>=184 and mode<4:
     var old=[]
     var new=[]
     for rep in range(7):
@@ -91,5 +91,5 @@ func _initialize():
     printerr("Relief changed during repeated generation")
     quit(1)
     return
- print("Terrain relief byte-exact in 25 cases; cache identity covers edit/undo/dimensions.")
+ print("Terrain relief byte-exact in 35 cases; cache identity covers edit/undo/dimensions.")
  quit()
