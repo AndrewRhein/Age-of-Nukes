@@ -53,6 +53,56 @@ func click(g,p):
  g._unhandled_input(e)
  return true
 
+func indexed_actions(g):
+ var route=Vector4i(0,80,90,1)
+ var legacy=row(15,0,"trade","trade","back",80,90,1,17)
+ legacy[34].erase("partner")
+ g.units={40:row(40,0,"trade","trade","out",80,90),7:row(7,0,"trade","trade","home",80,90),
+  9:row(9,0,"trade","trade","out",80,90,2),15:legacy,80:row(80,0,"market")}
+ var own=g.units.values()
+ for i in 300:g.units[100+i]=row(100+i,1,"trade","trade","back",80,90,1,100)
+ g.hud_owned_index.seed(g.units,0,own)
+ g.motion.push(g.state.tick,g.units)
+ key(g,KEY_T,true)
+ var select=point(g,["freight_select",route,0])
+ check(g.hud_owned_index.valid and g.desk.current_freight()==Board.collect(g.units,0),"Indexed freight summary differs")
+ check(Board.matching(g.units,0,Vector4i(0,80,0,-1))==[legacy],"Missing partner was inferred from leg")
+ # Reassign a vehicle and add a new loaded one between draw and click.
+ var previous=g.units
+ var changed={7:row(7,0,"trade","trade","out",80,90,2),3:row(3,0,"trade","trade","back",80,90,1,23,"Route blocked")}
+ g.units=g.snapshot_rows(false,changed,[])
+ g.hud_owned_index.advance(previous,g.units,changed,[],0,false)
+ g.motion.push(g.state.tick+1,g.units)
+ var budget=[g.hud_owned_index.pending_work,g.hud_owned_index.pending_packets]
+ check(g.workforce_display_rows()!=null,"Expected exact accepted indexed display")
+ check(g.desk.current_freight()==Board.collect(g.units,0),"Accepted indexed freight rebuild differs")
+ var current_regions=g.desk.regions.duplicate(true)
+ g.desk.draw()
+ var accepted_regions=g.desk.regions.duplicate(true)
+ check(g.desk.current_freight()==Board.collect(g.units,0),"Cached indexed freight differs")
+ check(budget==[g.hud_owned_index.pending_work,g.hud_owned_index.pending_packets],"Freight display consumed HUD work budget")
+ for u in g.workforce_display_rows():check(is_same(u,g.units[int(u[0])]),"Accepted indexed row lost live identity")
+ # Without the accepted packet identity, the same fresh authoritative
+ # dictionary uses the original full scan and returns identical regions.
+ var accepted=g.units
+ g.units=accepted.duplicate()
+ g.desk.draw()
+ check(g.desk.regions==accepted_regions and g.desk.current_freight()==Board.collect(g.units,0),"Detached freight fallback changed regions")
+ g.units=accepted
+ g.desk.regions=current_regions
+ check(click(g,select) and g.selected==[40,3],"Stale members, partner-seat mixup or reordered selection")
+ key(g,KEY_T,true)
+ check(click(g,point(g,["freight_locate",route,0])) and g.selected==[3],"Indexed Locate ignored ID order")
+ key(g,KEY_T,true)
+ var home=point(g,["freight_home",route,0])
+ previous=g.units
+ g.units=g.snapshot_rows(false,{},[40,3])
+ g.hud_owned_index.advance(previous,g.units,{},[40,3],0,false)
+ check(click(g,home) and g.desk.page=="freight" and g.selected==[3],"Vanished route focused a still-valid home")
+ g.units=g.units.duplicate()
+ g.units[23]=row(23,0,"trade","trade","out",80,90)
+ check(click(g,home) and g.selected==[80] and not g.hud_owned_index.valid,"Rebased route failed to revalidate home")
+
 func run():
  var g=Game.new()
  g.hud.free()
@@ -134,6 +184,7 @@ func run():
  key(g,KEY_B,true)
  check(g.desk.page=="workers","Workforce shortcut conflict")
  key(g,KEY_ESCAPE)
+ indexed_actions(g)
  check(g.writes.is_empty(),"Local dashboard issued network orders")
  for node in [g.camera,g.world,g.chart,g.dash,g.lens,g.ui]:node.free()
  g.free()

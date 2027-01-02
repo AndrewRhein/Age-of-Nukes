@@ -532,6 +532,8 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 180 node tools/team_gift_live_gate.mjs | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/city_journal_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
+900 node tools/ui_legacy_profiles_gate.mjs | ^Pass: | no errors
+360 node tools/workforce_display_gate.mjs | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_sites_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/civic_register_order_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_budget_test.gd | ^Pass: | no errors

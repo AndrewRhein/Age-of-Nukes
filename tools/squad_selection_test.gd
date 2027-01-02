@@ -420,8 +420,28 @@ func run():
  g.units[4][35]="line"
  g.units[5][35]="line"
  check(g.deck.common_shape([g.units[1],g.units[2],g.units[5]])=="line","Formation vote counted squad members instead of entities")
+ var saved=g.selected
+ g.selected=[1,2,5]
+ g.deck.selection_rows()
+ check(g.deck.shape=="line" and g.deck.formation_title()=="Task force","Tie or mixed squad and individual title")
+ g.selected=[1,2,3,4]
+ g.deck.selection_rows()
+ check(g.deck.shape=="line" and g.deck.formation_title()==g.deck.squad_title("rifle"),"Two squads should vote once each")
+ g.units[3][35]="flank"
+ g.units[4][35]="line"
+ g.deck.selection_rows()
+ check(g.deck.shape=="box","First soldier should represent the squad, then break ties by button order")
+ g.selected=[1,2,6,99999999]
+ g.deck.selection_rows()
+ check(g.deck.shape=="box" and g.deck.group.size()==2 and g.deck.squad_totals[7].count==2,"Rival or stale ID changed votes or health")
+ g.units[1][35]="unknown"
+ g.deck.selection_rows()
+ check(g.deck.shape=="line","Unknown formation did not fall back to Line")
  g.units[1][35]="line"
  g.units[2][35]="line"
+ g.units[3][35]="line"
+ g.selected=saved
+ g.deck.selection_rows()
  check(g.deck.group.size()==3 and g.deck.squad_totals[7]=={"count":2,"hp":160.,"max":172.} and first[7]==80,"Roster did not collapse squads or changed snapshot health")
  g.hud.queue_redraw()
  await process_frame

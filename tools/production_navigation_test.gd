@@ -18,6 +18,18 @@ class Game:
  func set_place(k):place=k
  func refresh():refreshed+=1
 
+class IndexedGame extends Game:
+ var session={"seat":0,"civicReview":true,"players":[{"name":"Seat 0"}]}
+ var state={"era":0}
+ var mouse=Vector2(-1,-1)
+ var index=preload("res://hud_owned_rows.gd").new()
+ func own(u):return u[2]==session.seat
+ func locator_owned_rows():return index.rows(units,session.seat)
+ func unit_name(u):return str(u[0])
+
+class PreviewDeck extends "res://command.gd":
+ func icon(_k,_r,_civ=-1,_dim=false):pass
+
 func row(id,seat=0,left=0,queue=[],options=["worker"]):
  var u=[]
  u.resize(37)
@@ -33,6 +45,71 @@ func check(ok,why):
  if not ok:
   printerr(why)
   failures+=1
+
+func indexed_navigation():
+ var g=IndexedGame.new()
+ g.hud.free()
+ g.hud=preload("res://tools/initiatives_panel_test.gd").Ink.new()
+ g.db=JSON.parse_string(FileAccess.get_file_as_string("res://data/atlas.json"))
+ var deck=PreviewDeck.new(g)
+ var center=row(42,0,0,[["worker",5,0,10]])
+ center[1]="townCenter"
+ center[34]={"district":{"kind":"districtHousing","left":150,"total":300}}
+ var annex=row(16,0,0,[],[])
+ annex[1]="mine"
+ annex[34]={"annex":{"kind":"annexFood","left":10,"total":20}}
+ var legacy=row(80)
+ legacy.resize(32)
+ g.units={42:center,16:annex,80:legacy}
+ for i in 300:g.units[100+i]=row(100+i,1,0,[["worker",0]])
+ g.index.seed(g.units,0,[center,annex,legacy])
+ check(g.index.valid and deck.production_sites("active")==[center,annex],"Indexed installation order or legacy row")
+ g.session.civicReview=false
+ check(deck.production_sites("active")==[center],"Disabled annex still active")
+ g.session.civicReview=true
+ # A removal, ownership loss and new waiting queue before the next redraw.
+ var old=g.units
+ var changed={42:row(42,1),8:row(8,0,0,[["worker",0,0,10]])}
+ g.units=old.duplicate()
+ g.units.merge(changed,true)
+ g.units.erase(16)
+ g.index.advance(old,g.units,changed,[16],0,false)
+ deck.locate_production("waiting")
+ check(g.selected==[8] and deck.production_sites("idle")==[legacy],"Navigation used stale summary")
+ g.session.seat=1
+ check(deck.production_sites("waiting").size()==300 and not g.index.valid,"Seat change leaked production")
+ g.session.seat=0
+ g.units=g.units.duplicate()
+ g.units.erase(80);g.units.erase(8)
+ g.index.seed(g.units,0,[])
+ check(g.index.valid and deck.production_sites("active").is_empty(),"Empty owned set")
+ g.units=g.units.duplicate()
+ g.units[42]=center
+ check(deck.production_sites("active")==[center] and not g.index.valid,"Rebased snapshot did not fall back")
+
+ # Actual preview buttons retain queue priority, full blocked count and
+ # both actions for a center that is training and installing concurrently.
+ var blocked=row(7,0,0,[["worker",0,0,10]])
+ var late=row(2,0,0,[["worker",0,0,10]])
+ deck.production=[center,blocked,late]
+ deck.installations=[center]
+ deck.construction=[row(33,0,20)]
+ var counts=deck.production_counts()
+ check(counts==Vector2i(5,2) and deck.production_cards(0,counts.y)==[],"Zero-width preview")
+ late[18].append(["worker",10,0,10])
+ late[18][0][1]=1
+ check(deck.production_counts()==Vector2i(6,1),"Same-site queue change missed or non-head order counted as waiting")
+ late[18].pop_back()
+ late[18][0][1]=0
+ check(deck.production_cards(5,counts.y)==[blocked,late,center,deck.construction[0],center],"Preview order")
+ deck.construction=[]
+ for n in [1,4]:
+  deck.x1=40+112+51*n
+  deck.buttons.clear();g.hud.texts.clear()
+  deck.overview()
+  var jumps=deck.buttons.filter(func(b):return b[1][0]=="jump")
+  check(jumps.map(func(b):return b[1][1])==[7,2,42,42].slice(0,n) and "2 waiting" in g.hud.texts,"Clipped preview or blocked count")
+  if jumps.size()==4:check(jumps[2][2]!=jumps[3][2],"Installation reused the training tooltip")
 
 func _init():run.call_deferred()
 
@@ -104,5 +181,6 @@ func run():
  deck.reset()
  check(deck.last_prod==0 and deck.last_idle_prod==0 and deck.last_waiting_prod==0,"Match reset did not reset navigation")
  g.hud.free()
+ indexed_navigation()
  if not failures:print("Pass: production navigation cycles active, waiting and idle own facilities, wraps, and handles changing snapshots and independent town service installations")
  quit(int(failures>0))

@@ -49,6 +49,63 @@ func click(g,action,index):
    return true
  return false
 
+func indexed_selection(g):
+ g.units={40:row(40,0,"idle"),7:row(7,0,"idle"),8:row(8,0,"blocked"),9:row(9,0,"build",-1,"Waiting for field supplies")}
+ for i in 300:g.units[100+i]=row(100+i,1,"idle")
+ g.hud_owned_index.seed(g.units,0,g.units.values().slice(0,4))
+ key(g,KEY_B,true)
+ g.desk.draw()
+ var expected=Board.collect(g.units,0)
+ var subset=g.desk.dashboard_owned_rows()
+ check(subset!=null and subset.size()==4,"Missing live dashboard subset")
+ for i in Board.ALL+1:
+  check(g.desk.current_workers()[i]==expected[i] and Board.matching(g.units,0,i,subset)==expected[i],"Indexed group order "+str(i))
+ # Between draw and shortcut, lose one worker, remove another, and gain
+ # two idle candidates in snapshot order (which differs from ID order).
+ var previous=g.units
+ var changed={40:row(40,1,"idle"),8:row(8,0,"idle"),3:row(3,0,"idle")}
+ g.units=g.snapshot_rows(false,changed,[7])
+ g.hud_owned_index.advance(previous,g.units,changed,[7],0,false)
+ key(g,KEY_8)
+ check(g.selected==[8,3] and g.desk.page=="","Indexed shortcut used stale workers or changed order")
+ key(g,KEY_B,true)
+ check(click(g,"worker_locate",7) and g.selected==[3],"Indexed locator ignored ID order")
+ key(g,KEY_B,true)
+ check(click(g,"worker_select",Board.FIELD_SUPPLIES) and g.selected==[9],"Field wait did not stay separate")
+ key(g,KEY_B,true)
+ # This accepted packet still belongs to the previous viewer's index.
+ # Display fallback must preserve the index; input authority must retire it.
+ g.motion.push(1,g.units)
+ var index=g.hud_owned_index
+ var prior_source=index.source
+ var prior_owned=index.owned
+ var prior_rows=index.owned.values().duplicate()
+ var prior_keys=index.owned.keys().duplicate()
+ var prior_budget=[index.pending_work,index.pending_packets,index.can_seed]
+ check(index.valid and index.owner==0 and is_same(prior_source,g.units) and g.workforce_display_rows()!=null,"Expected live old-seat index before display switch")
+ g.session.seat=1
+ check(g.workforce_display_rows()==null and g.desk.dashboard_display_rows()==null,"Wrong seat could peek at private rows")
+ var exact=Board.collect(g.units,1)
+ var displayed=g.desk.current_workers()
+ check(displayed==exact and displayed[Board.ALL].size()==301,"Seat switch display did not use authoritative full current-seat groups")
+ for i in Board.ALL+1:
+  for u in displayed[i]:
+   check(int(u[2])==1 and is_same(u,g.units[int(u[0])]),"Seat switch leaked previous private row or lost live reference")
+ check(index.valid and index.owner==0 and is_same(index.source,prior_source) and is_same(index.owned,prior_owned) and index.owned.keys()==prior_keys and [index.pending_work,index.pending_packets,index.can_seed]==prior_budget,"Wrong-seat display consumed or invalidated the read-only index")
+ for i in prior_keys.size():check(is_same(index.owned[prior_keys[i]],prior_rows[i]),"Display changed old-seat row identity")
+ check(g.desk.dashboard_owned_rows()==null and not index.valid,"Seat switch reused private index at original action authority lookup")
+ check(click(g,"worker_select",Board.ALL) and g.selected==exact[Board.ALL].map(func(u):return int(u[0])),"Wrong-seat display fallback failed real current-seat selection")
+ g.session.seat=0
+ key(g,KEY_B,true)
+ g.units=g.units.duplicate()
+ for id in [8,9,3]:g.units.erase(id)
+ g.hud_owned_index.seed(g.units,0,[])
+ check(g.desk.dashboard_owned_rows()==[] and g.desk.current_workers()[Board.ALL].is_empty(),"Empty owned subset treated as stale")
+ g.units=g.units.duplicate()
+ g.units[27]=row(27,0,"idle")
+ key(g,KEY_8)
+ check(g.selected==[27] and not g.hud_owned_index.valid,"Rebased snapshot used obsolete empty subset")
+
 func run():
  var g=Game.new()
  g.hud.free()
@@ -115,6 +172,7 @@ func run():
  g.desk.draw()
  check(g.hud.clipped.is_empty(),"Large counts clipped")
  check(click(g,"worker_select",Board.ALL) and g.selected.size()==2000,"Group selection omitted workers")
+ indexed_selection(g)
  check(g.writes.is_empty(),"Dashboard issued network orders")
  for node in [g.camera,g.world,g.chart,g.dash,g.lens,g.ui]:node.free()
  g.free()
