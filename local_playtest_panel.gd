@@ -101,8 +101,7 @@ func _ready():
   body.add_child(row)
   growth_note=Label.new()
   growth_note.add_theme_font_size_override("font_size",12)
-  growth_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  body.add_child(growth_note)
+   body.add_child(growth_note)
  var spacer=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(spacer)
  var actions=HBoxContainer.new()
  body.add_child(actions)
@@ -140,7 +139,7 @@ func update_growth_scope():
  if not is_instance_valid(growth_note):return
  var selected=selected_growth()!=0
  var conflict=shared_mode==1 and growth_conflict()
- growth_note.text="Clear Standard-only rules to host Hardest Conquest with target 300." if conflict else "Hardest Conquest only, max 8 players. Measured about 25% more simulation CPU; may run slower." if selected else "Automatic preserves ordinary AI planning and every existing mode."
+ growth_note.text="Clear Standard-only rules to select 300." if conflict else "Hardest Conquest · 8 players max · ~25% more simulation CPU in test." if selected else "Automatic uses the existing AI planning."
  if is_instance_valid(apply_button) and shared_mode==1:apply_button.disabled=conflict
 func confirm():
  if shared_mode==1 and growth_conflict():return
