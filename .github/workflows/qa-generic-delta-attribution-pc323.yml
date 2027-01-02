@@ -1,0 +1,49 @@
+name: PC323 bounded generic civilian snapshot delta attribution
+on:
+  push:
+    branches: [dot/qa-pc323-civilian-delta-attribution-jan02]
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin exact frozen product and fixture derivation
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "334fad59c6a66485ca6d868f16d569e07c7d3993"
+          test "$(git rev-parse HEAD^^{tree})" = "3335c755b38def65ac3223c60b05d48acae82f70"
+          test "$(git rev-parse HEAD:engine)" = "$(git rev-parse HEAD^:engine)"
+          test "$(git rev-parse HEAD:data)" = "$(git rev-parse HEAD^:data)"
+          test "$(git rev-parse HEAD:art)" = "$(git rev-parse HEAD^:art)"
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git hash-object engine/bridge.mjs)" = 8794c6d097d154141ae0912c7713fcc2ee2a7ede
+          test "$(git hash-object engine/civilian_row_cache.mjs)" = 33589133777449718cb39050144523497c477e92
+          test "$(git hash-object engine/scenario_data.mjs)" = fcc08dd61c8427830f2dfa5dc54507c895c60069
+          test "$(git hash-object tools/civilian_row_cache_test.mjs)" = ae1778ad8d1b92c2c5f5ac3566aedbcf17c703a6
+          test "$(git hash-object tools/site_geometry_world_test.mjs)" = be62eba2a30fadd36c405da005855992541e5e06
+          test "$(git hash-object tools/scenario_multiplayer_qa.mjs)" = c5e3bc7b8435acf97334f1fb158b815d02616de7
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual existing civilian multiplayer formation saved rejoin control
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          AON_SCENARIO_CASE=ordinary-formation-envelope node tools/scenario_multiplayer_qa.mjs .
+      - name: Bounded actual native full-stream and delta observer attribution
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          node --check tools/qa_generic_delta_attribution_pc323.mjs
+          node tools/qa_generic_delta_attribution_pc323.mjs
+          git diff --exit-code
