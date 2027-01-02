@@ -9,7 +9,7 @@ import {unifiedRoads,infrastructureQuote} from '../engine/infrastructure.mjs'
 import {price} from '../engine/roster.mjs'
 import {clone} from '../engine/clone.mjs'
 import {encode as save,decode as load} from '../engine/save.mjs'
-const code='AoN2027010240',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
+const code='AoN2027010250',seats=n=>Array.from({length:n},(_,i)=>({civ:i%nations.length,team:0,color:i,bot:i>1}))
 const options=(mask,map,n=4)=>({map,size:map>=15?5:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,seats:seats(n),...mask?{sharedRules:mask}:{}})
 assert.equal(roomCodeInfo.ruleDigit,10);assert.equal(roomCodeInfo.optionCount,20065812480);assert(roomCodeInfo.optionCount<62**6)
 for(let mask=0;mask<=15;mask++)for(let map=0;map<biomes.length;map++)for(let n=2;n<=12;n++){
