@@ -46,6 +46,49 @@ function finish(api,w,seat,target,limit=4000){
 }
 const bytes=(api,w)=>Buffer.from(api.encode(w))
 const graph=(api,w)=>deserialize(bytes(api,w))
+// Compare complete decoded state, preserving ordered collections, typed
+// bytes and shared-reference identity while avoiding generic cyclic graph
+// comparison timeouts. No save/replay acceptance checks are omitted.
+function equalGraphValues(left,right,label){
+ const pending=[[left,right,'world']],seenLeft=new WeakMap(),seenRight=new WeakMap()
+ const fail=(path,detail)=>assert.fail(label+' at '+path+': '+detail)
+ while(pending.length){
+  const [a,b,path]=pending.pop()
+  if(Object.is(a,b))continue
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object')fail(path,'different value '+String(a)+' / '+String(b))
+  if(Object.getPrototypeOf(a)!==Object.getPrototypeOf(b))fail(path,'different type')
+  if(seenLeft.has(a)||seenRight.has(b)){
+   if(seenLeft.get(a)!==b||seenRight.get(b)!==a)fail(path,'different shared-reference identity')
+   continue
+  }
+  seenLeft.set(a,b);seenRight.set(b,a)
+  if(ArrayBuffer.isView(a)){
+   if(a.byteLength!==b.byteLength||!Buffer.from(a.buffer,a.byteOffset,a.byteLength).equals(Buffer.from(b.buffer,b.byteOffset,b.byteLength)))fail(path,'different typed-array contents')
+   continue
+  }
+  if(a instanceof ArrayBuffer){
+   if(a.byteLength!==b.byteLength||!Buffer.from(a).equals(Buffer.from(b)))fail(path,'different byte contents')
+   continue
+  }
+  if(a instanceof Date){if(a.getTime()!==b.getTime())fail(path,'different date');continue}
+  if(a instanceof Map){
+   if(a.size!==b.size)fail(path,'different Map size')
+   const bi=b.entries();let i=0
+   for(const [k,v] of a){const [bk,bv]=bi.next().value;pending.push([k,bk,path+'.mapKey['+i+']'],[v,bv,path+'.mapValue['+i+']']);i++}
+   continue
+  }
+  if(a instanceof Set){
+   if(a.size!==b.size)fail(path,'different Set size')
+   const bi=b.values();let i=0
+   for(const v of a)pending.push([v,bi.next().value,path+'.set['+(i++)+']'])
+   continue
+  }
+  if(Array.isArray(a)&&a.length!==b.length)fail(path,'different array length')
+  const ak=Object.keys(a).sort(),bk=Object.keys(b).sort()
+  if(ak.length!==bk.length||ak.some((k,i)=>k!==bk[i]))fail(path,'different object keys')
+  for(const k of ak)pending.push([a[k],b[k],path+'.'+k])
+ }
+}
 for(const f of fixtures){
  const prep=prepare(current,f,true),before=bytes(current,prep.w)
  const replay=current.decode(Buffer.from(before)),copied=current.decode(bytes(current,current.clone(prep.w)))
@@ -55,8 +98,8 @@ for(const f of fixtures){
  assert.deepEqual(restored,direct,'saved continuation')
  assert.deepEqual(cloned,direct,'saved clone continuation')
  assert(direct.staleTicks<=20&&direct.reason==='done','end on next Hardest decision, with existing cleanup status')
- assert.deepEqual(graph(current,replay),graph(current,prep.w),'same saved World graph')
- assert.deepEqual(graph(current,copied),graph(current,prep.w),'same cloned/saved World graph')
+ equalGraphValues(graph(current,replay),graph(current,prep.w),'same saved World graph')
+ equalGraphValues(graph(current,copied),graph(current,prep.w),'same cloned/saved World graph')
  if(prior){
   const old=prepare(prior,f,true)
   assert.equal(old.w.tick,direct.resigned,'identical normal opening up to legal resignation')
@@ -70,10 +113,10 @@ for(const f of fixtures){
 // not merely a brief game that never entered the affected branch.
 if(prior){
  const f=fixtures[0],a=prepare(current,f,false),b=prepare(prior,f,false)
- assert.equal(a.w.tick,b.w.tick);assert.deepEqual(graph(current,a.w),graph(prior,b.w))
+ assert.equal(a.w.tick,b.w.tick);equalGraphValues(graph(current,a.w),graph(prior,b.w),'non-Hardest opening entire World unchanged')
  const ra=finish(current,a.w,a.seat,a.target),rb=finish(prior,b.w,b.seat,b.target)
  assert.deepEqual(ra,rb,'non-Hardest phase and time unchanged')
- assert.deepEqual(graph(current,a.w),graph(prior,b.w),'non-Hardest entire World unchanged')
+ equalGraphValues(graph(current,a.w),graph(prior,b.w),'non-Hardest entire World unchanged')
  console.log(JSON.stringify({normalControl:ra}))
 }
 console.log('Pass: legal in-game defeat, prompt Hardest obsolete-objective cleanup, deterministic saved clone and replay, unchanged ordinary control when baseline supplied')
