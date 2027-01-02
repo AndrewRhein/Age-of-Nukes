@@ -1948,7 +1948,14 @@ export class World{
    else{this.gather(u);return}
  }
  const building=u.job==='build'&&o.b
- const outOfReach=building?buildDistance(o,u.x,u.y)>0:this.gap(u,o)>REACH
+ const buildGap=building?buildDistance(o,u.x,u.y):0
+ // A field builder's completed route can leave a tiny fractional offset
+ // in its already accepted working cell. Keep the ordinary movement
+ // endpoint tolerance here; the real walkable/reachable cell is required.
+ const fieldEdge=buildGap>0&&buildGap<=.001&&u.k==='worker'&&o.k==='field'&&o.i===u.i&&o.build&&!u.inside&&
+  u.path?.length===0&&u.routeId===o.id&&buildDistance(o,Math.floor(u.x)+.5,Math.floor(u.y)+.5)===0&&
+  this.walkable(u,cell(u.x,u.y))&&access(this,u,o,buildDistance)
+ const outOfReach=building?buildGap>0&&!fieldEdge:this.gap(u,o)>REACH
  // A soldier may approach the near side of a wall. A civilian needs
  // actual access to the job. Recheck an existing route after a breach,
  // new construction or a traffic blockade, even midway through a haul.
