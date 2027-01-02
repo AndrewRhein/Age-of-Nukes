@@ -56,7 +56,7 @@ func indexed_selection(g):
  key(g,KEY_B,true)
  g.desk.draw()
  var expected=Board.collect(g.units,0)
- var subset=g.desk.worker_subset()
+ var subset=g.desk.dashboard_owned_rows()
  check(subset!=null and subset.size()==4,"Missing live dashboard subset")
  for i in Board.ALL+1:
   check(g.desk.current_workers()[i]==expected[i] and Board.matching(g.units,0,i,subset)==expected[i],"Indexed group order "+str(i))
@@ -79,7 +79,7 @@ func indexed_selection(g):
  g.units=g.units.duplicate()
  for id in [8,9,3]:g.units.erase(id)
  g.hud_owned_index.seed(g.units,0,[])
- check(g.desk.worker_subset()==[] and g.desk.current_workers()[Board.ALL].is_empty(),"Empty owned subset treated as stale")
+ check(g.desk.dashboard_owned_rows()==[] and g.desk.current_workers()[Board.ALL].is_empty(),"Empty owned subset treated as stale")
  g.units=g.units.duplicate()
  g.units[27]=row(27,0,"idle")
  key(g,KEY_8)
