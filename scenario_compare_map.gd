@@ -30,17 +30,29 @@ func set_frame(edge:int):
  if edge<current_edge or edge>448 or edge%8!=0 or actual.size()!=current_edge*current_edge:return false
  if frame_edge==edge and base_image!=null:return true
  frame_edge=edge
- var rgb=PackedByteArray();rgb.resize(edge*edge*3)
- for y in edge:
-  for x in edge:
-   var c=OUTSIDE
-   if x<current_edge and y<current_edge:
-    var v=actual[x+y*current_edge]
-    c=Color("17394c") if v<=98 else Color("285770") if v<128 else Color("536c49") if v<=150 else Color("6b8057")
-    var index=x+y*current_edge
-    if v>=128 and appearance.size()==actual.size() and appearance[index]>0:c=Ground.appearance_color(appearance[index],v<=150)
-   var j=(x+y*edge)*3;rgb[j]=roundi(c.r*255);rgb[j+1]=roundi(c.g*255);rgb[j+2]=roundi(c.b*255)
- base_image=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,rgb)
+ # Preserve exact RGB8 colors: classify once per tile and fill its
+ # contiguous equal-color span, with outside cells left untouched.
+ var colors=[Color("17394c"),Color("285770"),Color("536c49"),Color("6b8057")]
+ var appearance_count=Ground.AUTHORED.size()
+ for shore in [false,true]:
+  for code in range(1,appearance_count+1):colors.append(Ground.appearance_color(code,shore))
+ colors.append(Color.TRANSPARENT)
+ var has_appearance=appearance.size()==actual.size()
+ base_image=Image.create_empty(edge,edge,false,Image.FORMAT_RGB8)
+ base_image.fill(OUTSIDE)
+ for y in current_edge:
+  var start=0;var previous=-1
+  for x in current_edge:
+   var index=x+y*current_edge
+   var v=int(actual[index])
+   var code=0 if v<=98 else 1 if v<128 else 2 if v<=150 else 3
+   if code>=2 and has_appearance and appearance[index]>0:
+    var paint=int(appearance[index])
+    code=4+paint-1+(appearance_count if code==2 else 0) if paint<=appearance_count else 4+appearance_count*2
+   if code!=previous:
+    if previous>=0:base_image.fill_rect(Rect2i(start,y,x-start,1),colors[previous])
+    start=x;previous=code
+  if previous>=0:base_image.fill_rect(Rect2i(start,y,current_edge-start,1),colors[previous])
  clear_mask();fit();return true
 func clear_mask():
  bits.clear();changed_tiles=0;bounds=Rect2i()
@@ -66,6 +78,14 @@ func set_mask(mask:Dictionary,expected_edge:int)->bool:
  for index in bytes.size():
   var byte=int(bytes[index])
   if byte==0:continue
+  # Valid frame widths are multiples of eight. A full byte is exactly
+  # eight adjacent pixels within one row; partial bytes retain bit checks.
+  if byte==255:
+   var j=index*8
+   if j+7>=expected_edge*expected_edge:return false
+   var x=j%expected_edge;var y=j/expected_edge
+   min_x=mini(min_x,x);max_x=maxi(max_x,x+7);min_y=mini(min_y,y);max_y=maxi(max_y,y);actual_count+=8
+   continue
   for k in 8:
    if (byte & (1<<k))==0:continue
    var j=index*8+k
@@ -78,6 +98,10 @@ func set_mask(mask:Dictionary,expected_edge:int)->bool:
  for index in bits.size():
   var byte=int(bits[index])
   if byte==0:continue
+  if byte==255:
+   var j=index*8
+   display_image.fill_rect(Rect2i(j%frame_edge,j/frame_edge,8,1),HIGHLIGHT)
+   continue
   for k in 8:
    if byte&(1<<k):
     var j=index*8+k;display_image.set_pixel(j%frame_edge,j/frame_edge,HIGHLIGHT)
