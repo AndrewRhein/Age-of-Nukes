@@ -93,6 +93,16 @@ function droneOrders(w,p,m,own){
 
 // One lasting plan per seat. Veteran commanders think bigger and react
 // faster. They get no extra goods and no extra sight.
+// QA fixed macro-plan overlay. Reuse an existing civilian profile only;
+// do not enable any local-only rules, modifiers, extra queries or options.
+function fixedConquestEconomy(w,p,m){
+ const r=w.room||{},allowed=w.win===-1&&!!p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
+  !r.scenario&&!r.authored&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
+  (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory))
+ if(allowed){m.conquestProfile=BUILDER;m.economy=BUILDER}
+ else if(m.conquestProfile===BUILDER){if(m.economy===BUILDER)delete m.economy;delete m.conquestProfile}
+}
+
 function mind(w,p){
  const keen=!!w.room.hard,hash=Math.abs(Math.imul((w.room.seed|0)+p.id*7919+13,2654435761))>>>8
  const style=styles[hash%styles.length],quick=!!w.room.conquest||(w.room.era|0)>0
@@ -122,16 +132,6 @@ export function landTest(w,p,m){
   for(const e of m.known.values())if(e.b&&gap(a,e)<20)return true
   return false
  }
-}
-
-// QA fixed macro-plan overlay. Reuse an existing civilian profile only;
-// do not enable any local-only rules, modifiers, extra queries or options.
-function fixedConquestEconomy(w,p,m){
- const r=w.room||{},allowed=w.win===-1&&!!p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
-  !r.scenario&&!r.authored&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
-  (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory))
- if(allowed){m.conquestProfile=BUILDER;m.economy=BUILDER}
- else if(m.conquestProfile===BUILDER){if(m.economy===BUILDER)delete m.economy;delete m.conquestProfile}
 }
 
 export function commandBase(w,p){
