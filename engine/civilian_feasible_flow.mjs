@@ -62,7 +62,7 @@ function ticketValid(w,p,m,s,t,base){
   // Only a real ordinary ranked civilian study, with its current active
   // productive beneficiaries. A current mandatory/age goal remains primary.
   if(w.tick<(m.studyAt||0)||s.workers.length<16||m.threats.length>2||
-     (m.studyGoal&&m.studyGoal!==k)||m.hold===types.ind.cost||m.hold===types.avi.cost||
+     (t.source==='spare'?!!m.studyGoal:m.studyGoal!==k||a?.q.length!==0)||m.hold===types.ind.cost||m.hold===types.avi.cost||
      activeStudyWorkers(s,k)<=0)return null
   intent={depth:t.depth,reserve:t.source==='spare'?five().map((_,i)=>finite(m.hold?.[i])+(base[i]??250)*.2):null}
  }
@@ -75,7 +75,7 @@ function initial(s){
  return {version:2,phase:'observe',reason:'collecting actual own receipts',labor:z(),city:five(),production:five(),paid:blankPaid(),
  paidCount:Object.fromEntries(paidKeys.map(k=>[k,0])),marketBuy:five(),marketSell:five(),pendingSites:[],completedSites:0,lostSites:0,
  workers:s.workers.length,centers:0,reviews:0,resets:0,phases:0,budgetChanges:0,budgetMoved:0,donorPulses:0,receiverPulses:0,
- shiftPlans:0,shiftSlots:0,executedShifts:0,otherTransfers:0,bareOffers:0,reserveOffers:0,ticketUses:0,settledTickets:0,unmet:[]}
+ shiftPlans:0,shiftSlots:0,executedShifts:0,otherTransfers:0,idleToFocused:0,bareOffers:0,reserveOffers:0,ticketUses:0,settledTickets:0,unmet:[]}
 }
 function sane(f){
  return f?.version===2&&vector(f.labor,3)&&vector(f.city,5)&&vector(f.production,5)&&paidShape(f.paid)&&
@@ -83,7 +83,7 @@ function sane(f){
  Array.isArray(f.pendingSites)&&f.pendingSites.every(Number.isInteger)&&Array.isArray(f.unmet)&&
  (!f.open||snapshotShape(f.open))&&(!f.previous||windowShape(f.previous))&&(!f.window||windowShape(f.window))&&
  (!f.openBucket||vector(f.openBucket,3))&&(!f.lastAssigned||vector(f.lastAssigned,3))&&
- (!('lastLabor'in f)||Number.isFinite(f.lastLabor))&&['reviews','resets','phases','budgetChanges','budgetMoved','donorPulses','receiverPulses','shiftPlans','shiftSlots','executedShifts','otherTransfers','bareOffers','reserveOffers','ticketUses','settledTickets','completedSites','lostSites'].every(k=>Number.isFinite(f[k]))
+ (!('lastLabor'in f)||Number.isFinite(f.lastLabor))&&['reviews','resets','phases','budgetChanges','budgetMoved','donorPulses','receiverPulses','shiftPlans','shiftSlots','executedShifts','otherTransfers','idleToFocused','bareOffers','reserveOffers','ticketUses','settledTickets','completedSites','lostSites'].every(k=>Number.isFinite(f[k]))
 }
 function snapshot(w,p,f){
  return {tick:w.tick,stock:p.stock.slice(),labor:f.labor.slice(),city:f.city.slice(),production:f.production.slice(),
@@ -208,7 +208,7 @@ export function flowBegin(w,p,m,s){
  f.phase=phase;f.reason=phase==='rebalance'?'measured donor excess and current resource shortfall':phase==='scarce'?'no proven resource donor; preserve original priorities':phase==='committed'?'ordinary goal remains authoritative':phase
  f.need=null;f.legacyNeed=null;f.shift=null
  m.want=plan.budget
- s.flow={beforeCity:p.stock.slice(),tick:w.tick,unmet:{},seen:new Set(),shift:null}
+ s.flow={beforeCity:p.stock.slice(),tick:w.tick,unmet:{},seen:new Set(),shift:null,liveDonor:null}
  return true
 }
 export function flowNeed(p,m,s,base,legacy,hands,counts){
@@ -216,14 +216,14 @@ export function flowNeed(p,m,s,base,legacy,hands,counts){
  if(!s.flow||!f?.valid||!f.valid.some(Boolean)||!(hands>0))return legacy
  const info=pressures(p,m,f,counts),total=sum(legacy)
  if(!(total>0))return legacy
- const target=legacy.map(v=>v*hands/total),minimum=base.map(v=>v*MIN*hands/total)
+ const target=legacy.map(v=>v*hands/total),minimum=base.map(v=>v*MIN*hands/total),maximum=base.map(v=>v*MAX*hands/total)
  const give=z(),take=z()
  for(let r=0;r<3;r++)if(f.valid[r]&&f.rate[r]>0&&counts[r]>0){
   // A budget donation is not a debit, but don't reuse the same finite
   // headroom to promise both budget and labor focus during this pulse.
   const residual=Math.max(0,info.margin[r]-Math.max(0,f.base[r]-f.budget[r]))
   if(residual>0)give[r]=Math.max(0,Math.min(Math.floor(residual/f.rate[r]),Math.floor(target[r]-minimum[r]),counts[r]-1))
-  else if(info.pressure[r]>0)take[r]=Math.ceil(info.pressure[r]/f.rate[r])
+  else if(info.pressure[r]>0)take[r]=Math.max(0,Math.min(Math.ceil(info.pressure[r]/f.rate[r]),Math.floor(maximum[r]-target[r])))
  }
  let moved=0
  const transfers=[]
@@ -238,7 +238,7 @@ export function flowNeed(p,m,s,base,legacy,hands,counts){
  const need=target.map(v=>v*total/hands)
  // Unknown resource retains exactly its original normalized share.
  for(let r=0;r<3;r++)if(!f.valid[r])need[r]=legacy[r]
- if(Math.abs(sum(need)-total)>1e-6||need.some(v=>!Number.isFinite(v)||v<0))return legacy
+ if(Math.abs(sum(need)-total)>1e-6||need.some((v,r)=>!Number.isFinite(v)||v<base[r]*MIN-1e-6||v>base[r]*MAX+1e-6))return legacy
  f.need=need.slice();f.legacyNeed=legacy.slice();f.shift=transfers.map(x=>({...x}));f.shiftPlans++;f.shiftSlots+=moved
  s.flow.shift=transfers.map(x=>({...x}))
  return need
@@ -282,10 +282,24 @@ export function flowMarketReceipt(m,s,what,before,after){
  const a=kind==='buy'?m.flow.marketBuy:m.flow.marketSell
  a[r]+=amount;a[4]+=cash
 }
-export function flowTransfer(m,s,from,to){
+export function flowIdleReceipt(m,s,r){
+ if(s.flow?.shift?.some(x=>x.to===r))m.flow.idleToFocused++
+}
+export function flowTransferAllowed(p,m,s,from,to,counts){
+ const f=m.flow
+ if(!s.flow?.shift?.some(x=>x.from===from&&x.to===to&&x.n>0)||!f.valid[from]||!f.valid[to]||counts[from]<=1)return false
+ // Idle assignment and earlier normal transfers can change real workers.
+ // Recompute live donor feasibility after the budget donation, not just
+ // the original target arithmetic. No extra work/route/exit query.
+ const now=pressures(p,m,f,counts),residual=now.margin.map((v,r)=>Math.max(0,v-Math.max(0,f.base[r]-f.budget[r])))
+ if(!s.flow.liveDonor)s.flow.liveDonor={initial:residual.slice(),used:z()}
+ const d=s.flow.liveDonor,remaining=Math.min(residual[from],d.initial[from]-d.used[from]*f.rate[from])
+ return now.pressure[to]>0&&remaining+1e-8>=f.rate[from]
+}
+export function flowTransfer(m,s,from,to,adjusted){
  if(!s.flow)return
- const planned=s.flow.shift?.find(x=>x.from===from&&x.to===to&&x.n>0)
- if(planned){planned.n--;m.flow.executedShifts++}else m.flow.otherTransfers++
+ const planned=adjusted&&s.flow.shift?.find(x=>x.from===from&&x.to===to&&x.n>0)
+ if(planned){planned.n--;s.flow.liveDonor.used[from]++;m.flow.executedShifts++}else m.flow.otherTransfers++
 }
 export function flowEndCity(w,p,m,s){
  if(!s.flow)return
