@@ -1,0 +1,107 @@
+name: Conquest aggregate own roster census only
+on:
+  push:
+    branches: [dot/qa-conquest-roster-census-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: roster-census (${{ matrix.case }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        case: [coast, caribbean]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen engine and test-only external observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C qa rev-parse HEAD:tools/conquest_roster_census_case.mjs)" = 93ed3bd00a9be0f203b897519f9fa599209facb2
+          test "$(git -C qa rev-parse HEAD:tools/conquest_roster_census_observer.mjs)" = f7a6dac105916b1e4f71b20ff86c35497f494b3c
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Pure direct known World, external census and exact prior full parity
+        shell: bash
+        env:
+          CIVS: none
+          AON_CENSUS_CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          import {createHash} from 'node:crypto'
+          import {readFileSync} from 'node:fs'
+          assert.equal(process.version,'v22.17.0')
+          const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          const original=readFileSync('qa/tools/conquest_tournament_case.mjs','utf8')
+          const expected=original.replace("import assert from 'node:assert/strict'","import assert from 'node:assert/strict'\nimport {createRosterCensus} from './conquest_roster_census_observer.mjs'").replace("const {World,maps,useSize}=await import(url(engine,'sim.mjs'))","const {World,maps,useSize}=await import(url(engine,'sim.mjs'))\nconst {types,queueMembers}=await import(url(engine,'roster.mjs'))").replace("const observed=spec.observe!==false","assert(spec.direct==='frozen'&&spec.observe===true&&changed.length===0,'Roster census only permits exact pure frozen observed World')\nconst census=createRosterCensus(w,types,queueMembers)\nconst observed=spec.observe!==false").replace(" if(observed)measure(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)"," if(observed)measure(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)\n census.observe(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)").replace("console.log(JSON.stringify(result))","console.log(JSON.stringify({baseline:result,census:census.output()}))")
+          assert.equal(readFileSync('qa/tools/conquest_roster_census_case.mjs','utf8'),expected,'Observer harness has unapproved change')
+          const cases={"coast":{"case":{"id":"screen-coast","map":0,"size":3,"seats":2,"seed":41,"ticks":36000,"teams":[0,0],"civs":[0,1],"participants":[0,1],"teamHomogeneous":false,"labels":["frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30},"actualTick":19688,"win":0,"outcome":"terminal","winningAlliance":0,"rowsSha":"4a19011ce72af031a8b3be799c6a83b67efc5fa3dd8b4a2140b60333b7ce78ca","openingSha":"e36add3e12d034c76f49b1042377c8c0593230506055b49f77451c274c209189","graphsSha":"c290e064de3b6cc03c97416ed9f648f3302401d6d52e187d1c57dcfbbfa7575e","continuationSha":"f2e69e972c50755aeea4f0676948b5a7c02ef63096b25a1bbfd633595fbf1c99","fullPriorSha":"72c8767935d7c589e1c40f6eb54685da4d5ab2bd7b8585c46dc1f8cce0aed3cc"},"caribbean":{"case":{"id":"screen-caribbean","map":15,"size":5,"seats":8,"seed":731,"ticks":36000,"teams":[0,0,0,0,0,0,0,0],"civs":[0,1,2,3,4,5,6,7],"participants":[0,1,2,3,4,5,6,7],"teamHomogeneous":false,"labels":["frozen","frozen","frozen","frozen","frozen","frozen","frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30},"actualTick":36000,"win":-1,"outcome":"horizon","winningAlliance":null,"rowsSha":"5b277ae4ded3027c820144ce7e8bd92d6675459ef5ae3d92bdb3dce8de410693","openingSha":"65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129","graphsSha":"98339d69272eab8bad585e29e6d43618f7cbb5844efc6e9aa19bf1550a8cdffd","continuationSha":"66845a8dd97a8558b39d7a28ce8811118854b087d624a209b7ccd0eaa96a53dd","fullPriorSha":"2605733cf2f97b5bf0409f8fc2f28fa98a62b1af784a2e6a1516613d73f74fd6"}}
+          const kind=process.env.AON_CENSUS_CASE,prior=cases[kind]
+          assert(prior)
+          const tree='a3b656a22af24c2e9fc5152cef9566632b75f9f0',engine=resolve('frozen/engine'),c=prior.case;
+          const spec={base:engine,baseTree:tree,candidate:engine,candidateTree:tree,allowedPolicyFiles:[],observe:true,direct:'frozen',case:c}
+          console.log('AON_CENSUS_START '+JSON.stringify({kind,case:c,tree,expectedPriorResultSha:prior.fullPriorSha}))
+          const out=spawnSync(process.execPath,[resolve('qa/tools/conquest_roster_census_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:3600000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const {baseline:r,census:q}=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(r.version,1);assert.equal(r.node,'v22.17.0');assert.equal(r.mode,'frozen');assert.equal(r.observed,true)
+          assert.equal(r.baseTree,tree);assert.equal(r.candidateTree,tree);assert.deepEqual(r.changed,[])
+          assert.deepEqual(r.case,c);assert.deepEqual(r.dispatchCounts,Array(c.seats).fill(0))
+          assert.equal(r.tick,prior.actualTick);assert.equal(r.win,prior.win);assert.equal(r.outcome,prior.outcome);assert.equal(r.winningAlliance,prior.winningAlliance)
+          const graphs=r.checkpoints.map(x=>[x.label,x.tick,x.graph,x.objects])
+          const restored={tick:r.continuation.tick,terminalInert:r.continuation.terminalInert,graph:r.continuation.graph,objects:r.continuation.objects}
+          const observedProof={rowsSha:sha(r.rows),openingSha:sha(r.opening),graphsSha:sha(graphs),continuationSha:sha(restored)}
+          for(const k of Object.keys(observedProof))assert.equal(observedProof[k],prior[k],k+' differs from exact prior baseline')
+          assert.equal(q.version,1);assert.equal(q.rows.length,c.seats)
+          for(const i of c.participants){
+            const a=q.rows[i],b=r.rows[i];assert.equal(a.seat,i);assert.equal(a.ticks.live,b.liveTicks)
+            assert.deepEqual(a.samples.slice(1).map(x=>x.tick),b.samples.map(x=>x.tick))
+            for(let j=1;j<a.samples.length;j++){
+              const x=a.samples[j],s=b.samples[j-1]
+              assert.equal(x.used,s.pop);assert.equal(x.pending,s.pending);assert.equal(x.housingCap,s.cap);assert.equal(x.workers,s.workers);assert.equal(x.dead,s.dead)
+              assert.equal(x.paidActors,x.outsidePaidActors+x.insidePaidActors);assert.equal(x.paidActors,x.civilianTaggedActors+x.noncivilianTaggedActors)
+              assert(x.nominalSquadMembers>=x.livingSquadMembers&&x.outsideSquadMembers<=x.livingSquadMembers&&x.livingSquadMembers<=x.paidActors)
+              assert.equal(x.reserved,x.used+x.pending);assert.equal(x.pendingActorDifference,x.pendingActorCount-x.plannerPendingContribution)
+              assert(x.acceptedLiveUnion<=x.paidActors&&x.acceptedLivingSquadUnion<=x.livingSquadMembers&&x.primaryLive<=x.paidActors&&x.secondaryLiveUnion<=x.paidActors)
+              for(const k of q.metrics)if(Number.isFinite(x[k]))assert(a.peaks[k]&&a.peaks[k].value>=x[k]&&a.peaks[k].tick>=0&&a.peaks[k].tick<=r.tick)
+            }
+          }
+          const report={version:1,kind,tree,node:r.node,case:r.case,actualTick:r.tick,win:r.win,outcome:r.outcome,winningAlliance:r.winningAlliance,dispatchCounts:r.dispatchCounts,prior,observedProof,checkpoints:r.checkpoints,continuation:r.continuation,actualBaselineOutputSha:sha(r),actualWallMs:r.ms,census:q}
+          console.log('AON_RESULT_START census-'+kind)
+          console.log(JSON.stringify(report,null,2))
+          console.log('AON_RESULT_END census-'+kind)
+          console.log('AON_RESULT_SHA256 '+sha(report))
+          JS
