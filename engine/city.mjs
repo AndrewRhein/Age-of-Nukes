@@ -1123,7 +1123,23 @@ export function exchange(w,p,m,s){
   if(short){trade('buy'+short.r);continue}
   const spare=[0,1,2,3].filter(r=>p.stock[r]>=floor[r]+100&&(r!==3||p.stock[3]>1500))
    .map(r=>({r,v:(p.stock[r]-floor[r])/floor[r]*w.market.price[r]/BASE[r]})).sort((a,b)=>b.v-a.v)[0]
-  if(!spare)return
+  if(!spare){
+   // m.want has only three raw-resource demand entries. Its fourth
+   // surplus floor is NaN, so the original Oil sale never qualifies.
+   // When cash is genuinely low, recover only one ordinary spare lot
+   // after every original transaction opportunity has been exhausted.
+   const room=w.room
+   if(p.bot&&!p.dead&&!p.forfeit&&!p.god&&room.mode===1&&room.conquest===true&&room.hard===true&&
+    !room.scenario&&!room.front&&!room.city&&!room.stress&&!room.regicide&&!room.deathMatch&&
+    (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))&&
+    p.stock[TAX]<600&&p.stock[3]-LOT>=Math.max(1500,m.hold?.[3]||0)&&w.market.price[3]>BASE[3]*.55&&
+    w.tick-(m.energySaleAt??-80)>=80){
+    const before=p.stock[3]
+    trade('sell3')
+    if(before-p.stock[3]===LOT)m.energySaleAt=w.tick
+   }
+   return
+  }
   const deep=p.stock[spare.r]>floor[spare.r]*2.2
   if(saving||p.stock[TAX]<600||deep&&w.market.price[spare.r]>BASE[spare.r]*.55)trade('sell'+spare.r)
   else return
