@@ -304,6 +304,9 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/terrain_relief_test.gd | ^Terrain relief byte-exact | no errors
+60 godot --headless --audio-driver Dummy --script tools/terrain_relief_editor_cache_test.gd | ^Pass: | no errors
+60 godot --headless --audio-driver Dummy --script tools/scenario_facility_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_surface_edges_settings_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
