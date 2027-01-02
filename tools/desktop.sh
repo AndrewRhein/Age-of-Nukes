@@ -222,6 +222,7 @@ node tools/civilian_depots_test.mjs
 120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_claim_buckets_test.mjs --audit-only
 node tools/civilian_region_rebuild_test.mjs
+180 node tools/civilian_completion_index_test.mjs | ^Pass: | no errors
 180 node tools/civilian_single_goal_route_test.mjs | ^Pass: | no errors
 180 node tools/civilian_bucket_maintenance_test.mjs | ^Pass: | no errors
 node tools/fog_shade_test.mjs
