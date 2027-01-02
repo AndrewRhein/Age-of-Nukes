@@ -4914,6 +4914,7 @@ func band(u):
   if model and model.get("flat",false):
    h=model.span*(model.anchor-.03)*1.1547
   else:h=d.size*.88
+  h*=Visuals.site_growth(u[1])
  if d.get("air",false) and d.get("facility","")=="airport" and not u[13]:
   h*=Visuals.air_growth(u[1])
  return [p,h*24.49*zoom]

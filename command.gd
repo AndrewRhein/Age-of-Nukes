@@ -2019,6 +2019,10 @@ func ghost(s,ok,estimate=false):
   a=[art,Rect2(Vector2(int(face.slot)%int(face.cols),int(face.slot)/int(face.cols))*side,Vector2.ONE*side)]
   width=face.span*28.28427*g.zoom
   r=Rect2(pt-Vector2(.5,face.anchor)*width,Vector2.ONE*width)
+ # Match the visual body's growth without expanding the placement quote
+ # or the snapped ground footprint.
+ var growth=preload("res://visuals.gd").site_growth(k)
+ if growth!=1.:r=Rect2(pt+(r.position-pt)*growth,r.size*growth)
  var tint=Color(1,.78,.32,.7) if estimate else (Color(1,1,1,.7) if ok else Color(1,.32,.25,.64))
  if ok==null:tint=Color(.78,.84,.9,.62)
  h.draw_texture_rect_region(a[0],r,a[1],tint)
