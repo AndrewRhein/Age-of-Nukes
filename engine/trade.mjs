@@ -1,3 +1,4 @@
+import {types as nodeTypes} from 'node:util'
 import {freightBonus} from './freight_research.mjs'
 import {tideActive} from './invocation.mjs'
 import {earn as earnProsperity} from './prosperity.mjs'
@@ -25,6 +26,7 @@ const round=x=>Math.round(x*10000)/10000
 
 // The upper left tile of the two-by-two road plate a tile belongs to.
 export const plate=j=>j-(j%N&1)-((j/N|0)&1)*N
+const ordinaryRoadSetHas=Set.prototype.has,ordinaryRoadSetSize=Object.getOwnPropertyDescriptor(Set.prototype,'size').get
 // Seed the faces, never diagonal corners. One reverse flood per destination
 // serves all trucks on that network. No world-sized grid for every vehicle.
 function directions(w,b){
@@ -37,9 +39,24 @@ function directions(w,b){
   if(!next.has(j)&&paved(w,j)){next.set(j,to);queue.push(j)}
  }
  w.footprint(b,j=>{for(const d of faces)visit(plate(j+d),0)})
+ // After the exact terminal seeds, ordinary empty cells have no road
+ // object to inspect. Read own data descriptors so custom getters,
+ // proxies, projected worlds and zero sentinels keep the original path.
+ // Every occupied, bridge, closed and out-of-grid candidate still visits
+ // the original predicate; the queue and predecessor order are unchanged.
+ let fields,skipEmpty=false
+ if(!nodeTypes.isProxy(w)){
+  fields=Object.getOwnPropertyDescriptor(w,'fields')?.value
+  const ids=Object.getOwnPropertyDescriptor(w,'ids')?.value,desc=Object.getOwnPropertyDescriptor(w,'closed'),closed=desc?.value
+  const ordinaryClosed=!desc?!('closed' in w):Object.hasOwn(desc,'value')&&(!closed||
+   !nodeTypes.isProxy(closed)&&Object.getPrototypeOf(closed)===Set.prototype&&!Object.hasOwn(closed,'has')&&!Object.hasOwn(closed,'size')&&
+   Set.prototype.has===ordinaryRoadSetHas&&Object.getOwnPropertyDescriptor(Set.prototype,'size')?.get===ordinaryRoadSetSize)
+  skipEmpty=!!fields&&!nodeTypes.isProxy(fields)&&Object.getPrototypeOf(fields)===Int32Array.prototype&&
+   !!ids&&!nodeTypes.isProxy(ids)&&Object.getPrototypeOf(ids)===Object.prototype&&!('0' in ids)&&ordinaryClosed
+ }
  for(let h=0;h<queue.length;h++){
   const j=queue[h]
-  for(const d of steps)visit(j+d,j)
+  for(const d of steps){const k=j+d;if(!skipEmpty||fields[k]!==0)visit(k,j)}
  }
  ends.set(b.id,next)
  return next
