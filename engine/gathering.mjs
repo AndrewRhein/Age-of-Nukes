@@ -13,7 +13,7 @@ export function addGathering(types){
    const k=steps[age-1]
    const effect=resource===3?(4+age)+' oil/s per pump':(age===1?'+25%':'+56%')+' work speed'
    const desc=resource===3?'Each connected pump draws '+(4+age)+' oil/s. A spent field keeps giving a quarter of that.':
-    label+' gathering takes '+(age===1?'38.4':'30.8')+' s per load. '+(resource===0?'Includes field labor.':'Travel time stays the same.')
+    label+' gathering takes '+(age===1?'38.4':'30.8')+' s per load. '+(resource===0?'Fields cultivate at triple the ordinary labor speed; travel is unchanged.':'Travel time stays the same.')
    types[k]={k,name:age===1?second:third,tech:true,age,facility,time:age===1?14:19,
     cost:age===1?price2:price3,study:age===2?steps[0]:undefined,desc,
     resource,program:label,effect,steps}
@@ -48,6 +48,9 @@ export function workTicks(p,r){
  // rounds upward so a configured rate never secretly extracts faster.
  return pace===100?normal:Math.ceil(normal*100/pace)
 }
+// Field cultivation alone is faster. Neutral Food, timber, steel and
+// carrying capacity retain their existing work rates.
+export const farmWorkTicks=p=>Math.ceil(workTicks(p,0)/3)
 export const oilRate=p=>4+level(p,3)
 // A spent field still seeps a quarter of the normal draw, rounded up.
 export const seepRate=p=>Math.ceil(oilRate(p)/4)

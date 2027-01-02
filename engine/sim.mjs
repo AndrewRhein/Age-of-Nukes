@@ -54,7 +54,7 @@ import {walkTo,closeIn,stand} from './labor.mjs'
 import {activeCivilianHaulGoal,REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
 import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
+import {workTicks,farmWorkTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
 import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareTerrainInputs,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
@@ -2025,7 +2025,7 @@ export class World{
    // Fixed-point labor keeps existing growth and harvest markers intact.
    // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)/farmWorkTicks(p)
    const next=o.crop<100?100:o.crop<125?125:150
    const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16
