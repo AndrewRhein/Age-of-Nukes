@@ -495,7 +495,7 @@ func wildlife(rows,dt,time):
    if v.k=="cave":shadow.position=Vector3(-.75,.006,-.35)
    var sprite=piece(node,quad,sheet(look.texture,0,int(look.dirs),int(look.poses),0,look.anchor))
    sprite.scale=Vector3.ONE*look.span
-   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
+   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
   var a=animals[id]
   if v.k=="cave":
    a.node.position=at
@@ -503,7 +503,7 @@ func wildlife(rows,dt,time):
   var blend=1.-exp(-dt*18.)
   var before=a.node.position
   a.node.position=before.lerp(at,blend)
-  a.yaw=lerp_angle(a.yaw,-float(v.angle),1.-exp(-dt*9.))
+  a.yaw=lerp_angle(a.yaw,float(v.angle),1.-exp(-dt*9.))
   var dead=float(v.get("food",0))>0
   var step=before.distance_to(a.node.position)
   if step<2.:a.travel+=step
@@ -617,10 +617,6 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   outlines=preload("res://outlines.gd").new()
   scene.add_child(outlines)
  benchmark_art=info.get("stress",false) and not info.get("online",false)
- # Matches draw in batches. Scenes that pose single units themselves do not.
- if info.get("init",false):
-  crowd=preload("res://crowd.gd").new(self,benchmark_art)
-  scene.add_child(crowd)
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
@@ -630,6 +626,12 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   palette[i]=base_palette[c]
   team_mats[i]=base_mats[c]
   if not editor_only:art_of(int(roster[i].civ))
+ # Crowd captures the seat palette in its shader uniforms at creation.
+ # Resolve ownership colors first, including lobby swaps and reconnects.
+ # Matches draw in batches; single-unit preview scenes do not.
+ if info.get("init",false):
+  crowd=preload("res://crowd.gd").new(self,benchmark_art)
+  scene.add_child(crowd)
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var paint=Terrain.style(info,local_surface)
@@ -832,8 +834,14 @@ func light_site(rig,tile,ready):
  if rig.get("lit_site","")==path:return
  rig.lit_site=path
  rig.shadow.material_override=sunlight(cast_data) if cast_data else shades[1]
+ var growth=float(rig.get("site_growth",1.))
+ if cast_data and growth!=1.:
+  # Baked casts use their own projection span, not the node scale.
+  # Only this visual site's copy grows; the shared base stays unchanged.
+  rig.shadow.material_override=rig.shadow.material_override.duplicate()
+  rig.shadow.material_override.set_shader_parameter("pose",Vector3(0.,0.,growth))
  # Shader extends the contact plane past the building's own bounds.
- rig.shadow.custom_aabb=AABB(Vector3(-1.,-.1,-1.),Vector3(2.,.2,2.)).grow(float(cast_data.span) if cast_data else 0.)
+ rig.shadow.custom_aabb=AABB(Vector3(-1.,-.1,-1.),Vector3(2.,.2,2.)).grow(float(cast_data.span)*growth if cast_data else 0.)
 
 func add_shadow(parent,sx,sz,box=false):
  var sh=piece(parent,shadow_plane,shades[int(box)])
@@ -1078,6 +1086,10 @@ static func naval_scale(k):
 # Never shrink the previous circle for a smaller model/fallback.
 static func naval_ring_radius(length):
  return maxf(23.,28.284*float(length)*.25)
+# Presentation only: the authoritative site footprint remains unchanged.
+static func site_growth(k):
+ return 1.15 if k=="fort" else 1.
+
 func make(u):
  var id=int(u[0])
  var k=u[1] if db.catalog.has(u[1]) or unit_defs[u[1]].has("look") else unit_defs[u[1]].get("art",u[1])
@@ -1086,10 +1098,12 @@ func make(u):
  var def=unit_defs[u[1]]
  var b=def.get("b",false)
  var size=def.size
+ var growth=site_growth(u[1])
  var root=Node3D.new()
  scene.add_child(root)
  var body=Node3D.new()
  root.add_child(body)
+ if growth!=1.:body.scale=Vector3.ONE*growth
  var kind=model_for(k,civ,seat)
  var model=lot(kind,u[3],u[4])
  if id==0 and kind and kind.has("skins"):model=kind.skins[study_skin]
@@ -1108,6 +1122,7 @@ func make(u):
   model.s*=naval_scale(u[1])
  var rig={"root":root,"body":body,"parts":[],"model":model,"frame":-1,"look":id,"civ":civ,"first":true,"yaw":u[5],"gun":u[6],"last":u[16],"fire":2.0,"prog":0.0}
  objs[id]=rig
+ if growth!=1.:rig.site_growth=growth
  if model:
   var fp=model.get("footprint",[size,size])
   rig.length=.9 if model.get("marine",false) else maxf(float(fp[0]),float(fp[1]))*(1. if AIR_LENGTH.has(k) and k==u[1] else float(model.get("s",1.)))
@@ -1124,7 +1139,7 @@ func make(u):
  # Water already shades the hull. The flat ground shadow appears as a
  # dark floating patch beside a turning ship or above a submerged boat.
  if not def.get("sea",false) and not def.get("surface",false) and k!="field":
-  rig.shadow=add_shadow(root,dim.x,dim.y,b)
+  rig.shadow=add_shadow(root,dim.x*growth,dim.y*growth,b)
   if not b and model and model.has("cast") and not crowd:
    rig.shadow.material_override=sunlight(model.cast).duplicate()
    rig.individual_cast=true
@@ -1158,7 +1173,7 @@ func make(u):
     mat.set_shader_parameter("anchor",model.center)
     plane.material_override=mat
  elif model:
-  body.scale=Vector3.ONE*model.s
+  body.scale=Vector3.ONE*model.s*growth
   if model.has("exhaust"):
    rig.jets=[]
    for socket in model.exhaust:
@@ -1410,7 +1425,7 @@ func update(u,dt,time,instant=false):
   elif k=="lab":rig.parts[1].rotation.y=time
   elif k=="port":rig.parts[1].rotation.y=.53*sin(time*.45)
   elif k=="apache":rig.parts[1].rotation.y=time*19.
-  if d.get("b",false):b.scale.y=model.s
+  if d.get("b",false):b.scale.y=model.s*site_growth(u[1])
  elif k=="field":
   if u[9]>0:
    rig.sprite.scale=Vector3.ONE*d.size
@@ -1433,7 +1448,7 @@ func update(u,dt,time,instant=false):
    sp.material_override=sheet(r[0],r[1]*5+col,5,4 if r[0] in ["tanks","defense","warships"] else 3,seat,.5 if d.get("air",false) else .67)
    sp.scale=Vector3(-width if direction>4 else width,width,width)
 
- else:b.scale.y=1.
+ else:b.scale.y=site_growth(u[1])
 
 
 # The solid parts of a gate as boxes in metres, the model running along Z:
@@ -2552,7 +2567,7 @@ func advance_remains(tick):
    if rig.get("wreck",0)!=stage:
     var ruin=src.ruin2 if late else src.get("ruin",m.ruin)
     if not rig.scorched:
-     rig.body.scale.y=1.
+     rig.body.scale.y=rig.get("site_growth",1.)
      rig.body.rotation.y=0.
      for part in rig.parts:part.queue_free()
      rig.parts.clear()
