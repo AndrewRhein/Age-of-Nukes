@@ -440,6 +440,9 @@ godot --headless --script tools/crew_test.gd | no errors
 180 node tools/scenario_brush_gate.mjs | ^Pass: exact native brush pointer canvas, ordered edit layers, masks, caps and undo/redo | no errors
 360 node tools/scenario_overlay_gate.mjs | ^Pass: native pending overlay call-local layers, exact pixels, paint/erase/undo and lazy preference parity | no errors
 480 node tools/scenario_relocation_gate.mjs | ^Pass: native relocation context and actual local TCP authority/export parity | no errors
+480 node tools/scenario_thumbnail_gate.mjs | ^Pass: | no errors
+360 node tools/production_locate_large_gate.mjs | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_draft_load_regression.gd | ^Pass: native canonical terrain/appearance loading, exact row order, V1–V7, packaged maps, full V6 layer, input/output ownership and document history | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_shapes_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_compare_map_test.gd | ^Pass: | no errors
