@@ -1,33 +1,22 @@
-name: Windows game update
+name: PC323 online AI growth opt-in focused QA only
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/qa-pc323-online-ai-growth-focused-jan02]
 permissions:
   contents: read
-
 jobs:
-  package:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 40
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install pinned build tools
+          ref: aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          fetch-depth: 2
+      - name: Install pinned Node and Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -42,58 +31,150 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Exact current read-only imported-art cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             .bake
             .godot/imported
             .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          key: art-58b635438bffb910bea5899ea29bcd2e
+      - name: Exact source and prior Automatic codec, own planning and default controls
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          CIVS: none
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          unset AGE_OF_NUKES_CIVS
+          test "$(node -p process.versions.node)" = 22.17.0
+          test "$(git rev-parse HEAD)" = aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          test "$(git rev-parse HEAD^{tree})" = 9aeb3fc8744e947f00f64451cf025d94797ad09b
+          test "$(git rev-parse HEAD^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse HEAD^:)" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git rev-parse HEAD^:engine)" = 5d3461cd22b73f0c16015b583f23628c1ebdac4f
+          test "$(git rev-parse HEAD:data)" = "$(git rev-parse HEAD^:data)"
+          test "$(git rev-parse HEAD:art)" = "$(git rev-parse HEAD^:art)"
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 27
+          test "$(git rev-parse HEAD:engine/handicaps.mjs)" = e9c9d4671288ae62ce653c2aa445227856ae2378
+          test "$(git rev-parse HEAD:engine/commander.mjs)" = aff09f350968db21b8488a24ebc05504994bd78b
+          test "$(git rev-parse HEAD:engine/sim.mjs)" = 0499ba687f8d91893ebc2e540c8575f82ac307bd
+          test "$(git rev-parse HEAD:engine/lobby.mjs)" = b3246cfe6ccc17afc227b737e149380781833665
+          test "$(git rev-parse HEAD:engine/bridge.mjs)" = 236ba9a155a8c7aa02752f2fae7b07483b9c1b4a
+          test "$(git rev-parse HEAD:main.gd)" = d5836c659fff96396849e15535d2343fb350e97f
+          test "$(git rev-parse HEAD:local_playtest_panel.gd)" = 1e732073a2db97c2e78684c94415acd1000e6468
+          test "$(git rev-parse HEAD:tools/match_options_test.mjs)" = 79584d1e9309e40ee660f400ec0986a62d1cf9fd
+          test "$(git rev-parse HEAD:tools/match_options_peer_test.mjs)" = 1068395436793c02c426dda95bb15551c7d9ffb0
+          test "$(git rev-parse HEAD:tools/shared_rules_test.mjs)" = 0aa0e1ba65e93eadd206bd6b1b20c15b5bfdc9f7
+          test "$(git rev-parse HEAD:tools/shared_rules_peer_test.mjs)" = 84a6c5296949634698cd019e999038b67e257b74
+          test "$(git rev-parse HEAD:tools/scenario_data_test.mjs)" = d752327b18f4c0e70ccfcb74473e110087d99691
+          test "$(git rev-parse HEAD:tools/scenario_multiplayer_qa.mjs)" = 6e706667d0663e91d7123a6136007e785b200e9b
+          test "$(git rev-parse HEAD:tools/scenario_v6_peer_cases.mjs)" = ba2f80c06a1915b083a979397e11212b65138726
+          test "$(git rev-parse HEAD:tools/scenario_v7_peer_cases.mjs)" = 4ca30f2162b1d6dd8fce340440d587a68b375b7a
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V2.md)" = 882cc88f29ef0f907cfd2e5f0ee1d695d89226d9
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V3.md)" = dca2365024cadf3e1ebd843c291e4a0f1f5b7c8d
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V4.md)" = 5dc42728e6a01dcc7535dda6a613bc81b014ccd8
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V5.md)" = 8afade2e182a67be224219802da8798d80f54217
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V6.md)" = 501d90f796e4dad78e2cc24f7b401a4ba4ae7a37
+          test "$(git rev-parse HEAD:SCENARIO_FORMAT_V7.md)" = f0dc2aefb020f0d5b536c963ffac90e257a688a4
+          test "$(git rev-parse HEAD:SCENARIO_MULTIPLAYER_QA.md)" = 668e336e295e7913258f9e579d0fd6b75a7e5f28
+          test "$(git rev-parse HEAD:docs/match-options.md)" = 3e893836df23fbdb75a2702f99c7e7bb97427ac1
+          test "$(git rev-parse HEAD:tools/online_ai_growth_test.mjs)" = 6165421238acfc97b69fde088a19a215de3d75fa
+          test "$(git rev-parse HEAD:tools/online_ai_growth_native_test.gd)" = 5a41ee26458a5c5734b5eaeb07e39a8e8ec3a16d
+          test "$(git rev-parse HEAD:tools/online_ai_growth_peer_test.mjs)" = 4a2161913072db21556e53eea4f7ec37e12cf24a
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = be3539a321120d002274e176f2db4c7a8f80ef95
+          echo "AON_GROWTH_ENGINE $(git rev-parse HEAD:engine)"
+          base="$RUNNER_TEMP/prior-pc323"
+          mkdir -p "$base"
+          git archive 334fad59c6a66485ca6d868f16d569e07c7d3993 engine data | tar -x -C "$base"
+          for f in engine/handicaps.mjs engine/commander.mjs engine/sim.mjs engine/lobby.mjs engine/bridge.mjs tools/online_ai_growth_test.mjs tools/online_ai_growth_peer_test.mjs tools/shared_rules_peer_test.mjs tools/scenario_data_test.mjs tools/scenario_multiplayer_qa.mjs; do node --check "$f"; done
+          bash -n tools/desktop.sh
+          timeout 240s node tools/online_ai_growth_test.mjs --previous="$base/engine"
+          timeout 120s node tools/lobby_test.mjs
+          timeout 120s node tools/shared_rules_test.mjs
+          timeout 240s node tools/shared_ready_peer_test.mjs
+          git diff --exit-code
+          echo "AON_GROWTH_PURE_PREVIOUS_COMPLETE"
+      - name: Official current 24 installed pack SHA/CRC and equal prior/current mark
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); raw=(d/"index.json").read_bytes(); idx=json.loads(raw)
+          assert len(idx)==24, "Live custom pack index changed: re-evaluate current roster"
+          seen=set()
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert key not in seen; seen.add(key)
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+              print("AON_GROWTH_PACK",key,z.name,c["sha256"],z.stat().st_size,"CRC PASS")
+          assert len(list((d/"data").glob("*.json")))==24
+          print("AON_GROWTH_PACK_INDEX",hashlib.sha256(raw).hexdigest())
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data" CIVS=none
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_GROWTH_NEW_PACK_MARK",mark,civs.length)'
+          (cd "$RUNNER_TEMP/prior-pc323"; node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_GROWTH_OLD_PACK_MARK",mark,civs.length)')
+      - name: Installed-pack exact codec, canonical authored and actual ordinary authenticated peers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/civ-packs/data" CIVS=none
+          timeout 240s node tools/online_ai_growth_test.mjs --previous="$RUNNER_TEMP/prior-pc323/engine"
+          timeout 180s node tools/scenario_data_test.mjs
+          timeout 600s node tools/online_ai_growth_peer_test.mjs
+          # QA-only race: immutable twelve slots may contain eight actual
+          # participants when Host last saw the table, then a legitimate fold
+          # adds computers before the relay's Start response. Never truncate.
+          timeout 120s node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {once} from 'node:events'
+          import {makeRelay,options,Client,cleanup,last,closeHarness} from './tools/shared_rules_peer_test.mjs'
+          const relay=makeRelay();await once(relay.server,'listening')
+          const host=await new Client(relay,'Host',0).launch(),guest=await new Client(relay,'Guest',1).launch()
+          const p={relay,host,guest}
+          try{
+            const seats=Array.from({length:12},(_,i)=>({civ:i%9,color:i,team:0,bot:i>=2&&i<8}))
+            const made=await host.room('create',{...options(0,0),mode:1,level:2,aiGrowthTarget:300,seats})
+            assert(made.lobby&&!made.error);assert.equal(made.lobby.room.options.seats.filter(s=>s.bot).length,6)
+            const code=made.lobby.room.code,j=await guest.room('join',{code})
+            const base=j.lobby.room.options;assert(j.lobby&&!j.error)
+            const edited=await guest.room('set',{base,options:{...base,seats:base.seats.map((v,i)=>({...v,bot:i>=2}))}})
+            assert.equal(edited.lobby.room.options.seats.filter(s=>s.bot).length,10)
+            assert((await guest.room('ready',{ready:true})).lobby.room.players[1].ready)
+            const denied=await host.room('start');assert.match(denied.error,/at most 8 participating players/i)
+            assert(relay.scene.start,'final fold guard exercised after actual relay Start response')
+            assert.match((await guest.room('poll')).error,/at most 8 participating players/i)
+            assert(!last(host,v=>v.init||v.units||v.digest)&&!last(guest,v=>v.init||v.units||v.digest))
+            console.log('Pass: stale 8-participant setup folds to actual 12 at Start; both independent peers refuse before World without dropping participants.')
+          }finally{await cleanup(p);await closeHarness()}
+          JS
+          git diff --exit-code
+          echo "AON_GROWTH_INSTALLED_PEERS_COMPLETE"
+      - name: Focused actual native hosted option and unchanged local advanced/shared controls
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          timeout 240s node tools/import_art.mjs 2>&1 | tee "$RUNNER_TEMP/growth-import.log"
+          ! grep -q 'ERROR:' "$RUNNER_TEMP/growth-import.log"
+          for c in online_ai_growth_native_test handicap_ui_test shared_rules_native_test; do
+            echo "AON_GROWTH_NATIVE_START $c"
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$c.gd" 2>&1 | tee "$RUNNER_TEMP/$c.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/$c.log"
+            ! grep -q 'ERROR:' "$RUNNER_TEMP/$c.log"
+            echo "AON_GROWTH_NATIVE_END $c"
+          done
+          git diff --exit-code
+          echo "AON_GROWTH_FOCUSED_COMPLETE"
