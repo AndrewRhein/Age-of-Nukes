@@ -611,6 +611,9 @@ func site_annex(u):
  var data=u[34].get("annex",{}) if u and u[1] in ["farm","lumber","mine"] and u.size()>34 and u[34] is Dictionary else {}
  return data if data is Dictionary else {}
 func site_installation(u):
+ # Both service types require a report. Skip the district and annex
+ # lookups together on ordinary units and older snapshots.
+ if not u or u.size()<=34 or not u[34] is Dictionary:return {}
  var wing=site_district(u)
  return wing if wing else site_annex(u)
 func annex_available(u):
@@ -800,22 +803,25 @@ func blocked(k,live_bulk=false):
 # Formation shown as active: the most common one among the selected units
 # (Line for units never told otherwise; ties go to the earlier button).
 func common_shape(list):
- var count={}
- var squads={}
+ var votes:Array[int]=[]
+ votes.resize(SHAPES.size())
+ var voted_squads={}
  for u in list:
-  if not g.own(u) or db.types[u[1]].get("b",false):continue
-  var sq=g.squad_of(u)
-  if sq and squads.has(sq):continue
-  if sq:squads[sq]=true
-  var k=u[35] if u.size()>35 and u[35] in SHAPES else "line"
-  count[k]=int(count.get(k,0))+1
- var best="line"
- var most=0
- for k in SHAPES:
-  if int(count.get(k,0))>most:
-   best=k
-   most=count[k]
- return best
+  if g.own(u):add_shape_vote(u,g.squad_of(u),votes,voted_squads)
+ return leading_shape(votes)
+
+func add_shape_vote(u:Array,sq:int,votes:Array[int],squads:Dictionary):
+ if db.types[u[1]].get("b",false):return
+ if sq:
+  if squads.has(sq):return
+  squads[sq]=true
+ # Older rows and unknown shapes use the first button (Line).
+ var index=SHAPES.find(u[35]) if u.size()>35 else 0
+ votes[maxi(index,0)]+=1
+
+func leading_shape(votes:Array[int]):
+ return SHAPES[votes.find(votes.max())]
+
 # The panel has three layers (see the canvases in main.gd): the plates and the
 # map with every dot, redrawn a few times a second; the readouts and buttons,
 # redrawn when something on them can have changed; and what moves with the
@@ -849,13 +855,20 @@ func selection_rows():
  group=[]
  producers=[]
  squad_totals={}
- var soldiers=[]
+ # Tally formation votes while reading live rows. Never retain a second
+ # list of soldiers or reuse votes across selection and packet changes.
+ var votes:Array[int]=[]
+ votes.resize(SHAPES.size())
+ var voted_squads={}
  for id in g.selected:
   var u=g.units.get(id)
   if u==null:continue
-  soldiers.append(u)
   var sq=g.squad_of(u)
-  if sq and g.own(u):
+  var owned=g.own(u)
+  if owned:
+   add_shape_vote(u,sq,votes,voted_squads)
+   if u[17]:producers.append(u)
+  if sq and owned:
    if not squad_totals.has(sq):
     squad_totals[sq]={"count":0,"hp":0.,"max":0.}
     group.append(u)
@@ -864,8 +877,7 @@ func selection_rows():
    total.hp+=u[7]
    total.max+=u[8]
   else:group.append(u)
-  if u[17] and g.own(u):producers.append(u)
- shape=common_shape(soldiers)
+ shape=leading_shape(votes)
 
 func draw_panel():
  layout()
@@ -881,11 +893,13 @@ func draw_panel():
   draw_tree()
   return
  map_layout()
- top_strip()
+ # Both readouts use one live tally for this draw only.
+ var counts=production_counts()
+ top_strip(counts)
  actions()
  if not group and not neutral.is_empty():neutral_info(neutral)
  elif not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
- elif not group:overview()
+ elif not group:overview(counts.y)
  elif g.place:blueprint()
  elif group.size()>1:formation()
  else:single(unit)
@@ -1414,12 +1428,43 @@ func resource_info(info):
 
 # A wing installs independently of its center's training queue. Count it
 # once as a project, while the navigator still visits each site only once.
-func production_total():
- var total=construction.size()+installations.size()
- for u in production:total+=u[18].size()
- return total
+# x counts individual orders and projects, y counts sites waiting at the exit.
+func production_counts()->Vector2i:
+ var total:=construction.size()+installations.size()
+ var waiting:=0
+ for u:Array in production:
+  var queue:Array=u[18]
+  total+=queue.size()
+  if queue and queue[0][1]<=0:waiting+=1
+ return Vector2i(total,waiting)
 
-func overview():
+func production_total():
+ return production_counts().x
+
+# The header has already counted all blocked queues. Stop as soon as we
+# have their visible prefix, then fill any spare slots in snapshot order.
+func production_cards(limit:int,waiting:int):
+ if limit<=0:return []
+ var cards=[]
+ if not waiting:
+  cards=production.slice(0,limit)
+ else:
+  var needed=mini(waiting,limit)
+  for u:Array in production:
+   if u[18][0][1]<=0:
+    cards.append(u)
+    if cards.size()==needed:break
+  if cards.size()==limit:return cards
+  for u:Array in production:
+   if u[18][0][1]>0:cards.append(u)
+   if cards.size()==limit:return cards
+ for projects in [construction,installations]:
+  for u in projects:
+   if cards.size()>=limit:break
+   cards.append(u)
+ return cards
+
+func overview(blocked=-1):
  var x=x0+21
  var y=top
  var room=minf(x1-x-19,770.)
@@ -1436,22 +1481,19 @@ func overview():
   icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
- var held=production.filter(func(u):return u[18][0][1]<=0)
- # Queue heads (blocked first), standalone construction, then the separate
- # district jobs. A center may legitimately have two cards at once.
- var list=held+production.filter(func(u):return u[18][0][1]>0)+construction if held else production+construction
- var ordinary_count=list.size()
- list+=installations
- if list:
-  txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
+ if production or construction or installations:
+  if blocked<0:blocked=production_counts().y
+  var cards=production_cards(maxi(0,int((room-112)/51.)),blocked)
+  var ordinary_count=production.size()+construction.size()
+  txt("%d waiting"%blocked if blocked else "In progress",x,y+115,17,RED if blocked else INK,101,TITLE)
   txt(Hotkeys.label(g,"production")+" to locate",x,y+138,12,FAINT,100)
-  for j in mini(list.size(),int((room-112)/51.)):
-   var u=list[j]
+  for j in cards.size():
+   var u=cards[j]
    var wing=site_installation(u) if j>=ordinary_count else {}
    var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
    var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else queue_share(u[18][0]) if u[18] else done_share(u[9],k)
-   var waiting=j<held.size()
+   var waiting=j<blocked
    var status=job(u) if waiting else "%d%%"%int(progress*100)
    var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
    frame(r,hot)
@@ -1852,16 +1894,20 @@ func stats(u,x,y,w,civ,friendly):
  if not friendly:tail="Allied unit   ·   Base statistics" if g.friendly(u[2]) else "Enemy unit   ·   Base statistics"
  txt(tail,x,y+146,13,INK,w,TEXT)
 
+func formation_title():
+ if producers:return "Production sites"
+ if squad_totals and squad_totals.size()!=group.size():return "Task force"
+ var kind=group[0][1]
+ for u:Array in group:
+  if u[1]!=kind:return "Task force"
+ return squad_title(kind) if squad_totals else name_for(kind)
+
 func formation():
  var x=x0+18
  var y=top
  var room=minf(x1-x-16,830.)
- var counts={}
- for u in group:counts[u[1]]=int(counts.get(u[1],0))+1
  var n=group.size()
- var title=name_for(group[0][1]) if counts.size()==1 else "Task force"
- if squad_totals:title=squad_title(group[0][1]) if squad_totals.size()==n and counts.size()==1 else "Task force"
- if producers:title="Production sites"
+ var title=formation_title()
  txt("%s   ×%d"%[title,n],x,y+35,22,INK,room-145,TITLE)
  var cols=maxi(1,floori(room/40.))
  var per=cols*3
@@ -2821,8 +2867,11 @@ func choose_next(list,prev):
  return next if next else first
 
 func production_sites(mode):
+ # Hotkeys can run before the deck refresh. Only use an owned subset
+ # belonging to the current snapshot and seat, never the rendered list.
+ var subset=g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
  var sites=[]
- for u in g.units.values():
+ for u:Array in subset if subset!=null else g.units.values():
   if not g.own(u):continue
   match mode:
    "waiting":
@@ -3268,7 +3317,7 @@ func era_label(age):
  if g.session.get("conquest",false):return ("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+age
  return age
 
-func top_strip():
+func top_strip(counts=null):
  var w=g.size.x
  var s=g.state
  h.draw_texture_rect(plate,Rect2(0,0,w,32),false)
@@ -3316,10 +3365,9 @@ func top_strip():
  h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+5,2,25,25),Rect2(0,faction*160,160,160))
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
- var total=production_total()
- var waiting=0
- for u in production:
-  if u[18][0][1]<=0:waiting+=1
+ if counts==null:counts=production_counts()
+ var total=counts.x
+ var waiting=counts.y
  var clock=int(s.tick/10)
  var list=[["idle",str(idle.size()),54,"idle","%s   ·   Next idle worker    %s   ·   Select all idle workers"%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT)]],["production",str(total),56,"production","Production   ·   "+Hotkeys.label(g,"production")+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,"","Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,"","Change speed"]])
