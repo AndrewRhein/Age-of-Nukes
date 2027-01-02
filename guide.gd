@@ -391,6 +391,7 @@ func matches_entry(d,site,civ):
    if not is_unique(d):return false
   4:
    if not building:return false
+ if search.text.is_empty():return true
  var full=(name_for(d,civ)+" "+d.name+" "+name_for(site,civ)+" "+d.get("desc","")+" "+d.get("category","")).to_lower()
  for word in search.text.to_lower().split(" ",false):
   if not full.contains(word):return false

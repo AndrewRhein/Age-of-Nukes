@@ -399,6 +399,7 @@ godot --headless --script tools/crew_test.gd | no errors
 90 godot --headless --audio-driver Dummy --script tools/scenario_facility_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_library_recheck_test.gd | ^Pass: exact scenario recheck, bundled/large local bytes, fresh full hash/path/size/UTF checks, original metadata and stale delete semantics | no errors
 45 godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/west_asia_map_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/gaul_map_native_test.gd | ^Pass: | no errors
@@ -442,6 +443,7 @@ godot --headless --script tools/crew_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_shapes_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_compare_map_test.gd | ^Pass: | no errors
+480 node tools/scenario_compare_map_gate.mjs | ^Pass: native compare map exact RGB spans, strict ordered bitset, current/cross-size panel sections and unchanged report parity | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_compare_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_v6_compare_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_authoring_tcp_qa.gd | ^Pass: | no errors
@@ -495,6 +497,7 @@ godot --headless --script tools/fx_test.gd
 90 godot --headless --audio-driver Dummy --script tools/submarine_water_presentation_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/guide_test.gd | no errors
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/tech_empty_query_regression.gd | ^Signal parity: actual nation/search/filter/reset controls for every nation and three viewports | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_rules_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_prompt_native_test.gd | ^Pass: | no errors
