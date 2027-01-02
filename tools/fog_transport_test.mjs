@@ -11,6 +11,8 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {mergeExplored,fogShade} from '../engine/fog_transport.mjs'
 import './fog_shade_test.mjs'
+import {byteBase64} from '../engine/byte_encoding.mjs'
+import './byte_encoding_test.mjs'
 import {World} from '../engine/sim.mjs'
 import {canonicalScenario,scenarioRoom,BUILTIN_KEYS} from '../engine/scenario_data.mjs'
 const oldRoot=resolve(process.argv[2]||'')
@@ -107,11 +109,11 @@ for(const god of [false,true])for(let offset=0;offset<4;offset++)for(const len o
  }
 }
 console.log('Pass: all 256x256 byte pairs in every word slot, canonical/noncanonical, God/normal, unaligned, mismatch and overlapping shared backing scalar parity')
-function makeState(code,reuse,memory,last=null){
- const make=new Function('reuseFog','explored','lastFog','mergeExplored','fogShade',
-  "const b64=a=>Buffer.from(a).toString('base64');\n"+code+
+function makeState(code,reuse,memory,last=null,b64=a=>Buffer.from(a).toString('base64')){
+ const make=new Function('reuseFog','explored','lastFog','mergeExplored','fogShade','b64',
+  code+
   "\nreturn {run:fogFrame,memory:()=>explored.slice(),last:()=>lastFog?Buffer.from(lastFog):null}")
- return make(reuse,memory.slice(),last?Buffer.from(last):null,mergeExplored,fogShade)
+ return make(reuse,memory.slice(),last?Buffer.from(last):null,mergeExplored,fogShade,b64)
 }
 function equalFrame(a,b,raw,god){
  const x=raw.slice(),y=raw.slice(),p=a.run(x,god),q=b.run(y,god)
@@ -124,11 +126,11 @@ function equalFrame(a,b,raw,god){
 // unchanged reuse, legacy full payload, arbitrary malformed input bytes.
 for(const reuse of [false,true]){
  const memory=Uint8Array.from({length:33},(_,i)=>i%3?108:0)
- const a=makeState(oldFog,reuse,memory),b=makeState(currentFog,reuse,memory)
+ const a=makeState(oldFog,reuse,memory),b=makeState(currentFog,reuse,memory,null,byteBase64)
  const normal=Uint8Array.from({length:33},(_,i)=>i%5?0:255)
  const full=new Uint8Array(33).fill(255),mixed=Uint8Array.from({length:33},(_,i)=>i%3?255:i*7%256)
  for(const [raw,god] of [[normal,false],[normal,false],[full,true],[full,true],[normal,false],[mixed,false],[normal,false]])equalFrame(a,b,raw,god)
- const a2=makeState(oldFog,reuse,a.memory()),b2=makeState(currentFog,reuse,b.memory())
+ const a2=makeState(oldFog,reuse,a.memory()),b2=makeState(currentFog,reuse,b.memory(),null,byteBase64)
  equalFrame(a2,b2,normal,false);equalFrame(a2,b2,normal,false)
 }
 console.log('Pass: exact entire explored/light/shade/base64/lastFog sequences, unchanged omission and reset, God/ordinary, legacy/noncanonical')
@@ -161,7 +163,7 @@ async function wire(root,scenario,watch,name,{reuse=true,ordinary=false}={}){
   send({op:'changes'});if(reuse)send({op:'reuse-fog'})
   if(ordinary)send({op:'solo',count:2,civ:0,seed:301,map:0,size:0,mode:0,level:0,resources:1,era:0,pop:200,victory:'conquest',minutes:30,reveal:0,speed:1,god:false})
   else send({op:'scenario_play',scenario,watch,seat:0,requestId:1})
-  const init=await read(p=>p.init),first=await snap()
+  const init=await read(p=>p.init);packets.push(init.raw);const first=await snap()
   assert.equal(first.tick,0);assert(first.fog&&first.shade)
   const initialLight=Buffer.from(first.fog,'base64')
   mask={fog:first.fog,shade:first.shade,n:init.p.n}
@@ -217,7 +219,7 @@ try{
  for(const fixture of actual)for(const reuse of [true,false]){
   const light=Buffer.from(fixture.fog,'base64'),shade=Buffer.from(fixture.shade,'base64')
   const raw=Uint8Array.from(light,v=>v===255?255:0),memory=Uint8Array.from(light,v=>v?108:0)
-  const a=makeState(oldFog,reuse,memory,light),b=makeState(currentFog,reuse,memory,light)
+  const a=makeState(oldFog,reuse,memory,light),b=makeState(currentFog,reuse,memory,light,byteBase64)
   equalFrame(a,b,raw,false)
   const batch=20,samples=[[],[]]
   for(let k=0;k<58;k++){
@@ -231,6 +233,20 @@ try{
    equalFrame(a,b,raw,false)
   }
   console.log(JSON.stringify({workload:'paired exact current fogFrame source on actual civilian wire mask',name:fixture.name,map:fixture.n,reuse,bytes:raw.length,visible:raw.filter(v=>v===255).length,exactByteParity:true,node:process.version,warmupBatches:10,measuredBatches:48,snapshotsPerBatch:batch,cpuMs:samples.map(stats),pairedRatio:stats(samples[1].map((v,i)=>v/Math.max(.0001,samples[0][i])))}))
+ }
+ for(const fixture of actual){
+  // Exact decoded wire images, same source types as the production call.
+  const light=Uint8Array.from(Buffer.from(fixture.fog,'base64')),shade=Buffer.from(fixture.shade,'base64')
+  const encoders=[a=>Buffer.from(a).toString('base64'),byteBase64],samples=[[],[]]
+  assert.equal(encoders[1](light),fixture.fog);assert.equal(encoders[1](shade),fixture.shade)
+  let checksum=0
+  for(let k=0;k<58;k++)for(const j of (k%2?[1,0]:[0,1])){
+   const start=process.cpuUsage()
+   for(let i=0;i<20;i++)checksum+=encoders[j](light).length+encoders[j](shade).length
+   const d=process.cpuUsage(start)
+   if(k>=10)samples[j].push((d.user+d.system)/1000/20)
+  }
+  console.log(JSON.stringify({workload:'actual full wire light+shade base64 only',name:fixture.name,map:fixture.n,copyBytesRemoved:light.byteLength+shade.byteLength,checksum,exactByteParity:true,node:process.version,warmupBatches:10,measuredBatches:48,payloadsPerBatch:20,cpuMs:samples.map(stats),pairedRatio:stats(samples[1].map((v,i)=>v/Math.max(.0001,samples[0][i])))}))
  }
  console.log('PASS exact byte transport, scalar fallbacks, actual same TCP payloads, current fog parity and paired timings')
 }finally{rmSync(out,{recursive:true,force:true})}

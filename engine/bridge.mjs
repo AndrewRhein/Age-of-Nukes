@@ -26,6 +26,7 @@ import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
 import {mergeExplored,fogShade} from './fog_transport.mjs'
+import {byteBase64 as b64} from './byte_encoding.mjs'
 import {encodeCivilianDelta} from './civilian_row_cache.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
@@ -335,7 +336,6 @@ function pick(seat,c){
  p.civ=n;p.name=name
  return true
 }
-const b64=a=>Buffer.from(a).toString('base64')
 const round=n=>Math.round(n*1000)/1000
 function fixture(){
  for(const u of w.army)delete w.ids[u.id]
