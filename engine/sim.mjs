@@ -1009,7 +1009,7 @@ export class World{
   const group=this.selection(i,c).filter(u=>!u.b)
   const cohorts=this.players[i].bot?new Map():queueCohorts(group,c.queue)
   const plan=this.positions(group,c,clamp(c.x/100,1,N-1),clamp(c.y/100,1,N-1))
-   .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.route.length>=20)&&!cohorts.get(u.sq)?.full)
+   .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.k!=='worker'&&u.route.length>=20)&&!cohorts.get(u.sq)?.full)
   if(!detailed)return plan.map(s=>[round(s.x),round(s.y)])
   const slots=[],blocks=new Map(),kinds=new Map(),entities=[]
   for(const {unit,x,y} of plan){
@@ -1195,7 +1195,8 @@ export class World{
     for(const u of units)if(u.berths)air.scramble(this,u,mode,x,y,tar)
     return
    }
-   for(const u of units)if(!fields&&u.b)u.rally={x,y,id:tar?.id,patch,spread:true}
+   const rallyPatch=patch||(!mode&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max?assignment(tar):null)
+   for(const u of units)if((!fields||plot)&&u.b)u.rally={x,y,id:tar?.id,patch:rallyPatch,spread:true}
    if(!mode)for(const u of units)if(u.b&&u.berths)air.scramble(this,u,'sortie',x,y,tar)
    const group=units.filter(u=>!u.b)
    if(mode==='bombard'){
@@ -1259,7 +1260,7 @@ export class World{
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
      if(!mode&&tar?.b&&tar.i===i&&tar.k!=='field'&&tar.hp<tar.max&&['worker','engineer'].includes(u.k))order.repair=true
-     if(u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
+     if(u.k==='worker'||u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
     }else{
      this.clearRoute(u)
      if(split?.has(u.id))order.id=split.get(u.id).id
@@ -1314,7 +1315,7 @@ export class World{
  // A Shift placement reserves its site immediately but takes its turn
  // with moves and deliveries. Check capacity before buying any foundations.
  canSchedule(workers,queue){
-  if(!queue||workers.every(u=>u.route.length<20))return true
+  if(!queue||workers.every(u=>u.k==='worker'||u.route.length<20))return true
   this.note(workers[0].i,'Construction queue full')
   return false
  }
