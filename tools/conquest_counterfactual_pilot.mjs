@@ -107,8 +107,11 @@ const {capacity}=await import(url('gathering.mjs'))
 const {CIVILIAN_SITES}=await import(url('civilian_continuity.mjs'))
 const {price}=await import(url('roster.mjs'))
 const {AUTO,BUILDER,MERCHANT}=await import(url('economic_personality.mjs'))
-const civilianSite=k=>CIVILIAN_SITES.has(k)||k==='hq'||k==='townCenter'
-const civilianQueue=k=>k==='worker'||k==='ind'||k==='avi'||k==='tools'||(types[k]?.program&&[0,1,2].includes(types[k].resource))
+// Single-price discrete owned civilian/economic structures only; road/pipe
+// bundles are included only in existing aggregate spend, not direct site receipts.
+const civilianSite=k=>(CIVILIAN_SITES.has(k)&&!['road','pipe'].includes(k))||k==='port'
+const civilianUnit=new Set(['worker','trade','cargo','fishing'])
+const civilianQueue=k=>civilianUnit.has(k)||k==='ind'||k==='avi'||k==='tools'||(types[k]?.program&&[0,1,2].includes(types[k].resource))
 const own=(w,p)=>w.owned.filter(o=>o.i===p.id&&o.hp>0)
 const complete=o=>o.b&&!o.build&&!o.plan&&!o.ghost
 const vector=(x,n=5)=>Array.from({length:n},(_,i)=>Number.isFinite(x?.[i])?x[i]:0)
@@ -146,15 +149,15 @@ function state(w){
  assert.deepEqual(g,h,'Repeat encoding decoded graph')
  return {tick:w.tick,win:w.win,rng:w.random.state,raw:sha(a),repeatRaw:sha(b),...g,rows:chosen.map(i=>economicRow(w,w.players[i]))}
 }
-function meter(w){
- const events=[],tracked=new Map,queues=new Map,seenPaid=new Set,seenSpawn=new Set
+function meter(w,prior=null){
+ const events=[],tracked=new Map(prior?.tracked||[]),queues=new Map(prior?.queues||[]),seenPaid=new Set(prior?.seenPaid||[]),seenSpawn=new Set(prior?.seenSpawn||[])
  const fields=chosen.map(()=>({live:0,shortage:[0,0,0],cashLow:0,housingOnly:0,ceilingOnly:0}))
  const relevant=id=>chosen.includes(id),snap=()=>structuredClone(fields)
  const queueKey=(id,a,q)=>id+':'+a.id+':'+q.serial
  const siteKey=(id,a)=>id+':'+a.id
  function addQueue(id,a,q){if(!civilianQueue(q.k)||!Number.isInteger(q.serial))return;const key=queueKey(id,a,q);if(!queues.has(key))queues.set(key,{id,facility:a.id,k:q.k,serial:q.serial})}
  function addSite(id,a){if(!civilianSite(a.k)||!a.b||!a.build||a.ghost)return;const key=siteKey(id,a);if(!tracked.has(key))tracked.set(key,{id,site:a.id,k:a.k})}
- for(const id of chosen)for(const a of own(w,w.players[id])){addSite(id,a);for(const q of a.q||[])addQueue(id,a,q)}
+ if(!prior)for(const id of chosen)for(const a of own(w,w.players[id])){addSite(id,a);for(const q of a.q||[])addQueue(id,a,q)}
  // Test-only prototype wrappers, outside persisted World state. Exactly one
  // original invocation; observe only existing own accepted ordinary orders.
  const originalCommand=World.prototype.command,originalSpawn=World.prototype.spawn
@@ -180,9 +183,9 @@ function meter(w){
   return result
  }
  World.prototype.spawn=function(a,k,probe=false,opening=false){
-  const q=!probe&&!opening&&k==='worker'&&relevant(a?.i)?a.q?.[0]:null
+  const q=!probe&&!opening&&civilianUnit.has(k)&&relevant(a?.i)?a.q?.[0]:null
   const result=originalSpawn.call(this,a,k,probe,opening)
-  if(this===w&&q?.k===k&&Number.isInteger(q.serial)&&result){const key=queueKey(a.i,a,q);if(!seenSpawn.has(key)){seenSpawn.add(key);events.push({tick:w.tick,seat:a.i,kind:'workerComplete',facility:a.id,k,serial:q.serial});queues.delete(key)}}
+  if(this===w&&q?.k===k&&Number.isInteger(q.serial)&&result){const key=queueKey(a.i,a,q);if(!seenSpawn.has(key)){seenSpawn.add(key);events.push({tick:w.tick,seat:a.i,kind:k==='worker'?'workerComplete':'civilianUnitComplete',facility:a.id,k,serial:q.serial});queues.delete(key)}}
   return result
  }
  function pulse(){
@@ -200,11 +203,12 @@ function meter(w){
     else if(complete(a)){events.push({tick:w.tick,seat:id,kind:'siteObservedComplete',site:e.site,k:e.k});tracked.delete(key)}
    }
    for(const [key,e] of queues)if(e.id===id){const a=w.ids[e.facility],q=a?.q?.find(z=>z.serial===e.serial)
-    if(!q){if(e.k!=='worker'&&p.tech[e.k])events.push({tick:w.tick,seat:id,kind:'studyObservedComplete',facility:e.facility,k:e.k,serial:e.serial});else if(!seenSpawn.has(key))events.push({tick:w.tick,seat:id,kind:'queueRemovedUnknown',facility:e.facility,k:e.k,serial:e.serial});queues.delete(key)}
+    if(!q){if(!civilianUnit.has(e.k)&&p.tech[e.k])events.push({tick:w.tick,seat:id,kind:'studyObservedComplete',facility:e.facility,k:e.k,serial:e.serial});else if(!seenSpawn.has(key))events.push({tick:w.tick,seat:id,kind:'queueRemovedUnknown',facility:e.facility,k:e.k,serial:e.serial});queues.delete(key)}
    }
   }
  }
- return {events,snap,pulse,close:()=>{World.prototype.command=originalCommand;World.prototype.spawn=originalSpawn}}
+ const sidecar=()=>({tracked:[...tracked],queues:[...queues],seenPaid:[...seenPaid],seenSpawn:[...seenSpawn]})
+ return {events,snap,pulse,sidecar,close:()=>{World.prototype.command=originalCommand;World.prototype.spawn=originalSpawn}}
 }
 const subtract=(end,begin)=>end.map((e,i)=>Object.fromEntries(Object.entries(e).map(([k,v])=>[k,Array.isArray(v)?v.map((x,j)=>x-begin[i][k][j]):v-begin[i][k]])))
 if(role==='fixture'){
@@ -218,7 +222,7 @@ if(role==='fixture'){
   }
   if(checkpoints.includes(w.tick)){
    assert(chosen.every(i=>allowed(w,w.players[i])&&w.players[i].mind&&w.players[i].mind.economy===undefined),'Predeclared selected seats not live AUTO')
-   f[w.tick]=features(w);fs.writeFileSync(join(workPath,'state-'+w.tick),encode(w))
+   f[w.tick]=features(w);fs.writeFileSync(join(workPath,'state-'+w.tick),encode(w));fs.writeFileSync(join(workPath,'observer-'+w.tick),JSON.stringify(m.sidecar()))
   }
   if(w.tick===endTick)break
   assert.equal(w.win,-1,'Predeclared frozen fixture unexpectedly terminal');w.step();w.results.record(w);m.pulse()
@@ -233,7 +237,8 @@ const bytes=fs.readFileSync(join(workPath,'state-'+t0)),w=decode(bytes)
 if(typeof useSize==='function')useSize(w.n)
 assert.equal(w.tick,t0);assert(chosen.every(i=>allowed(w,w.players[i])&&w.players[i].mind?.economy===undefined))
 assert.deepEqual(digestGraph(encode(w)),digestGraph(bytes),'Decode/migration changed exact current baseline state')
-const opening=state(w),initialFeatures=features(w),m=meter(w)
+const opening=state(w),initialFeatures=features(w),observerSidecar=JSON.parse(fs.readFileSync(join(workPath,'observer-'+t0),'utf8')),m=meter(w,observerSidecar)
+assert.deepEqual(m.sidecar(),observerSidecar,'Exact external observer sidecar restored')
 if(armArg!=='auto')w.players[seat].mind.economy=expectedProfile // only one own profile changed; first read at normal commander pulse
 const states={},metrics={},initial=m.snap()
 while(w.tick<t0+Math.max(...horizons)&&w.win===-1){
