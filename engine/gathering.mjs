@@ -23,15 +23,24 @@ export function addGathering(types){
 }
 export function level(p,r){
  const key=gathering[r]?.[0]
- return key&&p.tech[key+'III']?2:key&&p.tech[key+'II']?1:0
+ // The hot ordinary worker checks known literal research properties.
+ // The original dynamic lookup remains the fallback for an extended line.
+ switch(key){
+  case 'agriculture':return p.tech.agricultureIII?2:p.tech.agricultureII?1:0
+  case 'forestry':return p.tech.forestryIII?2:p.tech.forestryII?1:0
+  case 'mining':return p.tech.miningIII?2:p.tech.miningII?1:0
+  case 'extraction':return p.tech.extractionIII?2:p.tech.extractionII?1:0
+  default:return key&&p.tech[key+'III']?2:key&&p.tech[key+'II']?1:0
+ }
 }
 // Ticks of labor behind one load. Workers fill a load in one long stint,
 // so most of their day is spent working and not walking.
 // Workers harvest at a quarter of their old pace (was 120, 96 and 77).
 // Optional local worker extraction pace, not cargo size or delivery speed.
 export const gatheringPace=value=>value===50||value===150||value===200?value:100
+const NORMAL_TICKS=[480,384,308]
 export function workTicks(p,r){
- const normal=[480,384,308][level(p,r)]
+ const normal=NORMAL_TICKS[level(p,r)]
  // No allocation or rate normalization in the common, unmodified worker path.
  if(p.gatherPace==null||p.gatherPace===100||!(r===0||r===1||r===2))return normal
  const pace=gatheringPace(p.gatherPace)

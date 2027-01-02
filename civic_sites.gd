@@ -79,6 +79,19 @@ static func eligible(f:Dictionary,which:int)->bool:
   3:return f.waiting
  return true
 
+# Authoritative visible snapshots commonly retain ascending entity IDs.
+# Skip comparator sorting only for a strictly increasing group; any
+# inversion or equal integer ID goes through the original comparator.
+static func order_rows(rows:Array):
+ if rows.size()<2:return
+ var previous=int(rows[0][0])
+ for i in range(1,rows.size()):
+  var id=int(rows[i][0])
+  if previous>=id:
+   rows.sort_custom(func(a,b):return int(a[0])<int(b[0]))
+   return
+  previous=id
+
 static func collect(units:Dictionary,seat:int,types:Dictionary,which:int=0)->Dictionary:
  var groups={}
  var total={"count":0,"ready":0,"unfinished":0,"jobs":0,"installs":0,"waiting":0}
@@ -96,7 +109,7 @@ static func collect(units:Dictionary,seat:int,types:Dictionary,which:int=0)->Dic
  var ordered=[]
  for key in KINDS:
   if groups.has(key):
-   groups[key].rows.sort_custom(func(a,b):return int(a[0])<int(b[0]))
+   order_rows(groups[key].rows)
    ordered.append(groups[key])
  return {"total":total,"groups":ordered,"by_kind":groups}
 

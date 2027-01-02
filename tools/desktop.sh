@@ -540,6 +540,12 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 35 godot --headless -- --test=groups | Verified per-unit Box formation | no errors
 60 godot --headless -- --test=board | Transport loaded | no errors
 150 godot --headless -- --test=market | Market card verified | no errors
+# Third performance batch, exact local/native parity gates.
+180 godot --headless --audio-driver Dummy --script tools/idle_crew_count_test.gd | ^Pass: | no errors
+240 node tools/civilian_gathering_lookup_test.mjs | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_canvas_marker_cache_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/civic_register_order_test.gd | ^Pass: | no errors
+240 node tools/scenario_compare_performance_test.mjs | ^Pass exact revision reports | no errors
 CHECKS
 mv "$out/game.pck" "$out/Age of Nukes.pck"
 node tools/pack_list.mjs "$out/Age of Nukes.pck"
