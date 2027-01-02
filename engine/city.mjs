@@ -821,17 +821,21 @@ export function expand(w,p,m,s){
  m.towns=m.towns.filter(t=>!t.lost)
  const halls=m.towns.length-1,most=m.keen?3:2
  if(halls>=most||s.age<4.5+halls*4||s.workers.length<26+halls*12||w.tick<(m.surveyAt||0)||m.threats.some(groundDanger))return
+ const room=w.room
+ const ambitious=p.bot&&!p.dead&&!p.forfeit&&!p.god&&room.mode===1&&room.conquest===true&&room.hard===true&&
+  !room.scenario&&!room.front&&!room.city&&!room.stress&&!room.regicide&&!room.deathMatch&&
+  (room.victory==null||['conquest','hq','time','prosperity'].includes(room.victory))
  const cost=types.townCenter.cost
  if(!cost.every((v,r)=>p.stock[r]>=v+(m.hold?.[r]||0)*(r===4?0:1))||p.stock[4]<cost[4])return
  // No available civilian builder is a transient shortage, not evidence
  // that a valuable resource anchor can never host a town. Defer before
  // survey RNG or the established genuinely failed-site blacklist.
- const room=w.room
- if(localCivilianResearch(w,p)&&room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario&&
-  !s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)))return
+ const hands=ambitious?s.hands.filter(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id)):null
+ if((ambitious||localCivilianResearch(w,p)&&room.localPlaytestRulesVersion===1&&room.civilianPlanner===1&&room.mode===0&&!room.watch&&!room.scenario)&&
+  !(hands?hands.length:s.hands.some(u=>!u.cargo&&!u.route.length&&!s.hired.has(u.id))))return
  m.surveyAt=w.tick+200
  let best=null,score=0
- const pads=[...w.reserves.values()].filter(a=>a.stock)
+ const ranked=ambitious?[]:null,pads=[...w.reserves.values()].filter(a=>a.stock)
  for(const a of [...m.deposits,...pads]){
   const d=Math.min(...m.towns.map(t=>gap(t,a)))
   if(d<25||gap(a,p.origin)>95||m.rivalLand(a)||m.taken.has(a.id))continue
@@ -839,11 +843,39 @@ export function expand(w,p,m,s){
   for(const b of m.deposits)if(Math.abs(b.x-a.x)<11&&Math.abs(b.y-a.y)<11)value+=b.stock
   for(const b of pads)if(gap(a,b)<17)value+=4200
   const v=Math.min(value,26000)/(gap(a,p.origin)+20)
+  if(ranked&&v>0)ranked.push({a,v})
   if(v>score){score=v;best=a}
  }
  if(!best){m.surveyAt=w.tick+1200;return}
- const spot=lot(w,p,m,s,'townCenter',best,4,10,{tries:70})
- if(!spot||!raise(w,p,m,s,'townCenter',spot)){m.taken.add(best.id);return}
+ let spot=lot(w,p,m,s,'townCenter',best,4,10,{tries:70}),crew=s,selected=best
+ const reserve=ambitious?[80,140,90,0,100].map((v,r)=>v+(m.hold?.[r]||0)):null
+ if(ambitious&&(!spot||!builders(w,s,spot).length)&&!w.limitReason(p,'townCenter')&&affordable(p,'townCenter',reserve)){
+  // The first legal lot can be across an impassable channel, or its
+  // entire footprint may be blocked. Recover only this already-funded
+  // settlement opportunity, keeping essential next purchases plus a
+  // modest working cushion. Search the same cluster or at most two
+  // distinct alternatives from the original civilian resource ranking.
+  const rng=w.random.state,ok=site=>!m.rivalLand(site)&&hands.some(u=>access(w,u,site,buildDistance))
+  let fallback=spot?lot(w,p,m,s,'townCenter',best,4,10,{tries:40,ok}):null
+  if(!fallback){
+   const checked=[best]
+   ranked.sort((a,b)=>b.v-a.v)
+   for(const {a} of ranked){
+    if(checked.length>=3)break
+    if(checked.some(b=>gap(a,b)<10))continue
+    checked.push(a)
+    fallback=lot(w,p,m,s,'townCenter',a,4,10,{tries:40,ok})
+    if(fallback){selected=a;break}
+   }
+  }
+  // The bounded alternative search is deterministic, but merely looking
+  // for a second lot must not perturb the dice used by other settlements.
+  // Only the ordinary paid building command can change gameplay state.
+  w.random.state=rng
+  if(fallback){spot=fallback;crew={...s,hands}}
+ }
+ if(!spot||!raise(w,p,m,crew,'townCenter',spot)){m.taken.add(best.id);return}
+ if(selected!==best)m.taken.add(best.id)
  const hall=w.owned.at(-1)
  m.towns.push({x:spot.x,y:spot.y,id:hall.id,open:false})
 }
