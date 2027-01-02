@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {deserialize} from 'node:v8'
 import {performance} from 'node:perf_hooks'
+import {gzipSync} from 'node:zlib'
 const BASE='a3b656a22af24c2e9fc5152cef9566632b75f9f0'
 const fixtures={coast:{map:0,size:3,seats:2,seed:41,chosen:[0,1]},caribbean:{map:15,size:5,seats:8,seed:731,chosen:[0,4]},gaul:{map:17,size:5,seats:12,seed:321,chosen:[0,6]}}
 const reference={"coast":{"0":{"graph":"281b4a2b389f916b8a6085f0461798d01f909becc4d53a48facbbeee49369b08","objects":26933},"1200":{"graph":"db778cdb711d940be3b525a8c320dac999089709baaedf00ed98ca81b0da1f94","objects":30555},"2400":{"graph":"525c761eb69785537edac740a85a66850726acc8cada3cb4b2aa449121f58f04","objects":35558},"3600":{"graph":"cf1fa21b29ee94bc7978ba38df5c196ba9f26603712622e97b96207b0e5349ae","objects":38963},"4800":{"graph":"0f242b7006c21d6996c4fc516238fff1d1414c9a00e26e99f45c459d098acc51","objects":40097},"6000":{"graph":"62a0205f2f57ed707b61d978de9a099d00816690c4ec5ef073e6edc8c101c4af","objects":42703}},"caribbean":{"0":{"graph":"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81","objects":11515},"1200":{"graph":"b2acecb651e762c30ac1d955d6888bbdfcd88f5b5d7a99f3c5eb68a3073c0a90","objects":23218},"2400":{"graph":"0a77830f96d76a313dad421adb216cdbcbc1f5b9d3c752112af44a1c2c4ca2b9","objects":28512},"3600":{"graph":"0b1e06ebff92b652f1b414cb626f4de14753dec2570ae533839b6d6bb57f7b23","objects":33784},"4800":{"graph":"15c9dd463a66ecd8030051af338053d1aaf9acc50bc2b2e277ddfb671c689885","objects":37479},"6000":{"graph":"0e861da66088426b2a05653221074d733126d13c677eaa6c853bfe06973bdb91","objects":37954}},"gaul":{"0":{"graph":"567a5f85e3a8a7da2a5cfb2ca742fba0db2f9a9c7b8672041bc939e51abca20f","objects":13492},"1200":{"graph":"a5d861ae96c90286a030af6398a1bb5e11c088b49be982b69df9c54ab6fe912c","objects":28896},"2400":{"graph":"284a9aa7d0e9a5a1f4ad6a84b1a421af4c51c2cf71d7ce806657c91f4eb31564","objects":40717},"3600":{"graph":"083ae629fc7386d0d7edccdd9d2bc67b7374dc7047930d2db8e4fa4532c50753","objects":44113},"4800":{"graph":"be602a3395b45b82a0251d529917713752eb62258d7372ffc95c5599b9714afc","objects":47987},"6000":{"graph":"45952712895569e08fe894e2d70c3db7560e016ab06025c094f7c212438d854b","objects":51379}}}
@@ -51,6 +52,8 @@ function digestGraph(b) {
  }
  walk(deserialize(b));return {graph:h.digest('hex'),objects:next}
 }
+// Synchronous bounded stdout writes: process exit must not truncate proof.
+function syncLine(value){const b=Buffer.from(String(value)+'\n');for(let n=0;n<b.length;){const count=fs.writeSync(1,b,n,b.length-n);assert(count>0,'stdout write did not progress');n+=count}}
 const self=fileURLToPath(import.meta.url)
 if(role==='parent'){
  const tmp=fs.mkdtempSync(join(tmpdir(),'aon-counterfactual-')),start=performance.now()
@@ -92,9 +95,21 @@ if(role==='parent'){
    }
    reports.push(items)
   }
-  console.log('AON_CF_RESULT_START '+name)
-  console.log(JSON.stringify({version:1,baseline:BASE,name,suite,spec,chosen,checkpoints,horizons,reference:original.states,reports,repeats,wallMs:Math.round(performance.now()-start)}))
-  console.log('AON_CF_RESULT_END '+name)
+  const result={version:1,baseline:BASE,name,suite,spec,chosen,checkpoints,horizons,reference:original.states,reports,repeats,wallMs:Math.round(performance.now()-start)}
+  const raw=Buffer.from(JSON.stringify(result)),compressed=gzipSync(raw),encoded=compressed.toString('base64'),parts=encoded.match(/.{1,10000}/g)||[]
+  const header={name,suite,baseline:BASE,chosen,checkpoints,horizons,branches:reports.reduce((n,r)=>n+1+r.alternatives.length,0),repeats,wallMs:result.wallMs,rawBytes:raw.length,rawSha:sha(raw),gzipBytes:compressed.length,gzipSha:sha(compressed),parts:parts.length,
+   reference:Object.fromEntries(Object.entries(original.states).map(([k,v])=>[k,{tick:v.tick,graph:v.graph,objects:v.objects,rng:v.rng}]))}
+  syncLine('AON_CF_SUMMARY_START '+JSON.stringify(header))
+  for(const r of reports)for(const b of [r.auto,...r.alternatives]){
+   const events={}
+   for(const h of horizons)events[h]=chosen.map(id=>b.events.filter(e=>e.seat===id&&e.tick>b.t0&&e.tick<=b.t0+h).reduce((out,e)=>(out[e.kind]=(out[e.kind]||0)+1,out),{}))
+   // Unclassified exact measurements; no labels or post-outcome threshold.
+   syncLine('AON_CF_BRANCH '+JSON.stringify({checkpoint:r.checkpoint,arm:b.arm,seat:b.seat,opening:{tick:b.opening.tick,graph:b.opening.graph,objects:b.opening.objects,rng:b.opening.rng,rows:b.opening.rows},features:b.features,states:b.states,metrics:b.metrics,eventCounts:events,eventSha:sha(Buffer.from(JSON.stringify(b.events))),terminal:b.terminal,actualEnd:b.actualEnd}))
+  }
+  syncLine('AON_CF_SUMMARY_END '+name+' '+header.branches)
+  syncLine('AON_CF_FULL_START '+JSON.stringify({name,parts:parts.length,rawSha:header.rawSha,gzipSha:header.gzipSha}))
+  for(let i=0;i<parts.length;i++)syncLine('AON_CF_FULL_PART '+i+' '+parts[i])
+  syncLine('AON_CF_FULL_END '+name+' '+parts.length)
  }finally{fs.rmSync(tmp,{recursive:true,force:true})}
  process.exit(0)
 }
@@ -228,7 +243,7 @@ if(role==='fixture'){
   assert.equal(w.win,-1,'Predeclared frozen fixture unexpectedly terminal');w.step();w.results.record(w);m.pulse()
  }
  for(const t0 of checkpoints){windows[t0]={};for(const h of horizons)windows[t0][h]=subtract(cumulative[t0+h],cumulative[t0])}
- m.close();console.log(JSON.stringify({states,features:f,windows,events:m.events}));process.exit(0)
+ m.close();syncLine(JSON.stringify({states,features:f,windows,events:m.events}));process.exit(0)
 }
 assert.equal(role,'branch')
 const t0=Number(checkpointArg),seat=Number(seatArg);assert(checkpoints.includes(t0)&&['auto','builder','merchant'].includes(armArg))
@@ -248,4 +263,4 @@ while(w.tick<t0+Math.max(...horizons)&&w.win===-1){
 }
 for(const h of horizons)if(!states[h]){assert(w.win!==-1,'Missing nonterminal branch endpoint');states[h]=state(w);metrics[h]=subtract(m.snap(),initial)}
 m.close()
-console.log(JSON.stringify({arm:armArg,seat,t0,opening,features:initialFeatures,states,metrics,events:m.events,terminal:w.win!==-1,actualEnd:w.tick}))
+syncLine(JSON.stringify({arm:armArg,seat,t0,opening,features:initialFeatures,states,metrics,events:m.events,terminal:w.win!==-1,actualEnd:w.tick}))
