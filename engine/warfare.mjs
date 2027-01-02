@@ -206,11 +206,41 @@ function rest(w,p,m){
  m.op=null
  p.next=w.tick+Math.floor(pause*(.8+w.random()*.5))
 }
+
+import {geographicIslands,geographicTerrain,GEOGRAPHIC_EDGE} from './geographic_maps.mjs'
+const sharedComponents=new Map()
+function groundObjectiveAvailable(w,p,m,liveOnly=true){
+ if(!m.keen||!w.room.conquest||w.room.peace||w.room.scenario||!w.islands||!geographicIslands(w.room.map))return false
+ let labels=sharedComponents.get(w.room.map)
+ const n=GEOGRAPHIC_EDGE
+ if(!labels){
+  const land=new Uint8Array(n*n),terrain=new Float32Array(n*n),q=new Int32Array(n*n)
+  labels=new Int32Array(n*n);geographicTerrain(w.room.map,terrain,land)
+  let id=0
+  for(let i=0;i<labels.length;i++){
+   if(!land[i]||labels[i])continue
+   labels[i]=++id;let end=1;q[0]=i
+   for(let head=0;head<end;head++){
+    const j=q[head],x=j%n
+    for(const a of [j-n,j+n,x?j-1:-1,x<n-1?j+1:-1])if(a>=0&&a<labels.length&&land[a]&&!labels[a]){labels[a]=id;q[end++]=a}
+   }
+  }
+  sharedComponents.set(w.room.map,labels)
+ }
+ const zone=q=>labels[Math.floor(q.origin.x)+Math.floor(q.origin.y)*n]
+ const own=zone(p)
+ return !!own&&w.players.some(q=>(!liveOnly||!q.dead)&&!w.allied(p.id,q.id)&&zone(q)===own)
+}
+function mixedObjectiveClock(w,p,m){
+ return groundObjectiveAvailable(w,p,m,false)
+}
+
 function launch(w,p,m,s,troops){
  // Full ranks and full stores: waiting longer gains nothing.
  const idle=p.used>=m.limit*.92&&[0,1,2].every(r=>p.stock[r]>3500)
  const urgent=w.wonder?.sites.some(site=>!w.allied(p.id,site.i))
- if(m.op||w.islands||(!urgent&&w.tick<p.next-(idle?900:0)))return
+ const shared=groundObjectiveAvailable(w,p,m)
+ if(m.op||w.islands&&!shared||shared&&w.tick<p.next||(!urgent&&w.tick<p.next-(idle?900:0)))return
  const land=troops.filter(u=>!flyer(u)&&!u.foe&&gap(u,m.stage)<34)
  const pop=land.reduce((n,u)=>n+(types[u.k].pop||1)/(types[u.k].squad||1),0)
  const least=Math.max(m.keen?22:18,Math.min(m.limit*.24,(m.keen?22:18)+(s.age-(m.keen?5:7))*(m.keen?4.5:3.5)))
@@ -621,7 +651,7 @@ function seaborne(w,p,m,s,troops){
  const want=Math.max(1,Math.ceil(craft.length*.75))
  if(loaded.length)m.loadedAt??=w.tick;else m.loadedAt=undefined
  const screen=fleet.length>=Math.min(m.keen?12:9,2+s.age*.8)||w.tick-m.loadedAt>1500
- const start=w.tick>=p.next&&loaded.length&&screen&&(loaded.length>=want||w.tick-m.loadedAt>700)
+ const start=(!mixedObjectiveClock(w,p,m)||!m.op)&&w.tick>=p.next&&loaded.length&&screen&&(loaded.length>=want||w.tick-m.loadedAt>700)
  if(start){
   event(w,m,'landing',loaded.length)
   p.next=w.tick+(m.keen?1300:1800);m.sailFrom=w.tick+130;m.loadedAt=undefined

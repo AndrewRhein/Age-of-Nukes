@@ -1,0 +1,118 @@
+name: Conquest public objective screening only
+on:
+  push:
+    branches: [dot/qa-conquest-public-objective-screen-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: objective-screen (${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - lane: mirror-a
+            ticks: 7200
+            cohort: a
+            direct: mixed
+          - lane: mirror-b
+            ticks: 7200
+            cohort: b
+            direct: mixed
+          - lane: mirror-a-repeat
+            ticks: 7200
+            cohort: a
+            direct: mixed
+          - lane: mirror-b-repeat
+            ticks: 7200
+            cohort: b
+            direct: mixed
+          - lane: adapter-direct
+            ticks: 3600
+            cohort: all
+            direct: candidate
+          - lane: adapter-mixed
+            ticks: 3600
+            cohort: all
+            direct: mixed
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen engine and QA candidate/harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD:engine)" = 0486829b94fdbe15f764da2c75b16ef594987b18
+          test "$(git -C candidate rev-parse HEAD:engine/warfare.mjs)" = 337b691e3c9cc4985f0445873c1cb44909899a01
+          test "$(git -C candidate rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C candidate rev-parse HEAD:tools/conquest_tournament.mjs)" = c549180b303d903b7bd19630547516f48fad706a
+          echo "Verified exact public objective candidate and frozen baseline; test only, no publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual independent game simulation and save continuation
+        shell: bash
+        env:
+          CIVS: none
+          AON_LANE: ${{ matrix.lane }}
+          AON_TICKS: ${{ matrix.ticks }}
+          AON_COHORT: ${{ matrix.cohort }}
+          AON_DIRECT: ${{ matrix.direct }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          const lane=process.env.AON_LANE, cohort=process.env.AON_COHORT
+          assert.equal(process.version,'v22.17.0')
+          assert(['a','b','all'].includes(cohort))
+          const ticks=Number(process.env.AON_TICKS),direct=process.env.AON_DIRECT
+          assert(cohort==='all'?ticks===3600:ticks===7200)
+          const participants=[0,4,5,6,7],candidateSeatsA=[0,5,7],labels=Array.from({length:8},(_,i)=>
+            cohort==='all'||participants.includes(i)&&(cohort==='a'?candidateSeatsA.includes(i):!candidateSeatsA.includes(i))?'candidate':'frozen')
+          const spec={base:resolve('frozen/engine'),baseTree:'a3b656a22af24c2e9fc5152cef9566632b75f9f0',
+            candidate:resolve('candidate/engine'),candidateTree:'0486829b94fdbe15f764da2c75b16ef594987b18',
+            allowedPolicyFiles:['warfare.mjs'],observe:true,case:{id:cohort==='all'?'adapter-caribbean731':'mirror-caribbean731',
+              seats:8,map:15,size:5,seed:731,ticks,teams:Array(8).fill(0),civs:Array.from({length:8},(_,i)=>i%9),
+              participants,candidateSeatsA,labels,hard:true,conquest:true,peace:false,victory:'conquest',minutes:30}}
+          if(direct==='candidate'){assert(cohort==='all');spec.direct=direct}else assert(direct==='mixed')
+          console.log('AON_SCREEN_START '+JSON.stringify({lane,ticks,labels,direct,tree:spec.candidateTree}))
+          const out=spawnSync(process.execPath,[resolve('candidate/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:1800000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const lines=out.stdout.trim().split('\n'),result=JSON.parse(lines.at(-1))
+          assert.equal(result.baseTree,spec.baseTree);assert.equal(result.candidateTree,spec.candidateTree)
+          assert.deepEqual(result.changed,[{file:'warfare.mjs',before:'eecb19887fc6f068260e442ea5cc204e097db818',after:'337b691e3c9cc4985f0445873c1cb44909899a01'}])
+          assert.deepEqual(result.rows.map(r=>r.label),labels)
+          assert(result.rows.every(r=>Number.isInteger(r.seaStarts)&&r.seaStarts>=0&&r.primaryAndSeaSameTick===0&&r.newSeaWhilePrimaryActive===0),'Shared scheduler must not admit duplicate or new sea starts while primary active')
+          console.log('AON_RESULT_START '+lane)
+          console.log(JSON.stringify(result,null,2))
+          console.log('AON_RESULT_END '+lane)
+          JS
