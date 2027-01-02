@@ -38,6 +38,15 @@ func crew()->Array:
   if eligible(u,seat):ids.append(int(u[0]))
  ids.sort()
  return ids
+# The display needs a count, not a sorted allocation of every worker ID.
+# Keep confirmation's fresh sorted crew() unchanged.
+func crew_count()->int:
+ if not available() or seat!=int(g.session.seat):return 0
+ var count=0
+ for u in g.units.values():
+  if eligible(u,seat):count+=1
+ return count
+
 func send_order():
  if not available() or seat!=int(g.session.seat) or desk.page!=PAGE:return
  var ids=crew().slice(0,COUNTS[amount])
@@ -84,7 +93,7 @@ func mouse(e:InputEventMouseButton)->bool:
 func panel():
  if not available() or seat!=int(g.session.seat):desk.toggle(PAGE);reset();return
  drawn_size=g.size
- var n=crew().size()
+ var n=crew_count()
  var w=minf(640.,g.size.x-32.)
  var height=340.
  var x=floorf((g.size.x-w)*.5)

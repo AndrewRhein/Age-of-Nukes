@@ -472,14 +472,18 @@ func draw_rendered():
  # Generic non-rendered entries and unvalidated local changes keep owner
  # markers, bounded to visible spatial buckets. Overview remains cheap.
  var marker_count=0
- for row in visible_markers(bounds):
+ # Geometry is fixed throughout this redraw; match the overhead renderer
+ # and avoid copying the template and seat assignments per visible marker.
+ var marker_rows=visible_markers(bounds)
+ var geometry_current=editor.preview_geometry==editor.geometry() if not marker_rows.is_empty() else false
+ for row in marker_rows:
   if marker_count>=600:break
   var layer=row[0];var key=row[1]
   var authored=model.sites if layer=="site" else model.units
   if not authored.has(key):continue
   var value=authored[key]
   var pending=world_values.get(layer+"s",{}).get(key)!=value
-  var center=actual_point(key,value,layer)
+  var center=actual_point(key,value,layer,geometry_current)
   if not pending and world_view.has_object(value[1],value[0],center):continue
   var p=world_ground(center)
   if not Rect2(Vector2.ZERO,size).grow(12).has_point(p):continue

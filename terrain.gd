@@ -60,6 +60,15 @@ static func appearance_color(code,shore=false):
  if code<1 or code>AUTHORED.size():return Color.TRANSPARENT
  var value=PAINT[AUTHORED[code-1]]
  return Color(value[2] if shore else value[1])
+# Cache every valid appearance color once; unexpected nonzero mask bytes
+# retain the old transparent fallback rather than introducing a new color.
+static func appearance_palette(base:Color,shore:bool)->PackedColorArray:
+ var colors=PackedColorArray()
+ colors.resize(256)
+ colors.fill(Color.TRANSPARENT)
+ colors[0]=base
+ for code in range(1,AUTHORED.size()+1):colors[code]=appearance_color(code,shore)
+ return colors
 static func preview(raw:PackedByteArray,n:int,paint,appearance=PackedByteArray())->Image:
  if n<=0 or raw.size()!=n*n:return null
  var image=Image.create_empty(n,n,false,Image.FORMAT_RGBA8)
@@ -79,8 +88,15 @@ static func preview(raw:PackedByteArray,n:int,paint,appearance=PackedByteArray()
     previous=next
   image.fill_rect(Rect2i(first,y,n-first,1),colors[previous])
  if appearance.size()==n*n:
-  for i in raw.size():
-   if raw[i]>=128 and appearance[i]>0:image.set_pixel(i%n,i/n,appearance_color(appearance[i],raw[i]<=150))
+  var land=appearance_palette(paint[1],false)
+  var beach=appearance_palette(paint[2],true)
+  for y in n:
+   var row=y*n
+   for x in n:
+    var i=row+x
+    var code=appearance[i]
+    if code==0 or raw[i]<128:continue
+    image.set_pixel(x,y,beach[code] if raw[i]<=150 else land[code])
  return image
 
 # The same existing cliff tint marks actual collision cells in the setup
@@ -99,15 +115,26 @@ static func minimap(raw:PackedByteArray,n:int,paint,relief:PackedByteArray,appea
  for depth in 128:
   var blue=Color("092741").lerp(Color("175677"),smoothstep(0.,90.,depth))
   water.append(blue.lerp(Color("358897"),smoothstep(85.,127.,depth)))
+ var land=appearance_palette(paint[1],false)
+ var beach=appearance_palette(paint[2],true)
+ var has_appearance=appearance.size()==n*n
  var image=Image.create_empty(n,n,false,Image.FORMAT_RGB8)
  for y in n:
+  var row=y*n
+  var inner_y=y>0 and y<n-1
   for x in n:
-   var i=y*n+x
+   var i=row+x
    var tile=raw[i]
-   var color:Color=water[tile] if tile<128 else paint[2] if tile<=150 else paint[1]
-   if tile>=128 and appearance.size()==n*n and appearance[i]>0:color=appearance_color(appearance[i],tile<=150)
+   if tile<128:
+    image.set_pixel(x,y,water[tile])
+    continue
+   var code=appearance[i] if has_appearance else 0
+   if tile<=150:
+    image.set_pixel(x,y,beach[code])
+    continue
+   var color=land[code]
    # Keep the map perimeter flat where the slope samples are clamped.
-   if tile>150 and x>0 and y>0 and x<n-1 and y<n-1:
+   if inner_y and x>0 and x<n-1:
     var light=1.+(relief[2*i]-128)*.0008+(relief[2*i+1]-128)*.00045
     color*=light
    image.set_pixel(x,y,color)

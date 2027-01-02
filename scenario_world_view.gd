@@ -152,25 +152,36 @@ func render_row(r):
  u[0]=r[0];u[1]=r[1];u[2]=r[2];u[3]=r[3];u[4]=r[4];u[5]=r[5];u[6]=r[5];u[7]=r[6];u[8]=r[7];u[13]=false;u[14]=r[8];u[15]="";u[16]=-100;u[17]=[];u[18]=[];u[19]=[];u[24]=[];u[28]="";u[30]=[];u[31]="";u[32]=-1;u[34]=null;u[35]=""
  return u
 func row_point(r):return Vector2(r[1],r[2]) if r.size()==6 else Vector2(r[3],r[4])
-func closer(a,b):
- if a.size()!=b.size():return a.size()>b.size()
- var da=row_point(a).distance_squared_to(focus);var db=row_point(b).distance_squared_to(focus)
- return da<db or da==db and a[0]<b[0]
+# Sort the exact same object-first/distance/ID keys, but compute distance
+# once per row instead of twice at every comparator invocation.
+func ordered_rows(rows:Array)->Array:
+ var ranked=[]
+ # The accepted row IDs are unique, so the first three fields totally
+ # order the records. Native lexicographic sort never compares row data.
+ for r in rows:ranked.append([-r.size(),row_point(r).distance_squared_to(focus),r[0],r])
+ ranked.sort()
+ var result=[]
+ result.resize(ranked.size())
+ for i in ranked.size():result[i]=ranked[i][3]
+ return result
 func sync_visible():
  if not valid:return
  var t=Time.get_ticks_usec();var want={}
+ var already_ordered=false
  clipped_detail=scale<.20
  if not clipped_detail:
   var box=visible_bounds().grow(8.).intersection(Rect2(0,0,edge,edge))
   var low=Vector2i(floori(box.position.x/CELL),floori(box.position.y/CELL))
   var high=Vector2i(floori(box.end.x/CELL),floori(box.end.y/CELL))
   var available=[]
+  var screen_box=Rect2(Vector2.ZERO,extent).grow(150.)
   for y in range(low.y,high.y+1):
    for x in range(low.x,high.x+1):
     for r in buckets.get(Vector2i(x,y),[]):
-     if Rect2(Vector2.ZERO,extent).grow(150.).has_point(project(row_point(r))):available.append(r)
+     if screen_box.has_point(project(row_point(r))):available.append(r)
   if available.size()>MAX_VISIBLE:
-   clipped_detail=true;available.sort_custom(closer);available.resize(MAX_VISIBLE)
+   clipped_detail=true;available=ordered_rows(available);available.resize(MAX_VISIBLE)
+   already_ordered=true
   for r in available:want[int(r[0])]=r
  wanted=want
  for id in drawn.keys():
@@ -178,9 +189,15 @@ func sync_visible():
    var old=drawn[id];vis.remove(id);drawn.erase(id)
    if old.size()==9:shown.erase(object_key(old[1],old[2],row_point(old)))
  pending_ids=[]
+ var pending=[]
  for id in wanted:
-  if not drawn.has(id):pending_ids.append(id)
- pending_ids.sort_custom(func(a,b):return closer(wanted[a],wanted[b]))
+  if drawn.has(id):continue
+  if already_ordered:pending_ids.append(id)
+  else:pending.append(wanted[id])
+ if not already_ordered:
+  for r in ordered_rows(pending):pending_ids.append(int(r[0]))
+ # Clipped available was already ranked; dictionary insertion order and
+ # filtering out drawn rows preserve that rank without a second sort.
  pending_ids.reverse()
  last_visible_usec=Time.get_ticks_usec()-t
 func object_key(kind,seat,point:Vector2):return str(kind)+":"+str(int(seat))+":"+str(point.x)+":"+str(point.y)

@@ -10,6 +10,7 @@ const EXIT=16
 const SUPPLIES=32
 const POPULATION=64
 const FIELD_SUPPLIES=128
+const TARGET_BITS={"idle":IDLE,"blocked":BLOCKED,"exit":EXIT,"supplies":SUPPLIES,"field_supplies":FIELD_SUPPLIES}
 const CONFIRM_TICKS=12
 const KEYS=["capacity","idle","blocked","exit","supplies","field_supplies"]
 var first_seen={}
@@ -45,8 +46,8 @@ static func mask(u)->int:
   return WORKER|(IDLE if category==7 else BLOCKED if category==6 else FIELD_SUPPLIES if category==Board.FIELD_SUPPLIES else 0)
  var kind=u[1]
  if not number(u[9]):return 0
- if kind in ["home","flats"] and u[9]>0:return HOUSING
- if kind not in ["hq","townCenter"] or u[9]>0:return 0
+ if u[9]>0:return HOUSING if kind=="home" or kind=="flats" else 0
+ if kind!="hq" and kind!="townCenter":return 0
  var flags=0
  var info=u[34] if u.size()>34 and u[34] is Dictionary else {}
  var district=info.get("district",{})
@@ -65,30 +66,53 @@ static func mask(u)->int:
   "Population full":flags|=POPULATION
  return flags
 
-static func add(out:Dictionary,u,owner:int):
- if not u is Array or u.size()<32 or not number(u[2]) or int(u[2])!=owner:return
+# The click handler also consumes the flags from the live summary pass.
+static func add(out:Dictionary,u,owner:int)->int:
+ if not u is Array or u.size()<32:return 0
+ # Reject foreign rows before classifying jobs. JSON seats are floats,
+ # while native rows may carry integers.
+ var seat=u[2]
+ if seat is float:
+  if not is_finite(seat) or int(seat)!=owner:return 0
+ elif not seat is int or seat!=owner:return 0
  var bits=mask(u)
- if bits&WORKER:out.workers+=1
- if bits&IDLE:out.idle+=1
- if bits&BLOCKED:out.blocked+=1
- if bits&HOUSING:out.housing+=1
- if bits&EXIT:out.exit+=1
- if bits&SUPPLIES:out.supplies+=1
- if bits&POPULATION:out.population+=1
- if bits&FIELD_SUPPLIES:out.field_supplies+=1
+ if bits&WORKER:
+  out.workers+=1
+  if bits&IDLE:out.idle+=1
+  elif bits&BLOCKED:out.blocked+=1
+  elif bits&FIELD_SUPPLIES:out.field_supplies+=1
+ elif bits:
+  if bits&HOUSING:out.housing+=1
+  if bits&EXIT:out.exit+=1
+  if bits&SUPPLIES:out.supplies+=1
+  if bits&POPULATION:out.population+=1
+ return bits
 
 static func collect(units,owner:int)->Dictionary:
  var out=summary()
  for u in units.values():add(out,u,owner)
  return out
 
-# A click uses the current authoritative rows, not a cached ID or a visible
-# rival. No extra full scan occurs during rendering.
-static func matching(units,owner:int,bits:int)->Array:
- var out=[]
+# Resolve the current click and counts together. Never keep targets
+# between packets. Capacity prefers housing, then idle, then any worker.
+static func for_action(units,owner:int,key:String)->Dictionary:
+ var counts=summary()
+ var rows=[]
+ var capacity=key=="capacity"
+ var wanted=int(TARGET_BITS.get(key,0))
+ var best=0
  for u in units.values():
-  if u is Array and u.size()>=32 and number(u[2]) and int(u[2])==owner and mask(u)&bits:out.append(u)
- return out
+  var bits=add(counts,u,owner)
+  if not bits:continue
+  if capacity:
+   var priority=3 if bits&HOUSING else 2 if bits&IDLE else 1 if bits&WORKER else 0
+   if not priority or priority<best:continue
+   if priority>best:
+    rows.clear()
+    best=priority
+   rows.append(u)
+  elif bits&wanted:rows.append(u)
+ return {"counts":counts,"rows":rows}
 
 static func describe(data:Dictionary,state:Dictionary,limit:int,price:Array)->Dictionary:
  var out=data.duplicate()

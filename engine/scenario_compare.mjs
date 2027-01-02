@@ -46,6 +46,18 @@ class TileMask{
   this.bits[at]|=bit;this.count++
   this.minX=Math.min(this.minX,x);this.minY=Math.min(this.minY,y);this.maxX=Math.max(this.maxX,x);this.maxY=Math.max(this.maxY,y)
  }
+ // Only authored/actual raster rows use this path. Their outer scan
+ // supplies strictly disjoint runs, so no per-cell duplicate check is needed.
+ // Region rectangles and other marker changes keep mark()'s overlap guard.
+ disjointRun(x,y,length){
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(length)||x<0||y<0||y>=this.edge||length<1||x+length>this.edge)throw Error('Comparison tile is outside the validated map dimensions.')
+  let start=x+y*this.edge,end=start+length
+  while(start<end&&(start&7)){this.bits[start>>3]|=1<<(start&7);start++}
+  const fullEnd=end&~7
+  if(start<fullEnd){this.bits.fill(255,start>>3,fullEnd>>3);start=fullEnd}
+  while(start<end){this.bits[start>>3]|=1<<(start&7);start++}
+  this.count+=length;this.minX=Math.min(this.minX,x);this.minY=Math.min(this.minY,y);this.maxX=Math.max(this.maxX,x+length-1);this.maxY=Math.max(this.maxY,y)
+ }
  rectangle(r){if(r)for(let y=r.y;y<r.y+r.height;y++)for(let x=r.x;x<r.x+r.width;x++)this.mark(x,y)}
  result(){return {edge:this.edge,encoding:'base64-bitset-lsb0',changedTiles:this.count,bounds:this.count?[this.minX,this.minY,this.maxX-this.minX+1,this.maxY-this.minY+1]:null,bits:this.count?Buffer.from(this.bits).toString('base64'):''}}
 }
@@ -62,21 +74,39 @@ function indexedDiff(a,b,decorate=null){
  return changes
 }
 const tile0=r=>r.slice(0,2),tile2=r=>r.slice(2,4),tileKey=r=>r[0]+':'+r[1],anchorKey=r=>r[2]+':'+r[3]
+// Validated authored and neutral rows contain only finite JSON scalars.
+// Keep the old JSON comparison for anything outside that fast path.
+const rowScalar=v=>v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)
+function sameRow(a,b){
+ if(a===b)return true
+ if(a===null||b===null)return false
+ if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return same(a,b)
+ let equal=true
+ for(let i=0;i<a.length;i++){
+  if(!rowScalar(a[i])||!rowScalar(b[i]))return same(a,b)
+  if(a[i]!==b[i])equal=false
+ }
+ return equal
+}
 function rowsDiff(before,after,key,loc,edge,limit){
  const a=new Map(before.map(r=>[key(r),r])),b=new Map(after.map(r=>[key(r),r]))
- const keys=[...new Set([...a.keys(),...b.keys()])].sort((x,y)=>{
-  const p=loc(a.get(x)??b.get(x)),q=loc(a.get(y)??b.get(y))
-  return p[1]-q[1]||p[0]-q[0]||text(x,y)
- })
  let added=0,removed=0,modified=0,unchanged=0
- const details=[],mask=new TileMask(edge)
- for(const k of keys){
-  const old=a.get(k)??null,next=b.get(k)??null
-  if(same(old,next)){unchanged++;continue}
+ const details=[],mask=new TileMask(edge),changes=[]
+ // The sorted order matters for retained details, not unchanged counts.
+ // Find changed keys first and decorate each location once, not in sort().
+ const collect=(k,old,next)=>{
+  if(sameRow(old,next)){unchanged++;return}
+  const at=loc(old??next)
+  changes.push([k,at[0],at[1],old,next])
+ }
+ for(const [k,old] of a)collect(k,old,b.get(k)??null)
+ for(const [k,next] of b)if(!a.has(k))collect(k,null,next)
+ changes.sort((x,y)=>x[2]-y[2]||x[1]-y[1]||text(x[0],y[0]))
+ for(const [,x,y,old,next] of changes){
   const change=old===null?'added':next===null?'removed':'modified'
   if(change==='added')added++;else if(change==='removed')removed++;else modified++
-  const at=loc(old??next);mask.mark(...at)
-  if(details.length<limit)details.push({change,tile:at,before:old,after:next})
+  mask.mark(x,y)
+  if(details.length<limit)details.push({change,tile:[x,y],before:old,after:next})
  }
  const changeRecords=added+removed+modified
  return {beforeCount:before.length,afterCount:after.length,added,removed,modified,unchanged,changeRecords,details,omitted:changeRecords-details.length,mask:mask.result()}
@@ -127,7 +157,7 @@ function authoredTerrain(a,b,edge,limit,field='terrain',names=brushNames){
   if(from===to){if(from)unchangedPainted++;x++;continue}
   let end=x+1
   while(end<edge&&old.m[end+y*edge]===from&&next.m[end+y*edge]===to)end++
-  for(let t=x;t<end;t++)mask.mark(t,y)
+  mask.disjointRun(x,y,end-x)
   const length=end-x,key=from+':'+to
   counts.set(key,(counts.get(key)||0)+length)
   if(!from)added+=length;else if(!to)removed+=length;else modified+=length
@@ -147,7 +177,7 @@ function actualTerrain(a,b,limit){
   if(from===to&&landFrom===landTo){x++;continue}
   let end=x+1
   while(end<edge&&a.terrain[end+y*edge]===from&&b.terrain[end+y*edge]===to&&a.land[end+y*edge]===landFrom&&b.land[end+y*edge]===landTo)end++
-  for(let t=x;t<end;t++)mask.mark(t,y)
+  mask.disjointRun(x,y,end-x)
   const length=end-x
   if(from!==to)terrainChanged+=length
   if(landFrom!==landTo){landChanged+=length;if(landFrom&&!landTo)landToWater+=length;else if(!landFrom&&landTo)waterToLand+=length}
