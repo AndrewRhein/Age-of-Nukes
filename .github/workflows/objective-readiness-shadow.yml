@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
-          test "$(git rev-parse HEAD:tools/objective_readiness_shadow.mjs)" = cfbc006b4dfdd4a57691cbf2177d60a88f42b9f9
+          test "$(git rev-parse HEAD:tools/objective_readiness_shadow.mjs)" = eb27fbd25ef789a44c5317154bb3d6e9a474eb3a
           echo "Exact frozen engine; read-only shadow observer only."
       - name: Install pinned Node 22.17.0
         shell: bash
