@@ -1,99 +1,87 @@
-name: Windows game update
+name: QA-only Windows V5 checkpoint observer
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
+    branches: [dot/qa-v5-checkpoint-observer-win-293df8cf-jan02]
 
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
 concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+  group: qa-v5-checkpoint-observer-win-293df8cf
+  cancel-in-progress: false
 permissions:
   contents: read
 
 jobs:
-  package:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  checkpoint-observer:
+    runs-on: windows-2022
+    timeout-minutes: 12
     permissions:
-      contents: write
+      contents: read
+    env:
+      CIVS: none
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Checkout exact frozen QA-only product
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 293df8cf075918e8d229b166fc1d64471d102c29
           persist-credentials: false
-      - name: Install pinned build tools
-        shell: bash
+          fetch-depth: 1
+          sparse-checkout: |
+            engine
+            data
+            tools
+          sparse-checkout-cone-mode: true
+      - name: Verify exact source and original failure evidence
+        shell: pwsh
         run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
-          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
-          tar xJf node.tar.xz
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
-        shell: bash
+          $ErrorActionPreference = 'Stop'
+          function Assert-Revision([string]$spec, [string]$expected) {
+            $actual = (& git rev-parse $spec).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $expected) { throw "Unexpected $spec : $actual" }
+            Write-Host "$spec $actual"
+          }
+          Assert-Revision 'HEAD' '293df8cf075918e8d229b166fc1d64471d102c29'
+          Assert-Revision 'HEAD^{tree}' 'a3261af7b16d0c9ca7fba4a987b46234d15144f2'
+          Assert-Revision 'HEAD:tools/scenario_checkpoint_poll.mjs' '4bb156e19af7314844cf3eae01b347ca75c36274'
+          Assert-Revision 'HEAD:tools/scenario_checkpoint_poll_test.mjs' '1c670d1c2725396a0becf9fae2e552c46ac01f98'
+          Assert-Revision 'HEAD:tools/scenario_v5_peer_cases.mjs' '5ef8cd1ef57c1ad098690703acb154b5da8ec76f'
+          Assert-Revision 'HEAD:engine/bridge.mjs' 'fd45430ef60153908cfea69e9ed5e497d0ff04b7'
+          Assert-Revision 'HEAD:tools/scenario_multiplayer_qa.mjs' 'dc77423736577939aebf5c4cf2a2e6e6be5e223e'
+          $dirty = & git status --porcelain=v1 --untracked-files=all
+          if ($LASTEXITCODE -ne 0 -or $dirty) { throw "Initial checkout not clean: $dirty" }
+          Write-Host 'Original PC310 run53273525870/job164979513232: V5 parallel post-rejoin poll line75 -> strict readCheckpoint line440 JSON.parse Unexpected end; unchanged solo retry passed. Original failure retained, not a no-retry claim.'
+      - name: Install pinned official Windows Node 22.17.0 x64
+        shell: pwsh
         run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          $ErrorActionPreference = 'Stop'
+          $nodeExe = Join-Path $env:RUNNER_TEMP 'aon-v22.17.0-node.exe'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v22.17.0/win-x64/node.exe' -OutFile $nodeExe
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $nodeExe).Hash.ToLowerInvariant()
+          if ($sha -cne '39d45b5933f339d3ebdebd76474893dab5d7da1038920f65cf5bbcf0f20f3636') { throw "Unexpected Windows Node SHA256 $sha" }
+          $runtimeJson = & $nodeExe -p 'JSON.stringify({node:process.versions.node,platform:process.platform,arch:process.arch,uv:process.versions.uv})'
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Node runtime failed' }
+          $runtime = $runtimeJson | ConvertFrom-Json
+          if ($runtime.node -cne '22.17.0' -or $runtime.platform -cne 'win32' -or $runtime.arch -cne 'x64') { throw "Unexpected Windows runtime $runtimeJson" }
+          Write-Host "Pinned Windows Node SHA256 $sha, $runtimeJson"
+          "AON_QA_NODE=$nodeExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Dedicated fail-closed and concurrent publication controls
+        shell: pwsh
         run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          $ErrorActionPreference = 'Stop'
+          & $env:AON_QA_NODE tools/scenario_checkpoint_poll_test.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Dedicated checkpoint controls failed $LASTEXITCODE" }
+      - name: Actual strict V5 local desktop bridge peer and saved rejoin
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:AON_QA_NODE tools/scenario_v5_peer_gate.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Actual V5 peer/rejoin gate failed $LASTEXITCODE" }
+      - name: Verify exact checkout unchanged and no QA residue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (& git rev-parse HEAD).Trim()
+          $tree = (& git rev-parse 'HEAD^{tree}').Trim()
+          if ($head -cne '293df8cf075918e8d229b166fc1d64471d102c29' -or $tree -cne 'a3261af7b16d0c9ca7fba4a987b46234d15144f2') { throw 'Exact frozen checkout changed' }
+          $dirty = & git status --porcelain=v1 --untracked-files=all
+          if ($LASTEXITCODE -ne 0 -or $dirty) { throw "Tracked or untracked QA residue: $dirty" }
+          if (Get-ChildItem -Force -Directory -Filter '.scenario-qa-*') { throw 'Actual local bridge QA residue remains' }
+          Write-Host 'PASS: exact frozen QA-only Windows checkpoint controls and strict V5; no production, package, publisher, cache-save or artifacts.'
