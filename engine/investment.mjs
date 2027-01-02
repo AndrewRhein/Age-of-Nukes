@@ -14,10 +14,18 @@ const weights=new Map(roster.map(d=>[d.k,{
  value:(d.cost||[]).reduce((a,b)=>a+b,0)*(scale/members(d.k))
 }]))
 
+const workerWeight=weights.get('worker')
 // Return the counted type so the spectator table can tally units in the same pass.
 export function credit(w,u,pair){
  const d=types[u.k]
  if(u.build||u.hp<=0||d.transient||stranded(w,u))return
+ // A living ordinary worker cannot be a town center, resource annex
+ // or university. Each of the extra-valuation functions is necessarily
+ // zero for that kind (including a legacy row carrying stale fields).
+ if(u.k==='worker'){
+  pair[workerWeight.side]+=workerWeight.value
+  return d
+ }
  const weight=weights.get(u.k)
  pair[weight.side]+=weight.value+(districtValue(u)+annexValue(u)+charterValue(u))*scale
  return d
