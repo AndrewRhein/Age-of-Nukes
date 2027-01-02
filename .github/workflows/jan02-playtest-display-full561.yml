@@ -1,0 +1,338 @@
+name: Jan 2 display full561 no-publish QA
+on:
+  push:
+    branches: [dot/qa-jan02-playtest-display-full561]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: aa10ee5472e494d06343748aee9d2fc5a5cc3bac
+          fetch-depth: 2
+      - name: Checkout actual published PC323 predecessor (normal publishing separately)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 334fad59c6a66485ca6d868f16d569e07c7d3993
+          path: prior-pc323-source
+          fetch-depth: 1
+      - name: Checkout actual earlier PC316 wire refusal predecessor
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 6bc27c77a1b4b61a681b1d0c3953c43cf71897b8
+          path: previous-pc316-source
+          fetch-depth: 1
+      - name: Exact product and predecessors, prepare distinct peer source directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = aa10ee5472e494d06343748aee9d2fc5a5cc3bac
+          test "$(git rev-parse HEAD^{tree})" = 20b2601bd8f2627e661a2d753de1790c5d1c1381
+          test "$(git rev-parse HEAD^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse HEAD^^{tree})" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 15
+          test "$(git -C prior-pc323-source rev-parse HEAD)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git -C prior-pc323-source rev-parse HEAD^{tree})" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git -C previous-pc316-source rev-parse HEAD)" = 6bc27c77a1b4b61a681b1d0c3953c43cf71897b8
+          for d in data art vehicle-models; do
+            test "$(git rev-parse HEAD:$d)" = "$(git -C prior-pc323-source rev-parse HEAD:$d)"
+          done
+          test "$(git diff --name-only HEAD^ HEAD -- engine | paste -sd,)" = engine/bridge.mjs,engine/recon.mjs
+          test "$(git rev-parse HEAD:engine)" = b82e49014200565509a2128ef0e2843c5502cc6a
+          test "$(git rev-parse HEAD:engine/sim.mjs)" = b8b5c3a70e8a778b26a9beb09bb6148b20d167f3
+          test "$(git rev-parse HEAD:crowd.gd)" = 89aab827aac0250154e2bd0a8458203b0fa20d06
+          test "$(git rev-parse HEAD:command.gd)" = fa884df7fd1998e6bc46f63adaf152e337b3105a
+          test "$(git ls-tree HEAD -- command.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB fa884df7fd1998e6bc46f63adaf152e337b3105a command.gd"
+          test "$(git rev-parse HEAD:engine/bridge.mjs)" = f0e7618f31dd7dd041caa4661db4056d22f2b832
+          test "$(git ls-tree HEAD -- engine/bridge.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB f0e7618f31dd7dd041caa4661db4056d22f2b832 engine/bridge.mjs"
+          test "$(git rev-parse HEAD:engine/recon.mjs)" = d7081fc8bd178ac35f19829a5dfc2678b3cf8e03
+          test "$(git ls-tree HEAD -- engine/recon.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB d7081fc8bd178ac35f19829a5dfc2678b3cf8e03 engine/recon.mjs"
+          test "$(git rev-parse HEAD:main.gd)" = 359a6dddce4e978dacf2b0c43a517f2d4f4f4756
+          test "$(git ls-tree HEAD -- main.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB 359a6dddce4e978dacf2b0c43a517f2d4f4f4756 main.gd"
+          test "$(git rev-parse HEAD:tools/blueprint_native_test.gd)" = d6921939c44ef237bf470cd0db70804f7c29ccd1
+          test "$(git ls-tree HEAD -- tools/blueprint_native_test.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB d6921939c44ef237bf470cd0db70804f7c29ccd1 tools/blueprint_native_test.gd"
+          test "$(git rev-parse HEAD:tools/blueprint_observation_fixture.mjs)" = b44b4d3f83209b74a326ea6082a02f6764b44ae7
+          test "$(git ls-tree HEAD -- tools/blueprint_observation_fixture.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB b44b4d3f83209b74a326ea6082a02f6764b44ae7 tools/blueprint_observation_fixture.mjs"
+          test "$(git rev-parse HEAD:tools/blueprint_observation_gate.mjs)" = e42e7c27b64577393e9e0797001fc6679e8ba0a0
+          test "$(git ls-tree HEAD -- tools/blueprint_observation_gate.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB e42e7c27b64577393e9e0797001fc6679e8ba0a0 tools/blueprint_observation_gate.mjs"
+          test "$(git rev-parse HEAD:tools/blueprint_observation_tcp_test.mjs)" = 14d3f933947b3030cbd52cfe3a368966315b444d
+          test "$(git ls-tree HEAD -- tools/blueprint_observation_tcp_test.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB 14d3f933947b3030cbd52cfe3a368966315b444d tools/blueprint_observation_tcp_test.mjs"
+          test "$(git rev-parse HEAD:tools/blueprint_observation_test.mjs)" = bffb4f96ae846699afe83413f319ff7b17064a0e
+          test "$(git ls-tree HEAD -- tools/blueprint_observation_test.mjs | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB bffb4f96ae846699afe83413f319ff7b17064a0e tools/blueprint_observation_test.mjs"
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = a7c358c64dd10f7b73377d5cb78572d3ad40c65e
+          test "$(git ls-tree HEAD -- tools/desktop.sh | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB a7c358c64dd10f7b73377d5cb78572d3ad40c65e tools/desktop.sh"
+          test "$(git rev-parse HEAD:tools/formation_gesture_native_test.gd)" = 38d34667be88ff3bde407d114d0cfbeeba54db9b
+          test "$(git ls-tree HEAD -- tools/formation_gesture_native_test.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB 38d34667be88ff3bde407d114d0cfbeeba54db9b tools/formation_gesture_native_test.gd"
+          test "$(git rev-parse HEAD:tools/fortress_visual_scale_test.gd)" = 7bffe3aa0ee5a5e45db3794ce6ddcaadc299145a
+          test "$(git ls-tree HEAD -- tools/fortress_visual_scale_test.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB 7bffe3aa0ee5a5e45db3794ce6ddcaadc299145a tools/fortress_visual_scale_test.gd"
+          test "$(git rev-parse HEAD:tools/seat_color_native_test.gd)" = bf17da323d943cae1f81bca5cc28b7cc0db5f62a
+          test "$(git ls-tree HEAD -- tools/seat_color_native_test.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB bf17da323d943cae1f81bca5cc28b7cc0db5f62a tools/seat_color_native_test.gd"
+          test "$(git rev-parse HEAD:tools/wildlife_heading_test.gd)" = 41e1fc0b93c1aa569d4243a1de90d8279ddbcd46
+          test "$(git ls-tree HEAD -- tools/wildlife_heading_test.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB 41e1fc0b93c1aa569d4243a1de90d8279ddbcd46 tools/wildlife_heading_test.gd"
+          test "$(git rev-parse HEAD:visuals.gd)" = a0a2921b9b835462f43f0fc3af00fc85d89b8930
+          test "$(git ls-tree HEAD -- visuals.gd | cut -d' ' -f1)" = 100644
+          echo "AON_DISPLAY_BLOB a0a2921b9b835462f43f0fc3af00fc85d89b8930 visuals.gd"
+          base="$RUNNER_TEMP/prior-field-main"
+          old="$RUNNER_TEMP/previous-pc316"
+          mkdir -p "$base" "$old"
+          git -C prior-pc323-source archive HEAD engine data | tar -x -C "$base"
+          git -C previous-pc316-source archive HEAD engine data | tar -x -C "$old"
+          rm -rf prior-pc323-source previous-pc316-source
+          test "$(git hash-object "$base/engine/bridge.mjs")" = 8794c6d097d154141ae0912c7713fcc2ee2a7ede
+          test "$(git hash-object "$base/engine/sim.mjs")" = b8b5c3a70e8a778b26a9beb09bb6148b20d167f3
+          test "$(git hash-object "$old/engine/bridge.mjs")" = fd45430ef60153908cfea69e9ed5e497d0ff04b7
+          test "$(git hash-object "$old/engine/sim.mjs")" = 66d93ba6cf0398a02d6717182bd96854eea2d7ae
+          echo "AON_UI_FULL_EXACT_PRODUCT aa10ee5472e494d06343748aee9d2fc5a5cc3bac 20b2601bd8f2627e661a2d753de1790c5d1c1381"
+          echo "AON_UI_FULL_EXACT_MERGED_PC323 334fad59c6a66485ca6d868f16d569e07c7d3993 3335c755b38def65ac3223c60b05d48acae82f70"
+          git diff --exit-code
+      - name: Install pinned build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      # Finished art from the last build. tools/bake_cache.mjs and
+      # tools/import_art.mjs check each piece against what it was made from
+      # before using it, so an old cache costs time but never ships old art.
+      # The repository's 10 GB of cache is free and apart from the artifact
+      # storage below; GitHub drops the oldest entries when it is full.
+      - name: Fetch exact official published PC323 art cache (read only)
+        id: kept
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-58b635438bffb910bea5899ea29bcd2e
+          fail-on-cache-miss: true
+      - name: Verify all 791 actual official cached outputs before normal bake
+        shell: bash
+        env:
+          AON_UI_CACHE_HIT: ${{ steps.kept.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          test "$AON_UI_CACHE_HIT" = true
+          cat > "$RUNNER_TEMP/display-art-cache.mjs" <<'JS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {createHash} from 'node:crypto'
+          const hash=b=>createHash('sha256').update(b).digest('hex')
+          const expected={shared:180,china:115,france:115,israel:115,iran:116,japan:45,russia:103,'stress-geometry':2}
+          const units=Object.keys(expected)
+          const available=fs.readdirSync('.bake').filter(name=>fs.existsSync(path.join('.bake',name,'kept.json'))).sort()
+          assert.ok(units.every(unit=>available.includes(unit)),'required official eight cached units')
+          const allPaths=new Set(),record={}
+          let outputs=0
+          for(const unit of units){
+            const root=path.join('.bake',unit),kept=JSON.parse(fs.readFileSync(path.join(root,'kept.json'),'utf8'))
+            assert.equal(kept.unit,unit)
+            assert.equal(kept.outputs.length,expected[unit],unit+' official previously observed output count')
+            record[unit]=[]
+            for(const [i,[file,sha]] of kept.outputs.entries()){
+              assert.equal(typeof file,'string')
+              assert.ok(!path.isAbsolute(file)&&!file.split(/[\\/]/).includes('..')&&!file.startsWith('.git/')&&!file.startsWith('.bake/'),'safe official generated output')
+              assert.match(sha,/^[0-9a-f]{64}$/)
+              const source=path.join(root,'files',String(i))
+              assert.ok(fs.lstatSync(source).isFile()&&!fs.lstatSync(source).isSymbolicLink())
+              assert.equal(hash(fs.readFileSync(source)),sha,unit+' '+file+' integrity')
+              assert.ok(!allPaths.has(file),'disjoint cached output '+file)
+              allPaths.add(file);record[unit].push([file,sha]);outputs++
+            }
+            console.log('AON_UI_OFFICIAL_CACHE_UNIT',unit,kept.outputs.length)
+          }
+          assert.equal(outputs,791,'exact official cache output count')
+          const receipt=path.join(process.env.RUNNER_TEMP,'official-art-output-receipt.json')
+          if(process.argv[2]==='before'){
+            fs.writeFileSync(receipt,JSON.stringify(record))
+          }else{
+            assert.equal(process.argv[2],'after')
+            assert.deepEqual(record,JSON.parse(fs.readFileSync(receipt,'utf8')),'normal bake preserves the 791 official output identities and bytes')
+          }
+          console.log('AON_UI_OFFICIAL_CACHE_COMPLETE',process.argv[2],outputs,hash(fs.readFileSync(receipt)))
+          JS
+          node "$RUNNER_TEMP/display-art-cache.mjs" before
+      - name: Pinned runtime and exact protocol/runner assertions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          unset AGE_OF_NUKES_CIVS
+          test "$(node -p process.versions.node)" = 22.17.0
+          godot --headless --version | grep '^4.8.stable'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          const keys=['protocol','scenarioProtocol',...Array.from({length:6},(_,i)=>'scenarioProtocolV'+(i+2))]
+          for(const [label,path,prefix] of [['old',process.env.RUNNER_TEMP+'/previous-pc316/engine/bridge.mjs','AoN202701024'],['actual-pc323',process.env.RUNNER_TEMP+'/prior-field-main/engine/bridge.mjs','AoN202701025'],['candidate','engine/bridge.mjs','AoN202701025']]){
+            const s=readFileSync(path,'utf8'),tokens=keys.map(k=>s.match(new RegExp("^const "+k+"='([^']+)'$",'m'))?.[1])
+            assert.deepEqual(tokens,keys.map((_,i)=>prefix+i))
+            console.log('AON_UI_FULL_TOKENS '+label+' '+tokens.join(','))
+          }
+          JS
+          for f in tools/ui_legacy_profiles_gate.mjs tools/workforce_display_gate.mjs tools/scenario_multiplayer_qa.mjs tools/civilian_field_endpoint_regression.mjs tools/blueprint_observation_gate.mjs tools/blueprint_observation_test.mjs tools/blueprint_observation_tcp_test.mjs; do node --check "$f"; done
+          bash -n tools/desktop.sh
+          test "$(awk '/^node tools\/checks.mjs .*CHECKS/{p=1;next} /^CHECKS$/{p=0} p && $0 !~ /^[[:space:]]*(#|$)/{n++} END{print n}' tools/desktop.sh)" = 561
+          python3 tools/package_headroom_test.py
+          git diff --exit-code
+      - name: Official current 24 installed civilian data, exact SHA/CRC and equal mark
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); raw=(d/"index.json").read_bytes(); idx=json.loads(raw)
+          assert len(idx)==24, "Live custom pack index changed: re-evaluate current roster"
+          assert hashlib.sha256(raw).hexdigest()=="25c955179e6323b26a7726e141078ddd936244e069a73604bdc9a310591cd955", "Current official pack index changed: re-evaluate before release"
+          seen=set()
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert key not in seen; seen.add(key)
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+              print("AON_COMPAT_PACK",key,z.name,c["sha256"],z.stat().st_size,"CRC PASS")
+          assert len(list((d/"data").glob("*.json")))==24
+          print("AON_COMPAT_PACK_INDEX",hashlib.sha256(raw).hexdigest(),"Verified actual 24 live custom pack SHA/CRC")
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data" CIVS=none
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_COMPAT_NEW_PACK_MARK",mark,civs.length)'
+          (cd "$RUNNER_TEMP/prior-field-main"; node --input-type=module -e 'import assert from "node:assert/strict"; import {mark,civs} from "./engine/civs.mjs"; assert.equal(mark,"d491"); assert.equal(civs.length,24); console.log("AON_COMPAT_PC323_PACK_MARK",mark,civs.length)')
+      - name: Real previous/current both-way wire refusal and geographic refusal
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/civ-packs/data" CIVS=none
+          export AON_PREVIOUS_DESKTOP_BACKEND="$RUNNER_TEMP/previous-pc316"
+          for c in civilization-previous-build ordinary-geographic-previous-build; do
+            echo "AON_COMPAT_CASE_START $c"
+            AON_SCENARIO_CASE="$c" timeout 300s node tools/scenario_multiplayer_qa.mjs .
+            echo "AON_COMPAT_CASE_END $c"
+          done
+          git diff --exit-code
+      - name: Same-version ordinary, geographic and authored actual mixed save/rejoin, official installed packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGE_OF_NUKES_CIVS="$RUNNER_TEMP/civ-packs/data" CIVS=none
+          unset AON_SCENARIO_V4_BACKEND AON_SCENARIO_V5_BACKEND AON_SCENARIO_V6_BACKEND AON_SCENARIO_V7_BACKEND
+          base="$RUNNER_TEMP/prior-field-main"
+          # Isolated exact harness; modify only the default guest backend and log
+          # the actual two source paths. No change to any assertions or commands.
+          cp tools/scenario_multiplayer_qa.mjs tools/ui_full_mixed_peer_scratch.mjs
+          trap 'rm -f tools/ui_full_mixed_peer_scratch.mjs' EXIT
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("tools/ui_full_mixed_peer_scratch.mjs")
+          s=p.read_text()
+          old="async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){"
+          new="async function pair({digestAt=650,maxCap=8,guestBackend=resolve(process.env.AON_CACHE_PEER_BASELINE||backend)}={}){\n console.log('AON_UI_FULL_MIXED_PAIR',backend,guestBackend)"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          echo "AON_UI_FULL_CASE_START ordinary-2-4-12"
+          timeout 360s node tools/match_options_peer_test.mjs
+          echo "AON_UI_FULL_CASE_END ordinary-2-4-12"
+          for c in ordinary-geographic-15-2 ordinary-geographic-16-4 ordinary-geographic-17-12; do
+            echo "AON_UI_FULL_CASE_START $c"
+            AON_SCENARIO_CASE="$c" timeout 360s node tools/scenario_multiplayer_qa.mjs .
+            echo "AON_UI_FULL_CASE_END $c"
+          done
+          for c in ordinary-room ordinary-geographic-16-8 match-save-rejoin v2-blank-rejoin v3-grouped-rejoin v4-facility-rejoin v5-region-rejoin v6-surface-rejoin v7-cue-rejoin v7-facing-rejoin ordinary-formation-envelope; do
+            unset AON_FORMATION_CUSTOM_SEAT
+            if [ "$c" = ordinary-formation-envelope ]; then export AON_FORMATION_CUSTOM_SEAT=1; fi
+            echo "AON_UI_FULL_MIXED_START candidate-host $c"
+            AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE="$c" timeout 360s node tools/ui_full_mixed_peer_scratch.mjs .
+            echo "AON_UI_FULL_MIXED_END candidate-host $c"
+            echo "AON_UI_FULL_MIXED_START pc323-host $c"
+            AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE="$c" timeout 360s node tools/ui_full_mixed_peer_scratch.mjs "$base"
+            echo "AON_UI_FULL_MIXED_END pc323-host $c"
+          done
+          rm tools/ui_full_mixed_peer_scratch.mjs
+          trap - EXIT
+          git diff --exit-code
+          echo "AON_UI_FULL_MIXED_COMPLETE"
+      - name: Bake, test and export exact Windows game content (no publish)
+        shell: bash
+        env:
+          BAKE_FRESH: ''
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          export CIVS=none
+          bash tools/desktop.sh 2>&1 | tee "$RUNNER_TEMP/ui-desktop-full.log"
+          test "$(grep -Ec '^All 561 checks passed on [0-9]+ processors(; needed a second run alone: .+)?$' "$RUNNER_TEMP/ui-desktop-full.log")" = 1
+          echo "AON_UI_FULL_561_COMPLETE"
+      - name: Verify actual normal baked cache retained the official output bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/display-art-cache.mjs" after
+      - name: Actual imported native crowd presentation fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          unset AGE_OF_NUKES_CIVS
+          work="$RUNNER_TEMP/crowd-fixture"
+          mkdir -p "$work"
+          test "$(git hash-object tools/crowd_greet_fixture.mjs)" = 25ec733b76c453b890b5a6ac0b1036fc36a91cf4
+          test "$(git hash-object tools/crowd_greet_noop_test.gd)" = 7683a58b99143effdb8e37661c0878b2a737173c
+          timeout 240s node tools/crowd_greet_fixture.mjs "$work" | tee "$work/fixture.log"
+          grep -E '^Pass: actual standard opening, legal civilian workers/leader(s)? and 32 incremental native presentation packets 448 12 2000 ' "$work/fixture.log"
+          node --input-type=module - "$work/colossal.json" <<'JS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import {createHash} from 'node:crypto'
+          const file=process.argv[2],raw=fs.readFileSync(file),d=JSON.parse(raw)
+          assert.equal(d.init.n,448)
+          assert.equal(d.init.players.length,12)
+          assert.equal(d.news.units.filter(u=>u[1]==='worker').length,2000)
+          assert.equal(d.deltas.length,32)
+          assert.ok(d.deltas.every(p=>p.full===false&&Array.isArray(p.units)))
+          console.log('AON_UI_SUPPLEMENTAL_CROWD_FIXTURE',d.init.n,d.init.players.length,2000,d.deltas.length,createHash('sha256').update(raw).digest('hex'))
+          JS
+          AON_CROWD_LEADER_FIXTURE="$work/colossal.json" timeout 360s godot --headless --audio-driver Dummy --script tools/crowd_greet_noop_test.gd 2>&1 | tee "$work/crowd.log"
+          grep -q '^Pass: native civilian greeting no-op exact transitions and optional real snapshot pose parity$' "$work/crowd.log"
+          ! grep -q 'ERROR:' "$work/crowd.log"
+          echo "AON_UI_FULL_NATIVE_CROWD_COMPLETE"
