@@ -1,0 +1,39 @@
+name: Conquest objective telemetry QA
+on:
+  push:
+    branches: [dot/qa-conquest-objective-telemetry-jan02]
+permissions:
+  contents: read
+jobs:
+  telemetry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a76b67a2a55371b9ebba9e7596213420f9f426aa
+          persist-credentials: false
+      - name: Install pinned Node 22.17
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Read-only exact product telemetry and seeded repeat
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "a76b67a2a55371b9ebba9e7596213420f9f426aa"
+          test "$(node -p process.versions.node)" = 22.17.0
+          node tools/conquest_commitment_benchmark.mjs --map=0 --size=0 --seats=2 --seed=41 --ticks=2400 | tee "$RUNNER_TEMP/coast.json"
+          node tools/conquest_commitment_benchmark.mjs --map=0 --size=0 --seats=2 --seed=41 --ticks=2400 > "$RUNNER_TEMP/coast-repeat.json"
+          cmp "$RUNNER_TEMP/coast.json" "$RUNNER_TEMP/coast-repeat.json"
+          node tools/conquest_commitment_benchmark.mjs --map=11 --size=1 --seats=2 --seed=151 --ticks=3600
+          node tools/conquest_commitment_benchmark.mjs --map=12 --size=1 --seats=4 --seed=123 --ticks=2400 --pop=300
+          node tools/conquest_commitment_benchmark.mjs --map=16 --size=5 --seats=8 --seed=731 --ticks=1900 --pop=300
+          node tools/conquest_commitment_benchmark.mjs --map=13 --size=2 --seats=12 --seed=321 --ticks=1800 --pop=200
+          node tools/conquest_commitment_benchmark.mjs --map=0 --size=0 --seats=2 --seed=41 --ticks=2400 --level=1
+          git diff --exit-code
