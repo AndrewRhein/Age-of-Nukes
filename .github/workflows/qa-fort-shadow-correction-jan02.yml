@@ -1,0 +1,81 @@
+name: Native actual fortress contact correction QA (no publish)
+on:
+  push:
+    branches: [dot/qa-fort-shadow-correction-jan02]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: baseline
+            head: 334fad59c6a66485ca6d868f16d569e07c7d3993
+          - mode: corrected
+            head: 66ba5e02ea5fb5c260029a0378c6597cea456974
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Freeze QA-only helper files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 66ba5e02ea5fb5c260029a0378c6597cea456974
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 4
+          cp tools/visual_review_qa.gd tools/visual_fort_fixture_qa.mjs tools/visual_capture_runner_qa.mjs "$RUNNER_TEMP/"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ matrix.head }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Install pinned build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Restore exact official published PC323 art, read-only cache
+        id: art
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .bake
+            .godot/imported
+            .godot/kept-imports.json
+          key: art-58b635438bffb910bea5899ea29bcd2e
+          fail-on-cache-miss: true
+      - name: Actual native visual QA
+        shell: bash
+        env:
+          CIVS: none
+          AON_UI_CACHE_HIT: ${{ steps.art.outputs.cache-hit }}
+          AON_FORT_VARIANT: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          command -v xvfb-run
+          test ! -e tools/visual_review_qa.gd
+          test ! -e tools/visual_fort_fixture_qa.mjs
+          cp "$RUNNER_TEMP/visual_review_qa.gd" "$RUNNER_TEMP/visual_fort_fixture_qa.mjs" tools/
+          node "$RUNNER_TEMP/visual_capture_runner_qa.mjs"
+      - name: Retain actual native captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-fort-shadow-${{ matrix.mode }}
+          path: ${{ runner.temp }}/visual-capture/
+          if-no-files-found: error
+          retention-days: 7
