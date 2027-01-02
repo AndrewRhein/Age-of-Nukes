@@ -19,10 +19,10 @@ static func category(u):
  if job in ["move","advance","board","returnPost"]:return 8
  return 9
 
-static func collect(units,seat):
+static func collect(units,seat,subset=null):
  var groups=[]
  for i in LABELS.size()+1:groups.append([])
- for u in units.values():
+ for u in units.values() if subset==null else subset:
   if u.size()<32 or u[1]!="worker" or int(u[2])!=seat or u[7]<=0:continue
   groups[category(u)].append(u)
   groups[ALL].append(u)
