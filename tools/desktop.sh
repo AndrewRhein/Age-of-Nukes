@@ -154,6 +154,15 @@ node tools/scenario_v2_test.mjs
 node tools/caribbean_map_test.mjs
 node tools/west_asia_map_test.mjs
 node tools/gaul_map_test.mjs
+180 node tools/gaul_wide_bridge_test.mjs | ^Pass actual paid widened bridge: Rhine | no errors
+90 node tools/civilian_task_rally_gate_test.mjs | ^Pass: uncapped ordinary Worker tasks and paid construction beyond 20, save/Stop, actual paid farm rally recruits spread, and horizontal/vertical gates on unbuilt walls$ | no errors
+120 node tools/civilian_task_queue_tcp_test.mjs | ^Pass: actual local desktop TCP receives 120 Worker move markers and exact ordered 119 queued destinations, then Stop clears them$ | real time | no errors
+180 node tools/civilian_dense_construction_clearance_test.mjs | ^Pass: ordinary house/apartment/office/field construction and real queued manual task through active clearance/save/reload$ | no errors
+180 node tools/civilian_farm_speed_test.mjs | ^Pass: finite paid crop exact 300 Food incl final 2.5 load, exact second planting payment, unchanged crop stock and save continuation$ | no errors
+90 node tools/building_health_balance_test.mjs | ^Pass: 41 new building game stats, all national/era atlas values, ordinary paid civilian construction and save roundtrip; optional exact prior comparison and historical save retention$ | no errors
+120 node tools/civilian_historical_save_test.mjs | ^Pass: three exact predecessor civilian paid saves retained historical HP and receipts through actual completion$ | no errors
+120 node tools/scout_historical_catalog_test.mjs | ^Pass: retired catalogue preserves three exact predecessor saves and historical authored edits while denying new offers$ | no errors
+90 node tools/generic_movement_metadata_test.mjs | ^Pass: eleven generic foot speeds plus all 558 nation movement metadata rows and unchanged other speed controls$ | no errors
 node tools/scenario_v2_local_bridge_test.mjs
 node tools/scenario_v2_peer_gate.mjs | real time
 node tools/scenario_objective_scope_test.mjs
@@ -314,6 +323,9 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/wildlife_food_client_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/wildlife_heading_test.gd | ^Pass: actual native wildlife material frames, 16 headings each horse/cow/sheep/wolf, moving/interpolated/rest headings, cave unchanged, native camera basis | no errors
 90 godot --headless --audio-driver Dummy --script tools/seat_color_native_test.gd | ^Pass: editor preview owner palette, hull, infantry sheet, marks and ordinary sprite$ | no errors
+90 godot --headless --audio-driver Dummy --script tools/scout_catalog_native_test.gd | ^Pass: actual native tech-tree hides retired Scout every nation; Scout dog still visible under search, historic data/model metadata retained$ | no errors
+90 godot --headless --audio-driver Dummy --script tools/building_health_native_test.gd | ^Pass: actual native tech-tree detail health label verified for 369 built-in nation/site combinations$ | no errors
+90 godot --headless --audio-driver Dummy --script tools/generic_movement_native_test.gd | ^Pass: actual native Guide speed labels 99$ | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_results_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors

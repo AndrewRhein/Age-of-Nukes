@@ -303,6 +303,10 @@ export function steer(w,u,dx,dy,n,sidestep=false,catching=false){
     // infantry. Keep the normal swept test and separation after the step.
     let space=b.job==='idle'&&(b.braced||b.stance==='stand')?1:clearance
     if(closing)space=.48
+    // Ordinary workers sharing a construction approach can pass one
+    // another with a smaller, still-solid core. Clearances are otherwise
+    // unchanged, including stationary non-builders and different owners.
+    else if(u.k==='worker'&&b.k==='worker'&&u.i===b.i&&u.job==='build'&&b.job==='build')space=.48
     else if(passing(u,b))space=catching&&inTransit(b)&&!b.foe&&!b.braced ? .40 : .48
     const r=(reach(b,-x,-y,gap)+reach(u,x,y,gap))*space
     limits[j]=limit=r*r

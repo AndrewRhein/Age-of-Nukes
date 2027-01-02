@@ -1,7 +1,7 @@
 // Optional local gathering pace through real worker cycles and desktop bridge.
 import assert from 'node:assert/strict'
 import {World,types,cell} from '../engine/sim.mjs'
-import {workTicks,gatheringPace,capacity,oilRate} from '../engine/gathering.mjs'
+import {workTicks,farmWorkTicks,gatheringPace,capacity,oilRate} from '../engine/gathering.mjs'
 import {report as prosperityReport} from '../engine/prosperity.mjs'
 import {reserve,supplyBase} from '../engine/oil.mjs'
 import {clone} from '../engine/clone.mjs'
@@ -97,7 +97,7 @@ for(const rate of rates){
   assert(elapsed>=ticks(rate)&&elapsed<=ticks(rate)+12,'ordinary worker travel changed beyond fixture approach')
  }
  const field=setupWorker(rate,0,true)
- assert.equal(harvest(field,0,17.5),2*ticks(rate),'first field crop labor did not scale')
+ assert.equal(harvest(field,0,17.5),2*farmWorkTicks(field.p),'first field crop labor did not scale')
  assert.equal(field.o.crop,100)
  harvest(field,0,17.5);assert.equal(field.o.crop,125)
  harvest(field,0,17.5);assert.equal(field.o.crop,0)

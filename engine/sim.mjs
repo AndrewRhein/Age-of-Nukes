@@ -44,7 +44,7 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest,workerNearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority,constructionHold} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFieldHarvest,plantField,replantField,keepFieldSupplyWait} from './finite_farms.mjs'
 import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
@@ -54,7 +54,7 @@ import {walkTo,closeIn,stand} from './labor.mjs'
 import {activeCivilianHaulGoal,REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
 import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
-import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
+import {workTicks,farmWorkTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
 import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareTerrainInputs,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
@@ -661,7 +661,7 @@ export class World{
   // local human. The ordinary global hero limit still counts every queue.
   if(completedGovernment(a,p.id)&&!this.room.scenario&&invoker.localInvoker(this,p)&&!list.includes('prophet'))list.push('prophet')
   if(a.k==='townCenter'&&localHeroRecruitment(this,p,a)&&!list.includes('president'))list.push('president')
-  return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))
+  return list.filter(k=>!types[k].retired&&!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))
  }
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){const units=selectCommand(this,i,c);return units.some(u=>u.riot)?units.filter(u=>!u.riot):units}
@@ -1009,7 +1009,7 @@ export class World{
   const group=this.selection(i,c).filter(u=>!u.b)
   const cohorts=this.players[i].bot?new Map():queueCohorts(group,c.queue)
   const plan=this.positions(group,c,clamp(c.x/100,1,N-1),clamp(c.y/100,1,N-1))
-   .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.route.length>=20)&&!cohorts.get(u.sq)?.full)
+   .filter(({unit:u})=>u.job!=='fuel'&&!(c.queue&&u.k!=='worker'&&u.route.length>=20)&&!cohorts.get(u.sq)?.full)
   if(!detailed)return plan.map(s=>[round(s.x),round(s.y)])
   const slots=[],blocks=new Map(),kinds=new Map(),entities=[]
   for(const {unit,x,y} of plan){
@@ -1195,7 +1195,8 @@ export class World{
     for(const u of units)if(u.berths)air.scramble(this,u,mode,x,y,tar)
     return
    }
-   for(const u of units)if(!fields&&u.b)u.rally={x,y,id:tar?.id,patch,spread:true}
+   const rallyPatch=patch||(!mode&&tar?.k==='field'&&tar.i===i&&!tar.build&&tar.hp===tar.max?assignment(tar):null)
+   for(const u of units)if((!fields||plot)&&u.b)u.rally={x,y,id:tar?.id,patch:rallyPatch,spread:true}
    if(!mode)for(const u of units)if(u.b&&u.berths)air.scramble(this,u,'sortie',x,y,tar)
    const group=units.filter(u=>!u.b)
    if(mode==='bombard'){
@@ -1259,7 +1260,7 @@ export class World{
      // A queued repair stays a repair. A teammate finishing it must not
      // turn it into a move or a boarding order for a restored bunker.
      if(!mode&&tar?.b&&tar.i===i&&tar.k!=='field'&&tar.hp<tar.max&&['worker','engineer'].includes(u.k))order.repair=true
-     if(u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
+     if(u.k==='worker'||u.route.length<20){if(u.civilianUnload)delete u.civilianUnload;u.route.push(order)}
     }else{
      this.clearRoute(u)
      if(split?.has(u.id))order.id=split.get(u.id).id
@@ -1314,7 +1315,7 @@ export class World{
  // A Shift placement reserves its site immediately but takes its turn
  // with moves and deliveries. Check capacity before buying any foundations.
  canSchedule(workers,queue){
-  if(!queue||workers.every(u=>u.route.length<20))return true
+  if(!queue||workers.every(u=>u.k==='worker'||u.route.length<20))return true
   this.note(workers[0].i,'Construction queue full')
   return false
  }
@@ -1460,6 +1461,7 @@ export class World{
  idle(u){
  abilityOrders.clear(u)
  if(u.civilianUnload)delete u.civilianUnload
+ if(u.constructionAside)delete u.constructionAside
  if(u.fieldReplantWait)delete u.fieldReplantWait
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
@@ -1951,6 +1953,11 @@ export class World{
  }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
+ if(u.k==='worker'&&u.job==='build'&&u.constructionAside){
+  const aside=u.constructionAside
+  if(aside.until>this.tick&&this.moveTo(u,{x:aside.x,y:aside.y,id:-cell(aside.x,aside.y)},.36))return
+  delete u.constructionAside;u.path=null;u.checkAt=0;u.retryAt=0
+ }
  if(u.project?.queuedDrop&&(!o||o.hp<=0||o.id!==u.project.queuedDrop||o.i!==u.i||!types[o.k]?.drop?.includes(u.carry))){
   this.finishSite(u);return
  }
@@ -1959,6 +1966,7 @@ export class World{
    influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
+ if(u.job==='build'&&constructionHold(this,u,o))return
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  // A removed or changed depot must not accept an outdated delivery order.
@@ -2025,7 +2033,7 @@ export class World{
    // Fixed-point labor keeps existing growth and harvest markers intact.
    // Two loads of labor ripen a plot, then each load takes one more.
    const ticks=workTicks(p,0)
-   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)/ticks
+   o.labor=(o.labor||0)+(o.crop<100?800:400)*influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1)/farmWorkTicks(p)
    const next=o.crop<100?100:o.crop<125?125:150
    const work=Math.min(next-o.crop,Math.floor(o.labor/16+1e-6))
    o.crop+=work;o.labor-=work*16

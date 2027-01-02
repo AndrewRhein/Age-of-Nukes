@@ -374,9 +374,12 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
   for path in segments:
    for x,y in path:mask[y,x]=True
   if mask.sum()<10:continue
+  # Scale the original continuous channel to three tiles, retaining
+  # exact protected civilian opening aprons and mainland/coast constraints.
+  mask=binary_dilation(mask,iterations=1)&safe
   masks[name]=mask;raw|=mask
  assert all(name in masks for name in ("Loire","Seine","Garonne","Rhône","Rhine")),("Missing major rivers",sorted(masks))
- # Periodic short dry fords: 2-3 river cells per crossing, spaced enough
+ # Periodic compact dry fords across the broadened channel, spaced enough
  # that the channel remains visibly continuous otherwise. Avoid using
  # source-site features as crossing locations.
  openford=np.zeros_like(land);candidates=[]
@@ -389,9 +392,9 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
     for i in range(step,min(step+7,len(path)-3)):
      x,y=path[i]
      if source_coast[y,x]<3 or apron[y,x] or any(math.hypot(x-a,y-b)<70 for a,b in existing):continue
-     # Clear a compact 3x3 subset of the original course (not adjacent land).
-     patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
-     if patch.sum()<2 or patch.sum()>5:continue
+     # Clear a compact 5x5 subset of the original course (not adjacent land).
+     patch=(np.abs(xx-x)<=2)&(np.abs(yy-y)<=2)&raw
+     if patch.sum()<6 or patch.sum()>18:continue
      openford|=patch;candidates.append({"river":name,"center":[x,y],"kind":"periodic"});existing.append((x,y));break
  wet=raw&~openford
  # The mainland should remain strongly connected. Restore the minimum
@@ -409,7 +412,7 @@ def add_playable_rivers(land,brush,starts,zones,labels,features):
    if mainid in ids and ids&other and any(math.hypot(x-z["center"][0],y-z["center"][1])<40 for z in zones):
     option=(int(x),int(y));break
   if option is None:break
-  x,y=option;patch=(np.abs(xx-x)<=1)&(np.abs(yy-y)<=1)&raw
+  x,y=option;patch=(np.abs(xx-x)<=2)&(np.abs(yy-y)<=2)&raw
   openford|=patch;wet=raw&~openford
   name=next(k for k,v in masks.items() if v[y,x]);candidates.append({"river":name,"center":[x,y],"kind":"connectivity"})
  land&=~wet;brush[wet]=1
@@ -613,7 +616,7 @@ def main():
  meta={"edge":N,"bounds":[WEST,SOUTH,EAST,NORTH],"source":"Natural Earth 1:10m v5.1.2","sourceSHA256":HASHES,"projection":"local equirectangular standard parallel approximately 46.7°N",
  "sourceLandTiles":int(orig.sum()),"playableLandTiles":int(land.sum()),"resources":{k:sum(r[2]==k for r in rs) for k in ("food","timber","steel","oil")},"starts":starts,"cities":places,"islands":infos,"zones":zones,"detailCrop":crop,
  "rivers":river_info,"waterReferences":{name:[round(v) for v in project(lon,lat)] for name,lon,lat in [("Atlantic",-5.2,46.3),("Channel",-2.3,50.0),("Mediterranean",5.0,42.0)]},
- "limits":"Original 50 BCE-inspired geography from modern coastline vectors, not an ancient coastline reconstruction. Selected thin shallow-water river channels with abstract dry fords; other minor river lines and mountain bands reference only. No continuous elevation brush. Fictional resources and four fictional region locations. Standard existing game roster. Edge-water gutter isolates immutable outer land."}
+ "limits":"Original 50 BCE-inspired geography from modern coastline vectors, not an ancient coastline reconstruction. Selected widened shallow-water river channels with abstract dry fords; other minor river lines and mountain bands reference only. No continuous elevation brush. Fictional resources and four fictional region locations. Standard existing game roster. Edge-water gutter isolates immutable outer land."}
  (args.out/"gaul-geography.json").write_text(json.dumps(meta,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
  print(json.dumps(meta,ensure_ascii=False))
 if __name__=="__main__":main()

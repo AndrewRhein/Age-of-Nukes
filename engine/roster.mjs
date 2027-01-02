@@ -16,9 +16,8 @@ let category
 // Workers build at a quarter of their old pace: every site takes four times
 // as long for one builder (more builders still share the work).
 export const BUILD_PACE=4
-// Every building is two and a half times as tough as it was.
-// Every building has twice the health it had (was 2.5).
-export const BUILDING_HP=5
+// New matches and newly built sites have 70% of the prior building health.
+export const BUILDING_HP=3.5
 function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
  types[k]={k,name,img,size,hp:Math.round(hp*BUILDING_HP),cost,time:time*BUILD_PACE,desc,age,category,b:true,train:[],vision:9,...extra}
 }
@@ -110,7 +109,9 @@ unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'L
 unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,30,[105,0,7,0,10],8,'Long-range indirect support against infantry and structures. Slower reload and a smaller area of effect.',{age:1,splash:1.2})
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
-unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.')
+unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.',{retired:true})
+// Retain the old type and existing saves, but do not offer new scouts.
+types.camp.train.pop()
 // Placeholder scout dog: unarmed, quick and able to run straight through forest.
 unit('dog','Scout dog','dog','townCenter',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast unarmed scout. Runs through forests that stop other units.',{woods:true})
 unit('operator','FPV drone operator','rifle','academy',74,2.7,12,21,165,300,[175,0,18,0,25],11,'Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})
@@ -255,6 +256,8 @@ export const price=(p,k)=>{
  return f===1?cost:cost.map(v=>Math.ceil(v*f))
 }
 export const sight=(o,p)=>o.build?3:spec(p,o.k).vision+(p.tech.sensors?2:0)
+// Game-only movement metadata: ordinary foot category moves 30% faster.
+for(const d of Object.values(types))if(!d.b&&!d.tech&&d.category==='Infantry'&&!['dog','scout'].includes(d.k))d.speed=Math.round(d.speed*1300)/1000
 export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 // Fictional roster targeting: a parked plane is a surface target; only
 // dedicated anti-air infantry may target a fixed-wing unit in flight.
