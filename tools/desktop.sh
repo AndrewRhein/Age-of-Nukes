@@ -38,6 +38,7 @@ node tools/ai_civilian_assignment_test.mjs
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/civilian_field_haul_test.mjs
+120 node tools/civilian_field_index_test.mjs | ^Pass: | no errors
 node tools/worker_queued_drop_rescue_test.mjs
 180 node tools/worker_queued_drop_rescue_tcp_test.mjs | ^Pass: | no errors
 node tools/ai_civilian_nearest_transfer_test.mjs
@@ -352,6 +353,7 @@ godot --headless --script tools/motion_test.gd
 90 godot --headless --audio-driver Dummy --script tools/terrain_relief_editor_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
+90 node tools/civilian_worker_score_test.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_camera_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors

@@ -3,7 +3,7 @@
 // not a path into the center of an occupied building or resource node.
 import {regions} from './regions.mjs'
 import {types} from './roster.mjs'
-import {N,T,cell} from './sim.mjs'
+import {N,T,cell,World} from './sim.mjs'
 import {accepts as annexAccepts} from './depot_annex.mjs'
 import {observe} from './recon.mjs'
 import {municipalRoom} from './municipal.mjs'
@@ -484,10 +484,29 @@ export function claimField(w,u,f){
 
 // How far around a chosen field the rest of a crew looks for its own plot.
 const FIELDS=12
+// Ordinary World rows append or replace on removals. Index only the
+// immutable field kind in exact owned order, never the live eligibility,
+// position, reservations or path connectivity. Small/custom Worlds use
+// the original scan; replace/shrink/tick change invalidates the index.
+const fieldRows=new WeakMap()
+function fieldsFor(w){
+ const owned=w.owned
+ if(owned.length<512||Object.getPrototypeOf(w)!==World.prototype)return owned
+ let entry=fieldRows.get(owned)
+ if(!entry||entry.tick!==w.tick||entry.layout!==w.layout||entry.length>owned.length){
+  entry={tick:w.tick,layout:w.layout,length:0,queries:0,rows:null}
+  fieldRows.set(owned,entry)
+ }
+ if(!entry.rows&&++entry.queries<=4)return owned
+ if(!entry.rows)entry.rows=[]
+ for(let j=entry.length;j<owned.length;j++)if(owned[j].k==='field')entry.rows.push(owned[j])
+ entry.length=owned.length
+ return entry.rows
+}
 // The closest finished field near this one that nobody is farming.
 export function openField(w,u,near){
  let best=null,score=FIELDS**2
- for(const f of w.owned){
+ for(const f of fieldsFor(w)){
   if(f.k!=='field'||!sourceFor(u,f,0))continue
   const owner=fieldOwner(w,f)
   if(owner&&owner!==u)continue
@@ -505,7 +524,7 @@ export function fieldPlan(w,units,o){
  // A reservation held outside this order is unavailable to every member.
  // Record that fact once instead of looking up the same farmer for every
  // worker. Keep the original owned-array order for equally near plots.
- const fields=w.owned.filter(f=>{
+ const fields=fieldsFor(w).filter(f=>{
   if(f.k!=='field'||!orderedField(w,crew[0],f)||(f.x-o.x)**2+(f.y-o.y)**2>FIELDS**2)return false
   const owner=fieldOwner(w,f)
   return !owner||members.has(owner)
