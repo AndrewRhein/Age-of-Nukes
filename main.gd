@@ -1102,11 +1102,15 @@ func update_units_in_view():
   var y:float=u[4]
   # An elevated fixed-wing model can enter the view from below even
   # while its ground position lies outside the ordinary padded viewport.
-  var vertical=x+y-down
-  var in_height=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
-  # The highest canopy can be visible ~14 tiles above its landing site.
-  if not in_height and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):in_height=true
-  if absf(x-y-across)<=wide and in_height:units_in_view.append(u)
+  # Most rows are outside the horizontal bounds during a camera pan.
+  # Reject those before evaluating the unchanged vertical extensions.
+  var inside=false
+  if absf(x-y-across)<=wide:
+   var vertical=x+y-down
+   inside=absf(vertical)<=tall or (vertical>tall and vertical<=tall+5. and u[1] in Visuals.FIXED_WINGS and not u[13])
+   # The highest canopy can be visible ~14 tiles above its landing site.
+   if not inside and vertical>tall and vertical<=tall+20. and Visuals.Arrivals.active(u):inside=true
+  if inside:units_in_view.append(u)
   elif known.has(id):vis.remove(id)
  if units.size()>=ViewportRows.MIN_ROWS:viewport_index.seed(units,units_in_view,known,focus,size,zoom,session.get("seat",-1))
  elif viewport_index.valid:viewport_index.invalidate()

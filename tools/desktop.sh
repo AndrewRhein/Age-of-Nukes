@@ -38,6 +38,8 @@ node tools/ai_civilian_assignment_test.mjs
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/civilian_field_haul_test.mjs
+180 node tools/civilian_multidepot_route_test.mjs | ^Pass: | no errors
+180 node tools/civilian_road_graph_test.mjs | ^Pass: | no errors
 120 node tools/civilian_field_index_test.mjs | ^Pass: | no errors
 node tools/worker_queued_drop_rescue_test.mjs
 180 node tools/worker_queued_drop_rescue_tcp_test.mjs | ^Pass: | no errors
@@ -54,6 +56,7 @@ node tools/watch_test.mjs
 90 node tools/watch_board_pause_test.mjs | ^Pass: | real time
 node tools/clone_test.mjs
 node tools/bake_cache_test.mjs
+120 python3 tools/package_headroom_test.py
 node tools/import_sources_test.mjs
 node tools/checks_import_retry_test.mjs
 node tools/mechanics.mjs
@@ -576,6 +579,10 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     unpacked = sum(i.file_size for i in z.infolist())
 packed = target.stat().st_size
 print(target, f'{packed/1e6:.0f} MB to download, {unpacked/1e6:.0f} MB unpacked')
+remaining = 512*1024**2 - packed
+print(f'Package budget: {packed} bytes packed; {remaining} bytes ({remaining/1024**2:.2f} MiB) remaining to 512 MiB launcher limit')
+if packed >= 480*1024**2:
+    print('Warning: Windows update is at or above 480 MiB; plan asset headroom before the 512 MiB launcher limit.')
 # Installed launchers (tools/launcher/Launcher.cs) refuse anything larger.
 if unpacked > 1024**3 or packed > 512*1024**2:
     sys.exit('Too large for the installed launcher')

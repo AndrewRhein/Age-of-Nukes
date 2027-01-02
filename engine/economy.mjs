@@ -67,6 +67,11 @@ function estimate(sites,x,y){
 // decision. A tick can contain construction, annex completion, removal or
 // ownership changes, so compare the ordered *live* candidate footprint
 // snapshot on every haul. Re-evaluate eligibility and access beforehand.
+// The existing scalar haul heuristic is pure with respect to world layout.
+// Scope its identity to this exact synchronous ordinary worker request;
+// neither a captured callback nor another worker/world can inherit it.
+let activeCivilianHaul=null
+export const activeCivilianHaulGoal=(w,u,fn)=>activeCivilianHaul?.w===w&&activeCivilianHaul?.u===u&&activeCivilianHaul?.fn===fn
 const haulEstimates=new WeakMap()
 const ESTIMATE_SITE_MIN=8,ESTIMATE_SITE_LIMIT=128,ESTIMATE_LIMIT=16384,ESTIMATE_BUCKET_LIMIT=4096
 function depotRing(o){
@@ -200,7 +205,12 @@ function haul(w,u,exclude){
  if(count<candidates.length)candidates.length=count
  // One search, terminating at the first legal unloading cell. All sites
  // have already passed the component check, so no fallback projection.
- const path=w.route(u,candidates[0],.8,true,null,haulEstimate(w,u,candidates))
+ const goals=haulEstimate(w,u,candidates)
+ const marked=u.k==='worker'&&u.cargo>0&&(u.job==='gather'||u.job==='return')&&!u.defending&&!u.foe
+ const priorHaul=activeCivilianHaul
+ activeCivilianHaul=marked?{w,u,fn:goals}:null
+ let path
+ try{path=w.route(u,candidates[0],.8,true,null,goals)}finally{activeCivilianHaul=priorHaul}
  const j=path[0]??cell(u.x,u.y),x=j%N+.5,y=(j/N|0)+.5
  const site=candidates.find(o=>Math.abs(x-o.x)<=(o.span||o.size)/2+.5&&Math.abs(y-o.y)<=o.size/2+.5)
  if(site)return {o:site,path}
