@@ -1,45 +1,22 @@
-# Civilian HUD summary: skip impossible installation lookups
+# Civilian command panel summary
 
-One product line in `command.gd:update_data`. Every owned row formerly
-called `site_installation`; its exact helpers can only return installation
-data for a town center, farm, lumber camp or mine. Leave all drawing,
-selection, row order, current references, visibility, coalescing, cache
-invalidation, worker/resource figures and EconomyNeeds callbacks as they
-were. No simulation, persistent state, protocol, weapon or model change.
+The command panel rebuilds its lists from the live unit rows at each scheduled refresh. When the ordered [ownership index](../hud_owned_rows.gd) is available, it supplies the rows for the current seat. Full snapshots, long bursts, seat changes and small matches can instead require a scan of every visible row.
 
-Initial exact-source independent QA [run 52780507937](https://github.com/AndrewRhein/Age-of-Nukes/actions/runs/52780507937/job/163367901300)
-used current-at-time main `88ba438327df648f58b1fb0012dfd6a609b2d52c`,
-pinned Godot 4.8/Node 22.17.0, Intel Xeon 8370C, actual generated local
-civilian bridge packets, 8 warmups + 48 pairs of 8/24 rebuilds and an
-in-memory one-line source probe. Every ordered summary, live row alias,
-needs callback, paid site/legacy/owner case agreed.
+On that scan the accepted snapshot path reads the seat once and compares it to the owner field `u[2]`, the same test as `Main.own`. Direct callers still use their own predicate. No summary carries over to the next refresh. The panel checks carried resources only for gathering, returning and blocked workers. Someone reassigned while carrying a load still counts toward the old resource until delivery. A field waiting for supplies stays separate from stalled routes.
 
-| Actual old-source native summary | Baseline p50/p95 µs | Probe p50/p95 µs |
-| --- | ---: | ---: |
-| 2 seats / no observer | 56.21 / 57.17 | 39.73 / 41.58 |
-| 2 seats / needs observer | 110.77 / 112.54 | 92.13 / 94.00 |
-| 4 seats / no observer | 36.13 / 37.38 | 26.88 / 28.00 |
-| 4 seats / needs observer | 74.81 / 77.88 | 64.13 / 65.13 |
-| 12 seats / no observer | 1128.56 / 1151.50 | 929.56 / 951.75 |
-| 12 seats / needs observer | 1525.63 / 1555.13 | 1312.38 / 1343.50 |
+## Reproduce the comparison
 
-Colossal had 2,247 actual snapshot rows, 188 owned, 167 owned workers,
-all 188 guaranteed empty installation lookups. This is isolated native
-CPU summary work, not rendered frames, FPS or a whole match tick.
+From a checkout imported with Godot 4.8, use Node 22 or later. Run these commands from the repository root with the baseline commit available locally.
 
-Product source now targets exact newer main `c0706d83aa10740b5d8bf12770419c937783e893`; its six relevant
-HUD methods are byte-identical to 88ba, but other native/bridge code
-advanced. Require separate actual current-source parity and profile.
+```sh
+work=$(mktemp -d)
+git show e23d05b4bb7e0d395237f03f5ac9d5c3ad604ba4:command.gd > "$work/command.gd"
+CIVS=none AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 node tools/minimap_resource_fixture.mjs "$work"
+AON_MINIMAP_FIXTURE_DIR="$work" AON_HUD_BASELINE_COMMAND="$work/command.gd" godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd
+```
 
-From candidate checkout with pinned native engine and Node:
+The test verifies the baseline file digest before loading it. Both scripts receive copies of the same generated bridge rows for 2, 4 and 12 seats. Direct, full-scan and indexed summaries must match in order, resource totals, current row references, production, installation lists and Economy Needs callbacks. The mixed cases stage jobs, queues and prior cargo on copies of real worker rows.
 
-    CIVS=none AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 node tools/minimap_resource_fixture.mjs /tmp/civilian-hud
-    AON_MINIMAP_FIXTURE_DIR=/tmp/civilian-hud AON_HUD_BASELINE_COMMAND=/path/to/exact-c070/command.gd godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd
+The profile alternates the two scripts for eight warmups and 48 measured pairs. Each sample averages 24 refreshes on Small or eight on larger maps. Indexed samples exclude index maintenance. Results are microseconds per summary and have no timing threshold. Use `node tools/minimap_resource_gate.mjs` for coalesced receive, selection, replay, privacy and chart checks, and `node tools/worker_locator_live_gate.mjs` for worker shortcuts between refreshes.
 
-The test requires the inverse one-line edit to equal the supplied actual
-unchanged command source byte for byte. It exercises actual 2/4/12-seat
-packets, full/delta/current owner/seat/replay row replacement, civilian
-jobs and queued/carry fields, active/inactive paid installation metadata,
-civic-review scope and legacy shorter rows, existing cache invalidation,
-current row-reference identity and exact needs observer output. Record
-actual current p50/p95 before a release claim; no timing threshold.
+The earlier [installation lookup comparison](https://github.com/AndrewRhein/Age-of-Nukes/actions/runs/52780507937) covered a separate change that limited installation checks to town centers, farms, lumber camps and mines.

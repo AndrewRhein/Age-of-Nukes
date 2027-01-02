@@ -52,6 +52,15 @@ class SnapshotGame extends Game:
   if is_instance_valid(civ_files):civ_files.free()
   queue_free()
 
+# Pre-reuse receive path. Keep the existing disappearance fast path in
+# both arms of the copy benchmark so its savings aren't counted twice.
+class CopyGame extends SnapshotGame:
+ func snapshot_rows(full,changed:Dictionary,gone)->Dictionary:
+  var fresh={} if full else units.duplicate()
+  fresh.merge(changed,true)
+  for id in gone:fresh.erase(int(id))
+  return fresh
+
 var failures=0
 func check(v,why):
  if not v:failures+=1;printerr("SNAPSHOT QA: "+why)
@@ -63,8 +72,9 @@ func receive_pair(a,b,p,why):
  a.receive(p.duplicate(true));b.receive(p.duplicate(true))
  same(a,b,why)
 
-func setup(info,news,old):
- var game=SnapshotGame.new();game.scan_all=old
+func setup(info,news,old,copy_rows=false):
+ var game=CopyGame.new() if copy_rows else SnapshotGame.new()
+ game.scan_all=old
  root.add_child(game);game.setup_fixture(info,news)
  return game
 
@@ -135,7 +145,7 @@ func behavior(info,news):
  # Inspect the same presentation data with a selected seat, rather than
  # omniscient Watch, to test actual remembered-building and fog handling.
  var view=info.duplicate(true);view.watch=false
- var old=setup(view,news,true);var now=setup(view,news,false)
+ var old=setup(view,news,true,true);var now=setup(view,news,false)
  var crew=news.units.filter(func(u):return u[1]=="worker" and int(u[2])==0)[0]
  var home=news.units.filter(func(u):return u[1] in ["hq","home"] and info.allies[int(u[2])]!=info.allies[0])[0]
  var worker_id=int(crew[0]);var building_id=int(home[0])
@@ -203,6 +213,20 @@ func behavior(info,news):
  # normally force full, still shares same parity after pruning.
  p=packet(news,false,[],[],dark);p.correction={"stable":stable,"restored":[]}
  receive_pair(old,now,p,"no-gone replay after stable prune")
+ # Share a new row across ticks, then rewind through it. A retained
+ # presentation must never lose a row when the live snapshot is pruned.
+ var extra=crew.duplicate(true);extra[0]=stable+1
+ receive_pair(old,now,packet(news,false,[extra],[]),"post-replay append")
+ var retained=now.units
+ p=packet(news,false,[],[]);p.tick+=1
+ receive_pair(old,now,p,"post-replay empty delta")
+ check(is_same(retained,now.units),"share the post-replay table")
+ p.correction={"stable":stable,"restored":[]}
+ receive_pair(old,now,p,"prune shared rows on rewind")
+ check(retained.has(stable+1) and not now.units.has(stable+1),"preserve pre-rewind rows")
+ p=packet(news,true,[],[]);p.erase("full")
+ receive_pair(old,now,p,"legacy empty full clears the table")
+ check(now.units.is_empty(),"missing full flag must never imply incremental")
  old.dispose();now.dispose()
 
 
@@ -300,6 +324,43 @@ func percentiles(sorted):
  var n=sorted.size()
  return [(sorted[(n-1)/2]+sorted[n/2])*.5,sorted[ceili(.95*n)-1]]
 
+func empty_deltas(f):
+ var packets=[]
+ for p in f.deltas:
+  if p.full or p.units or p.gone:break
+  packets.append(p)
+ check(packets.size()>=3,"real consecutive empty deltas")
+ if packets.is_empty():return
+ var games=[setup(f.init,f.news,false,true),setup(f.init,f.news,false)]
+ var rows=[[],[]];var total=[[],[]]
+ var copies=[0,0]
+ for r in 28:
+  for k in ([0,1] if r%2==0 else [1,0]):
+   var g=games[k]
+   g.prepare_repeat(f.init,f.news)
+   var batch=packets.duplicate(true)
+   for p in batch:preload("res://intake.gd").prepare(p)
+   copies[k]=0
+   var elapsed=0
+   for p in batch:
+    var prior=g.units
+    var start=Time.get_ticks_usec()
+    g.receive(p)
+    elapsed+=Time.get_ticks_usec()-start
+    if not is_same(prior,g.units):copies[k]+=prior.size()
+   if r>=4:
+    rows[k].append(g.laps["  rows"][0])
+    total[k].append(elapsed)
+  same(games[0],games[1],"empty prepared packet batch")
+  check(copies==[packets.size()*f.news.units.size(),0],"empty packet table copies")
+ for k in 2:
+  rows[k].sort();total[k].sort()
+  games[k].dispose()
+ print(JSON.stringify({"case":"empty delta batch","map":f.init.n,"seats":f.init.players.size(),
+  "packets":packets.size(),"entriesCopied":copies,
+  "oldRowsUsecP50P95":percentiles(rows[0]),"newRowsUsecP50P95":percentiles(rows[1]),
+  "oldReceiveUsecP50P95":percentiles(total[0]),"newReceiveUsecP50P95":percentiles(total[1])}))
+
 func benchmark(fixture,single=false):
  var info=fixture.init;var news=fixture.news;var deltas=fixture.deltas
  check(deltas.size()==8 and deltas.all(func(p):return not p.full and p.gone.is_empty()),"actual no-gone delta series")
@@ -363,6 +424,8 @@ func run():
  for size in ["small","medium","colossal"]:
   if size=="medium" and not FileAccess.file_exists(dir.path_join("medium.json")):continue
   var fixture=JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(size+".json")))
+  empty_deltas(fixture)
+  await process_frame
   selection_behavior(fixture)
   await process_frame
   if size!="medium":benchmark(fixture)

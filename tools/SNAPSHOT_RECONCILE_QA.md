@@ -1,6 +1,26 @@
 # Incremental snapshot presentation reconciliation
 
-When the bridge sends a complete snapshot or a nonempty `gone` list, the desktop still examines old units in **the original dictionary order** to dispose of vanished presentations or remember previously seen buildings. When a packet is explicitly incremental and its `gone` list is empty, the new dictionary is exactly a duplicate of the previous dictionary plus merged current rows. Every previous ID is necessarily present; the old disappearance scan cannot do any work and can be skipped. The existing current-fog check for remembered buildings, repaint, reappearing and owner-changed rows, God view transitions, replay pruning, selection, resource and motion behavior all remain unchanged. Legacy full packets without flags still use the original scan. This adds no retained index, simulated state, protocol, or art change.
+Full snapshots (including legacy packets without flags) and multiple removals examine old units in original dictionary order. One removal looks up that ID directly. An incremental packet with an empty `gone` list cannot remove a previous ID, so it skips the disappearance scan. All paths still reconcile remembered buildings against current sight.
+
+## Empty incremental packets
+
+If the changed-row index and removal list are both empty, reuse the unit table. A changed row, append, removal or full snapshot still builds a fresh table. Stable-ID replay pruning and local art probes detach before editing. The animation clock tracks the frame pair independently of table identity, including a replacement at the same tick. Fog, effects, selection, panel updates and resource changes still run on every packet.
+
+The `empty delta batch` comparison uses the real consecutive empty packets at the start of each trace, indexed by `intake.gd` before timing. Both arms use the current disappearance logic. Only the control unconditionally copies the table. The harness compares ordered presentation state, counts copied entries, alternates run order, warms up four times and samples 24 batches per arm.
+
+Headless Godot 4.8 stable, Node 24.24.0, base `e23d05b4bb7e0d395237f03f5ac9d5c3ad604ba4`. Times are **µs per batch, p50 / p95**, from one paired run.
+
+| Map / seats | Packets | Entries copied before → after | Rows before | Rows after | Receive before | Receive after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 184 / 2 | 6 | 204 → 0 | 29 / 36 | 13.5 / 18 | 556 / 864 | 529 / 1292 |
+| 224 / 4 | 5 | 180 → 0 | 25.5 / 164 | 11 / 15 | 590.5 / 2023 | 453.5 / 1313 |
+| 448 / 12 | 3 | 6741 → 0 | 861 / 1033 | 11 / 14 | 1495 / 1893 | 541 / 1143 |
+
+Small-map receive p95 rose in this sample and fell in a second run (930 → 749 µs). The second Colossal sample measured 1510 / 2928 → 512 / 1327 µs for receive. Only state parity and eliminated copies are assertions. These measurements cover native packet handling with fixture visuals and exclude rendering, simulation and launcher performance.
+
+Run `godot --headless --audio-driver Dummy --script tools/motion_test.gd` for shared-table step timing, buffered frames, same-tick replies and rewind.
+
+## Disappearance scan and shared fixture
 
 Reuse the shared local generated bridge fixture and headless native Godot 4.8 / Node 22.17.0 gate:
 

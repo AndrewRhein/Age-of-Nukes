@@ -2,6 +2,7 @@ extends Node3D
 const DestinationEmblems=preload("res://destination_emblems.gd")
 const LeaderProfiles=preload("res://leader_profiles.gd")
 const Visuals=preload("res://visuals.gd")
+const Crowd=preload("res://crowd.gd")
 const Diagonal=preload("res://diagonal.gd")
 const RoadCorridorView=preload("res://road_corridor_view.gd")
 const Blast=preload("res://blast.gd")
@@ -122,6 +123,7 @@ var nodes={}
 var resource_grid
 # Derived minimap resource geometry only; no game/fog state is changed.
 var supply_geometry_revision=0
+var supply_source_revision=0
 var survey=0:
  set(value):
   if survey and not value and state:send({"op":"inspect","id":0})
@@ -653,7 +655,7 @@ func receive(p):
   visible_squads=null
   hud_owned_index.invalidate()
   viewport_index.invalidate()
-  units.clear()
+  units={}
   units_in_view.clear()
   others=[]
   steps=[]
@@ -720,7 +722,7 @@ func receive(p):
   else:
    if p.has("sight"):vis.show_fog(p.sight,p.light,p.veil)
    else:vis.set_fog(p.fog,p.shade)
-   invalidate_minimap_supplies()
+   invalidate_minimap_supplies(true)
   state=p
   validate_neutral_selection()
   if state.get("note","")=="" and not shared_hero_notice.is_empty() and Time.get_ticks_msec()<shared_hero_notice_until:state.note=shared_hero_notice
@@ -735,10 +737,8 @@ func receive(p):
   # Units that did not change keep the very same row.
   var full=p.get("full",true)
   var gone=p.get("gone",[])
-  var fresh={} if full else units.duplicate()
   var changed=p.rows if p.has("rows") else preload("res://intake.gd").new_rows(p)
-  fresh.merge(changed,true)
-  for id in gone:fresh.erase(int(id))
+  var fresh=snapshot_rows(full,changed,gone)
   for f in p.fx:
    if f.get("boom",false) and f.has("from"):vis.retire(f)
   lap("  rows")
@@ -801,6 +801,15 @@ func receive(p):
   refresh()
   lap("  panel")
 
+# Empty deltas still advance fog, effects, selection and the motion clock.
+# Only the immutable ID table can be shared across these snapshots.
+func snapshot_rows(full,changed:Dictionary,gone)->Dictionary:
+ if not full and changed.is_empty() and gone.is_empty():return units
+ var fresh={} if full else units.duplicate()
+ fresh.merge(changed,true)
+ for id in gone:fresh.erase(int(id))
+ return fresh
+
 # Check the live IDs after squad arrivals, even on same-size swaps.
 # Both paths detach from saved arrays and preserve selection order.
 func visible_selection():
@@ -827,8 +836,14 @@ func refresh_deck_data():
  else:deck.update_data()
  chart_dirty=true
 
-func invalidate_minimap_supplies():
+func invalidate_minimap_supplies(fog_only=false):
  supply_geometry_revision+=1
+ if not fog_only:supply_source_revision=supply_geometry_revision
+
+# The deck may see several packets at once. A later fog packet must
+# never mask an earlier resource removal, replay restore or new map.
+func minimap_supply_source_revision():
+ return supply_source_revision if resource_grid else -1
 
 func minimap_supply_revision()->int:
  return supply_geometry_revision
@@ -877,6 +892,8 @@ func reconcile_replay(correction):
  # retain their IDs. Never attach an old selection or rig to a new unit.
  visible_squads=null
  var stable=int(correction.stable)
+ # Earlier motion frames can share the latest table. Detach before pruning.
+ units=units.duplicate()
  for registry in [units,last_seen]:
   for id in registry.keys():
    if id>stable:
@@ -6067,6 +6084,13 @@ func field_health_bar(p:Vector2,w:float,elevation:float,share:float,owner_color=
  # Another seat's colour shows as a small tab at the bar's left end.
  if owner_color!=null:box(t.x-4,t.y-1,3,height+2,owner_color)
 
+# Borrow the crowd's membership only for this draw. Input or a packet can
+# still change the selection after the crowd update and before paint().
+func field_selection_marks():
+ if selected.size()<=16 or vis.objs.size()<=16:return selected
+ if vis.crowd is Crowd and selected==vis.crowd.picked_ids:return vis.crowd.picked
+ return id_set(selected)
+
 func paint():
  if not db or page=="model_table":return
  if page in ["home","lobby","loading","setup","options","presets","share_setup","handicaps","hotkeys"]:
@@ -6149,9 +6173,7 @@ func paint():
     diamond(v,Vector2.ONE,tint)
     caption("×",screen(v)+Vector2(-7,6),21,tint)
  draw_squad_ranges()
- # Avoid scanning the entire army once per visible rig. Small selections
- # and nearly empty views are cheaper to check directly.
- var marked=id_set(selected) if selected.size()>16 and vis.objs.size()>16 else selected
+ var marked=field_selection_marks()
  for id in vis.objs:
   if not units.has(id):continue
   var u=units[id]
@@ -6938,6 +6960,7 @@ func qa():
   if test_stage==0:
    hud_owned_index.invalidate()
    deck.invalidate_marker_source()
+   units=units.duplicate()
    var kinds=OS.get_environment("IT_LINEUP").split(",",false)
    for i in kinds.size():
     # An entry may name a job and resource too: "worker:gather:1" chops timber.
@@ -7082,6 +7105,7 @@ func qa():
   var u=[id,k,session.seat,focus.x,focus.y,.8,.3,d.hp,d.hp,0,0.,1,false,false,0,"idle",-100,d.get("train",[]).filter(func(t):return db.types[t].get("tier",1)<2),[],[],350,0,-1,0,[],0,-1,d.vision,"aggressive",0,[],""]
   hud_owned_index.invalidate()
   deck.invalidate_marker_source()
+  units=units.duplicate()
   if test_stage>0:
    vis.remove(id-1)
    units.erase(id-1)

@@ -12,9 +12,13 @@ var buffer=1.22
 var from_tick=0.
 var to_tick=1.
 var stepped=true
+var start_frame
+var end_frame
 
 func reset(net):
  frames.clear()
+ start_frame=null
+ end_frame=null
  playing=false
  cursor=0.
  prev={}
@@ -24,7 +28,7 @@ func reset(net):
 
 func push(tick,units):
  if frames and tick==frames.back()[0]:
-  frames.back()[1]=units
+  frames[-1]=[float(tick),units]
   return
  if not frames or tick<frames.back()[0] or tick-frames.back()[0]>6:
   frames.clear()
@@ -47,13 +51,17 @@ func advance(dt,speed,stopped):
    var adjust=clampf((delta-buffer+.5)*.07,-.08,.12)
    cursor=clampf(cursor+dt*10.*speed*(1.+adjust),maxf(latest-buffer-2.,frames[0][0]),latest)
  while frames.size()>2 and cursor>=frames[1][0]:frames.pop_front()
- var start=frames.front()[1]
- var end=frames[1][1] if frames.size()>1 else start
- if not is_same(start,prev) or not is_same(end,following):stepped=true
- prev=start
- following=end
- from_tick=frames.front()[0]
- to_tick=frames[1][0] if frames.size()>1 else from_tick
+ # Two samples can share a unit table. Track the actual frame pair so
+ # advancing the clock and replacing a same-tick reply still refresh rigs.
+ var start=frames.front()
+ var end=frames[1] if frames.size()>1 else start
+ if not is_same(start,start_frame) or not is_same(end,end_frame):stepped=true
+ start_frame=start
+ end_frame=end
+ prev=start[1]
+ following=end[1]
+ from_tick=start[0]
+ to_tick=end[0]
  weight=clampf((cursor-frames[0][0])/maxf(.001,frames[1][0]-frames[0][0]),0.,1.) if frames.size()>1 else 1.
 
 func sample(u):
