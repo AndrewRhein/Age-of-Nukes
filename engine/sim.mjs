@@ -613,6 +613,15 @@ export class World{
  if(k==='oil'&&!this.reserves.has(cell(o.x,o.y)))return false
  const half=(o.span||o.size)/2,deep=Math.max(o.size/2,3);let ok=o.x>Math.max(half,3)&&o.x<N-Math.max(half,3)&&o.y>=deep&&o.y<=N-deep,water=0;
  this.footprint(o,j=>{if(this.block[j]||this.fields[j]||k!=='oil'&&this.oilLand[j])ok=false;if(!this.land[j])water++});
+ // A rejected footprint cannot become legal from an occupancy check.
+ // Only skip it for ordinary large game worlds and native row arrays.
+ if(!ok&&N>=376&&Object.getPrototypeOf(this)===World.prototype){
+  const army=Object.getOwnPropertyDescriptor(this,'army')?.value
+  if(Array.isArray(army)&&army.length>=128&&Object.getPrototypeOf(army)===Array.prototype&&!Object.hasOwn(army,'some')&&Object.getPrototypeOf(o)===Object.prototype&&Object.hasOwn(types,k)&&Number.isSafeInteger(owner)&&Number.isFinite(half)&&half>0&&Number.isFinite(deep)&&deep>0){
+   const x=Object.getOwnPropertyDescriptor(o,'x')?.value,y=Object.getOwnPropertyDescriptor(o,'y')?.value,size=Object.getOwnPropertyDescriptor(o,'size')?.value
+   if(Number.isFinite(x)&&Number.isFinite(y)&&Number.isFinite(size)&&size>0)return false
+  }
+ }
  if(this.army?.some(a=>a.i!==owner&&!types[a.k].air&&Math.abs(a.x-o.x)<half&&Math.abs(a.y-o.y)<o.size/2))return false;
  return ok&&(types[k].shore?water>2&&water<o.size**2-1:k==='bridge'?water>0:water===0)
  }

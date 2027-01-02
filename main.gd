@@ -4953,6 +4953,20 @@ func visible_resource(id):
  var n=nodes[id]
  return not vis.visibility or vis.visibility.get_pixel(int(n[1]),int(n[2])).r>=.9
 
+# Only reuse the existing ordered viewport index for a current immutable
+# packet. A rig can persist or enter between culls; validate the entire
+# presented subset and fall back to the original accepted row scan.
+func pick_row_ids():
+ var index=viewport_index
+ if not index.valid or index.ready or view_dirty:return units
+ if motion.frames.is_empty() or not is_same(motion.frames.back()[1],units):return units
+ if not is_same(index.source,units) or not is_same(index.row_array,units_in_view) or index.members.size()!=units_in_view.size():return units
+ if index.focus_at!=focus or index.size_at!=size or index.zoom_at!=zoom or index.seat_at!=session.get("seat",-1):return units
+ if (vis.objs.size()+index.members.size())*2>=units.size():return units
+ for id in vis.objs:
+  if units.has(id)!=index.members.has(id):return units
+ return index.members
+
 func pick(p):
  var best=-1
  var score=INF
@@ -4962,7 +4976,7 @@ func pick(p):
  var tile=at(p)
  var column=tile.x-tile.y
  var default_reach=maxf(PICK_MIN/zoom,PICK_WIDE)/20.+.001
- for id in units:
+ for id in pick_row_ids():
   var rig=vis.objs.get(id)
   if rig==null:continue
   var u=units[id]
