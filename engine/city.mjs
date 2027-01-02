@@ -30,6 +30,7 @@ import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 import {earlyIslandFishing} from './civilian_early_fishing.mjs'
 import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
+import {flowBegin,flowNeed,flowEndCity,flowSiteReceipt,flowMarketReceipt,flowTransfer} from './civilian_feasible_flow.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -165,8 +166,10 @@ export function employ(w,p,m,s){
  }
  const base=crew.length<16?[6,3.6,1]:p.era?[5,2.4,2.8]:[5,3.2,2]
  const approaching=approachingStock(w,p,m,crew)
- const need=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,(m.want[r]+150)/((approaching?p.stock[r]+approaching[r]:p.stock[r])+150))))
- const total=need.reduce((a,b)=>a+b,0),hands=idle.length+counts.reduce((a,b)=>a+b,0)
+ const legacyNeed=base.map((v,r)=>v*Math.max(.3,Math.min(2.8,((s.flow?m.flow.base[r]:m.want[r])+150)/((approaching?p.stock[r]+approaching[r]:p.stock[r])+150))))
+ const hands=idle.length+counts.reduce((a,b)=>a+b,0)
+ const need=s.flow?flowNeed(p,m,s,base,legacyNeed,hands,counts):legacyNeed
+ const total=need.reduce((a,b)=>a+b,0)
  const target=m.jobs=need.map(v=>v*hands/total),short=r=>target[r]-counts[r]
  const drops=[0,1,2].map(r=>s.sites.filter(o=>dropFor({i:p.id,carry:r},o)))
  const fields=s.sites.filter(a=>a.k==='field'&&!a.build)
@@ -329,6 +332,7 @@ export function employ(w,p,m,s){
   if(short(to)<1.2||short(from)>-1.2||counts[from]<2)return
   const u=crew.find(a=>a.resource===from&&a.job==='gather'&&!a.busy&&!a.cargo)
   if(!u||!send(u,to))return
+  if(s.flow)flowTransfer(m,s,from,to)
   counts[from]--;m.moved=w.tick
  }
 }
@@ -372,6 +376,7 @@ export function builders(w,s,site,most=1,kind=site.k){
 export function raise(w,p,m,s,k,spot,critical=false){
  const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k)
  if(!crew.length)return false
+ const flowBefore=s.flow?{owned:w.owned.length,stock:p.stock.slice()}:null
  const delayed=canDefer(w,p,k,critical)?crew.filter(u=>nearComplete(w,u)):[]
  if(delayed.length){
   const immediate=crew.filter(u=>!delayed.includes(u)),before=w.owned.length
@@ -379,10 +384,12 @@ export function raise(w,p,m,s,k,spot,critical=false){
   // those almost through a raw load append exactly the same civilian site.
   w.command(p.id,{kind:'build',ids:(immediate.length?immediate:delayed).map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100,queue:!immediate.length})
   const site=w.owned.slice(before).find(o=>o.i===p.id&&o.k===k&&o.hp>0&&o.build)
+  if(flowBefore)flowSiteReceipt(w,p,m,k,flowBefore.owned,flowBefore.stock)
   if(!site)return false
   if(immediate.length)w.command(p.id,{kind:'go',ids:delayed.map(u=>u.id),what:'line',target:site.id,x:site.x*100,y:site.y*100,queue:true})
  }else{
   w.command(p.id,{kind:'build',ids:crew.map(u=>u.id),what:k,x:spot.x*100,y:spot.y*100})
+  if(flowBefore)flowSiteReceipt(w,p,m,k,flowBefore.owned,flowBefore.stock)
   if(!crew.some(u=>u.job==='build'))return false
  }
  for(const u of crew)s.hired.add(u.id)
@@ -1137,7 +1144,7 @@ function studyShortfall(w,p,m,s,market){
 export function exchange(w,p,m,s){
  const market=s.sites.find(a=>a.k==='market'&&!a.build)
  if(!market)return
- const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}
+ const trade=what=>{const before=s.flow?p.stock.slice():null;w.command(p.id,{kind:'up',ids:[market.id],what});if(before)flowMarketReceipt(m,s,what,before,p.stock)}
  const shortfall=studyShortfall(w,p,m,s,market)
  if(shortfall!==undefined){trade('buy'+shortfall);return}
  const saving=m.hold&&m.hold[TAX]>p.stock[TAX]
@@ -1175,10 +1182,12 @@ export function runCity(w,p,m,s){
  const size=Math.min(1,p.used/220)
  m.want=p.era?[420+size*900,360+size*380,360+size*700]:[380,330,220]
  if(m.hold)for(const r of [0,1,2])m.want[r]=Math.max(m.want[r],m.hold[r]*1.25)
+ flowBegin(w,p,m,s)
  exchange(w,p,m,s)
  expand(w,p,m,s)
  develop(w,p,m,s)
  freight(w,p,m,s)
  employ(w,p,m,s)
+ flowEndCity(w,p,m,s)
  s.income=income(p)
 }
