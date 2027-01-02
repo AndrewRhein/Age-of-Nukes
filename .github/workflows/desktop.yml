@@ -1,33 +1,22 @@
-name: Windows game update
+name: PC323 native one-byte indentation correction QA only
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/qa-pc323-online-ai-growth-native-indent-jan02]
 permissions:
   contents: read
-
 jobs:
-  package:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install pinned build tools
+          ref: cfbb96712d62b663c4fa9f688bdc4c26c747adeb
+          fetch-depth: 4
+      - name: Install pinned Node and Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -42,58 +31,83 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Exact current read-only imported-art cache
+        id: imported
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             .bake
             .godot/imported
             .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          key: art-58b635438bffb910bea5899ea29bcd2e
+      - name: Verify exact one-byte correction and original unchanged test
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          CIVS: none
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          unset AGE_OF_NUKES_CIVS
+          test '${{ steps.imported.outputs.cache-hit }}' = true
+          test "$(node -p process.versions.node)" = 22.17.0
+          godot --version
+          test "$(git rev-parse HEAD)" = cfbb96712d62b663c4fa9f688bdc4c26c747adeb
+          test "$(git rev-parse HEAD^{tree})" = 7bea71333f347edd33636cbb4f67e78b4217012a
+          test "$(git rev-parse HEAD:engine)" = bad83cf8f094f8cf62cd1e7d7c752ebc55f2a88b
+          test "$(git rev-parse HEAD^)" = e2e20b8a4fc5c42a8090583b781c9d8d3bec68d5
+          test "$(git rev-parse HEAD^:)" = 45f68f10d3799be0aef629fa4178e254d42f20a5
+          test "$(git rev-parse HEAD^^)" = aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          test "$(git rev-parse HEAD^^^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse HEAD^^^:)" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git rev-parse HEAD:data)" = "$(git rev-parse HEAD^^^:data)"
+          test "$(git rev-parse HEAD:art)" = "$(git rev-parse HEAD^^^:art)"
+          test "$(git diff --name-only HEAD^ HEAD)" = "local_playtest_panel.gd"
+          test "$(git rev-parse HEAD:local_playtest_panel.gd)" = 8afc533536e705fad591aabd3e7844a9bdbd58c4
+          test "$(git rev-parse HEAD:tools/online_ai_growth_native_test.gd)" = 949234f84b619257262973d9b01b6844cf7040ff
+          test "$(git rev-parse HEAD:tools/shared_rules_native_test.gd)" = e4030ae242743ac92acff0f418f7e8d090b5d232
+          test "$(git rev-parse HEAD:tools/scenario_native_tcp_qa.gd)" = 6544139176437d2b8ecd2a1842d3ee6a61a40405
+          test "$(git rev-parse HEAD:tools/scenario_native_room_relay.mjs)" = 97a7b2596801af7bf76aff623b3b13532639a371
+          test "$(git rev-parse HEAD:tools/handicap_ui_test.gd)" = "$(git rev-parse HEAD^^^:tools/handicap_ui_test.gd)"
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          old=subprocess.check_output(["git","show","HEAD^:local_playtest_panel.gd"])
+          current=Path("local_playtest_panel.gd").read_bytes()
+          wrong=b"   body.add_child(growth_note)\n"
+          right=b"  body.add_child(growth_note)\n"
+          assert old.count(wrong)==1 and len(old)-len(current)==1 and old.replace(wrong,right)==current
+          print("AON_INDENT_EXACT_ONE_BYTE")
+          PY
+          git diff --exit-code
+          echo "AON_INDENT_EXACT_PRODUCT $(git rev-parse HEAD) $(git rev-parse HEAD^{tree}) $(git rev-parse HEAD:engine)"
+      - name: Direct Godot parser checks and actual unchanged physical shared/native option/local handicap
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          home=$(mktemp -d "$RUNNER_TEMP/growth-indent-import.XXXXXX")
+          export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+          timeout 240s node tools/import_art.mjs 2>&1 | tee "$RUNNER_TEMP/growth-indent-import.log"
+          if grep -q 'ERROR:' "$RUNNER_TEMP/growth-indent-import.log"; then exit 1; fi
+          for c in local_playtest_panel.gd tools/online_ai_growth_native_test.gd; do
+            home=$(mktemp -d "$RUNNER_TEMP/growth-indent-parser.XXXXXX")
+            export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+            test -z "$(find "$home" -mindepth 1 -print -quit)"
+            log="$RUNNER_TEMP/growth-indent-parse-$(basename "$c").log"
+            timeout 60s godot --headless --audio-driver Dummy --check-only --script "$c" 2>&1 | tee "$log"
+            if grep -q 'ERROR:' "$log"; then exit 1; fi
+            echo "AON_INDENT_PARSE_COMPLETE $c"
+          done
+          for c in shared_rules_native_test online_ai_growth_native_test handicap_ui_test; do
+            home=$(mktemp -d "$RUNNER_TEMP/growth-indent-$c.XXXXXX")
+            export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+            test -z "$(find "$home" -mindepth 1 -print -quit)"
+            echo "AON_INDENT_NATIVE_START $c"
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$c.gd" 2>&1 | tee "$RUNNER_TEMP/growth-indent-$c.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/growth-indent-$c.log"
+            if grep -q 'ERROR:' "$RUNNER_TEMP/growth-indent-$c.log"; then exit 1; fi
+            echo "AON_INDENT_NATIVE_COMPLETE $c"
+          done
+          git diff --exit-code
+          echo "AON_INDENT_ALL_NATIVE_COMPLETE"
