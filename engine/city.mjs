@@ -30,7 +30,7 @@ import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 import {earlyIslandFishing} from './civilian_early_fishing.mjs'
 import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
-import {flowBegin,flowNeed,flowEndCity,flowSiteReceipt,flowMarketReceipt,flowTransfer} from './civilian_feasible_flow.mjs'
+import {flowBegin,flowNeed,flowEndCity,flowSiteReceipt,flowMarketReceipt,flowIdleReceipt,flowTransferAllowed,flowTransfer} from './civilian_feasible_flow.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -229,7 +229,7 @@ export function employ(w,p,m,s){
   const choice=initialIdleChoice(idle,[0,1,2].sort((a,b)=>short(b)-short(a)),workSite,w.tick)
   if(choice&&send(choice.u,choice.r,choice.a))idle.splice(idle.indexOf(choice.u),1)
  }
- for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r))break
+ for(const u of idle)for(const r of [0,1,2].sort((a,b)=>short(b)-short(a)))if(send(u,r)){if(s.flow)flowIdleReceipt(m,s,r);break}
  if(w.tick-(m.moved||0)<40)return
  // Local standard Solo/Watch can choose a closer reachable worker, rather
  // than waiting forever on the first gatherer across a river. Keep the
@@ -327,12 +327,18 @@ export function employ(w,p,m,s){
    reconsiderHaul(w,p,m,s,assigned,a=>!risky(m,a)&&!m.rivalLand?.(a))
   return
  }
+ const legacyTarget=s.flow?.shift?legacyNeed.map(v=>v*hands/legacyNeed.reduce((a,b)=>a+b,0)):null
+ let movementShort=short,adjusted=!!legacyTarget
  for(let n=0;n<(crew.length>40?3:1);n++){
-  const [to,,from]=[0,1,2].sort((a,b)=>short(b)-short(a))
-  if(short(to)<1.2||short(from)>-1.2||counts[from]<2)return
+  let [to,,from]=[0,1,2].sort((a,b)=>movementShort(b)-movementShort(a))
+  if(adjusted&&!flowTransferAllowed(p,m,s,from,to,counts)){
+   adjusted=false;movementShort=r=>legacyTarget[r]-counts[r]
+   ;[to,,from]=[0,1,2].sort((a,b)=>movementShort(b)-movementShort(a))
+  }
+  if(movementShort(to)<1.2||movementShort(from)>-1.2||counts[from]<2)return
   const u=crew.find(a=>a.resource===from&&a.job==='gather'&&!a.busy&&!a.cargo)
   if(!u||!send(u,to))return
-  if(s.flow)flowTransfer(m,s,from,to)
+  if(s.flow)flowTransfer(m,s,from,to,adjusted)
   counts[from]--;m.moved=w.tick
  }
 }
