@@ -592,7 +592,8 @@ func receive(p):
  elif p.has("mark"):
   for mark in order_marks:
    if mark.serial==int(p.mark):
-    for slot in p.slots:mark.points.append(Vector2(slot[0],slot[1]))
+    if mark.get("tracks_preview",false) and not mark.get("awaiting_preview",false):break
+    for slot in p.get("slots",[]):mark.points.append(Vector2(slot[0],slot[1]))
     for squad in p.get("squads",[]):
      var hull=squad_destination_hull(squad)
      if hull.size()>2:
@@ -601,6 +602,13 @@ func receive(p):
     mark.entities=p.get("entities",[])
     mark.emblems=DestinationEmblems.prepare(mark.entities)
     mark.emblem_cache={}
+    if mark.get("awaiting_preview",false):
+     mark.awaiting_preview=false
+     mark.preview_empty=mark.points.is_empty() and mark.squads.is_empty() and mark.emblems.is_empty()
+     # A matching detailed preview gets the full existing fade, even when
+     # the local bridge was busy. An empty result remains only a pointer.
+     mark.age=.05
+     hud.queue_redraw()
     break
  elif p.has("check"):
   if not preview_pending or p.get("request",0)!=preview_pending:return
@@ -710,7 +718,7 @@ func receive(p):
    # Save both old sightings and buildings still visible on entry.
    scouted_buildings=last_seen.duplicate()
    for id in units:
-    if enemy_building(units[id]):scouted_buildings[id]=units[id]
+    if rememberable_enemy_building(units[id]):scouted_buildings[id]=units[id]
   if state.get("god",false)!=p.god:reset_preview()
   # What this seat could see before this update, to tell a tree that was
   # watched as it fell from one that is found lying there.
@@ -922,9 +930,22 @@ func reconcile_replay(correction):
 func enemy_building(u):
  return not friendly(u[2]) and db.types[u[1]].get("b",false)
 
+# Older senders may have exposed a just-committed site before its first
+# work tick. Use the same owner-specific build time as the progress card;
+# do not turn that unworked row into persistent fog memory.
+func rememberable_enemy_building(u):
+ if not enemy_building(u):return false
+ if u.size()<=9 or u[9]<=0:return true
+ var players=session.get("players",[])
+ var owner=int(u[2])
+ if deck and deck.has_method("spec") and owner>=0 and owner<players.size() and players[owner] is Dictionary and players[owner].has("civ"):
+  var definition=deck.spec(u[1],int(players[owner].civ))
+  if definition.has("time") and float(definition.time)>0. and float(u[9])>=10.*float(definition.time):return false
+ return true
+
 func lose_sight(id,ending_god):
  var u=units[id]
- if not ending_god and enemy_building(u):
+ if not ending_god and rememberable_enemy_building(u):
   last_seen[id]=u
  else:vis.remove(id)
 
@@ -1356,9 +1377,7 @@ func _process(dt):
  if page=="home" and is_instance_valid(civ_note):civ_note.text=civ_files.note
  if monitor:watch_frame(dt)
  lap("")
- for i in range(order_marks.size()-1,-1,-1):
-  order_marks[i].age+=dt
-  if order_marks[i].age>=.66:order_marks.remove_at(i)
+ advance_order_marks(dt)
  hold_pointer()
  var before=int(state.get("tick",-1))
  network()
@@ -5419,14 +5438,40 @@ func order(pt,id):
   pt=Vector2(nodes[id][1],nodes[id][2])
  send_move(pt,id,formation+" "+intent,Input.is_key_pressed(KEY_SHIFT))
 
+# Ordinary ground-move feedback is local and provisional until the existing
+# visibility-safe bridge preview arrives. This is not command acceptance.
+const MOVE_PREVIEW_WAIT=2.0
+func advance_order_marks(dt):
+ for i in range(order_marks.size()-1,-1,-1):
+  var mark=order_marks[i]
+  if mark.get("awaiting_preview",false):
+   mark.wait_age+=dt
+   if mark.wait_age>=MOVE_PREVIEW_WAIT:order_marks.remove_at(i)
+   else:mark.age=minf(.20,mark.age+dt)
+  else:
+   mark.age+=dt
+   if mark.age>=.66:order_marks.remove_at(i)
+
+func order_mark_alpha(mark):
+ if mark.get("awaiting_preview",false):return .82
+ var t=mark.age/.66
+ return smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
+
 func send_move(pt,id,what,queued,ids_override=[]):
  var target=units.get(id)
  var hostile=target!=null and not friendly(target[2]) and not intent in ["bombard","mine"]
  order_serial+=1
  if not queued:order_marks.clear()
  if order_marks.size()>=4:order_marks.pop_front()
- order_marks.append({"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
-  "squads":[],"target":id if hostile else 0,"red":hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")})
+ var red=hostile or attack or intent in ["bombard","mine"] or intent.begins_with("sortie")
+ var mark={"serial":order_serial,"point":pt,"age":0.,"points":PackedVector2Array(),
+  "squads":[],"target":id if hostile else 0,"red":red}
+ if id<=0 and not red and intent.is_empty():
+  mark.tracks_preview=true
+  mark.awaiting_preview=true
+  mark.wait_age=0.
+ order_marks.append(mark)
+ if mark.get("awaiting_preview",false):hud.queue_redraw()
  give("go",what,pt,id,order_serial if id<=0 else 0,queued,ids_override)
  intent=""
  attack=false
@@ -5809,8 +5854,9 @@ func draw_order_mark(mark):
  # dots. Exact typed replies replace them with one class emblem per entity.
  var complete=not emblems.is_empty() and emblems.size()==mark.points.size()+mark.get("squads",[]).size()
  var t=mark.age/.66
- var alpha=smoothstep(0.,.07,t)*(1.-smoothstep(.33,1.,t))
- var light=Color("ff6751") if mark.red else Color("a4ffaf")
+ var alpha=order_mark_alpha(mark)
+ var provisional=mark.get("awaiting_preview",false) or mark.get("preview_empty",false)
+ var light=Color("fff2b0") if provisional else Color("ff6751") if mark.red else Color("a4ffaf")
  var tint=Color(light,alpha)
  var rim=Color("15170f",alpha*.84)
  var p=screen(mark.point)

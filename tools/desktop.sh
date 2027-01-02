@@ -300,6 +300,8 @@ node tools/squad_commands_test.mjs
 node tools/frontier_test.mjs
 node tools/wildlife_food_test.mjs
 120 node tools/wildlife_food_bridge_test.mjs | real time
+270 node tools/blueprint_observation_gate.mjs tools/blueprint_observation_tcp_test.mjs tools/blueprint_native_test.gd | ^Pass: all five actual TCP blueprint receipts and strict native visibility of the same fixture$ | no errors
+90 node tools/blueprint_observation_test.mjs | ^Pass: exact generic zero-work and positive oil reserve observation, owner/ally unchanged$ | no errors
 node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
@@ -310,6 +312,8 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/wildlife_food_client_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/wildlife_heading_test.gd | ^Pass: actual native wildlife material frames, 16 headings each horse/cow/sheep/wolf, moving/interpolated/rest headings, cave unchanged, native camera basis | no errors
+90 godot --headless --audio-driver Dummy --script tools/seat_color_native_test.gd | ^Pass: editor preview owner palette, hull, infantry sheet, marks and ordinary sprite$ | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/economy_results_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/prosperity_ui_test.gd | ^Pass: | no errors

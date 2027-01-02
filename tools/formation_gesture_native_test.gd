@@ -16,6 +16,7 @@ class Game extends "res://main.gd":
  func move_camera():pass
 var g
 var failures=0
+var provisional_draws=0
 var folder=""
 var node=""
 func check(ok,why):
@@ -83,7 +84,9 @@ func run():
  g.session=f.session;g.state=f.state;g.deck=preload("res://command.gd").new(g);g.deck.layout()
  g.hud.draw.connect(func():
   if g.squad_drag:g.draw_facing()
-  for m in g.order_marks:g.draw_order_mark(m))
+  for m in g.order_marks:
+   g.draw_order_mark(m)
+   if m.get("awaiting_preview",false) and g.order_mark_alpha(m)>0.:provisional_draws+=1)
  for u in f.units:model_row(u)
  var group=int(f.groups[0]);var rows=f.units.filter(func(u):return int(u[36])==group)
  var anchor=Vector2.ZERO
@@ -148,8 +151,55 @@ func run():
   FileAccess.open(folder+"/packets.json",FileAccess.WRITE).store_string(JSON.stringify(pairs))
   if node_run("verify"):
    var marks=JSON.parse_string(FileAccess.get_file_as_string(folder+"/marks.json"))
-   g.receive(marks.back());g.hud.queue_redraw();await settle()
-   check(g.order_marks and g.order_marks.back().entities==marks.back().entities and g.order_marks.back().emblems.size()==tokens.size(),"Confirmed actual plan emblem identities not retained by native renderer")
+   check(g.order_marks and g.order_marks.back().get("awaiting_preview",false),"Ordinary ground release must create a provisional pointer")
+   var pending=g.order_marks.back()
+   check(pending.points.is_empty() and pending.squads.is_empty() and g.order_mark_alpha(pending)>0.,"Immediate pointer must be visible without invented slots")
+   var draws_before=provisional_draws
+   g.hud.queue_redraw();await settle()
+   check(provisional_draws>draws_before,"Provisional pointer not drawn on actual native HUD frame")
+   g.advance_order_marks(.90)
+   check(not g.order_marks.is_empty() and g.order_marks.back()==pending,"Delayed local preview lost pointer at old fade deadline")
+   g.receive(marks.back());await settle()
+   check(g.order_marks and g.order_marks.back().entities==marks.back().entities and g.order_marks.back().emblems.size()==tokens.size(),"Actual preview emblem identities not retained by native renderer")
+   check(not pending.awaiting_preview and pending.age<.10 and g.order_mark_alpha(pending)>0.,"Matching delayed preview needs fresh visible fade")
+   g.advance_order_marks(.20)
+   var before_duplicate=pending.duplicate(true)
+   g.receive(marks.back())
+   check(pending==before_duplicate,"Duplicate preview changed already displayed points or fade")
+   g.advance_order_marks(.55)
+   check(g.order_marks.is_empty(),"Detailed preview did not expire normally")
+   # An actual quick ground click delivers the ordinary command once while
+   # no-response and empty-response paths stay local and bounded.
+   g.sent.clear();var before=provisional_draws
+   button(ground,MOUSE_BUTTON_RIGHT,true);button(ground,MOUSE_BUTTON_RIGHT,false);await settle()
+   check(g.sent.size()==1 and g.sent.back().op=="command" and g.sent.back().data.ids==g.command_ids(g.selected),"Immediate pointer changed original ordered quick-click tokens")
+   check(g.order_marks.size()==1 and provisional_draws>before and g.order_marks.back().points.is_empty(),"No-response input must draw pointer first frame")
+   var missing_serial=int(g.order_marks.back().serial)
+   g.advance_order_marks(2.05)
+   check(g.order_marks.is_empty(),"Missing local preview never expired")
+   g.receive({"mark":missing_serial,"slots":[],"squads":[],"entities":[]})
+   check(g.order_marks.is_empty(),"Late preview revived expired pointer")
+   g.sent.clear();button(ground,MOUSE_BUTTON_RIGHT,true);button(ground,MOUSE_BUTTON_RIGHT,false);await settle()
+   var empty=g.order_marks.back()
+   g.receive({"mark":missing_serial,"slots":[],"squads":[],"entities":[]})
+   check(empty.awaiting_preview,"Stale preview canceled current pointer")
+   g.receive({"mark":empty.serial,"slots":[],"squads":[],"entities":[]})
+   check(not empty.awaiting_preview and empty.preview_empty and empty.points.is_empty(),"Empty preview must remain only provisional pointer")
+   g.advance_order_marks(.70)
+   check(g.order_marks.is_empty(),"Empty preview did not fade")
+   # Nonqueued replacement and bounded queued ring history retain existing
+   # semantics. Late older replies must not affect the newest pointer.
+   for j in 5:g.send_move(g.at(ground)+Vector2(j,0),0,"unit ",true)
+   check(g.order_marks.size()==4,"Queued pointer history must remain bounded")
+   var older=int(g.order_marks[0].serial)
+   g.send_move(g.at(ground),0,"unit ",false)
+   check(g.order_marks.size()==1,"New unqueued movement did not replace prior pointers")
+   var newest=g.order_marks.back()
+   g.receive({"mark":older,"slots":[],"squads":[],"entities":[]})
+   check(newest.awaiting_preview,"Superseded queued preview touched newest pointer")
+   g.advance_order_marks(2.05)
+   check(g.order_marks.is_empty(),"Queued/replacement pointer lifecycle did not expire")
+   if failures==0:print("Pass: first native provisional pointer frame; delayed, missing, empty, duplicate and stale preview reconciliation and bounded queued history")
  # Stale, focus, selection, menu, Escape and non-field release guards.
  var stale_id=int(rows[0][0]);var old_row=g.units[stale_id]
  for edge in ["owner","selection","focus","context","escape","panel"]:
