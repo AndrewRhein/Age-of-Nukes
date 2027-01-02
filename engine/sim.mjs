@@ -124,6 +124,7 @@ function meleePoint(u,t){
  const hx=t.diagonal?.5:(t.span||t.size)/2,hy=t.diagonal?.5:t.size/2
  return {x:clamp(u.x,x-hx,x+hx),y:clamp(u.y,y-hy,y+hy)}
 }
+const ordinarySpawnFilter=Array.prototype.filter
 export class World{
  constructor(room,allowGod=false){
  // Online only a room that allows cheats has god mode, for everyone in it.
@@ -540,7 +541,32 @@ export class World{
  const layers=k==='trade'?1:d.sea?13:8
  const exitsTo=k==='trade'?truckExit(this,a):null
  const extent=z+layers-.5+(d.sea?5.7:2.5)
- const blockers=this.owned.filter(o=>!o.b&&!o.inside&&o.hp>0&&!types[o.k].buoy&&
+ // Large paid ordinary worker waves scan the current roster once per
+ // completed order. Keep both live kind/roster reads and the predicate
+ // order; common Worker rows use a named rather than a keyed lookup,
+ // without caching flags, geometry or a blocker list across births.
+ let ordinary=false
+ if(k==='worker'&&!probe&&!opening&&Object.getPrototypeOf(this)===World.prototype){
+  const roster=Object.getOwnPropertyDescriptor(this,'owned')?.value
+  if(Array.isArray(roster)&&roster.length>=4096&&Object.getPrototypeOf(roster)===Array.prototype&&!Object.hasOwn(roster,'filter')&&Object.getOwnPropertyDescriptor(Array.prototype,'filter')?.value===ordinarySpawnFilter){
+   const hall=Object.getOwnPropertyDescriptor(a,'k')?.value
+   if((hall==='hq'||hall==='townCenter')&&Object.getPrototypeOf(a)===Object.prototype){
+    const queue=Object.getOwnPropertyDescriptor(a,'q')?.value,receipt=Array.isArray(queue)&&Object.getOwnPropertyDescriptor(queue,'0')?.value
+    if(receipt&&Object.getPrototypeOf(receipt)===Object.prototype){
+     const left=Object.getOwnPropertyDescriptor(receipt,'left')?.value,paid=Object.getOwnPropertyDescriptor(receipt,'paid')?.value
+     const food=Array.isArray(paid)&&Object.getOwnPropertyDescriptor(paid,'0')?.value
+     ordinary=Object.getOwnPropertyDescriptor(receipt,'k')?.value==='worker'&&Number.isFinite(food)&&food>0&&Number.isFinite(left)&&left<=0
+    }
+   }
+  }
+ }
+ const blockers=ordinary?this.owned.filter(o=>{
+  if(o.b||o.inside||!(o.hp>0))return false
+  const kind=o.k
+  if((kind==='worker'?types.worker:types[kind]).buoy||!(Math.abs(o.x-a.x)<=extent)||!(Math.abs(o.y-a.y)<=extent))return false
+  const lastKind=o.k
+  return !(lastKind==='worker'?types.worker:types[lastKind]).air
+ }):this.owned.filter(o=>!o.b&&!o.inside&&o.hp>0&&!types[o.k].buoy&&
   Math.abs(o.x-a.x)<=extent&&Math.abs(o.y-a.y)<=extent&&!types[o.k].air)
  let reachable
  for(let l=0;l<layers;l++)for(let [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1]])for(let off=z-.5;off>-z;off--){
