@@ -18,6 +18,14 @@ const raster=maps.map(doc=>{
  h[0]=h[n+1];h[n-1]=h[2*n-2];h[(n-1)*n]=h[(n-2)*n+1];h[n*n-1]=h[(n-1)*n-2]
  return h
 })
+// Copy the immutable geographic raster into this World's own arrays. No World
+// holds the shared raster, so bridges, authored edits and other Worlds cannot
+// affect later map generation.
+export function geographicTerrain(id,terrain,land){
+ const h=raster[id-GEOGRAPHIC_FIRST]
+ terrain.set(h)
+ for(let j=0;j<h.length;j++)land[j]=+(h[j]>=0)
+}
 export function geographicHeight(id,x,y){
  const a=Math.floor(x),b=Math.floor(y)
  return a>=0&&b>=0&&a<GEOGRAPHIC_EDGE&&b<GEOGRAPHIC_EDGE?raster[id-GEOGRAPHIC_FIRST][a+b*GEOGRAPHIC_EDGE]:-3

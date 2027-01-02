@@ -19,7 +19,8 @@ export function regions(w,u,n,sea){
  // Not from where this unit stands: one inside a locked door may still leave.
  const kind={k:u.k,i:u.i}
  const labels=new Int32Array(n*n),edges=[[]],queue=new Int32Array(n*n)
- for(let i=0;i<labels.length;i++)if(w.walkable(kind,i))labels[i]=-1
+ const walkable=typeof w.regionWalkable==='function'?w.regionWalkable(kind):i=>w.walkable(kind,i)
+ for(let i=0;i<labels.length;i++)if(walkable(i))labels[i]=-1
  for(let seed=0;seed<labels.length;seed++){
   if(labels[seed]!==-1)continue
   const id=edges.length,border=[]

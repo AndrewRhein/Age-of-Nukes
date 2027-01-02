@@ -17,10 +17,21 @@ var points=PackedVector3Array()
 var normals=PackedVector3Array()
 var colors=PackedColorArray()
 
+# Generated geometry and texture data are deterministic and never mutated
+# by the renderer. Share across simultaneously open match/editor scenes,
+# without keeping GPU resources alive after their last owner closes.
+static var shared_grain:WeakRef
+static var shared_canopy_textures={}
+static var shared_models={}
+
 func _init(fog):
  material.shader=preload("res://nature.gdshader")
  material.set_shader_parameter("sight",fog)
- material.set_shader_parameter("grain",make_grain())
+ var grain=shared_grain.get_ref() if shared_grain else null
+ if grain==null:
+  grain=make_grain()
+  shared_grain=weakref(grain)
+ material.set_shader_parameter("grain",grain)
 
 # One small, tileable detail map shared by every kind. The red channel
 # has overlapping leaflets, green has mineral flecks and fine bark grain.
@@ -74,6 +85,24 @@ func shade_patch(img:Image,center:Vector2,axis:Vector2,width:float,opacity:float
 func canopy(kind:int)->StandardMaterial3D:
  var family="palm" if kind>=11 else ("pine" if kind in [4,5,6] else "oak")
  if canopies.has(family):return canopies[family]
+ var entry=shared_canopy_textures.get(family)
+ var texture=entry.get_ref() if entry else null
+ if texture==null:
+  texture=bake_canopy(family)
+  shared_canopy_textures[family]=weakref(texture)
+ var mat=StandardMaterial3D.new()
+ mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
+ mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ mat.albedo_color=Color(.055,.039,.014)
+ mat.albedo_texture=texture
+ mat.texture_repeat=false
+ mat.render_priority=-5
+ canopies[family]=mat
+ return mat
+
+# Keep separate editable material instances per grove; share just textures.
+func bake_canopy(family:String)->ImageTexture:
  var img=Image.create_empty(SHADOW_SIZE,SHADOW_SIZE,false,Image.FORMAT_RGBA8)
  img.fill(Color(1.,1.,1.,0.))
  var ray=AWAY/1.55
@@ -105,20 +134,18 @@ func canopy(kind:int)->StandardMaterial3D:
     shade_patch(img,center,bough*.86,.43,.42)
     shade_patch(img,center+bough.orthogonal()*.56,bough*.52,.19,.32)
  img.generate_mipmaps()
- var mat=StandardMaterial3D.new()
- mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
- mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- mat.albedo_color=Color(.055,.039,.014)
- mat.albedo_texture=ImageTexture.create_from_image(img)
- mat.texture_repeat=false
- mat.render_priority=-5
- canopies[family]=mat
- return mat
+ return ImageTexture.create_from_image(img)
 
 func model(kind:int,stage:int)->ArrayMesh:
  var key=Vector2i(kind,stage)
  if models.has(key):return models[key]
+ # Only the known atlas kind/stage space participates in the bounded cache.
+ var cacheable=kind>=0 and kind<=13 and stage>=0 and stage<=3
+ var entry=shared_models.get(key) if cacheable else null
+ var mesh=entry.get_ref() if entry else null
+ if mesh!=null:
+  models[key]=mesh
+  return mesh
  rng.seed=173+kind*31
  match kind:
   8:ore(stage)
@@ -137,6 +164,7 @@ func model(kind:int,stage:int)->ArrayMesh:
  var result=ArrayMesh.new()
  result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  models[key]=result
+ if cacheable:shared_models[key]=weakref(result)
  points=PackedVector3Array()
  normals=PackedVector3Array()
  colors=PackedColorArray()

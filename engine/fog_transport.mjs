@@ -36,3 +36,26 @@ export function mergeExplored(vis,explored,god){
   live[i]=raw|memory
  }
 }
+
+// Expand already-filtered light bytes to the existing two-channel fog
+// image. Every output word is initialized; channel zero remains zero.
+// Pair lookup uses native byte order and avoids a branch for each tile.
+const shadeLittleEndian=new Uint8Array(new Uint16Array([1]).buffer)[0]===1
+const alpha=v=>v===255?0:v?112:222
+const shadePairs=Uint32Array.from({length:65536},(_,i)=>shadeLittleEndian
+ ? (alpha(i&255)<<8)|(alpha(i>>>8)<<24)
+ : (alpha(i>>>8)<<16)|alpha(i&255))
+export function fogShade(vis){
+ // The bridge uses aligned, even-sized Uint8Array map buffers. Keep
+ // original scalar output for irregular/unmatched inputs.
+ if((vis.byteOffset&1)||(vis.length&1)){
+  const shade=Buffer.alloc(vis.length*2)
+  for(let j=0;j<vis.length;j++)shade[2*j+1]=alpha(vis[j])
+  return shade
+ }
+ const shade=Buffer.allocUnsafe(vis.length*2)
+ const words=new Uint32Array(shade.buffer,shade.byteOffset,vis.length/2)
+ const pixels=new Uint16Array(vis.buffer,vis.byteOffset,vis.length/2)
+ for(let j=0;j<pixels.length;j++)words[j]=shadePairs[pixels[j]]
+ return shade
+}
