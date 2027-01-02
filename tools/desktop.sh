@@ -38,6 +38,7 @@ node tools/ai_civilian_assignment_test.mjs
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/civilian_field_haul_test.mjs
+120 node tools/civilian_field_index_test.mjs | ^Pass: | no errors
 node tools/worker_queued_drop_rescue_test.mjs
 180 node tools/worker_queued_drop_rescue_tcp_test.mjs | ^Pass: | no errors
 node tools/ai_civilian_nearest_transfer_test.mjs
