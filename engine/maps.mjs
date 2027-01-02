@@ -329,20 +329,39 @@ export function prepareIslandTerrain(room,mid,bases){
  const homes=Object.freeze(bases.map(([a,b])=>Object.freeze([a-mid,b-mid])))
  return Object.freeze({homes,radius:islandHomeRadius(homes,scaleOf(room))})
 }
-export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
+// These values are constant only for a single World terrain fill. Callers
+// outside that fill keep the original live-input path, with no shared cache.
+export function prepareTerrainInputs(room,mid,plan){
+ const scale=scaleOf(room),variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+ const prepared={scale,variation}
+ if(room.map===WILLOW_MARSH){const angle=(variation-.5)*Math.PI/6;prepared.cos=Math.cos(angle);prepared.sin=Math.sin(angle)}
+ if(desert(room.map)){
+  const ponds=[]
+  for(const [px,py,r] of plan.ponds)for(const [qx,qy] of plan.sym===1?[[px,py]]:quarters(px,py,mid))ponds.push([qx,qy,r])
+  for(const [px,py,r] of plan.shared?.ponds||[])for(let k=0;k<plan.spin;k++){
+   const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin);ponds.push([qx,qy,r])
+  }
+  prepared.ponds=ponds
+ }
+ return prepared
+}
+export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null,prepared=null){
  if(geographicMap(room.map))return geographicHeight(room.map,x,y)
- const s=scaleOf(room),u=x-mid,v=y-mid
+ const s=prepared?.scale??scaleOf(room),u=x-mid,v=y-mid
  let d
  if(desert(room.map)){
   const edge=room.map===5?101:97
   const p=room.map===5?5:4.4
   d=edge*s-Math.pow(Math.abs(u)**p+Math.abs(v)**p,1/p)+.8*Math.cos(u*.21)*Math.cos(v*.27)+.5*Math.sin(u*.53+v*.31)
   if(room.map===4)d=Math.min(d,Math.hypot(u,v)-15*s+1.1*Math.cos(u*.6)*Math.sin(v*.5))
-  for(const [px,py,r] of plan.ponds)for(const [qx,qy] of plan.sym===1?[[px,py]]:quarters(px,py,mid))
-   d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
-  for(const [px,py,r] of plan.shared?.ponds||[])for(let k=0;k<plan.spin;k++){
-   const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin)
-   d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
+  if(prepared)for(const [qx,qy,r] of prepared.ponds)d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
+  else{
+   for(const [px,py,r] of plan.ponds)for(const [qx,qy] of plan.sym===1?[[px,py]]:quarters(px,py,mid))
+    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
+   for(const [px,py,r] of plan.shared?.ponds||[])for(let k=0;k<plan.spin;k++){
+    const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin)
+    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
+   }
   }
  }else if(islandMap(room.map)){
   const homes=islandTerrain?.homes??(ringLayout(room)&&room.map!==TEAM_ISLANDS?bases.map(([a,b])=>[a-mid,b-mid]):null)
@@ -352,8 +371,8 @@ export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
   // Four coastal estuaries wind toward, but never divide, a dry central
   // meadow. The same bounded rotation, curve and widening profile apply
   // to each quarter; traditional opposite and four-seat starts mirror.
-  const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
-  const angle=(variation-.5)*Math.PI/6,c=Math.cos(angle),q=Math.sin(angle)
+  const variation=prepared?.variation??(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+  const angle=(variation-.5)*Math.PI/6,c=prepared?.cos??Math.cos(angle),q=prepared?.sin??Math.sin(angle)
   const rx=(u*c-v*q)/s,rz=(u*q+v*c)/s
   const along=Math.max(Math.abs(rx),Math.abs(rz))
   const across=Math.abs(rx)>=Math.abs(rz)?Math.sign(rx)*rz:-Math.sign(rz)*rx
@@ -382,7 +401,7 @@ export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
   // starts comparable; only bend amplitude/length varies with the seed.
   if(room.map===RIVER_VALLEY){
    d=99*s-Math.pow(Math.abs(u)**6+Math.abs(v)**6,1/6)+.65*Math.cos(u*.24)*Math.cos(v*.24)
-   const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+   const variation=prepared?.variation??(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
    const curve=(11+4*variation)*s*Math.sin(v/((17+5*variation)*s))+3.5*s*Math.sin(v/(8.5*s))
    const halfWidth=(9.5+1.8*Math.cos(v/(14*s)))*s
    const channel=Math.abs(u-curve)-halfWidth
@@ -397,7 +416,7 @@ export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
   // obstacles (alpinePlan), never new collision or elevation rules.
   if(room.map===ALPINE_PASS){
    const a=(Math.abs(u)+Math.abs(v))*Math.SQRT1_2,b=Math.abs(Math.abs(u)-Math.abs(v))*Math.SQRT1_2
-   const variation=(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
+   const variation=prepared?.variation??(Math.imul(room.seed|0,1597334677)>>>0)/4294967296
    d=100*s-Math.pow(Math.abs(u)**8+Math.abs(v)**8,1/8)+.8*Math.cos(u/((7+variation*2)*s))*Math.cos(v/((7+variation*2)*s))
    d=Math.min(d,Math.max(Math.hypot((a-(116+variation)*s)/1.35,b)-5.1*s,-1.4))
   }
@@ -408,7 +427,13 @@ export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
   if(room.map===1)d-=Math.max(0,28*s-Math.abs(u)*1.3)
   if(room.map===2)d=Math.min(d,Math.hypot(u,v)-23*s+1.7*Math.cos(u*.5))
  }
- for(const [a,b] of bases)d=Math.max(d,17-Math.hypot(x-a,y-b))
+ for(const [a,b] of bases){
+  const dx=x-a,dy=y-b
+  // hypot is at least the greater coordinate distance. Only skip when its
+  // best possible apron height cannot improve d, with a conservative margin.
+  if(prepared&&(d>=17||17-Math.max(Math.abs(dx),Math.abs(dy))<d-1e-7))continue
+  d=Math.max(d,17-Math.hypot(dx,dy))
+ }
  return room.map===RIVER_VALLEY||room.map===ALPINE_PASS||room.map===WILLOW_MARSH?Math.fround(d):d
 }
 

@@ -57,7 +57,7 @@ import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
 import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareTerrainInputs,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
 import {install as installScenarioTriggers} from './scenario_triggers.mjs'
@@ -156,9 +156,10 @@ export class World{
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
  const islandTerrain=!blank&&!geo&&this.islands?prepareIslandTerrain(room,mid,bases):null
+ const prepared=!blank&&!geo?prepareTerrainInputs(room,mid,plan):null
  if(geo&&!blank)geographicTerrain(room.map,this.terrain,this.land)
  else for(let j=0;j<N*N;j++){
- const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
+ const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain,prepared)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.mud=placeMud(this,room,bases,N,mid,!mudEnabled(room)||blank||geo||!!room.scenario||this.islands)
