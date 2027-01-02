@@ -1,33 +1,22 @@
-name: Windows game update
+name: PC323 native AI growth roll-forward QA only
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/qa-pc323-online-ai-growth-native-fix-jan02]
 permissions:
   contents: read
-
 jobs:
-  package:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install pinned build tools
+          ref: e2e20b8a4fc5c42a8090583b781c9d8d3bec68d5
+          fetch-depth: 3
+      - name: Install pinned Node and Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -42,58 +31,65 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Exact current read-only imported-art cache
+        id: imported
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             .bake
             .godot/imported
             .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          key: art-58b635438bffb910bea5899ea29bcd2e
+      - name: Verify exact UI-only roll-forward, original test, and engine frozen
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          CIVS: none
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          unset AGE_OF_NUKES_CIVS
+          test '${{ steps.imported.outputs.cache-hit }}' = true
+          test "$(node -p process.versions.node)" = 22.17.0
+          godot --version
+          test "$(git rev-parse HEAD)" = e2e20b8a4fc5c42a8090583b781c9d8d3bec68d5
+          test "$(git rev-parse HEAD^{tree})" = 45f68f10d3799be0aef629fa4178e254d42f20a5
+          test "$(git rev-parse HEAD:engine)" = bad83cf8f094f8cf62cd1e7d7c752ebc55f2a88b
+          test "$(git rev-parse HEAD^)" = aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          test "$(git rev-parse HEAD^:)" = 9aeb3fc8744e947f00f64451cf025d94797ad09b
+          test "$(git rev-parse HEAD^:engine)" = bad83cf8f094f8cf62cd1e7d7c752ebc55f2a88b
+          test "$(git rev-parse HEAD^^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse HEAD^^:)" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git rev-parse HEAD:data)" = "$(git rev-parse HEAD^^:data)"
+          test "$(git rev-parse HEAD:art)" = "$(git rev-parse HEAD^^:art)"
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          test "$(git rev-parse HEAD:local_playtest_panel.gd)" = a634a73e7c775f4249e279770b673b471820b3a8
+          test "$(git rev-parse HEAD:tools/online_ai_growth_native_test.gd)" = 949234f84b619257262973d9b01b6844cf7040ff
+          test "$(git rev-parse HEAD:tools/shared_rules_native_test.gd)" = e4030ae242743ac92acff0f418f7e8d090b5d232
+          test "$(git rev-parse HEAD:tools/scenario_native_tcp_qa.gd)" = 6544139176437d2b8ecd2a1842d3ee6a61a40405
+          test "$(git rev-parse HEAD:tools/scenario_native_room_relay.mjs)" = 97a7b2596801af7bf76aff623b3b13532639a371
+          test "$(git rev-parse HEAD:tools/handicap_ui_test.gd)" = "$(git rev-parse HEAD^^:tools/handicap_ui_test.gd)"
+          test "$(git diff --name-only HEAD^ HEAD | tr '\n' ' ')" = "local_playtest_panel.gd tools/online_ai_growth_native_test.gd "
+          git diff --exit-code
+          echo "AON_FIX_EXACT_PRODUCT $(git rev-parse HEAD) $(git rev-parse HEAD^{tree}) $(git rev-parse HEAD:engine)"
+      - name: Actual unchanged physical native shared room, strengthened option, local handicap
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          home=$(mktemp -d "$RUNNER_TEMP/growth-fix-import.XXXXXX")
+          export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+          timeout 240s node tools/import_art.mjs 2>&1 | tee "$RUNNER_TEMP/growth-fix-import.log"
+          ! grep -q 'ERROR:' "$RUNNER_TEMP/growth-fix-import.log"
+          for c in shared_rules_native_test online_ai_growth_native_test handicap_ui_test; do
+            home=$(mktemp -d "$RUNNER_TEMP/growth-fix-$c.XXXXXX")
+            export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+            test -z "$(find "$home" -mindepth 1 -print -quit)"
+            echo "AON_FIX_NATIVE_START $c"
+            timeout 180s godot --headless --audio-driver Dummy --script "tools/$c.gd" 2>&1 | tee "$RUNNER_TEMP/growth-fix-$c.log"
+            grep -q '^Pass:' "$RUNNER_TEMP/growth-fix-$c.log"
+            ! grep -q 'ERROR:' "$RUNNER_TEMP/growth-fix-$c.log"
+            echo "AON_FIX_NATIVE_COMPLETE $c"
+          done
+          git diff --exit-code
+          echo "AON_FIX_ALL_NATIVE_COMPLETE"
