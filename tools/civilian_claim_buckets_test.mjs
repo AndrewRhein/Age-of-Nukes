@@ -22,8 +22,8 @@ assert.equal(process.env.CIVS,'none','Use built-in fixtures')
 const paths=[pathToFileURL(resolve(base)+'/'),new URL('../engine/',import.meta.url)]
 async function engine(path){
  const load=name=>import(new URL(name+'.mjs',path))
- const [sim,E,save,copy,data,templates,scenario]=await Promise.all(['sim','economy','save','clone','scenario_data','scenario_templates','scenario_world'].map(load))
- return {sim,E,save,copy,data,templates,scenario}
+ const [sim,E,save,copy,data,templates,scenario,gathering]=await Promise.all(['sim','economy','save','clone','scenario_data','scenario_templates','scenario_world','gathering'].map(load))
+ return {sim,E,save,copy,data,templates,scenario,gathering}
 }
 const api=await Promise.all(paths.map(engine))
 // Stronger than ordinary deep equality: decoded key order, collection
@@ -46,6 +46,13 @@ function compare(a,b,forward=new WeakMap(),reverse=new WeakMap(),path='root'){
 }
 const graph=(e,w)=>deserialize(e.save.encode(w))
 function check(a,b,label){compare(graph(api[0],a),graph(api[1],b),new WeakMap(),new WeakMap(),label)}
+// V8 can return typed arrays backed by the input bytes. Give each
+// engine its own copy so stepping one world cannot edit the other.
+function restorePair(bytes){
+ const pair=api.map(e=>e.save.decode(Buffer.from(bytes)))
+ assert.notEqual(pair[0].land.buffer,pair[1].land.buffer,'independent checkpoint storage')
+ return pair
+}
 const players=n=>Array.from({length:n},(_,i)=>({name:'Civilian '+i,civ:i%4,color:i,bot:false}))
 function order(w,u,o){w.order(u,o.x,o.y,o)}
 function issue(w,u,kind,o,queue=false){
@@ -270,7 +277,7 @@ for(const n of [2,4,12]){
  const older=api[0].save.encode(worlds[0])
  for(let p=0;p<=2;p++){worlds.forEach((w,j)=>phase(api[j],w,groups,p));check(...worlds,n+' phase '+p)}
  const cloneWorlds=worlds.map((w,j)=>api[j].copy.clone(w)),oldMid=api[0].save.encode(worlds[0])
- const savedWorlds=api.map(e=>e.save.decode(oldMid))
+ const savedWorlds=restorePair(oldMid)
  check(...cloneWorlds,n+' clone with cold derived cache');check(...savedWorlds,n+' old saved graph')
  compare(graph(api[0],worlds[0]),graph(api[0],cloneWorlds[0]))
  compare(graph(api[1],worlds[1]),graph(api[1],cloneWorlds[1]))
@@ -283,7 +290,7 @@ for(const n of [2,4,12]){
    compare(graph(api[j],worlds[j]),graph(api[j],savedWorlds[j]))
   }
  }
- const replay=api.map(e=>e.save.decode(older))
+ const replay=restorePair(older)
  for(let p=0;p<=6;p++)replay.forEach((w,j)=>phase(api[j],w,groups,p))
  check(...replay,n+' replay')
  replay.forEach((w,j)=>compare(graph(api[j],worlds[j]),graph(api[j],w)))
@@ -315,7 +322,7 @@ for(const n of [2,4,12]){
   }
  }
  worlds.forEach((w,j)=>duplicate(api[j],w,0));check(...worlds,'duplicate indexed source')
- const clones=worlds.map((w,j)=>api[j].copy.clone(w)),saved=api[0].save.encode(worlds[0]),restored=api.map(e=>e.save.decode(saved))
+ const clones=worlds.map((w,j)=>api[j].copy.clone(w)),saved=api[0].save.encode(worlds[0]),restored=restorePair(saved)
  for(const pair of [worlds,clones,restored]){
   pair.forEach((w,j)=>duplicate(api[j],w,1));check(...pair,'duplicate source live continuation')
  }
@@ -327,16 +334,17 @@ for(const n of [2,4,12]){
 }
 // Use actual canonical authored documents, compare the unmodified
 // scenario rules/initial graphs and exercise real existing worker jobs.
-// V1 has generated workers; V2-V5 use civilian settlement templates.
+// V1 has generated workers; V2-V7 use civilian settlement templates.
 const scenarioFor=(v,version)=>{
  if(version===1)return v.templates.scenarioTemplate('river-valley-classic').scenario
  const s=v.templates.scenarioTemplate('balanced-two-townships').scenario
  s.version=version
  if(version>=3)s.units=s.units.map(row=>[...row,null])
  if(version>=4){s.sites=s.sites.map(row=>[...row,0]);s.berths=[]}
+ if(version>=6)s.surfaces=[[25,25,4,'grass']]
  return s
 }
-for(let v=1;v<=5;v++){
+for(let v=1;v<=7;v++){
  const docs=api.map(e=>e.data.canonicalScenario(scenarioFor(e,v)))
  assert.equal(docs[0].canonical,docs[1].canonical);assert.equal(docs[0].hash,docs[1].hash)
  const worlds=api.map((e,i)=>new e.sim.World(e.data.scenarioRoom(docs[i].scenario,{watch:false,seat:0})))
@@ -352,6 +360,109 @@ for(let v=1;v<=5;v++){
  })
  check(...worlds,'authored V'+v+' civilian exhaustion')
  console.log('Pass authored V'+v+' canonical SHA, preview, actual opening and civilian assignment graph')
+}
+// A normal paid Gaul bridge opens the southern bank during a work pass.
+// Stage a small crew and then one large enough for both patch and depot
+// indexes. The source is steel so its last swing does not itself fell a
+// tree or change accessibility. No test-only terrain or region edits.
+function crossing(e,large){
+ const w=new e.sim.World({players:players(4),map:17,seed:731,mode:0,pop:2000,resources:1,peace:true})
+ const p=w.players[0],builder=w.spawn(p.hq,'worker')
+ builder.x=144.5;builder.y=70.5;builder.path=null
+ const stock=p.stock.slice()
+ w.command(0,{kind:'build',what:'bridge',ids:[builder.id],x:14500,y:7300,target:0,queue:false})
+ const bridge=w.owned.find(o=>o.i===0&&o.k==='bridge'&&o.x===145&&o.y===73)
+ assert(bridge?.build>0&&stock.some((v,i)=>v>p.stock[i]),'paid bridge foundation')
+ while(bridge.build>1&&w.tick<1600)w.step()
+ assert.equal(bridge.build,1,'next builder action must open the crossing')
+ const mine=(x,y)=>{
+  assert(w.site('mine',w.snap('mine',x,y),0))
+  return w.add(0,'mine',x,y)
+ }
+ const home=mine(144,56),south=mine(146,76),north=[home]
+ if(large)for(const x of [140,136,132,148,152,156,160])north.push(mine(x,56))
+ const steel=(x,y)=>{assert(w.free(x,y));return w.node(x,y,2)}
+ const last=steel(143,69),west=steel(139,63),east=steel(148,62),far=steel(144,74)
+ const hand=(x,y)=>w.add(0,'worker',x,y)
+ const finisher=hand(142.76,69.5)
+ const crew=Array.from({length:large?24:4},(_,i)=>hand(144.5+i%4*.3,70.5-Math.floor(i/4)*.3))
+ if(large)for(let i=0;i<450;i++)hand(128.5+i%25*.4,58.5+Math.floor(i/25)*.4)
+ w.recount()
+ assert.equal(w.owned.length>=512,large)
+ for(const u of [finisher,...crew])order(w,u,last)
+ assert(!e.E.access(w,finisher,south)&&!e.E.access(w,finisher,far))
+ assert(north.every(o=>e.E.access(w,finisher,o)),'reachable northern depots')
+ // Excluding the current node forces competing replacements without
+ // mutating stock. The large crew crosses the eight-query threshold.
+ for(const u of crew.slice(1)){
+  e.E.resumeGather(w,u,last)
+  assert([west.id,east.id].includes(u.source),'only northern deposits before completion')
+ }
+ for(const deposit of [west,east])assert(crew.some(u=>u.source===deposit.id))
+ last.stock=7.5
+ finisher.busy=e.gathering.workTicks(p,2)-1
+ finisher.carry=2
+ for(let j=0;j<3;j++)assert.equal(e.E.nearestDrop(w,finisher),home)
+ return {w,ids:{builder:builder.id,bridge:bridge.id,last:last.id,far:far.id,south:south.id,finisher:finisher.id,picker:crew[0].id}}
+}
+function cross(w,ids){
+ const builder=w.ids[ids.builder],bridge=w.ids[ids.bridge],last=w.ids[ids.last]
+ const finisher=w.ids[ids.finisher],picker=w.ids[ids.picker]
+ const before=w.layout,tick=w.tick
+ w.work(builder)
+ assert.equal(bridge.build,0)
+ assert.equal(w.layout,before+1)
+ w.work(finisher)
+ w.work(picker)
+ assert.equal(w.tick,tick)
+ assert.equal(last.stock,0)
+ assert.equal(last.hp,0)
+ assert.equal(finisher.cargo,7.5)
+ assert.equal(finisher.job,'return')
+ assert.equal(picker.job,'gather')
+ assert.equal(finisher.target,ids.south,'loaded worker must take the nearer newly accessible mine')
+ assert.equal(picker.source,ids.far,'replacement across the new bridge')
+ const deck=new Set()
+ w.footprint(bridge,j=>{if(!w.land[j])deck.add(j)})
+ assert(finisher.path.some(j=>deck.has(j)),'route uses the wet deck')
+}
+function deliverAcross(w,ids,delay){
+ const builder=w.ids[ids.builder],finisher=w.ids[ids.finisher],tick=w.tick
+ const p=w.players[0],delivered=p.delivered?.[2]??0
+ // Leave the builder at the narrow approach briefly in the stress
+ // case, then clear the lane with an ordinary move order.
+ for(let i=0;i<delay&&finisher.cargo;i++)w.step()
+ w.command(0,{kind:'go',what:'line',ids:[builder.id],x:13850,y:6750,target:0,queue:false})
+ while(finisher.cargo&&w.tick-tick<150)w.step()
+ assert.equal(finisher.cargo,0)
+ assert.equal(p.delivered[2]-delivered,7.5,'credit the actual final load once')
+ return w.tick-tick
+}
+for(const large of [false,true]){
+ const prepared=api.map(e=>crossing(e,large)),ids=prepared[0].ids
+ assert.deepEqual(ids,prepared[1].ids)
+ const worlds=prepared.map(v=>v.w)
+ check(...worlds,'paid crossing before completion')
+ const saved=restorePair(api[0].save.encode(worlds[0]))
+ const clones=worlds.map((w,i)=>api[i].copy.clone(w))
+ const elapsed=[]
+ let dispatched
+ for(const pair of [worlds,clones,saved]){
+  for(const w of pair)cross(w,ids)
+  check(...pair,'dispatch across wet bridge and replacement before movement')
+  if(pair===worlds)dispatched=api[0].save.encode(pair[0])
+  for(const w of pair)elapsed.push(deliverAcross(w,ids,large?40:0))
+  check(...pair,'paid crossing delivery')
+  if(pair!==worlds)for(let i=0;i<2;i++)compare(graph(api[i],worlds[i]),graph(api[i],pair[i]))
+ }
+ // A second restore must resume an existing route over the wet deck.
+ const resumed=restorePair(dispatched)
+ check(...resumed,'restored route before movement')
+ for(const w of resumed)elapsed.push(deliverAcross(w,ids,large?40:0))
+ check(...resumed,'restored cargo in transit')
+ for(let i=0;i<2;i++)compare(graph(api[i],worlds[i]),graph(api[i],resumed[i]))
+ assert.equal(new Set(elapsed).size,1)
+ console.log('Pass paid Gaul bridge, same-tick exhaustion, reassignment and delivery, clone and saved checkpoint',large?'large':'small',elapsed[0],'ticks')
 }
 // Count grid reads separately from CPU benchmarks. No reachable candidates
 // means no region flood fill, so only the replacement search reads tiles.
