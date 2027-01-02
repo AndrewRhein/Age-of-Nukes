@@ -1,0 +1,127 @@
+name: Large-world civilian site geometry QA
+on:
+  push:
+    branches: [dot/qa-large-world-invalid-placement-jan02]
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 31f9742f71602762b32959a389752c6aca15d55c
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "31f9742f71602762b32959a389752c6aca15d55c"
+          test "$(git rev-parse HEAD^{tree})" = "968ef121edd725be7a4917bca77c262579bd1da2"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 48c6662a403b647b9147a3acb9ccd141867d4571 engine data tools | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual ordered placement replay and alternate shapes
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$RUNNER_TEMP/site-base/engine" CAND="$GITHUB_WORKSPACE/engine"
+          SEATS=12 MAP=11 SIZE=5 SEED=77 node tools/site_geometry_replay.mjs
+          SEATS=8 MAP=12 SIZE=4 SEED=123 CONTROLS=1 node tools/site_geometry_replay.mjs
+          SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 POP=100 TICKS=2400 REPS=8 node tools/site_geometry_replay.mjs
+          git diff --exit-code
+  state:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 31f9742f71602762b32959a389752c6aca15d55c
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "31f9742f71602762b32959a389752c6aca15d55c"
+          test "$(git rev-parse HEAD^{tree})" = "968ef121edd725be7a4917bca77c262579bd1da2"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 48c6662a403b647b9147a3acb9ccd141867d4571 engine data tools | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Isolated whole worlds, paid bridge and field, independent raw state
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$RUNNER_TEMP/site-base/engine" CAND="$GITHUB_WORKSPACE/engine"
+          MODE=pair SEATS=12 MAP=11 SIZE=5 SEED=77 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=4 MAP=12 SIZE=2 SEED=123 PEACE=0 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 node tools/site_geometry_world_test.mjs
+          MODE=paid node tools/site_geometry_world_test.mjs
+          MODE=independent SIDE=baseline SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs > "$RUNNER_TEMP/site-old.jsonl"
+          MODE=independent SIDE=candidate SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs > "$RUNNER_TEMP/site-new.jsonl"
+          diff -u "$RUNNER_TEMP/site-old.jsonl" "$RUNNER_TEMP/site-new.jsonl"
+          cat "$RUNNER_TEMP/site-new.jsonl"
+      - name: Existing save and clone controls
+        run: |
+          set -euo pipefail
+          node tools/clone_test.mjs
+          node tools/save_test.mjs
+          git diff --exit-code
+  wire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 31f9742f71602762b32959a389752c6aca15d55c
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "31f9742f71602762b32959a389752c6aca15d55c"
+          test "$(git rev-parse HEAD^{tree})" = "968ef121edd725be7a4917bca77c262579bd1da2"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 48c6662a403b647b9147a3acb9ccd141867d4571 engine data tools | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual mixed same-protocol ordinary peers and Colossal disk rejoin
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          base="$RUNNER_TEMP/site-base"
+          AON_SCENARIO_CASE=ordinary-room AON_ORDINARY_PEER_BACKEND="$base" node tools/scenario_multiplayer_qa.mjs
+          (cd "$base"; AON_SCENARIO_CASE=ordinary-room AON_ORDINARY_PEER_BACKEND="$GITHUB_WORKSPACE" node tools/scenario_multiplayer_qa.mjs)
+          export SITE_PEER_BASE="$base"
+          trap 'rm -f "$GITHUB_WORKSPACE/tools/.site-geometry-mixed-qa.mjs" "$SITE_PEER_BASE/tools/.site-geometry-mixed-qa.mjs"' EXIT
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          old = "const mark=count===8&&mode===0?500:80,p=await pair({digestAt:mark,maxCap:12})"
+          new = "const mark=count===8&&mode===0?500:80,frozen=process.env.AON_ORDINARY_PEER_BACKEND,p=await pair({digestAt:mark,maxCap:12,...frozen?{guestBackend:resolve(frozen)}:{}})"
+          for root in (Path(os.environ["GITHUB_WORKSPACE"]), Path(os.environ["SITE_PEER_BASE"])):
+              source = (root/"tools/scenario_multiplayer_qa.mjs").read_text()
+              assert source.count(old) == 1
+              (root/"tools/.site-geometry-mixed-qa.mjs").write_text(source.replace(old,new))
+          PY
+          AON_SCENARIO_CASE=ordinary-geographic-15-8 AON_ORDINARY_PEER_BACKEND="$base" node tools/.site-geometry-mixed-qa.mjs
+          (cd "$base"; AON_SCENARIO_CASE=ordinary-geographic-15-8 AON_ORDINARY_PEER_BACKEND="$GITHUB_WORKSPACE" node tools/.site-geometry-mixed-qa.mjs)
+          rm -f "$GITHUB_WORKSPACE/tools/.site-geometry-mixed-qa.mjs" "$base/tools/.site-geometry-mixed-qa.mjs"
+          git diff --exit-code
