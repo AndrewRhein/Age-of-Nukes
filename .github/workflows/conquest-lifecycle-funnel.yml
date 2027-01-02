@@ -1,0 +1,148 @@
+name: Conquest AUTO abstract lifecycle funnel observation only
+on:
+  push:
+    branches: [dot/qa-conquest-lifecycle-funnel-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: One frozen Caribbean8 natural 60-minute lifecycle observation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen source, unchanged harness and QA observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C frozen rev-parse HEAD:engine/warfare.mjs)" = eecb19887fc6f068260e442ea5cc204e097db818
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C qa rev-parse HEAD:tools/conquest_lifecycle_observer.mjs)" = 57fddebd12c0f73ab7957663cb791ecc37a08ee1
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual abstract lifecycle funnel and full preserved baseline receipt parity
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import {tmpdir} from 'node:os'
+          import {join,resolve} from 'node:path'
+          import {spawnSync} from 'node:child_process'
+          import {createHash} from 'node:crypto'
+          import {gzipSync} from 'node:zlib'
+          assert.equal(process.version,'v22.17.0')
+          const sha=x=>createHash('sha256').update(x).digest('hex'),jsha=x=>sha(JSON.stringify(x))
+          function syncLine(value){const b=Buffer.from(String(value)+'\n');for(let n=0;n<b.length;){const count=fs.writeSync(1,b,n,b.length-n);assert(count>0);n+=count}}
+          const tree='a3b656a22af24c2e9fc5152cef9566632b75f9f0',engine=resolve('frozen/engine')
+          // Exact prior preserved run53293797734/job165043954987. Original complete
+          // published JSON SHA was independently reconstructed and verified.
+          const reference={"sourceResultSha":"2605733cf2f97b5bf0409f8fc2f28fa98a62b1af784a2e6a1516613d73f74fd6","opening":"65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129","rows":"5b277ae4ded3027c820144ce7e8bd92d6675459ef5ae3d92bdb3dce8de410693","checkpoints":[["opening",0,"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81",11515],["checkpoint",1200,"b2acecb651e762c30ac1d955d6888bbdfcd88f5b5d7a99f3c5eb68a3073c0a90",23218],["checkpoint",2400,"0a77830f96d76a313dad421adb216cdbcbc1f5b9d3c752112af44a1c2c4ca2b9",28512],["checkpoint",3600,"0b1e06ebff92b652f1b414cb626f4de14753dec2570ae533839b6d6bb57f7b23",33784],["checkpoint",4800,"15c9dd463a66ecd8030051af338053d1aaf9acc50bc2b2e277ddfb671c689885",37479],["checkpoint",6000,"0e861da66088426b2a05653221074d733126d13c677eaa6c853bfe06973bdb91",37954],["checkpoint",7200,"4fc07307787062c9b58ae7457ceaf4d746cd8d2f5eb8556712267aa2e3c77e97",39373],["checkpoint",8400,"ef7ad85ea81edc5f067bbc03e7adc3ede114f6252c6ee996696ca541d29c4c5d",41727],["checkpoint",9600,"2c596a3261c416d10fcbb4c440e8ea94d34a479364b1fbb4ebc0e61de003cd79",43206],["checkpoint",10800,"9bb354a337526aad391415554f725bf387371b1ffa688fc34a197d244770a2f8",43212],["checkpoint",12000,"b5f07344a58745700577db60c3553a857b602307995aabd238dc1a1d1999e40d",43604],["checkpoint",13200,"ec11d6cee2e8131afc19861c3e3938f9442dd5ef4d36a680d5793b6620b942f4",44287],["checkpoint",14400,"87701318d63cdff75a5d522f687460369735c0cee34af6d9df0328d566a9e02e",44471],["checkpoint",15600,"189a03c4c8d564675358fd563c6b53d89b000c32fe326ff1d63933949ee54e78",45421],["checkpoint",16800,"6c6b9ec065b5fcd9d19f28d51d28801f06757eebbef2647c484341bb952e63a0",45756],["checkpoint",18000,"9d949cb1e36facd650fc73fdf5cf122c3b4fbdf790d147de5c32de0068e6c189",46376],["checkpoint",19200,"860529cd06c6aa6c865920801809725a8356ab6a88678f131aac262defcf3916",46324],["checkpoint",20400,"925798ec3c9b170b9393296179fffcbfbf8169a96d454c475ddb140e905fd597",47468],["checkpoint",21600,"26c6bd6c3bee0c852aa72fee416261ee37904b62845aba853456db06434946fe",48373],["checkpoint",22800,"ab1ebd0b60586927ed14e878466064d8943199930733f87915ba258b4b0bf016",48711],["checkpoint",24000,"68706385808e4d9fcdb066df3dda79dadb9751676520f041f92fa1b81c60be13",50167],["checkpoint",25200,"c20003c06d549408474f4f586b3482245b6747a3ff85ca2ad90e8c8fa7aaa08f",49993],["checkpoint",26400,"f8e2a696654e0a63ee003c610718bd78bdbc025e56fba34fcbac39d70f132921",49606],["checkpoint",27600,"a6d1a659b9f1f2233393676937e8cb3a4a9ef917d93c4f9f2ebb25eaf72080be",49944],["checkpoint",28800,"5b5c67bb69bde14aecbee2349ec8003fa06c9616f5464bdc0c93bdd6cbff12c6",49954],["checkpoint",30000,"cefe65c60753f624d01eb0a1cda876ef0889ebb25e42c9f83c46b178096ba0d6",50688],["checkpoint",31200,"e02642b73e4d946a3b5138138b3b558c07591979de917eec14fcc1e13483376c",49950],["checkpoint",32400,"a16abdc27ac356d4c25c3d1e4d51a71d646f44ad7b1723ff456415d6bc832fe0",49698],["checkpoint",33600,"b007c28e9210d9100a732266371e88c3a0a570ce4ca9ece4380812b10eebe1e3",48795],["checkpoint",34800,"6b4245054aff3a31aaf6b686dcc201376ae69e4374198e45dea797848d85592c",48806],["checkpoint",36000,"ba476f5df3bdc7ef7631a038a402cfaa94ac696292649edd02cdcdd4933d8b46",48861],["final",36000,"ba476f5df3bdc7ef7631a038a402cfaa94ac696292649edd02cdcdd4933d8b46",48861]],"continuation":{"tick":36060,"terminalInert":false,"graph":"edf2b256200a4f6964667f7312596c50fc6667cac9c6870f6639073d882391c7","objects":48843},"tick":36000,"win":-1,"outcome":"horizon","winningAlliance":null,"case":{"id":"screen-caribbean","map":15,"size":5,"seats":8,"seed":731,"ticks":36000,"teams":[0,0,0,0,0,0,0,0],"civs":[0,1,2,3,4,5,6,7],"participants":[0,1,2,3,4,5,6,7],"teamHomogeneous":false,"labels":["frozen","frozen","frozen","frozen","frozen","frozen","frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30}}
+          const c=reference.case
+          const spec={base:engine,baseTree:tree,candidate:engine,candidateTree:tree,allowedPolicyFiles:[],observe:true,direct:'frozen',case:c}
+          const tmp=fs.mkdtempSync(join(tmpdir(),'aon-lifecycle-'))
+          try{
+           const output=join(tmp,'observer.json')
+           syncLine('AON_FUNNEL_START '+JSON.stringify({case:c,tree,referenceJob:165043954987,referenceResultSha:reference.sourceResultSha}))
+           const child=spawnSync(process.execPath,['--import',resolve('qa/tools/conquest_lifecycle_observer.mjs'),resolve('qa/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec),AON_LIFECYCLE_ENGINE:engine,AON_LIFECYCLE_OUT:output},
+            encoding:'utf8',timeout:3600000,maxBuffer:64*1024*1024})
+           if(child.stderr)process.stderr.write(child.stderr)
+           if(child.error)throw child.error
+           assert.equal(child.status,0)
+           const r=JSON.parse(child.stdout.trim().split('\n').at(-1)),o=JSON.parse(fs.readFileSync(output,'utf8'))
+           assert.equal(r.version,1);assert.equal(r.node,'v22.17.0');assert.equal(r.mode,'frozen');assert.equal(r.observed,true)
+           assert.equal(r.baseTree,tree);assert.equal(r.candidateTree,tree);assert.deepEqual(r.changed,[])
+           assert.deepEqual(r.case,c);assert.deepEqual(r.dispatchCounts,Array(8).fill(0));assert.deepEqual(r.rows.map(x=>x.label),c.labels)
+           assert.equal(r.scoreUnits,'existing public scoreboard points (exit snapshot for defeated seats)')
+           assert.equal(jsha(r.opening),reference.opening,'Exact prior full opening')
+           assert.equal(jsha(r.rows),reference.rows,'Every actual per-seat600t accounting sample, final rows and aggregate lifecycle/receipt parity')
+           assert.deepEqual(r.checkpoints.map(x=>[x.label,x.tick,x.graph,x.objects]),reference.checkpoints,'Every actual complete ordered decoded checkpoint graph (including RNG)')
+           assert.deepEqual({tick:r.continuation.tick,terminalInert:r.continuation.terminalInert,graph:r.continuation.graph,objects:r.continuation.objects},reference.continuation,'Saved continuation graph')
+           assert.equal(r.tick,reference.tick);assert.equal(r.win,reference.win);assert.equal(r.outcome,reference.outcome);assert.equal(r.winningAlliance,reference.winningAlliance)
+           assert.equal(o.version,1);assert.equal(o.limit,36000);assert.equal(o.window,1200);assert.equal(o.sourceBlob,'eecb19887fc6f068260e442ea5cc204e097db818');assert.equal(o.patches,15)
+           const summaries=[]
+           for(const row of r.rows){
+            const meter=o.rows.filter(x=>x.seat===row.seat),total={pulse:{},primary:{},secondary:{},sea:{}}
+            for(const x of meter)for(const mode of Object.keys(total))for(const [k,v] of Object.entries(x[mode])){assert(Number.isSafeInteger(v)&&v>=0);total[mode][k]=(total[mode][k]||0)+v}
+            const P=total.primary,S=total.secondary,V=total.sea
+            const n=(a,k)=>a[k]||0
+            assert.equal(n(P,'called'),n(P,'mode-unavailable')+n(P,'active-gate')+n(P,'not-due')+n(P,'first-gate-clear'))
+            assert.equal(n(P,'first-gate-clear'),0,'Unexpected primary gate state in known frozen geographic fixture')
+            assert.equal(n(P,'active'),0)
+            assert.equal(n(S,'call'),['not-due','capacity-gate','ordinary-pressure-gate','ordinary-readiness-gate','plan-called'].reduce((a,k)=>a+n(S,k),0),'Actual evaluated secondary admission funnel')
+            assert.equal(n(S,'plan-called'),n(S,'plan-returned-success')+n(S,'plan-no-start'))
+            assert.equal(n(V,'called'),n(V,'not-due')+n(V,'ordinary-readiness-gate')+n(V,'dispatch-marker'))
+            assert.equal(n(V,'dispatch-marker'),row.seaStarts,'Actual sea marker aggregate')
+            const rec=o.receipts.filter(x=>x.seat===row.seat)
+            const ended=rec.filter(x=>x.end!==null),live=rec.filter(x=>x.end===null),forward=x=>x.phases.some(y=>['advance-1','advance-2','active-marker'].includes(y.phase))
+            assert.equal(rec.length,row.missionStarts);assert.equal(ended.length,row.missionEnds);assert.equal(live.length,row.final.missions)
+            assert.equal(n(S,'accepted-lifecycle'),rec.length);assert.equal(n(S,'ended'),ended.length)
+            const reasons={},phaseTime={},phaseEntries={},endedNoForward=ended.filter(x=>!forward(x))
+            for(const x of rec){
+             assert(x.phases.length>=1&&x.phases[0].at===x.start)
+             if(x.end!==null)reasons[x.endReason]=(reasons[x.endReason]||0)+1
+             const end=x.end??r.tick
+             for(let i=0;i<x.phases.length;i++){
+              const q=x.phases[i],duration=(x.phases[i+1]?.at??end)-q.at
+              assert(duration>=0&&Number.isInteger(duration))
+              phaseTime[q.phase]=(phaseTime[q.phase]||0)+duration;phaseEntries[q.phase]=(phaseEntries[q.phase]||0)+1
+             }
+            }
+            // These are actual abstract progress markers, NOT completed victories.
+            // Return timeout/retry before forward markers is a diagnostic signal,
+            // not proof that any later legal readiness predicate stayed true.
+            summaries.push({seat:row.seat,liveTicks:row.liveTicks,actualExit:row.final.exit,mode:total,
+             secondary:{starts:rec.length,ended:ended.length,censored:live.length,forwardAdvanced:rec.filter(forward).length,activeMarker:rec.filter(x=>x.phases.some(q=>q.phase==='active-marker')).length,
+              endedWithoutForward:endedNoForward.length,endedWithoutForwardTimeoutOrRetry:endedNoForward.filter(x=>['return-timeout','return-retry-end'].includes(x.endReason)).length,
+              reasons,phaseEntries,phaseTime},
+             seaCompletion:'unknown (existing marker only)'})
+           }
+           const publicProgress=[]
+           for(let i=0;i<r.rows[0].samples.length;i++){
+            const at=r.rows[0].samples[i].tick
+            if(at%6000&&at!==r.tick)continue
+            const sample=r.rows.map(x=>x.samples[i])
+            assert(sample.every(x=>x.tick===at))
+            publicProgress.push({tick:at,surviving:sample.filter(x=>!x.dead).length,score:sample.reduce((n,x)=>n+(x.dead?(x.exitScore||0):x.liveScore),0),workers:sample.reduce((n,x)=>n+x.workers,0),population:sample.reduce((n,x)=>n+x.pop,0)})
+           }
+           // Predeclared stop: source trace can establish admission, actual
+           // advancement and terminal markers, not future eligibility or causation.
+           // Absent repeated accepted stalls at an existing legal transition, close
+           // diagnostic; no policy, forced starts, timers or additional cases.
+           const summary={referenceJob:165043954987,referenceResultSha:reference.sourceResultSha,rowsSha:jsha(r.rows),finalGraph:r.checkpoints.at(-1).graph,continuationGraph:r.continuation.graph,tick:r.tick,win:r.win,outcome:r.outcome,
+            summaries,publicProgress,state:'observation only; no policy recommendation from counts'}
+           const raw=Buffer.from(JSON.stringify({summary,baseline:r,observer:o})),gzip=gzipSync(raw),parts=gzip.toString('base64').match(/.{1,10000}/g)||[]
+           const header={name:'caribbean8-natural-36000',parts:parts.length,rawBytes:raw.length,rawSha:sha(raw),gzipBytes:gzip.length,gzipSha:sha(gzip)}
+           syncLine('AON_FUNNEL_SUMMARY '+JSON.stringify(summary))
+           syncLine('AON_FUNNEL_FULL_START '+JSON.stringify(header))
+           for(let i=0;i<parts.length;i++)syncLine('AON_FUNNEL_FULL_PART '+i+' '+parts[i])
+           syncLine('AON_FUNNEL_FULL_END '+parts.length)
+          }finally{fs.rmSync(tmp,{recursive:true,force:true})}
+          
+          JS
