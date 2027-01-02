@@ -1,7 +1,7 @@
 name: Windows game update
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-conquest-public-task-257860-jan02]
   workflow_dispatch:
     inputs:
       fresh:
@@ -20,13 +20,15 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: 257860ca18088a9627dfbbbe38f94f12e8fb9491
+          fetch-depth: 7
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -57,43 +59,62 @@ jobs:
             .godot/kept-imports.json
           key: art-none
           restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+      - name: Exact versioned public task lifecycle and previous-client rejection
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          test "$(git rev-parse HEAD)" = "257860ca18088a9627dfbbbe38f94f12e8fb9491"
+          test "$(git rev-parse HEAD^{tree})" = "ac371fb5a660aab0fda21c377b9c48f9c5291242"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          test "$(node -p process.versions.node)" = "22.17.0"
+          test "$(git diff --name-only 1fbec2b3a7571125bdc5d913320f438aab461de0 HEAD | wc -l)" = 20
+          base="$RUNNER_TEMP/previous-game"
+          before="$RUNNER_TEMP/pc296-product"
+          mkdir -p "$base" "$before"
+          git archive 1fbec2b3a7571125bdc5d913320f438aab461de0 engine data | tar -x -C "$base"
+          git archive 864fef85825038f796a5e971b09ac517cd560d97 engine data | tar -x -C "$before"
+          export CIVS=none
+          node tools/scenario_data_test.mjs
+          node tools/match_options_test.mjs
+          node tools/shared_rules_test.mjs
+          node tools/conquest_transport_objective_cleanup_test.mjs --baseline-engine="$base/engine"
+          node tools/conquest_objective_cleanup_test.mjs
+          node tools/conquest_secondary_objective_cleanup_test.mjs
+          AON_PREVIOUS_DESKTOP_BACKEND="$base" AON_SCENARIO_CASE=civilization-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_PREVIOUS_DESKTOP_BACKEND="$base" AON_SCENARIO_CASE=ordinary-geographic-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_PREVIOUS_DESKTOP_BACKEND="$before" AON_SCENARIO_CASE=civilization-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_PREVIOUS_DESKTOP_BACKEND="$before" AON_SCENARIO_CASE=ordinary-geographic-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=ordinary-geographic-17-8 node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=v6-surface-rejoin node tools/scenario_multiplayer_qa.mjs
+          AON_SCENARIO_CASE=v7-facing-rejoin node tools/scenario_multiplayer_qa.mjs
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); idx=json.loads((d/"index.json").read_text())
+          assert len(idx)==24,"Live custom pack index changed: re-evaluate current roster"
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+          print("Verified actual 24 live custom pack SHA/CRC")
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data"
+          test "$(node --input-type=module -e 'import {mark} from "./engine/civs.mjs"; console.log(mark)')" = d491
+          AON_PREVIOUS_DESKTOP_BACKEND="$base" AON_SCENARIO_CASE=civilization-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_PREVIOUS_DESKTOP_BACKEND="$before" AON_SCENARIO_CASE=civilization-previous-build node tools/scenario_multiplayer_qa.mjs
+          AON_FORMATION_CUSTOM_SEAT=1 AON_SCENARIO_CASE=ordinary-formation-envelope node tools/scenario_multiplayer_qa.mjs
+          unset AGE_OF_NUKES_CIVS
+          git diff --exit-code
+      - name: Bake, test and export the Windows game content
+        env:
+          BAKE_FRESH: ''
+        run: bash tools/desktop.sh
