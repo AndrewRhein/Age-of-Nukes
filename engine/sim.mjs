@@ -51,7 +51,7 @@ import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
 import {buildHousing} from './housing_planner.mjs'
 import {fullUnloadMark} from './civilian_haul_reallocation.mjs'
 import {walkTo,closeIn,stand} from './labor.mjs'
-import {REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
+import {activeCivilianHaulGoal,REACH,claimField,fieldOwner,access,dropFor,deliver,expireLoads,unloadCargo,assignment,startPatch,fieldPlan,distribute,resumeGather,assignIdle,setGatherSource} from './economy.mjs'
 import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} from './trade.mjs'
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
@@ -1620,11 +1620,13 @@ export class World{
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
  let end=0,best=start,score=Infinity;
- // Only ordinary civilian worker move/work queries use the exact
- // empty-cell predicate. Custom goals, callbacks, or other jobs keep
- // the original query path and every occupied-cell rule.
+ // Ordinary civilian worker move/work queries can use the exact
+ // empty-cell predicate. The built-in scalar haul goal is also pure
+ // during its scoped request; custom callbacks/routes and other jobs
+ // keep the original query path and every occupied-cell rule.
  const civilian=u.k==='worker'&&!u.defending&&!u.foe&&(u.job==='idle'||u.job==='move'||u.job==='gather'||u.job==='return'||u.job==='build'||u.job==='blocked')
- const valid=civilian&&!goals&&this.regionWalkable===ordinaryRegionFactory&&this.gap===ordinaryRouteGap&&(!busy||busy instanceof Set&&busy.has===ordinaryRouteSetHas)?this.regionWalkable(u):j=>this.walkable(u,j);
+ const haulGoal=!!goals&&projected===true&&!busy&&u.cargo>0&&(u.job==='gather'||u.job==='return')&&this.route===ordinaryRouteMethod&&activeCivilianHaulGoal(this,u,goals)
+ const valid=civilian&&(!goals||haulGoal)&&this.regionWalkable===ordinaryRegionFactory&&this.gap===ordinaryRouteGap&&(!busy||busy instanceof Set&&busy.has===ordinaryRouteSetHas)?this.regionWalkable(u):j=>this.walkable(u,j);
  function push(j,r){
    let i=end++;
    while(i){let p=(i-1)>>1;if(rank[p]<=r)break;heap[i]=heap[p];rank[i]=rank[p];i=p}
@@ -2690,3 +2692,5 @@ const ordinaryRegionWalkable=World.prototype.walkable
 
 // A custom route callback or predicate is authoritative.
 const ordinaryRegionFactory=World.prototype.regionWalkable,ordinaryRouteGap=World.prototype.gap,ordinaryRouteSetHas=Set.prototype.has
+
+const ordinaryRouteMethod=World.prototype.route
