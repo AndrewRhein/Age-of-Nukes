@@ -1,0 +1,170 @@
+name: Conquest fixed economy profiles explanatory Caribbean mirror only
+on:
+  push:
+    branches: [dot/qa-economy-profiles-mirror-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: economy-profile-explanatory (${{ matrix.profile }}/${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - lane: mirror-a
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: mirror-b
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: mirror-a-repeat
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: mirror-b-repeat
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: adapter-direct
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: adapter-mixed
+            profile: builder
+            ref: 3cf3bff5e1811bf732982766e7bdf9b38e4519ce
+            tree: d5a94af36224d6e60b8383526f8709975b73ee09
+            commander: acecb42d3099ba6c95a23767b8bf00bf20ba5e9c
+          - lane: mirror-a
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+          - lane: mirror-b
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+          - lane: mirror-a-repeat
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+          - lane: mirror-b-repeat
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+          - lane: adapter-direct
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+          - lane: adapter-mixed
+            profile: merchant
+            ref: 4f9ec83817701314b0962c7e70ba56efacdda0e7
+            tree: d662e9dd40fb99913dcdd0fb189b5580e92f9532
+            commander: 28558a92c89337ecfd8b416ff5b72b1e3cd2746f
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ matrix.ref }}
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact source, approved policy leaves and frozen harness
+        shell: bash
+        env:
+          AON_REF: ${{ matrix.ref }}
+          AON_ENGINE: ${{ matrix.tree }}
+          AON_COMMANDER: ${{ matrix.commander }}
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$AON_REF"
+          test "$(git -C candidate rev-parse HEAD:engine)" = "$AON_ENGINE"
+          test "$(git -C candidate rev-parse HEAD:engine/commander.mjs)" = "$AON_COMMANDER"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          echo "Exact fixed profile engine and unchanged #721 official-score case harness. Test only, no publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual mirror or adapter control World and saved continuation, official scoreboard
+        shell: bash
+        env:
+          CIVS: none
+          AON_LANE: ${{ matrix.lane }}
+          AON_PROFILE: ${{ matrix.profile }}
+          AON_ENGINE: ${{ matrix.tree }}
+          AON_COMMANDER: ${{ matrix.commander }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          const lane=process.env.AON_LANE,profile=process.env.AON_PROFILE
+          assert.equal(process.version,'v22.17.0')
+          assert(['builder','merchant'].includes(profile))
+          assert(['mirror-a','mirror-b','mirror-a-repeat','mirror-b-repeat','adapter-direct','adapter-mixed'].includes(lane))
+          const adapter=lane.startsWith('adapter-'),sideB=lane.startsWith('mirror-b'),direct=lane==='adapter-direct'
+          const n=8,participants=Array.from({length:n},(_,i)=>i),candidateSeatsA=[0,2,4,6]
+          const labels=participants.map(i=>adapter||candidateSeatsA.includes(i)!==sideB?'candidate':'frozen')
+          const spec={base:resolve('frozen/engine'),baseTree:'a3b656a22af24c2e9fc5152cef9566632b75f9f0',
+            candidate:resolve('candidate/engine'),candidateTree:process.env.AON_ENGINE,
+            allowedPolicyFiles:['commander.mjs'],observe:true,...(direct?{direct:'candidate'}:{}),
+            case:{id:adapter?'profile-adapter-caribbean731':'profile-mirror-caribbean731',map:15,size:5,seats:n,seed:731,ticks:adapter?3600:7200,
+              teams:Array(n).fill(0),civs:participants.slice(),participants,candidateSeatsA,teamHomogeneous:false,labels,
+              hard:true,conquest:true,peace:false,resources:1,era:0,pop:500,victory:'conquest',minutes:30}}
+          console.log('AON_SCREEN_START '+JSON.stringify({lane,profile,case:spec.case,tree:spec.candidateTree}))
+          const out=spawnSync(process.execPath,[resolve('qa/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:3600000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const result=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(result.baseTree,spec.baseTree);assert.equal(result.candidateTree,spec.candidateTree)
+          assert.deepEqual(result.changed,[{file:'commander.mjs',before:'2d99d6473817d773abca0c3567b1b992797e9912',after:process.env.AON_COMMANDER}])
+          assert.equal(result.version,1);assert.equal(result.node,'v22.17.0');assert.equal(result.mode,direct?'candidate':'mixed');assert.equal(result.observed,true)
+          assert.deepEqual(result.case,spec.case)
+          assert.equal(result.scoreUnits,'existing public scoreboard points (exit snapshot for defeated seats)')
+          assert.deepEqual(result.rows.map(r=>r.label),labels)
+          assert(result.dispatchCounts.every(x=>direct?x===0:x>0),'Direct/adapter dispatch receipt mismatch')
+          assert(result.continuation&&/^[0-9a-f]{64}$/.test(result.continuation.graph),'Missing saved World continuation')
+          assert(result.win!==-1||result.tick===spec.case.ticks,'Incomplete horizon')
+          assert(result.rows.every(r=>r.final.tick===result.tick&&Number.isFinite(r.score)&&Array.isArray(r.final.income)&&Number.isFinite(r.final.spend)),'Missing comparable actual end accounting')
+          console.log('AON_RESULT_START '+lane)
+          console.log(JSON.stringify(result,null,2))
+          console.log('AON_RESULT_END '+lane)
+          JS
