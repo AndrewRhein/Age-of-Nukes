@@ -110,7 +110,9 @@ unit('sniper','Sniper','rifle','academy',62,2.7,16,10,53,34,[130,0,6,0,16],10,'L
 unit('mortar','Mortar team','rocket','camp',75,2.55,13,12,37,30,[105,0,7,0,10],8,'Long-range indirect support against infantry and structures. Slower reload and a smaller area of effect.',{age:1,splash:1.2})
 unit('medic','Combat medic','medic','academy',100,2.8,10,0,0,0,[95,0,0,0,11],7,'Heals nearby soldiers and workers.')
 unit('engineer','Combat engineer','worker','academy',85,2.7,11,3,9,9,[100,0,5,0,9],7,'Repairs nearby armor. Constructs field defenses.',{repairs:7})
-unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.')
+unit('scout','Scout','rifle','camp',58,3.45,18,3.8,6,9,[40,0,0,0,3],4,'Fast reconnaissance infantry.',{retired:true})
+// Retain the old type and existing saves, but do not offer new scouts.
+types.camp.train.pop()
 // Placeholder scout dog: unarmed, quick and able to run straight through forest.
 unit('dog','Scout dog','dog','townCenter',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast unarmed scout. Runs through forests that stop other units.',{woods:true})
 unit('operator','FPV drone operator','rifle','academy',74,2.7,12,21,165,300,[175,0,18,0,25],11,'Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})

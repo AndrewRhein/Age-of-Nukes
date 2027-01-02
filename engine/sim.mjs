@@ -661,7 +661,7 @@ export class World{
   // local human. The ordinary global hero limit still counts every queue.
   if(completedGovernment(a,p.id)&&!this.room.scenario&&invoker.localInvoker(this,p)&&!list.includes('prophet'))list.push('prophet')
   if(a.k==='townCenter'&&localHeroRecruitment(this,p,a)&&!list.includes('president'))list.push('president')
-  return list.filter(k=>!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))
+  return list.filter(k=>!types[k].retired&&!p.tech[k]&&(!(types[k].municipal||types[k].freightResearch)||municipalRoom(this.room))&&offered(p.civ,types[k].line||k)&&(!types[k].line||types[k].tier===tier(p,types[k].line)+1))
  }
  newSquad(){return this.squads=(this.squads||0)+1}
  selection(i,c){const units=selectCommand(this,i,c);return units.some(u=>u.riot)?units.filter(u=>!u.riot):units}
