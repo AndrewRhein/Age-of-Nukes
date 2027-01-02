@@ -54,6 +54,50 @@ function finish(w,prep){
 }
 const bytes=(api,w)=>Buffer.from(api.encode(w))
 const graph=(api,w)=>deserialize(bytes(api,w))
+// V8 save bytes can differ in representation even when the full decoded
+// state is equal. Visit each corresponding object pair once; require value,
+// ordered collections, typed bytes and shared-reference identity, with a
+// bounded first mismatch instead of a potentially huge cyclic graph diff.
+function equalGraphValues(left,right,label){
+ const pending=[[left,right,'world']],seenLeft=new WeakMap(),seenRight=new WeakMap()
+ const fail=(path,detail)=>assert.fail(label+' at '+path+': '+detail)
+ while(pending.length){
+  const [a,b,path]=pending.pop()
+  if(Object.is(a,b))continue
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object')fail(path,'different value '+String(a)+' / '+String(b))
+  if(Object.getPrototypeOf(a)!==Object.getPrototypeOf(b))fail(path,'different type')
+  if(seenLeft.has(a)||seenRight.has(b)){
+   if(seenLeft.get(a)!==b||seenRight.get(b)!==a)fail(path,'different shared-reference identity')
+   continue
+  }
+  seenLeft.set(a,b);seenRight.set(b,a)
+  if(ArrayBuffer.isView(a)){
+   if(a.byteLength!==b.byteLength||!Buffer.from(a.buffer,a.byteOffset,a.byteLength).equals(Buffer.from(b.buffer,b.byteOffset,b.byteLength)))fail(path,'different typed-array contents')
+   continue
+  }
+  if(a instanceof ArrayBuffer){
+   if(a.byteLength!==b.byteLength||!Buffer.from(a).equals(Buffer.from(b)))fail(path,'different byte contents')
+   continue
+  }
+  if(a instanceof Date){if(a.getTime()!==b.getTime())fail(path,'different date');continue}
+  if(a instanceof Map){
+   if(a.size!==b.size)fail(path,'different Map size')
+   const bi=b.entries();let i=0
+   for(const [k,v] of a){const [bk,bv]=bi.next().value;pending.push([k,bk,path+'.mapKey['+i+']'],[v,bv,path+'.mapValue['+i+']']);i++}
+   continue
+  }
+  if(a instanceof Set){
+   if(a.size!==b.size)fail(path,'different Set size')
+   const bi=b.values();let i=0
+   for(const v of a)pending.push([v,bi.next().value,path+'.set['+(i++)+']'])
+   continue
+  }
+  if(Array.isArray(a)&&a.length!==b.length)fail(path,'different array length')
+  const ak=Object.keys(a).sort(),bk=Object.keys(b).sort()
+  if(ak.length!==bk.length||ak.some((k,i)=>k!==bk[i]))fail(path,'different object keys')
+  for(const k of ak)pending.push([a[k],b[k],path+'.'+k])
+ }
+}
 function graphWithoutOwner(api,w){
  const restore=[]
  for(const p of w.players)for(const t of p.mind?.missions||[]){
@@ -74,13 +118,13 @@ for(const f of fixtures){
   assert.equal(old.w.tick,prep.w.tick)
   assert.equal(old.seat,prep.seat);assert.equal(old.target,prep.target)
   assert.equal(old.objective,prep.objective);assert.equal(old.created,prep.created)
-  assert.deepEqual(graphWithoutOwner(current,prep.w),graph(prior,old.w),'ordinary opening identical other than remembered owner')
+  equalGraphValues(graphWithoutOwner(current,prep.w),graph(prior,old.w),'ordinary opening identical other than remembered owner')
  }
  const direct=finish(prep.w,prep),restored=finish(replay,prep),cloned=finish(copied,prep)
  assert(direct.staleTicks<=20&&direct.finalStage==='home','next normal Hardest decision uses existing return state')
  assert.deepEqual(restored,direct);assert.deepEqual(cloned,direct)
- assert.deepEqual(graph(current,replay),graph(current,prep.w))
- assert.deepEqual(graph(current,copied),graph(current,prep.w))
+ equalGraphValues(graph(current,replay),graph(current,prep.w),'saved replay complete decoded graph')
+ equalGraphValues(graph(current,copied),graph(current,prep.w),'saved clone complete decoded graph')
  if(prior){
   const baseline=finish(old.w,old)
   assert.equal(baseline.defeated,direct.defeated)
@@ -103,9 +147,9 @@ for(const f of fixtures){
 if(prior){
  const f=fixtures[0],a=prepare(current,f,false),b=prepare(prior,f,false)
  assert.equal(a.owner,undefined);assert.equal(b.owner,undefined)
- assert.equal(a.w.tick,b.w.tick);assert.deepEqual(graph(current,a.w),graph(prior,b.w))
+ assert.equal(a.w.tick,b.w.tick);equalGraphValues(graph(current,a.w),graph(prior,b.w),'Normal opening complete decoded graph')
  const ra=finish(a.w,a),rb=finish(b.w,b)
- assert.deepEqual(ra,rb);assert.deepEqual(graph(current,a.w),graph(prior,b.w))
+ assert.deepEqual(ra,rb);equalGraphValues(graph(current,a.w),graph(prior,b.w),'Normal final complete decoded graph')
  console.log(JSON.stringify({normalControl:ra}))
 }
 console.log('Pass: lawful public game defeat, prompt secondary objective cleanup, saved replay/clone, legacy no-guess and unchanged ordinary control when baseline supplied')
