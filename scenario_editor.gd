@@ -131,6 +131,10 @@ var context_label:Label
 var object_icons={}
 var object_icon_scope=[]
 var object_icon_rows={}
+# Object palette facility metadata is derived only from a current validated
+# draft. Its revision changes on each committed edit, import and history step.
+var facility_cache_key=[]
+var facility_cache_rows=[]
 var side:Panel
 var sidebar_guard:Panel
 var sidebar_guard_label:Label
@@ -825,12 +829,24 @@ func refresh_object_panel():
  object_panel.configure_preview(g.vis,nation_keys(),self)
  object_panel.setup(catalog_entries if valid else [],model.config.seats,context)
 func facility_rows():
+ # UI refresh runs every frame, but authored sites/berths/seat colors in a
+ # validated revision do not change. The palette duplicates its scope before
+ # retaining it, so it never writes through this read-only cache reference.
+ var key=[model.get_instance_id(),model.revision,validated.get("hash","")] if is_valid() else []
+ if not key.is_empty() and key==facility_cache_key:return facility_cache_rows
  var rows=[]
  for p in model.sites:
   var value=model.sites[p]
   if value[1] not in ["airport","heliport"] or value[0]>=model.config.seats.size():continue
   var seat=int(value[0]);var capacity=12 if value[1]=="airport" else 1
   rows.append({"kind":value[1],"seat":seat,"color":int(model.config.seats[seat].color),"anchor":[p.x,p.y],"occupied":model.berths.get(p,[]).size(),"capacity":capacity,"complete":true})
+ # Guard the borrowed cache against callers mutating nested descriptors.
+ if not key.is_empty():
+  for row in rows:
+   row.anchor.make_read_only();row.make_read_only()
+  rows.make_read_only()
+ facility_cache_key=key
+ facility_cache_rows=rows if not key.is_empty() else []
  return rows
 func catalog_owner(seat,color):
  if draft_locked() or not model.v3() or seat<0 or seat>=model.config.seats.size() or int(model.config.seats[seat].color)!=color:return
