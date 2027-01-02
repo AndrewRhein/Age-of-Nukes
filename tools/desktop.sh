@@ -284,6 +284,7 @@ node tools/check.mjs
 60 godot --headless --audio-driver Dummy --script tools/operations_ui_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/sky_arrivals_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sound_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/construction_audio_native_test.gd | ^Pass: | no errors | real time
 45 godot --headless --audio-driver Dummy --script tools/fleet_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/wildlife_food_client_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/results_test.gd | ^Pass: | no errors
