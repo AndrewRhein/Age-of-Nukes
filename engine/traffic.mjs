@@ -106,7 +106,7 @@ export function carryWay(w,u,x,y,angle,n){
 // Both grids use a STRIDE-cell row stride, wide enough for the Huge map. Reuse populated arrays without
 // retaining old occupants or scanning every cell visited since match start.
 export function resetBuckets(index){
- for(const group of index.used)group.length=0
+ for(let i=0;i<index.used.length;i++)index.used[i].length=0
  index.used.length=0
  return index.cells
 }
@@ -117,31 +117,36 @@ export function bucketIndex(){
 }
 export function indexTraffic(world,n){
  const closed=new Set()
- const queues=new Map()
+ let queues=null
  const index=world.traffic??=bucketIndex()
  const buckets=resetBuckets(index)
+ const solid=t=>{
+  const o=world.ids[world.block[t]]
+  return o&&!o.plan&&!felled(o)
+ }
  for(const a of world.army){
-  if(a.hp<=0||a.inside||types[a.k].air||types[a.k].buoy)continue
+  if(a.hp<=0||a.inside)continue
+  const type=types[a.k]
+  if(type.air||type.buoy)continue
   // Last tick's movement, for traffic that has to look ahead.
-  a.vx=a.x-(a.px??a.x);a.vy=a.y-(a.py??a.y);a.px=a.x;a.py=a.y
-  const key=Math.floor(a.x/2.5)+STRIDE*Math.floor(a.y/2.5)
+  const x=a.x,y=a.y
+  a.vx=x-(a.px??x);a.vy=y-(a.py??y);a.px=x;a.py=y
+  const key=Math.floor(x/2.5)+STRIDE*Math.floor(y/2.5)
   const group=buckets[key]??=[]
   if(!group.length)index.used.push(group)
   group.push(a)
   // A unit parked on a choke point controls the whole tile. Waiting
   // movers never reserve it. A new order releases the block immediately.
-  if(!types[a.k].sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
-   const j=Math.floor(a.x)+n*Math.floor(a.y)
-   const solid=t=>{
-    const o=world.ids[world.block[t]]
-    return o&&!o.plan&&!felled(o)
-   }
-   const pinched=(a.braced||a.stance==='stand')&&
+  if(!type.sea&&a.job==='idle'&&!a.move&&!a.escort&&!a.patrol&&!a.route.length){
+   const j=Math.floor(x)+n*Math.floor(y)
+   const braced=a.braced||a.stance==='stand'
+   const pinched=braced&&
     ((solid(j-1)&&solid(j+1))||(solid(j-n)&&solid(j+n)))
    if(pinched||solid(j)&&world.ids[world.block[j]]?.k==='gate'||world.ids[world.fields[j]]?.k==='bridge')closed.add(j)
   }
   const l=a.lane
   if(l){
+   queues??=new Map()
    const k=l.dir
    if(!queues.has(k))queues.set(k,[])
    const d=(a.x-l.x)*l.fx+(a.y-l.y)*l.fy
@@ -152,14 +157,16 @@ export function indexTraffic(world,n){
   }
  }
  const last=world.closed
- if((last?.size||0)!==closed.size||[...closed].some(j=>!last.has(j))){
+ let changed=(last?.size||0)!==closed.size
+ if(!changed)for(const j of closed)if(!last.has(j)){changed=true;break}
+ if(changed){
   world.layoutChanged()
   world.roadVersion++
  }
  world.closed=closed
  // Alternate six-second batches when both approaches have traffic.
  // Units already in the throat finish before staging for another turn.
- for(const [dir,q] of queues){
+ if(queues)for(const [dir,q] of queues){
   const gate=world.ids[world.block[Math.abs(dir)]]
   if(gate?.k!=='gate')continue
   const other=queues.get(-dir)
