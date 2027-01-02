@@ -12,7 +12,7 @@ import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
 import {runCity} from './city.mjs'
-import {economyFor} from './economic_personality.mjs'
+import {economyFor,BUILDER} from './economic_personality.mjs'
 import {raiseForces,styles} from './forces.mjs'
 import {runWar,staging} from './warfare.mjs'
 
@@ -124,9 +124,20 @@ export function landTest(w,p,m){
  }
 }
 
+// QA fixed macro-plan overlay. Reuse an existing civilian profile only;
+// do not enable any local-only rules, modifiers, extra queries or options.
+function fixedConquestEconomy(w,p,m){
+ const r=w.room,allowed=!!p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
+  !r.scenario&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
+  (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory))
+ if(allowed){m.conquestProfile=BUILDER;m.economy=BUILDER}
+ else if(m.conquestProfile){delete m.conquestProfile;delete m.economy}
+}
+
 export function commandBase(w,p){
  p.respond??=0
  const m=p.mind??=mind(w,p)
+ fixedConquestEconomy(w,p,m)
  const own=w.active.filter(u=>u.i===p.id&&u.hp>0)
  if(!w.room.peace)observe(w,p,m)
  m.siloWarning=p.siloWarning
