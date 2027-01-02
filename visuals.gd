@@ -495,7 +495,7 @@ func wildlife(rows,dt,time):
    if v.k=="cave":shadow.position=Vector3(-.75,.006,-.35)
    var sprite=piece(node,quad,sheet(look.texture,0,int(look.dirs),int(look.poses),0,look.anchor))
    sprite.scale=Vector3.ONE*look.span
-   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":-float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
+   animals[id]={"node":node,"sprite":sprite,"shadow":shadow,"look":look,"k":v.k,"yaw":float(v.angle),"pose":0,"travel":float(id)*.37,"speed":0.,"frame":0,"bite":9.}
   var a=animals[id]
   if v.k=="cave":
    a.node.position=at
@@ -503,7 +503,7 @@ func wildlife(rows,dt,time):
   var blend=1.-exp(-dt*18.)
   var before=a.node.position
   a.node.position=before.lerp(at,blend)
-  a.yaw=lerp_angle(a.yaw,-float(v.angle),1.-exp(-dt*9.))
+  a.yaw=lerp_angle(a.yaw,float(v.angle),1.-exp(-dt*9.))
   var dead=float(v.get("food",0))>0
   var step=before.distance_to(a.node.position)
   if step<2.:a.travel+=step
