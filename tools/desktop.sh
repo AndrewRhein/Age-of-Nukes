@@ -354,6 +354,7 @@ godot --headless --script tools/motion_test.gd
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 90 node tools/civilian_worker_score_test.mjs | ^Pass: | no errors
+120 node tools/civilian_worker_recount_test.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_camera_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
