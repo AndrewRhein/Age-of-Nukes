@@ -649,6 +649,7 @@ func receive(p):
   order_marks.clear()
   squad_drag={}
   choosing_rally=false
+  if is_instance_valid(library):library.release_pictures_for_game()
   page="game"
   clear()
   state={}

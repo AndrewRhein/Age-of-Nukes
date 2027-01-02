@@ -70,6 +70,14 @@ func close():
  detail_scroll=null
  detail_actions=null
 
+# Home visits keep their warm pictures. Once a match opens there is no
+# visible library to display them; keep missing-file markers but release
+# decoded textures until the next library visit.
+func release_pictures_for_game():
+ if root.visible:return
+ for id in pictures.keys():
+  if pictures[id]!=null:pictures.erase(id)
+
 func skin(bg,edge):
  var st=StyleBoxFlat.new()
  st.bg_color=bg
