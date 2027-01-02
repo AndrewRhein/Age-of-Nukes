@@ -1,0 +1,141 @@
+name: PC316 bounded civilian economy CPU attribution
+on:
+  push:
+    branches: [dot/qa-civilian-own-economy-attribution-pc316-jan02]
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6bc27c77a1b4b61a681b1d0c3953c43cf71897b8
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            data
+            tools
+      - name: Pinned Node22.17 and exact frozen game source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "6bc27c77a1b4b61a681b1d0c3953c43cf71897b8"
+          test "$(git rev-parse HEAD^{tree})" = "cf6367dfad47236900c4da7628d2e27f9d1fbdad"
+          test "$(git hash-object tools/site_geometry_world_test.mjs)" = "be62eba2a30fadd36c405da005855992541e5e06"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Five actual same-source peaceful worlds, strict receipts and civilian-only profile attribution
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$GITHUB_WORKSPACE/engine" CAND="$GITHUB_WORKSPACE/engine" MODE=independent SIDE=baseline PEACE=1 TICKS=1800
+          tmp="$(mktemp -d "$RUNNER_TEMP/civilian-attribution-XXXXXX")"
+          cp tools/site_geometry_world_test.mjs tools/civilian_profile_scratch.mjs
+          trap 'rm -f tools/civilian_profile_scratch.mjs; rm -rf "$tmp"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/civilian_profile_scratch.mjs"); s=p.read_text()
+          old="graph:ga,owned:x.owned.length,spent:x.players.reduce((s,p)=>s+(p.record?.spent||0),0)"
+          new="graph:ga,owned:x.owned.length,spent:x.players.reduce((s,p)=>s+(p.record?.spent||0),0),receipts:x.players.map(p=>({stock:p.stock,spent:p.record?.spent||0,used:p.used,dead:p.dead})),win:x.win"
+          assert s.count(old)==1; s=s.replace(old,new)
+          old="const restored=api.decode(bytes(api,w));for(let t=0;t<60&&restored.win===-1;t++)restored.step();state(restored,'saved continuation')"
+          new="const restored=api.decode(bytes(api,w));assert(restored instanceof api.World);assert.equal(restored.tick,w.tick);const start=w.tick;for(let t=0;t<60&&restored.win===-1;t++)restored.step();assert.equal(restored.tick,start+60);state(restored,'saved continuation')"
+          assert s.count(old)==1; p.write_text(s.replace(old,new))
+          PY
+          # Exact predeclared five actual runs; no behavior or engine instrumentation.
+          SEATS=12 MAP=11 SIZE=5 SEED=77 CONQUEST=1 node tools/civilian_profile_scratch.mjs > "$tmp/large-baseline.jsonl"
+          SEATS=12 MAP=11 SIZE=5 SEED=77 CONQUEST=1 node --cpu-prof --cpu-prof-dir="$tmp" --cpu-prof-name=large-1.cpuprofile tools/civilian_profile_scratch.mjs > "$tmp/large-1.jsonl"
+          SEATS=12 MAP=11 SIZE=5 SEED=77 CONQUEST=1 node --cpu-prof --cpu-prof-dir="$tmp" --cpu-prof-name=large-2.cpuprofile tools/civilian_profile_scratch.mjs > "$tmp/large-2.jsonl"
+          SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 node tools/civilian_profile_scratch.mjs > "$tmp/small-baseline.jsonl"
+          SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 node --cpu-prof --cpu-prof-dir="$tmp" --cpu-prof-name=small-1.cpuprofile tools/civilian_profile_scratch.mjs > "$tmp/small-1.jsonl"
+          python3 - "$tmp" <<'PY' | tee "$tmp/bounded-report.jsonl"
+          from collections import defaultdict
+          from pathlib import Path
+          import hashlib,json,sys
+          d=Path(sys.argv[1])
+          def out(v):
+              print(json.dumps(v,sort_keys=True,separators=(",",":")))
+          def read(name):
+              p=d/(name+".jsonl"); return [json.loads(l) for l in p.read_text().splitlines()]
+          for name,others,seats in [("large-baseline",["large-1","large-2"],12),("small-baseline",["small-1"],2)]:
+              a=read(name)
+              assert [r["tick"] for r in a]==[0,300,600,900,1200,1500,1800,1860]
+              assert a[-1]["label"]=="saved continuation"
+              for key in [name]+others:
+                  b=read(key)
+                  assert [r["tick"] for r in b]==[0,300,600,900,1200,1500,1800,1860] and b[-1]["label"]=="saved continuation"
+                  for p,q in zip(a,b):
+                      for field in ("tick","label","graph","owned","spent","receipts","win"):
+                          assert p[field]==q[field], (key,p["tick"],field)
+                      assert len(q["receipts"])==seats
+                      if q["tick"]==0: assert p["first"]==p["repeat"]==q["first"]==q["repeat"]
+                      out({"run":key,"tick":q["tick"],"ordered_graph":q["graph"],"owned":q["owned"],"spent":q["spent"],"receipt_rows":q["receipts"],"win":q["win"],"raw_first":q["first"],"raw_repeat":q["repeat"],"raw_equal_to_same_source":p["first"]==p["repeat"]==q["first"]==q["repeat"]})
+          # Report ONLY pure own-economy named self samples. No unfiltered profile data
+          # is printed or uploaded. Region/path/site, survey, field-haul, movement,
+          # and all non-economic modules are excluded. This is sampled attribution,
+          # not a wall-time/FPS claim or a decision/behavior experiment.
+          allow={
+              "city.mjs":{"affordable","elective","initialIdleChoice","approachingStock","goal","partialOffice","agenda","electiveUpkeep","queuedMarketRepairCoverage","upkeep","advancementCrew","develop","oilworks","expand","freight","studyShortfall","exchange"},
+              "economy.mjs":{"sourceFor","dropFor","expireLoads","unloadCargo"},
+              "market.mjs":{"quote","proceeds","trade","recordedTrade","recover","sanitizePolicy","sellSurplus","buyShortages"},
+              "roster.mjs":{"price"},
+              "rules.mjs":{"requirement","income"},
+              "doctrine.mjs":{"spec"},
+              "civilian_depots.mjs":{"depotDemand"},
+              "civilian_resource_mix.mjs":{"projectedGather","queueScarceShift"},
+              "civilian_research.mjs":{"civilianResearchGoal","localCivilianResearch"},
+              "economic_personality.mjs":{"electiveReserve"},
+              "civilian_continuity.mjs":{"localContinuity","laborPenalty","canDefer","nearComplete","queuedCivilianSites"},
+              "civilian_housing_recovery.mjs":{"housingRecoveryBuilders"},
+              "civilian_drop_rescue.mjs":{"strandedDropPlan"},
+              "civilian_haul_reallocation.mjs":{"pruneCivilianUnload","reconsiderHaul"},
+          }
+          def collect(name):
+              f=d/(name+".cpuprofile"); p=json.loads(f.read_text())
+              nodes={n["id"]:n for n in p["nodes"]}; parent={}
+              for n in nodes.values():
+                  for child in n.get("children",[]): parent[child]=n["id"]
+              def frame(i):
+                  c=nodes[i]["callFrame"]; return c["url"].split("/")[-1],c["functionName"]
+              def chain(i):
+                  while i in nodes:
+                      yield i
+                      if i not in parent:return
+                      i=parent[i]
+              samples=p["samples"]; deltas=p["timeDeltas"]
+              assert len(samples)==len(deltas)
+              step=0; self_us=defaultdict(int); n_samples=0
+              for i,us in zip(samples,deltas):
+                  if us<=0:continue
+                  lineage=[frame(j) for j in chain(i)]
+                  if not any(m=="sim.mjs" and fn in ("step","World.step") for m,fn in lineage):continue
+                  step+=us; n_samples+=1
+                  mod,fn=lineage[0]
+                  if fn not in allow.get(mod,set()):continue
+                  # Pure city/own-economy helper samples must be under the actual
+                  # city decision loop, or a root own resource accounting operation.
+                  root_account=(mod=="economy.mjs" and fn in ("expireLoads","unloadCargo")) or (mod=="market.mjs" and fn in ("sellSurplus","buyShortages","recover"))
+                  if root_account or ("city.mjs","runCity") in lineage:
+                      self_us[mod+":"+fn]+=us
+              assert step>100000 and n_samples>100
+              o={k:{"sampled_ms":round(v/1000,3),"fraction":round(v/step,8)} for k,v in sorted(self_us.items())}
+              out({"run":name,"actual_step_sample_count":n_samples,"actual_step_sampled_ms":round(step/1000,3),"civilian_only_exclusive":o})
+              f.unlink()
+              return self_us,step
+          p1,s1=collect("large-1");p2,s2=collect("large-2");collect("small-1")
+          qualifying=sorted(k for k in p1.keys()&p2.keys() if p1[k]>=100000 and p2[k]>=100000 and p1[k]>=.05*s1 and p2[k]>=.05*s2)
+          out({"predeclared_threshold":{"both_large_fraction_min":.05,"both_large_ms_min":100},"qualifying_distinct_self_hotspots":qualifying,"no_candidate_changes":True})
+          assert not list(d.glob("*.cpuprofile"))
+          PY
+          sha256sum "$tmp/bounded-report.jsonl"
+          rm tools/civilian_profile_scratch.mjs
+          rm -rf "$tmp"
+          trap - EXIT
+          git diff --exit-code
