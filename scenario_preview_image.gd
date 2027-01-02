@@ -14,6 +14,7 @@ const RESOURCE_COLORS=[Color("d8b64f"),Color("a66a3b"),Color("c8d5ed"),Color("c8
 const NUMBERS=["111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111"]
 const MAX_NODES=262144
 const MAX_OBJECTS=8192
+static var terrain_rgb_lookup=PackedByteArray()
 static func numeric(value):return (value is int or value is float) and is_finite(float(value))
 static func terrain_color(value):return DEEP if value<=98 else WATER if value<128 else LAND.darkened(.15) if value<=150 else LAND
 static func project(x,y,edge):
@@ -69,16 +70,58 @@ static func rows(packet,key,limit):
  var a=packet.get(key,[])
  if not a is Array:return []
  return a if a.size()<=limit else a.slice(0,limit)
+# Quantize the existing terrain and authored-surface colors exactly once.
+# Every byte code (including invalid surface bytes) keeps its old RGB.
+static func rgb_palette():
+ if not terrain_rgb_lookup.is_empty():return terrain_rgb_lookup
+ var colors=PackedByteArray()
+ colors.resize((256+512)*3)
+ for v in 256:
+  var c=terrain_color(v);var at=v*3
+  colors[at]=roundi(c.r*255);colors[at+1]=roundi(c.g*255);colors[at+2]=roundi(c.b*255)
+ for code in 256:
+  for shore in 2:
+   var c=Ground.appearance_color(code,bool(shore));var at=(256+2*code+shore)*3
+   colors[at]=roundi(c.r*255);colors[at+1]=roundi(c.g*255);colors[at+2]=roundi(c.b*255)
+ terrain_rgb_lookup=colors
+ return terrain_rgb_lookup
+
 static func terrain(raw,edge,surface=PackedByteArray()):
  if edge<1 or edge>512 or raw.size()!=edge*edge:return null
- var pixels=PackedByteArray();pixels.resize(edge*edge*3)
- for i in raw.size():
-  var c=terrain_color(raw[i])
-  if raw[i]>=128 and surface.size()==raw.size() and surface[i]>0:c=Ground.appearance_color(surface[i],raw[i]<=150)
-  pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
- var img=Image.create_from_data(edge,edge,false,Image.FORMAT_RGB8,pixels)
- if edge!=EDGE:img.resize(EDGE,EDGE,Image.INTERPOLATE_NEAREST)
+ var pixels=PackedByteArray()
+ var raster_edge=edge
+ if raw is PackedByteArray and surface is PackedByteArray:
+  var colors=rgb_palette()
+  var has_surface=surface.size()==raw.size()
+  # Nearest-neighbor downsampling uses the center of each target pixel.
+  # On large maps, generate only the actual displayed 288x288 pixels.
+  raster_edge=mini(edge,EDGE)
+  pixels.resize(raster_edge*raster_edge*3)
+  var columns=PackedInt32Array();columns.resize(raster_edge)
+  for x in raster_edge:columns[x]=(2*x+1)*edge/(2*raster_edge)
+  var j=0
+  for y in raster_edge:
+   var row=columns[y]*edge
+   for x in raster_edge:
+    var i=row+columns[x]
+    var value=int(raw[i]);var at=value*3
+    if has_surface and value>=128:
+     var code=int(surface[i])
+     if code>0:at=(256+2*code+int(value<=150))*3
+    pixels[j]=colors[at];pixels[j+1]=colors[at+1];pixels[j+2]=colors[at+2]
+    j+=3
+ else:
+  pixels.resize(edge*edge*3)
+  # Preserve the old generic numeric-array API for direct callers,
+  # including fractional terrain values rather than coercing them.
+  for i in raw.size():
+   var c=terrain_color(raw[i])
+   if raw[i]>=128 and surface.size()==raw.size() and surface[i]>0:c=Ground.appearance_color(surface[i],raw[i]<=150)
+   pixels[i*3]=roundi(c.r*255);pixels[i*3+1]=roundi(c.g*255);pixels[i*3+2]=roundi(c.b*255)
+ var img=Image.create_from_data(raster_edge,raster_edge,false,Image.FORMAT_RGB8,pixels)
+ if raster_edge!=EDGE:img.resize(EDGE,EDGE,Image.INTERPOLATE_NEAREST)
  return img
+
 # A multiset difference is needed for identical ready berth rows. Anchor
 # keys locate changed/removed records; actual snapped locations still come
 # exclusively from their corresponding authoritative preview marker rows.
