@@ -1,0 +1,119 @@
+name: Conquest local Watch planning target paired diagnostic only
+on:
+  push:
+    branches: [dot/qa-conquest-planning-target-ab-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: local-planning-target (${{ matrix.arm }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        arm: [auto, target300]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen engine and test-only harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C frozen rev-parse HEAD:engine/commander.mjs)" = 2d99d6473817d773abca0c3567b1b992797e9912
+          test "$(git -C frozen rev-parse HEAD:engine/handicaps.mjs)" = 91c38c6dde983e1559866876b746ebb85aa9a1b4
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_case.mjs)" = f356cac31949121fda6c9aae44cf71fc4055a637
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_observer.mjs)" = 87d4f2cc9e5c4c12ce33fb917ffdee858331a32a
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Exact direct local Watch World and aggregate own paid actor census
+        shell: bash
+        env:
+          CIVS: none
+          AON_ARM: ${{ matrix.arm }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          import {createHash} from 'node:crypto'
+          import {readFileSync} from 'node:fs'
+          assert.equal(process.version,'v22.17.0')
+          const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          let expected=readFileSync('qa/tools/conquest_tournament_case.mjs','utf8')
+          const patches=[["import assert from 'node:assert/strict'","import assert from 'node:assert/strict'\nimport {createPopulationObservation} from './conquest_population_target_observer.mjs'\nimport {cpus,totalmem,availableParallelism,release,arch} from 'node:os'"],["const {World,maps,useSize}=await import(url(engine,'sim.mjs'))","const {World,maps,useSize}=await import(url(engine,'sim.mjs'))\nconst {types}=await import(url(engine,'roster.mjs'))\nconst {normalizedAiTargets}=await import(url(engine,'handicaps.mjs'))"],["if(caseSpec.conquest===false)room.mode=0","if(caseSpec.conquest===false)room.mode=0\nassert(spec.direct==='frozen'&&spec.observe===true&&changed.length===0&&room.watch&&room.mode===1&&room.conquest&&room.hard&&!room.peace&&room.pop===500&&n===8,'Only frozen ordinary local Watch fixture allowed')\nassert(spec.planningTarget===null||spec.planningTarget===300,'Only approved AUTO or 300 native local option')\nconst target=spec.planningTarget??240\nif(spec.planningTarget!==null){room.aiTargets=normalizedAiTargets(Array(n).fill(spec.planningTarget),room.players);assert.deepEqual(room.aiTargets,Array(n).fill(300))}\nelse assert(!Object.hasOwn(room,'aiTargets'))"],["const start=performance.now()","const start=performance.now(),cpuStart=process.cpuUsage()"],["function digestGraph(b) {","function digestGraph(b,normalizeTargetOpening=false) {"],["walk(deserialize(b));return","const root=deserialize(b);if(normalizeTargetOpening){assert(root.room&&Array.isArray(root.players));if(spec.planningTarget!==null){assert.deepEqual(root.room.aiTargets,Array(n).fill(300));delete root.room.aiTargets;for(const p of root.players)if(p.mind&&Number.isFinite(p.mind.limit)){assert.equal(p.mind.limit,300);p.mind.limit=240}}else assert(!Object.hasOwn(root.room,'aiTargets'))}walk(root);return"],["function snapshot(w,label) {","let normalizedOpening=null\nfunction snapshot(w,label) {"],[" assert.deepEqual(g,h,'Repeat save decoded graph at '+label)"," assert.deepEqual(g,h,'Repeat save decoded graph at '+label)\n if(label==='opening')normalizedOpening=digestGraph(p,true)"],["const observed=spec.observe!==false","const census=createPopulationObservation(w,types,target)\nconst observed=spec.observe!==false"],["const checkpoints=observed?[snapshot(w,'opening')]:[]","const checkpoints=observed?[snapshot(w,'opening')]:[]\nassert.deepEqual(normalizedOpening,spec.expectedNormalizedOpening,'Initial full decoded public World differs beyond native planning target metadata')\nassert.equal(sha(Buffer.from(JSON.stringify(opening))),spec.expectedOpeningSha,'Initial public economic accounting differs')"],[" if(observed)measure(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)"," if(observed)measure(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)\n census.observe(w,w.tick%600===0||w.tick===caseSpec.ticks||w.win!==-1)"],["console.log(JSON.stringify(result))","const cpu=process.cpuUsage(cpuStart),hardware={cpuModel:cpus()[0]?.model??null,logicalCpus:cpus().length,availableParallelism:availableParallelism(),totalMemoryBytes:totalmem(),osRelease:release(),architecture:arch(),runnerOS:process.env.RUNNER_OS??null,runnerArch:process.env.RUNNER_ARCH??null,imageVersion:process.env.ImageVersion??null}\nconsole.log(JSON.stringify({baseline:result,observation:census.output(),normalizedOpening,target,roomOption:room.aiTargets??null,performance:{cpuUserMicros:cpu.user,cpuSystemMicros:cpu.system,wallMs:result.ms,hardware}}))"]]
+          for(const [a,b] of patches){assert.equal(expected.split(a).length,2);expected=expected.replace(a,b)}
+          assert.equal(readFileSync('qa/tools/conquest_population_target_case.mjs','utf8'),expected,'Test-only harness differs from exact permitted hooks')
+          const prior={"case":{"id":"screen-caribbean","map":15,"size":5,"seats":8,"seed":731,"ticks":36000,"teams":[0,0,0,0,0,0,0,0],"civs":[0,1,2,3,4,5,6,7],"participants":[0,1,2,3,4,5,6,7],"teamHomogeneous":false,"labels":["frozen","frozen","frozen","frozen","frozen","frozen","frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30},"actualTick":36000,"win":-1,"outcome":"horizon","winningAlliance":null,"rowsSha":"5b277ae4ded3027c820144ce7e8bd92d6675459ef5ae3d92bdb3dce8de410693","openingSha":"65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129","graphsSha":"98339d69272eab8bad585e29e6d43618f7cbb5844efc6e9aa19bf1550a8cdffd","continuationSha":"66845a8dd97a8558b39d7a28ce8811118854b087d624a209b7ccd0eaa96a53dd","fullPriorSha":"2605733cf2f97b5bf0409f8fc2f28fa98a62b1af784a2e6a1516613d73f74fd6"}
+          const rawPrior=[["opening",0,"b90936adbc635d4728404c8112be4155f6cee2b3deb873dfd95b83a101c4cdcd","b90936adbc635d4728404c8112be4155f6cee2b3deb873dfd95b83a101c4cdcd"],["checkpoint",1200,"2b07cf32c505a5c4ee039aaa46b9ad74994e685bfb6b4c14281c8bfa9f743084","ad6edd9e3cc4d6d20402e97b1ac574354965440bafd51644fdc6025661e9043c"],["checkpoint",2400,"78447c4ef524e2d92d5a086b86220a521eb87467479f1e4e1fc3e205b5dbf33f","78447c4ef524e2d92d5a086b86220a521eb87467479f1e4e1fc3e205b5dbf33f"],["checkpoint",3600,"8d2bceb0ba415360fa943d80a2969860ef402b5b4283fdc72468d4f9c39a89b3","8d2bceb0ba415360fa943d80a2969860ef402b5b4283fdc72468d4f9c39a89b3"],["checkpoint",4800,"963115ecccc43a66b2fd0f76a0c673bca60a407424e1e26af60d2a5c3e176c8c","963115ecccc43a66b2fd0f76a0c673bca60a407424e1e26af60d2a5c3e176c8c"],["checkpoint",6000,"3b431141abc933f5f3f2b82be94494c3b7558c1ddb84a1c5de7f9644185ebb19","3b431141abc933f5f3f2b82be94494c3b7558c1ddb84a1c5de7f9644185ebb19"],["checkpoint",7200,"d5b20f50392efbe2ae7fa77a8c351c55bdf1d5a409f6517d5255b493c024a82f","d5b20f50392efbe2ae7fa77a8c351c55bdf1d5a409f6517d5255b493c024a82f"],["checkpoint",8400,"0b9f904367d3c56db795d900ef05c1c8dbdb3fc2421e484f27c0c2f89e8a6463","0b9f904367d3c56db795d900ef05c1c8dbdb3fc2421e484f27c0c2f89e8a6463"],["checkpoint",9600,"e50c89ee968596c09882a03a7f097bb2564949b9f3b6b74141ce07efe374a5cf","e50c89ee968596c09882a03a7f097bb2564949b9f3b6b74141ce07efe374a5cf"],["checkpoint",10800,"101d03b44321f6a1b46765c281f95d834f3afa3c4aa8467f20b6b2d6f61f4e61","101d03b44321f6a1b46765c281f95d834f3afa3c4aa8467f20b6b2d6f61f4e61"],["checkpoint",12000,"26e52a94dadd54aa2a7c020872457c9ebb3efff6bacb409d639ae1d8092e0de8","26e52a94dadd54aa2a7c020872457c9ebb3efff6bacb409d639ae1d8092e0de8"],["checkpoint",13200,"71d3bbd456c62ea5998eb089b7631afa001ee4c9be5c1fe1fb990ce2e953df3e","71d3bbd456c62ea5998eb089b7631afa001ee4c9be5c1fe1fb990ce2e953df3e"],["checkpoint",14400,"d5454a7daf009251cb3a7a98b5e2b735f8e8410bdbcb10274e69225292fdff3e","d5454a7daf009251cb3a7a98b5e2b735f8e8410bdbcb10274e69225292fdff3e"],["checkpoint",15600,"34658496cbac1a45366bc57e273e3b40239b865f191cc5bfc7dfc151106bbbb9","34658496cbac1a45366bc57e273e3b40239b865f191cc5bfc7dfc151106bbbb9"],["checkpoint",16800,"858fe0a01e74e07e12455514845d8292db276c07af6051a55b50e223881cb72a","858fe0a01e74e07e12455514845d8292db276c07af6051a55b50e223881cb72a"],["checkpoint",18000,"f2030cc2e405cb17d50f71b4cce11ef6b1117088a8408e6804615f6f28351d66","f2030cc2e405cb17d50f71b4cce11ef6b1117088a8408e6804615f6f28351d66"],["checkpoint",19200,"a50880575194cf7d9ef6ce8b4aa2ef507c5b0034758fde8c2bcfcdf6ae53ae60","a50880575194cf7d9ef6ce8b4aa2ef507c5b0034758fde8c2bcfcdf6ae53ae60"],["checkpoint",20400,"21fcfaaedb4f6c4a1ce3d12c9cfbb55c83c4512e4ae1559c790bcce4cf49f5fa","21fcfaaedb4f6c4a1ce3d12c9cfbb55c83c4512e4ae1559c790bcce4cf49f5fa"],["checkpoint",21600,"362b9998f98bdf53d499d5e8f0ed442a7efcf21577c390edcb25d136f7f4afd9","362b9998f98bdf53d499d5e8f0ed442a7efcf21577c390edcb25d136f7f4afd9"],["checkpoint",22800,"24214b0f490e50f20de90479273427caf781d327b21caac27b86b1da41113071","24214b0f490e50f20de90479273427caf781d327b21caac27b86b1da41113071"],["checkpoint",24000,"86389eb1b9a2990f2f715ce28234a4952910acedc0ef53c43c38006d9fe72e9e","86389eb1b9a2990f2f715ce28234a4952910acedc0ef53c43c38006d9fe72e9e"],["checkpoint",25200,"835670a91e6d437c27eb8535b9fef1c02dd1639205bcb32cc602fc92db7ae7a6","835670a91e6d437c27eb8535b9fef1c02dd1639205bcb32cc602fc92db7ae7a6"],["checkpoint",26400,"830c28b97245a1f0518d9b43098ba9cbc97be7eeb25bdce6355cdb70a26c71ac","830c28b97245a1f0518d9b43098ba9cbc97be7eeb25bdce6355cdb70a26c71ac"],["checkpoint",27600,"00c32d3c0478c7204290493b98add12de1e72af2b590861ace8c2da39c5212c2","00c32d3c0478c7204290493b98add12de1e72af2b590861ace8c2da39c5212c2"],["checkpoint",28800,"3c57afa4a7650496652f51e5ee0d20626d1bddd78ba764b011c5b72dac273b5d","3c57afa4a7650496652f51e5ee0d20626d1bddd78ba764b011c5b72dac273b5d"],["checkpoint",30000,"99aa3f48ca4b4372e26b968048ed3f3cc4ecda697e9208bca2928743a0dc0a84","99aa3f48ca4b4372e26b968048ed3f3cc4ecda697e9208bca2928743a0dc0a84"],["checkpoint",31200,"1a8b94b69349072aeb374d2a5602b3735b1b2af35b8f048683d637df9cdf3f24","1a8b94b69349072aeb374d2a5602b3735b1b2af35b8f048683d637df9cdf3f24"],["checkpoint",32400,"879de3d6a9e4874257f3aec053a1eff7a8a304575cebe33a136024c80297c2e9","879de3d6a9e4874257f3aec053a1eff7a8a304575cebe33a136024c80297c2e9"],["checkpoint",33600,"3549fc04a19566cd6375b01215d5f6047053fa7552b83416f439749283e583db","3549fc04a19566cd6375b01215d5f6047053fa7552b83416f439749283e583db"],["checkpoint",34800,"264747247b97adc09da0e896f4ef9325c99da15245a0950101013eb955e6fcbe","264747247b97adc09da0e896f4ef9325c99da15245a0950101013eb955e6fcbe"],["checkpoint",36000,"ff270a74fb750c606ef0b5bfa4d64e135715d9af102c24a581b79a4f2aafd09b","ff270a74fb750c606ef0b5bfa4d64e135715d9af102c24a581b79a4f2aafd09b"],["final",36000,"e8bd1f25df4ec9d85e5719dbca81803442146ae8b6bc7f76aba193b9cbcb6c8d","8a7cad2ec69012c51b5fb0ab3e6e3835a32ce3acca74de58c87f2ac48a9e6537"]]
+          const normalizedOpening={"graph":"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81","objects":11515}
+          const arm=process.env.AON_ARM
+          assert(['auto','target300'].includes(arm))
+          const planningTarget=arm==='auto'?null:300,target=planningTarget??240
+          const tree='a3b656a22af24c2e9fc5152cef9566632b75f9f0',engine=resolve('frozen/engine'),c=prior.case
+          const spec={base:engine,baseTree:tree,candidate:engine,candidateTree:tree,allowedPolicyFiles:[],observe:true,direct:'frozen',case:c,planningTarget,expectedNormalizedOpening:normalizedOpening,expectedOpeningSha:prior.openingSha}
+          console.log('AON_TARGET_START '+JSON.stringify({arm,case:c,tree,planningTarget,target}))
+          const out=spawnSync(process.execPath,[resolve('qa/tools/conquest_population_target_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:3600000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const {baseline:r,observation:q,normalizedOpening:opening,target:actualTarget,roomOption,performance}=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(r.version,1);assert.equal(r.node,'v22.17.0');assert.equal(r.mode,'frozen');assert.equal(r.observed,true)
+          assert.equal(r.baseTree,tree);assert.equal(r.candidateTree,tree);assert.deepEqual(r.changed,[])
+          assert.deepEqual(r.case,c);assert.deepEqual(r.dispatchCounts,Array(c.seats).fill(0));assert.equal(actualTarget,target)
+          assert.deepEqual(roomOption,planningTarget===null?null:Array(c.seats).fill(300));assert.deepEqual(opening,normalizedOpening)
+          assert.equal(sha(r.opening),prior.openingSha)
+          assert(r.tick>0&&r.tick<=c.ticks&&r.rows.every(x=>x.final.tick===r.tick))
+          assert.equal(r.outcome,r.win===-1?'horizon':r.win===-2?'draw':'terminal')
+          if(r.win===-1){assert.equal(r.tick,c.ticks);assert(!r.continuation.terminalInert)}
+          else {assert(r.continuation.terminalInert);assert.equal(r.continuation.tick,r.tick);if(r.win>=0){assert.equal(r.rows.filter(x=>!x.final.dead).length,1);assert(r.rows.filter(x=>!x.final.dead).every(x=>x.alliance===r.winningAlliance))}else assert(r.rows.every(x=>x.final.dead))}
+          const graphs=r.checkpoints.map(x=>[x.label,x.tick,x.graph,x.objects]),restored={tick:r.continuation.tick,terminalInert:r.continuation.terminalInert,graph:r.continuation.graph,objects:r.continuation.objects}
+          const actualProof={rowsSha:sha(r.rows),openingSha:sha(r.opening),graphsSha:sha(graphs),continuationSha:sha(restored)}
+          let rawPriorParity=null
+          if(arm==='auto'){
+            assert.equal(r.tick,prior.actualTick);assert.equal(r.win,prior.win);assert.equal(r.outcome,prior.outcome);assert.equal(r.winningAlliance,prior.winningAlliance)
+            for(const k of Object.keys(actualProof))assert.equal(actualProof[k],prior[k],k+' differs from exact prior AUTO baseline')
+            assert.equal(r.checkpoints.length,rawPrior.length)
+            rawPriorParity=r.checkpoints.map((x,i)=>{const y=rawPrior[i];assert.equal(x.label,y[0]);assert.equal(x.tick,y[1]);return [x.raw,x.repeatRaw].some(h=>h===y[2]||h===y[3])})
+            assert(rawPriorParity.every(Boolean),'AUTO raw checkpoint differs from prior exact baseline')
+          }
+          assert.equal(q.version,1);assert.equal(q.rows.length,c.seats)
+          for(const i of c.participants){
+           const a=q.rows[i],b=r.rows[i];assert.equal(a.seat,i);assert.equal(a.liveTicks,b.liveTicks)
+           assert(a.firstKnown&&a.firstKnown.limit===target&&a.firstKnown.tick>0&&a.firstKnown.tick<=600,'Native target not confirmed at actual first mind pulse')
+           assert.deepEqual(a.samples.slice(1).map(x=>x.tick),b.samples.map(x=>x.tick))
+           for(let j=1;j<a.samples.length;j++){const x=a.samples[j],s=b.samples[j-1];assert.equal(x.used,s.pop);assert.equal(x.pending,s.pending);assert.equal(x.housingCap,s.cap);assert.equal(x.workers,s.workers);assert.equal(x.dead,s.dead);assert.equal(x.paidActors,x.nonworkerPaidActors+x.workers);assert.equal(x.reserved,x.used+x.pending)}
+          }
+          assert(Number.isFinite(performance.cpuUserMicros)&&Number.isFinite(performance.cpuSystemMicros)&&performance.wallMs>0)
+          const economic=r.rows.map(x=>({seat:x.seat,liveTicks:x.liveTicks,shortage:x.shortage,cashLowTicks:x.cashLowTicks,housingOnlyTicks:x.housingOnlyTicks,ceilingOnlyTicks:x.ceilingOnlyTicks,carry:x.carry,ageTimes:x.ageTimes,samples:x.samples.map(s=>({tick:s.tick,dead:s.dead,liveScore:s.liveScore,exitScore:s.exitScore,exit:s.exit,workers:s.workers,pop:s.pop,pending:s.pending,cap:s.cap,era:s.era,studies:s.studies,stock:s.stock,spend:s.spend,income:s.income,productive:s.productive}))}))
+          const report={version:1,arm,tree,node:r.node,case:r.case,planningTarget,actualTarget,roomOption,normalizedOpening:opening,actualTick:r.tick,win:r.win,outcome:r.outcome,winningAlliance:r.winningAlliance,dispatchCounts:r.dispatchCounts,prior,actualProof,rawPriorParity,checkpoints:r.checkpoints,continuation:r.continuation,actualBaselineOutputSha:sha(r),performance,productiveKeys:r.productiveKeys,economic,observation:q}
+          console.log('AON_RESULT_START planning-'+arm)
+          console.log(JSON.stringify(report,null,2))
+          console.log('AON_RESULT_END planning-'+arm)
+          console.log('AON_RESULT_SHA256 '+sha(report))
+          JS
