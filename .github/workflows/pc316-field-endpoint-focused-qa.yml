@@ -1,0 +1,135 @@
+name: PC316 civilian field endpoint focused QA only
+on:
+  push:
+    branches: [dot/qa-pc316-field-endpoint-jan02]
+permissions:
+  contents: read
+jobs:
+  paired:
+    name: field-endpoint (${{ matrix.id }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - id: islands77
+            map: 6
+            seats: 4
+            seed: 77
+            hard: true
+            peace: false
+          - id: normal-coast41
+            map: 0
+            seats: 2
+            seed: 41
+            hard: false
+            peace: false
+          - id: peaceful-islands77
+            map: 6
+            seats: 4
+            seed: 77
+            hard: false
+            peace: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            engine
+            tools
+      - name: Verify original frozen product and QA files; no engine changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 6bc27c77a1b4b61a681b1d0c3953c43cf71897b8
+          test "$(git rev-parse HEAD^:)" = cf6367dfad47236900c4da7628d2e27f9d1fbdad
+          test "$(git rev-parse HEAD:engine)" = "$(git rev-parse HEAD^:engine)"
+          echo "AON_FIELD_ENGINE_TREE $(git rev-parse HEAD:engine)"
+          test "$(git rev-parse HEAD:engine/sim.mjs)" = 66d93ba6cf0398a02d6717182bd96854eea2d7ae
+          test "$(git rev-parse HEAD:tools/civilian_field_endpoint_regression.mjs)" = 346001c2a37b10a801485e0e28a719393c2d3f15
+          test "$(git rev-parse HEAD:tools/qa_field_endpoint_patch.json)" = 520045d05ea847e95b09bd6f83252a2a0f6c84a7
+          test "$(git rev-parse HEAD:tools/qa_field_endpoint_pair.mjs)" = 3c5ddb42964902667259d9d13c1e8725d51ee1b7
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Isolated current candidate using exact #692 prior hunk
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/field-candidate/tools"
+          cp -a engine "$RUNNER_TEMP/field-candidate/"
+          cp tools/civilian_field_endpoint_regression.mjs "$RUNNER_TEMP/field-candidate/tools/"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          const p=JSON.parse(readFileSync('tools/qa_field_endpoint_patch.json','utf8')),file=process.env.RUNNER_TEMP+'/field-candidate/engine/sim.mjs'
+          const old=readFileSync(file,'utf8')
+          assert.equal(old.split(p.before).length,2,'exact original hunk once only')
+          writeFileSync(file,old.replace(p.before,p.after))
+          JS
+          test "$(git hash-object "$RUNNER_TEMP/field-candidate/engine/sim.mjs")" = b8b5c3a70e8a778b26a9beb09bb6148b20d167f3
+          (diff -qr engine "$RUNNER_TEMP/field-candidate/engine" > "$RUNNER_TEMP/field-diff.txt" || test "$?" = 1)
+          test "$(wc -l < "$RUNNER_TEMP/field-diff.txt")" = 1
+          cat "$RUNNER_TEMP/field-diff.txt"
+          grep -F 'sim.mjs' "$RUNNER_TEMP/field-diff.txt"
+          echo "AON_FIELD_CANDIDATE b8b5c3a70e8a778b26a9beb09bb6148b20d167f3"
+      - name: Paired natural receipt and unchanged whole-game controls
+        shell: bash
+        env:
+          CIVS: none
+          AON_CASE: ${{ matrix.id }}
+          AON_MAP: ${{ matrix.map }}
+          AON_SEATS: ${{ matrix.seats }}
+          AON_SEED: ${{ matrix.seed }}
+          AON_HARD: ${{ matrix.hard }}
+          AON_PEACE: ${{ matrix.peace }}
+        run: |
+          set -euo pipefail
+          node --check tools/qa_field_endpoint_pair.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          const e=process.env,spec={id:e.AON_CASE,map:Number(e.AON_MAP),seats:Number(e.AON_SEATS),seed:Number(e.AON_SEED),hard:e.AON_HARD==='true',peace:e.AON_PEACE==='true'}
+          function run(engine,label){
+            console.log('AON_FIELD_CASE '+spec.id+' '+label)
+            const r=spawnSync(process.execPath,['tools/qa_field_endpoint_pair.mjs'],{env:{...e,CIVS:'none',AON_FIELD_ENGINE:engine,AON_FIELD_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:600000,maxBuffer:32*1024*1024})
+            if(r.stderr)process.stderr.write(r.stderr)
+            if(r.error)throw r.error
+            assert.equal(r.status,0)
+            return JSON.parse(r.stdout.trim().split('\n').at(-1))
+          }
+          const old=run(e.GITHUB_WORKSPACE+'/engine','old'),candidate=run(e.RUNNER_TEMP+'/field-candidate/engine','candidate')
+          const graphFields=q=>q.graph.map(x=>[x.tick,x.graph,x.objects])
+          const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+          const core=q=>q&&(({id,seat,tick,initialLabor,delta,stockBefore,stockAfter,spentBefore,spentAfter,builders})=>({id,seat,tick,initialLabor,delta,stockBefore,stockAfter,spentBefore,spentAfter,builders}))(q)
+          const preOld=old.graph.filter(x=>x.tick<=2866),preNew=candidate.graph.filter(x=>x.tick<=2866)
+          const graphExact=eq(graphFields(old),graphFields(candidate)),preGraphExact=eq(preOld.map(x=>[x.tick,x.graph,x.objects]),preNew.map(x=>[x.tick,x.graph,x.objects]))
+          const sameReceipt=eq(core(old.observed),core(candidate.observed))
+          const checks={fullHorizon:old.tick===3600&&candidate.tick===3600&&old.win===candidate.win}
+          if(spec.id==='islands77'){
+            const o=old.observed,c=candidate.observed,b=old.edge
+            Object.assign(checks,{samePaidReceipt:!!o&&!!c&&sameReceipt&&o.tick===2867&&eq(o.delta,[0,40,0,0,0]),preGraphExact,oldEndpoint:!!b&&b.plan&&b.build===160&&b.gap>0&&b.gap<=.001&&b.centerGap===0&&b.pathLength===0&&b.routeMatches&&b.walkable&&b.accessible,oldStall:!!o&&o.firstLabor===3448&&o.complete===null&&o.finalLabor>0,candidateLabor:!!c&&c.firstLabor===2888&&c.complete===3047&&c.finalLabor===0})
+          }else Object.assign(checks,{graphExact,actualSamplesExact:eq(old.samples,candidate.samples),allFieldReceiptsExact:eq(old.fieldReceipts,candidate.fieldReceipts)})
+          const brief=q=>({tick:q.tick,win:q.win,graph:q.graph,firstSample:q.samples[0],lastSample:q.samples.at(-1),fieldPlanCount:q.fieldPlanCount,paidFieldReceiptHash:q.paidFieldReceiptHash,observed:q.observed,edge:q.edge})
+          console.log('AON_FIELD_RESULT_START '+spec.id)
+          console.log(JSON.stringify({spec,checks,graphExact,preGraphExact,sameReceipt,old:brief(old),candidate:brief(candidate)},null,2))
+          console.log('AON_FIELD_RESULT_END '+spec.id)
+          assert(Object.values(checks).every(Boolean),'Frozen current paired evidence must satisfy all predeclared checks')
+          JS
+      - name: Exact old #692 focused regression (all modes, prior controls, queue/save/clone, natural)
+        if: matrix.id == 'islands77'
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          node "$RUNNER_TEMP/field-candidate/tools/civilian_field_endpoint_regression.mjs" --previous="$GITHUB_WORKSPACE/engine" --natural
