@@ -49,6 +49,42 @@ func click(g,action,index):
    return true
  return false
 
+func indexed_selection(g):
+ g.units={40:row(40,0,"idle"),7:row(7,0,"idle"),8:row(8,0,"blocked"),9:row(9,0,"build",-1,"Waiting for field supplies")}
+ for i in 300:g.units[100+i]=row(100+i,1,"idle")
+ g.hud_owned_index.seed(g.units,0,g.units.values().slice(0,4))
+ key(g,KEY_B,true)
+ g.desk.draw()
+ var expected=Board.collect(g.units,0)
+ var subset=g.desk.worker_subset()
+ check(subset!=null and subset.size()==4,"Missing live dashboard subset")
+ for i in Board.ALL+1:
+  check(g.desk.current_workers()[i]==expected[i] and Board.matching(g.units,0,i,subset)==expected[i],"Indexed group order "+str(i))
+ # Between draw and shortcut, lose one worker, remove another, and gain
+ # two idle candidates in snapshot order (which differs from ID order).
+ var previous=g.units
+ var changed={40:row(40,1,"idle"),8:row(8,0,"idle"),3:row(3,0,"idle")}
+ g.units=g.snapshot_rows(false,changed,[7])
+ g.hud_owned_index.advance(previous,g.units,changed,[7],0,false)
+ key(g,KEY_8)
+ check(g.selected==[8,3] and g.desk.page=="","Indexed shortcut used stale workers or changed order")
+ key(g,KEY_B,true)
+ check(click(g,"worker_locate",7) and g.selected==[3],"Indexed locator ignored ID order")
+ key(g,KEY_B,true)
+ check(click(g,"worker_select",Board.FIELD_SUPPLIES) and g.selected==[9],"Field wait did not stay separate")
+ key(g,KEY_B,true)
+ g.session.seat=1
+ check(g.desk.current_workers()[Board.ALL].size()==301 and not g.hud_owned_index.valid,"Seat switch reused private index")
+ g.session.seat=0
+ g.units=g.units.duplicate()
+ for id in [8,9,3]:g.units.erase(id)
+ g.hud_owned_index.seed(g.units,0,[])
+ check(g.desk.worker_subset()==[] and g.desk.current_workers()[Board.ALL].is_empty(),"Empty owned subset treated as stale")
+ g.units=g.units.duplicate()
+ g.units[27]=row(27,0,"idle")
+ key(g,KEY_8)
+ check(g.selected==[27] and not g.hud_owned_index.valid,"Rebased snapshot used obsolete empty subset")
+
 func run():
  var g=Game.new()
  g.hud.free()
@@ -115,6 +151,7 @@ func run():
  g.desk.draw()
  check(g.hud.clipped.is_empty(),"Large counts clipped")
  check(click(g,"worker_select",Board.ALL) and g.selected.size()==2000,"Group selection omitted workers")
+ indexed_selection(g)
  check(g.writes.is_empty(),"Dashboard issued network orders")
  for node in [g.camera,g.world,g.chart,g.dash,g.lens,g.ui]:node.free()
  g.free()

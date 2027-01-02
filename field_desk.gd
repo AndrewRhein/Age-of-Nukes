@@ -679,6 +679,11 @@ func draw():
   label("%ds"%int(age/10.),x+257,y+19,30,DIM,12)
   y+=ALERT_STEP
 
+# Use the same live, ordered subset as the idle locator. Null means scan
+# visible rows, whereas an empty subset is a valid result.
+func worker_subset():
+ return g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
+
 # Keep a cached summary only for this snapshot's dictionary. A click
 # classifies fresh authoritative rows again, so a delayed draw never selects
 # an old assignment, an enemy, or a worker that has left the map.
@@ -686,13 +691,13 @@ func current_workers():
  if not is_same(worker_source,g.units) or worker_seat!=int(g.session.seat):
   worker_source=g.units
   worker_seat=int(g.session.seat)
-  worker_groups=WorkerBoard.collect(g.units,worker_seat)
+  worker_groups=WorkerBoard.collect(g.units,worker_seat,worker_subset())
  return worker_groups
 
 func choose_workers(category,locate):
  if page!="workers" or not workers_available():return
  if category<0 or category>WorkerBoard.ALL:return
- var rows=WorkerBoard.collect(g.units,int(g.session.seat))[category]
+ var rows=WorkerBoard.matching(g.units,int(g.session.seat),category,worker_subset())
  if not rows:
   worker_source=null
   return
