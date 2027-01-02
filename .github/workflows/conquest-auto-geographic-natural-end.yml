@@ -1,0 +1,81 @@
+name: Conquest AUTO geographic natural completion baseline only
+on:
+  push:
+    branches: [dot/qa-conquest-auto-geographic-natural-end-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: AUTO Caribbean8 natural conquest up to 60 simulated minutes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen source and unchanged case harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Unmodified baseline natural World, no deadline or external commands
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          import {createHash} from 'node:crypto'
+          assert.equal(process.version,'v22.17.0')
+          const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          const tree='a3b656a22af24c2e9fc5152cef9566632b75f9f0',engine=resolve('frozen/engine')
+          const c={id:'screen-caribbean',map:15,size:5,seats:8,seed:731,ticks:36000,teams:Array(8).fill(0),civs:[0,1,2,3,4,5,6,7],participants:[0,1,2,3,4,5,6,7],teamHomogeneous:false,labels:Array(8).fill('frozen'),hard:true,conquest:true,peace:false,resources:1,era:0,pop:500,victory:'conquest',minutes:30}
+          const spec={base:engine,baseTree:tree,candidate:engine,candidateTree:tree,allowedPolicyFiles:[],observe:true,direct:'frozen',case:c}
+          console.log('AON_SCREEN_START '+JSON.stringify({case:c,tree,priorJob:164974647350}))
+          const out=spawnSync(process.execPath,[resolve('qa/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:3600000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const r=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(r.version,1);assert.equal(r.node,'v22.17.0');assert.equal(r.mode,'frozen');assert.equal(r.observed,true)
+          assert.equal(r.baseTree,tree);assert.equal(r.candidateTree,tree);assert.deepEqual(r.changed,[])
+          assert.deepEqual(r.case,c);assert.deepEqual(r.dispatchCounts,Array(8).fill(0));assert.deepEqual(r.rows.map(x=>x.label),c.labels)
+          assert.equal(r.scoreUnits,'existing public scoreboard points (exit snapshot for defeated seats)')
+          assert.equal(sha(r.opening),'65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129','Actual opening mismatch')
+          assert.equal(sha(r.rows.map(x=>x.samples.filter(s=>s.tick<=7200))),'fdbc506a73b8f0d00a5c1aef214f78010cea3094cdaa66c0e5b7d44a6b427d2a','Actual prior 600-tick per-seat accounting mismatch')
+          assert.deepEqual(r.checkpoints.filter(x=>x.label!=='final'&&x.tick<=7200).map(x=>[x.label,x.tick,x.graph,x.objects]),[["opening",0,"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81",11515],["checkpoint",1200,"b2acecb651e762c30ac1d955d6888bbdfcd88f5b5d7a99f3c5eb68a3073c0a90",23218],["checkpoint",2400,"0a77830f96d76a313dad421adb216cdbcbc1f5b9d3c752112af44a1c2c4ca2b9",28512],["checkpoint",3600,"0b1e06ebff92b652f1b414cb626f4de14753dec2570ae533839b6d6bb57f7b23",33784],["checkpoint",4800,"15c9dd463a66ecd8030051af338053d1aaf9acc50bc2b2e277ddfb671c689885",37479],["checkpoint",6000,"0e861da66088426b2a05653221074d733126d13c677eaa6c853bfe06973bdb91",37954],["checkpoint",7200,"4fc07307787062c9b58ae7457ceaf4d746cd8d2f5eb8556712267aa2e3c77e97",39373]],'Actual prior full ordered decoded graph prefix mismatch')
+          assert(r.tick>=7200&&r.tick<=c.ticks&&r.rows.every(x=>x.final.tick===r.tick))
+          assert.equal(r.outcome,r.win===-1?'horizon':r.win===-2?'draw':'terminal')
+          if(r.win===-1){assert.equal(r.tick,c.ticks);assert(!r.continuation.terminalInert)}
+          else {assert(r.continuation.terminalInert);assert.equal(r.continuation.tick,r.tick);if(r.win>=0){assert(r.rows.filter(x=>!x.final.dead).every(x=>x.alliance===r.winningAlliance),'Natural conquest survivors must share the winning alliance');assert.equal(r.rows.filter(x=>!x.final.dead).length,1,'Ordinary FFA winner requires sole surviving seat')}else assert(r.rows.every(x=>x.final.dead),'Natural zero-survivor draw requires actual defeated seats')}
+          console.log('AON_RESULT_START natural-auto-caribbean')
+          console.log(JSON.stringify(r,null,2))
+          console.log('AON_RESULT_END natural-auto-caribbean')
+          console.log('AON_RESULT_SHA256 '+sha(r))
+          JS
