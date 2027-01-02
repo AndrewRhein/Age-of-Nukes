@@ -1,7 +1,7 @@
 name: Windows game update
 on:
   push:
-    branches: [main]
+    branches: [dot/qa-opt-batch11-b969fa-jan02]
   workflow_dispatch:
     inputs:
       fresh:
@@ -20,13 +20,15 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: b969fa02738a17bbf1cb19606ccf5126d504b5c3
+          fetch-depth: 5
       - name: Install pinned build tools
         shell: bash
         run: |
@@ -57,43 +59,110 @@ jobs:
             .godot/kept-imports.json
           key: art-none
           restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+      - name: Exact UI/editor product, same-version peers and current installed packs
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
-        env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          test "$(git rev-parse HEAD)" = "b969fa02738a17bbf1cb19606ccf5126d504b5c3"
+          test "$(git rev-parse HEAD^{tree})" = "cf6367dfad47236900c4da7628d2e27f9d1fbdad"
+          test "$(git rev-parse HEAD:engine)" = "d4f88ae0d9f2d725a6cb8774c847197d13d7a878"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          test "$(git rev-parse HEAD:command.gd)" = "424921f7f0e6e9965797d1cdc12a04f450dce7cc"
+          test "$(git rev-parse HEAD:terrain_relief.gd)" = "80a69c9134d465b6cebee2f75be95b17b4cd1380"
+          test "$(git rev-parse HEAD:tools/control_group_strip_fixture.mjs)" = "628361a21f86d772eafd2ec9ef4a12795ddc3460"
+          test "$(git rev-parse HEAD:tools/control_group_strip_gate.mjs)" = "2c2388f3ebd7e0ea28d6738fa6ffc98f98c95ccf"
+          test "$(git rev-parse HEAD:tools/control_group_strip_performance_test.gd)" = "3490768fa5c66010bf577dcd02f36c31b8955b7b"
+          test "$(git rev-parse HEAD:tools/desktop.sh)" = "a221063d1183cb6fa46ab40e432b069c0d45c28d"
+          test "$(git rev-parse HEAD:tools/scenario_checkpoint_poll.mjs)" = "4bb156e19af7314844cf3eae01b347ca75c36274"
+          test "$(git rev-parse HEAD:tools/scenario_checkpoint_poll_test.mjs)" = "1c670d1c2725396a0becf9fae2e552c46ac01f98"
+          test "$(git rev-parse HEAD:tools/scenario_v5_peer_cases.mjs)" = "5ef8cd1ef57c1ad098690703acb154b5da8ec76f"
+          test "$(git rev-parse HEAD:tools/terrain_relief_entry_fixture.mjs)" = "609299332aa64390d4eef75909f789f3e71e4327"
+          test "$(git rev-parse HEAD:tools/terrain_relief_entry_gate.mjs)" = "22ccc1a171ad7ba3f43f914972d0794a66296893"
+          test "$(git rev-parse HEAD:tools/terrain_relief_entry_performance_test.gd)" = "09c225a6d0f1ed5a1984dbfa23b2e0672db2c21d"
+          test "$(node -p process.versions.node)" = 22.17.0
+          base="$RUNNER_TEMP/prior-ui-product"
+          mkdir -p "$base"
+          git archive 29cc48171d1d7e3ff941ca3ba5afc79086080765 engine data | tar -x -C "$base"
+          test "$(git diff --name-only 29cc48171d1d7e3ff941ca3ba5afc79086080765 HEAD | wc -l)" = 12
+          export CIVS=none
+          python3 tools/package_headroom_test.py
+          git diff --exit-code 29cc48171d1d7e3ff941ca3ba5afc79086080765 HEAD -- engine data art
+          node --check tools/scenario_compare_map_gate.mjs
+          node --check tools/scenario_compare_map_fixture.mjs
+          node --check tools/scenario_thumbnail_gate.mjs
+          node --check tools/scenario_thumbnail_fixture.mjs
+          node --check tools/production_locate_large_gate.mjs
+          node --check tools/production_locate_large_fixture.mjs
+          node --check tools/control_group_strip_gate.mjs
+          node --check tools/control_group_strip_fixture.mjs
+          node --check tools/terrain_relief_entry_gate.mjs
+          node --check tools/terrain_relief_entry_fixture.mjs
+          node --check tools/scenario_checkpoint_poll.mjs
+          node --check tools/scenario_checkpoint_poll_test.mjs
+          node --check tools/scenario_v5_peer_cases.mjs
+          bash -n tools/desktop.sh
+          # Copy the exact test harness and vary only its default guest backend.
+          # Both actual bridge processes run the exact respective source; all
+          # original assertions and the isolated relay are retained.
+          cp tools/scenario_multiplayer_qa.mjs tools/cache_mixed_peer_scratch.mjs
+          trap 'rm -f tools/cache_mixed_peer_scratch.mjs' EXIT
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("tools/cache_mixed_peer_scratch.mjs")
+          s=p.read_text()
+          old="async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){"
+          new="async function pair({digestAt=650,maxCap=8,guestBackend=resolve(process.env.AON_CACHE_PEER_BASELINE||backend)}={}){"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          for c in ordinary-room ordinary-geographic-16-8 v6-surface-rejoin v7-facing-rejoin; do
+            echo "Candidate host, exact prior exact UI product guest: $c"
+            AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE="$c" node tools/cache_mixed_peer_scratch.mjs .
+            echo "exact prior UI product host, exact candidate guest: $c"
+            AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE="$c" node tools/cache_mixed_peer_scratch.mjs "$base"
+          done
+          # Exact current installed custom packs, only data is used by these
+          # engine peers. No changes to the live index or release.
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); idx=json.loads((d/"index.json").read_text())
+          assert len(idx)==24, "Live custom pack index changed: re-evaluate current roster"
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+          print("Verified actual 24 live custom pack SHA/CRC")
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data"
+          test "$(node --input-type=module -e 'import {mark} from "./engine/civs.mjs"; console.log(mark)')" = d491
+          AON_FORMATION_CUSTOM_SEAT=1 AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE=ordinary-formation-envelope node tools/cache_mixed_peer_scratch.mjs .
+          AON_FORMATION_CUSTOM_SEAT=1 AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE=ordinary-formation-envelope node tools/cache_mixed_peer_scratch.mjs "$base"
+          unset AGE_OF_NUKES_CIVS
+          rm tools/cache_mixed_peer_scratch.mjs
+          trap - EXIT
+          git diff --exit-code
+      - name: Bake, test and export the Windows game content
+        env:
+          BAKE_FRESH: ''
+        run: bash tools/desktop.sh
+      - name: Actual imported native crowd presentation fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          work="$RUNNER_TEMP/crowd-fixture"
+          mkdir -p "$work"
+          node tools/crowd_greet_fixture.mjs "$work"
+          AON_CROWD_LEADER_FIXTURE="$work/colossal.json" godot --headless --audio-driver Dummy --script tools/crowd_greet_noop_test.gd 2>&1 | tee "$work/crowd.log"
+          grep -q '^Pass:' "$work/crowd.log"
+          ! grep -q 'ERROR:' "$work/crowd.log"
