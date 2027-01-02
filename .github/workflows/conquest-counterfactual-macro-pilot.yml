@@ -1,0 +1,56 @@
+name: Conquest native counterfactual macro pilot QA
+on:
+  push:
+    branches: [dot/qa-conquest-counterfactual-pilot-jan02]
+    paths:
+      - '.github/workflows/conquest-counterfactual-macro-pilot.yml'
+      - 'tools/conquest_counterfactual_pilot.mjs'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    name: Native offline counterfactual ${{ matrix.fixture }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        fixture: [coast, caribbean, gaul]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          fetch-depth: 4
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - name: Verify exact frozen engine and test-only paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD~3)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C qa rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD:tools/conquest_counterfactual_pilot.mjs)" = 726edb8bd1bc84b11a1f289e3ef901093ea4dd34
+          test "$(git -C qa diff --name-only HEAD~3 HEAD | sort)" = "$(printf '%s\n' .github/workflows/conquest-counterfactual-macro-pilot.yml tools/conquest_counterfactual_pilot.mjs | sort)"
+          echo "Exact #709 native world, offline test only. No engine edits or publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Predeclared frozen checkpoints and single-seat counterfactual pilot
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          node --check qa/tools/conquest_counterfactual_pilot.mjs
+          node qa/tools/conquest_counterfactual_pilot.mjs ${{ matrix.fixture }} pilot qa/engine
+          git -C qa diff --exit-code -- engine
