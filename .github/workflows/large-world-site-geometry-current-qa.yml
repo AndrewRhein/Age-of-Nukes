@@ -1,0 +1,163 @@
+name: Current #709 civilian site geometry QA
+on:
+  push:
+    branches: [dot/qa-large-world-site-geometry-current-709-jan02]
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 47008d9c5a79c088a72b70e2e1628c8ee7d41713
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen #709 baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "47008d9c5a79c088a72b70e2e1628c8ee7d41713"
+          test "$(git rev-parse HEAD^{tree})" = "98f18cf56b47e7b61bac92336cb096493d2220f5"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 6e2022a224a86acb091a7748ea407bb5891fd83a engine data | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual ordered placement replay and alternate shapes
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$RUNNER_TEMP/site-base/engine" CAND="$GITHUB_WORKSPACE/engine"
+          SEATS=12 MAP=11 SIZE=5 SEED=77 node tools/site_geometry_replay.mjs
+          SEATS=8 MAP=12 SIZE=4 SEED=123 CONTROLS=1 node tools/site_geometry_replay.mjs
+          SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 POP=100 TICKS=2400 REPS=8 node tools/site_geometry_replay.mjs
+          git diff --exit-code
+  state:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 47008d9c5a79c088a72b70e2e1628c8ee7d41713
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen #709 baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "47008d9c5a79c088a72b70e2e1628c8ee7d41713"
+          test "$(git rev-parse HEAD^{tree})" = "98f18cf56b47e7b61bac92336cb096493d2220f5"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 6e2022a224a86acb091a7748ea407bb5891fd83a engine data | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Isolated whole worlds, paid bridge and field, independent raw state
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$RUNNER_TEMP/site-base/engine" CAND="$GITHUB_WORKSPACE/engine"
+          MODE=pair SEATS=12 MAP=11 SIZE=5 SEED=77 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=4 MAP=12 SIZE=2 SEED=123 PEACE=0 node tools/site_geometry_world_test.mjs
+          MODE=pair SEATS=2 MAP=0 SIZE=0 SEED=41 CONQUEST=0 node tools/site_geometry_world_test.mjs
+          MODE=paid node tools/site_geometry_world_test.mjs
+          MODE=independent SIDE=baseline SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs > "$RUNNER_TEMP/site-old.jsonl"
+          MODE=independent SIDE=candidate SEATS=8 MAP=12 SIZE=4 SEED=123 node tools/site_geometry_world_test.mjs > "$RUNNER_TEMP/site-new.jsonl"
+          diff -u "$RUNNER_TEMP/site-old.jsonl" "$RUNNER_TEMP/site-new.jsonl"
+          cat "$RUNNER_TEMP/site-new.jsonl"
+      - name: Existing save and clone controls
+        run: |
+          set -euo pipefail
+          node tools/clone_test.mjs
+          node tools/save_test.mjs
+          git diff --exit-code
+  wire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 47008d9c5a79c088a72b70e2e1628c8ee7d41713
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen #709 baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "47008d9c5a79c088a72b70e2e1628c8ee7d41713"
+          test "$(git rev-parse HEAD^{tree})" = "98f18cf56b47e7b61bac92336cb096493d2220f5"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 6e2022a224a86acb091a7748ea407bb5891fd83a engine data | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual current-version mixed ordinary, geographic, authored and installed custom peers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          base="$RUNNER_TEMP/site-base"
+          # Approved prior current-pack peer recipe: vary only QA harness default guest backend.
+          cp tools/scenario_multiplayer_qa.mjs tools/site_current_mixed_peer_scratch.mjs
+          trap 'rm -f tools/site_current_mixed_peer_scratch.mjs' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/site_current_mixed_peer_scratch.mjs")
+          s=p.read_text()
+          old="async function pair({digestAt=650,maxCap=8,guestBackend=backend}={}){"
+          new="async function pair({digestAt=650,maxCap=8,guestBackend=resolve(process.env.AON_CACHE_PEER_BASELINE||backend)}={}){"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          for c in ordinary-room ordinary-geographic-16-8 v6-surface-rejoin v7-facing-rejoin; do
+            echo "Candidate host, exact frozen #709 guest: $c"
+            AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE="$c" node tools/site_current_mixed_peer_scratch.mjs .
+            echo "Exact frozen #709 host, candidate guest: $c"
+            AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE="$c" node tools/site_current_mixed_peer_scratch.mjs "$base"
+          done
+          # Exact current installed custom packs; official read-only release recipe.
+          packs="$RUNNER_TEMP/civ-packs"
+          mkdir -p "$packs" "$packs/data"
+          gh release download civs --pattern index.json --pattern '*.zip' --dir "$packs"
+          python3 - "$packs" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          d=Path(sys.argv[1]); idx=json.loads((d/"index.json").read_text())
+          assert len(idx)==24, "Live custom pack index changed: re-evaluate current roster"
+          for c in idx:
+              z=d/c["file"]; key=z.name.split(".")[0]
+              assert z.stat().st_size<60000000 and hashlib.sha256(z.read_bytes()).hexdigest()==c["sha256"]
+              with zipfile.ZipFile(z) as f:
+                  assert f.testzip() is None
+                  (d/"data"/(key+".json")).write_bytes(f.read("civs/"+key+"/civ.json"))
+          print("Verified actual 24 live custom pack SHA/CRC")
+          PY
+          export AGE_OF_NUKES_CIVS="$packs/data"
+          test "$(node --input-type=module -e 'import {mark} from "./engine/civs.mjs"; console.log(mark)')" = d491
+          echo "Candidate host, exact frozen #709 guest, actual installed current custom"
+          AON_FORMATION_CUSTOM_SEAT=1 AON_CACHE_PEER_BASELINE="$base" AON_SCENARIO_CASE=ordinary-formation-envelope node tools/site_current_mixed_peer_scratch.mjs .
+          echo "Exact frozen #709 host, candidate guest, actual installed current custom"
+          AON_FORMATION_CUSTOM_SEAT=1 AON_CACHE_PEER_BASELINE="$PWD" AON_SCENARIO_CASE=ordinary-formation-envelope node tools/site_current_mixed_peer_scratch.mjs "$base"
+          unset AGE_OF_NUKES_CIVS
+          rm tools/site_current_mixed_peer_scratch.mjs
+          trap - EXIT
+          git diff --exit-code
