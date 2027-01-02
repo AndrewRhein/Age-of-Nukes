@@ -6,12 +6,12 @@ import {workTicks} from './gathering.mjs'
 import {spec} from './doctrine.mjs'
 
 const ELECTIVE=new Set(['home','flats','office','market','university','townCenter'])
-export function productiveCrewAllowed(w,p,m,k,critical){
- const r=w.room
+export function productiveCrewAllowed(w,p,m,s,k,critical){
+ const r=w.room||{}
  return p.bot&&!p.dead&&!p.forfeit&&!p.god&&w.win===-1&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
   !r.scenario&&!r.authored&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
   (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory))&&
-  !critical&&ELECTIVE.has(k)&&m.threats.length<=2&&
+  !critical&&ELECTIVE.has(k)&&Array.isArray(m?.threats)&&m.threats.length<=2&&!!(s.done?.hq||s.done?.townCenter)&&
   (!['home','flats'].includes(k)||p.cap-p.used-p.pending>=8)
 }
 function invested(w,p,u){
@@ -40,7 +40,7 @@ export function productiveCrew(w,p,ranked,most,ticksPerSecond){
    if(old.raw<=0||old.i>=original.length)continue
    for(let j=original.length;j<cost.length;j++){
     const alt=cost[j],u=alt.u
-    if(used.has(u.id)||u.cargo||u.route?.length||u.defending||u.fled>w.tick||!(alt.raw<old.raw))continue
+    if(used.has(u.id)||u.i!==p.id||u.k!=='worker'||u.hp<=0||u.inside||!['idle','gather'].includes(u.job)||u.cargo||u.route?.length||u.defending||u.fled>w.tick||!(alt.raw<old.raw))continue
     const improvement=old.score-alt.score
     if(improvement>benefit){benefit=improvement;best={i,alt}}
    }
