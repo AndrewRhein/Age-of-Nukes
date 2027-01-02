@@ -44,7 +44,7 @@ import {deploy} from './conquest.mjs'
 import {regions,regionKey,nearest,workerNearest} from './regions.mjs'
 import {marchPath,approach,medium} from './march.mjs'
 import {mounts} from './mounts.mjs'
-import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority} from './construction.mjs'
+import {begin,afterBuild,buildDistance,clearWay,reservedSites,setPriority,constructionHold} from './construction.mjs'
 import {civilianPlan,planReceipt,refundCivilianPlan} from './plan_receipts.mjs'
 import {finiteFarms,initialField,finalizeOpeningFields,exhaustedField,finishFieldHarvest,plantField,replantField,keepFieldSupplyWait} from './finite_farms.mjs'
 import {unifiedRoads,buildInfrastructure} from './infrastructure.mjs'
@@ -1460,6 +1460,7 @@ export class World{
  idle(u){
  abilityOrders.clear(u)
  if(u.civilianUnload)delete u.civilianUnload
+ if(u.constructionAside)delete u.constructionAside
  if(u.fieldReplantWait)delete u.fieldReplantWait
  if(u.sq){
   if(u.facing!=null)u.rankFacing=u.facing
@@ -1951,6 +1952,11 @@ export class World{
  }
  work(u){
  let p=this.players[u.i],o=this.ids[u.target];
+ if(u.k==='worker'&&u.job==='build'&&u.constructionAside){
+  const aside=u.constructionAside
+  if(aside.until>this.tick&&this.moveTo(u,{x:aside.x,y:aside.y,id:-cell(aside.x,aside.y)},.36))return
+  delete u.constructionAside;u.path=null;u.checkAt=0;u.retryAt=0
+ }
  if(u.project?.queuedDrop&&(!o||o.hp<=0||o.id!==u.project.queuedDrop||o.i!==u.i||!types[o.k]?.drop?.includes(u.carry))){
   this.finishSite(u);return
  }
@@ -1959,6 +1965,7 @@ export class World{
    influence.gatheringRate(this,p,0,u)*(u.boomUntil>this.tick?2:u.battleLabor>this.tick?1.5:1),workTicks(p,0),capacity(p))
  if(!o||o.hp<=0){if(u.job==='build'){this.finishSite(u);return}if(u.job==='gather')this.gather(u);else if(u.job==='return'&&u.cargo)deliver(this,u);else this.idle(u);return}
  if(u.job==='build'&&!o.build&&o.hp>=o.max){this.finishSite(u,o);return}
+ if(u.job==='build'&&constructionHold(this,u,o))return
  if(u.job==='build'&&u.retryAt>this.tick&&u.retryLayout===this.layout)return
  if(u.job==='gather'&&u.cargo){deliver(this,u);return}
  // A removed or changed depot must not accept an outdated delivery order.
