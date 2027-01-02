@@ -1,0 +1,126 @@
+name: Conquest feasible-flow direct score screen only
+on:
+  push:
+    branches: [dot/qa-feasible-flow-stage-d-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: feasible-flow-direct (${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - lane: direct-coast-frozen
+            screen: coast
+            direct: frozen
+          - lane: direct-coast-candidate
+            screen: coast
+            direct: candidate
+          - lane: direct-caribbean-frozen
+            screen: caribbean
+            direct: frozen
+          - lane: direct-caribbean-candidate
+            screen: caribbean
+            direct: candidate
+          - lane: direct-gaul-frozen
+            screen: gaul
+            direct: frozen
+          - lane: direct-gaul-candidate
+            screen: gaul
+            direct: candidate
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact source, approved policy leaves and frozen harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD:engine)" = d7cb27e318ecb4309f72a14b7f277ae3cdf6c8dc
+          test "$(git -C candidate rev-parse HEAD:engine/city.mjs)" = 45d99ca8b30a5e287c5986a79521614684b993d8
+          test "$(git -C candidate rev-parse HEAD:engine/civilian_feasible_flow.mjs)" = 42e720bf08314b652dbe1886227479112e8eeb4e
+          test "$(git -C candidate rev-parse HEAD:engine/commander.mjs)" = fc2d078685af3f6878cd3c1c8694d7b604fc187f
+          test "$(git -C candidate rev-parse HEAD:engine/forces.mjs)" = 203f348e075cd9b7a82357d90aae282aa5d6f449
+          test "$(git -C candidate rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          echo "Exact feasible-flow engine and unchanged #721 official-score case harness. Test only, no publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual direct World and saved continuation, official scoreboard
+        shell: bash
+        env:
+          CIVS: none
+          AON_LANE: ${{ matrix.lane }}
+          AON_SCREEN: ${{ matrix.screen }}
+          AON_DIRECT: ${{ matrix.direct }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          const lane=process.env.AON_LANE,screen=process.env.AON_SCREEN,direct=process.env.AON_DIRECT
+          assert.equal(process.version,'v22.17.0')
+          assert(['frozen','candidate'].includes(direct))
+          const configs={
+            coast:{id:'screen-coast',map:0,size:3,seats:2,seed:41,ticks:7200},
+            caribbean:{id:'screen-caribbean',map:15,size:5,seats:8,seed:731,ticks:3600},
+            gaul:{id:'screen-gaul',map:17,size:5,seats:12,seed:321,ticks:3600}}
+          const chosen=configs[screen]
+          assert(chosen&&lane==='direct-'+screen+'-'+direct)
+          const labels=Array(chosen.seats).fill(direct)
+          const spec={base:resolve('frozen/engine'),baseTree:'a3b656a22af24c2e9fc5152cef9566632b75f9f0',
+            candidate:resolve('candidate/engine'),candidateTree:'d7cb27e318ecb4309f72a14b7f277ae3cdf6c8dc',
+            allowedPolicyFiles:['city.mjs','civilian_feasible_flow.mjs','commander.mjs','forces.mjs'],observe:true,direct,
+            case:{...chosen,teams:Array(chosen.seats).fill(0),civs:Array.from({length:chosen.seats},(_,i)=>i%9),
+              participants:Array.from({length:chosen.seats},(_,i)=>i),teamHomogeneous:false,labels,
+              hard:true,conquest:true,peace:false,resources:1,era:0,pop:500,victory:'conquest',minutes:30}}
+          console.log('AON_SCREEN_START '+JSON.stringify({lane,direct,case:spec.case,tree:spec.candidateTree}))
+          const out=spawnSync(process.execPath,[resolve('candidate/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:1800000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const result=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(result.baseTree,spec.baseTree);assert.equal(result.candidateTree,spec.candidateTree)
+          assert.deepEqual(result.changed,[
+            {file:'city.mjs',before:'de498866dfba58b0b1796680d7844ddeb9001c7b',after:'45d99ca8b30a5e287c5986a79521614684b993d8'},
+            {file:'civilian_feasible_flow.mjs',before:null,after:'42e720bf08314b652dbe1886227479112e8eeb4e'},
+            {file:'commander.mjs',before:'2d99d6473817d773abca0c3567b1b992797e9912',after:'fc2d078685af3f6878cd3c1c8694d7b604fc187f'},
+            {file:'forces.mjs',before:'644e38bd92a7f2f4e3dd64902eb0968c0fedd0a0',after:'203f348e075cd9b7a82357d90aae282aa5d6f449'}])
+          assert.equal(result.version,1);assert.equal(result.node,'v22.17.0');assert.equal(result.mode,direct);assert.equal(result.observed,true)
+          assert.deepEqual(result.case,spec.case)
+          assert.equal(result.scoreUnits,'existing public scoreboard points (exit snapshot for defeated seats)')
+          assert.deepEqual(result.rows.map(r=>r.label),labels)
+          assert(result.dispatchCounts.every(x=>x===0),'Direct Worlds must not use policy adapter')
+          assert(result.continuation&&/^[0-9a-f]{64}$/.test(result.continuation.graph),'Missing saved World continuation')
+          assert(result.win!==-1||result.tick===spec.case.ticks,'Incomplete horizon')
+          assert(result.rows.every(r=>r.final.tick===result.tick&&Number.isFinite(r.score)&&Array.isArray(r.final.income)&&Number.isFinite(r.final.spend)),'Missing comparable actual end accounting')
+          console.log('AON_RESULT_START '+lane)
+          console.log(JSON.stringify(result,null,2))
+          console.log('AON_RESULT_END '+lane)
+          JS
