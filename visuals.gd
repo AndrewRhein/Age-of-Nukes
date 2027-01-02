@@ -617,10 +617,6 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   outlines=preload("res://outlines.gd").new()
   scene.add_child(outlines)
  benchmark_art=info.get("stress",false) and not info.get("online",false)
- # Matches draw in batches. Scenes that pose single units themselves do not.
- if info.get("init",false):
-  crowd=preload("res://crowd.gd").new(self,benchmark_art)
-  scene.add_child(crowd)
  if int(info.get("n",208))!=mapn:resize_map(int(info.get("n",208)))
  throttle=info.stress
  roster=info.players
@@ -630,6 +626,12 @@ func battlefield(info,local_surface="auto",local_atmosphere="daylight"):
   palette[i]=base_palette[c]
   team_mats[i]=base_mats[c]
   if not editor_only:art_of(int(roster[i].civ))
+ # Crowd captures the seat palette in its shader uniforms at creation.
+ # Resolve ownership colors first, including lobby swaps and reconnects.
+ # Matches draw in batches; single-unit preview scenes do not.
+ if info.get("init",false):
+  crowd=preload("res://crowd.gd").new(self,benchmark_art)
+  scene.add_child(crowd)
  desert=info.get("biome","")=="desert"
  var raw=Marshalls.base64_to_raw(info.terrain)
  var paint=Terrain.style(info,local_surface)
