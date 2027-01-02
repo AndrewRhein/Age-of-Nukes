@@ -41,17 +41,18 @@ if(process.argv[3]==='--phase'){
  writeFileSync(file+'.init',r.init);writeFileSync(file+'.final',r.bytes);delete r.init;delete r.bytes;writeFileSync(file+'.json',JSON.stringify(r));process.exit(0)
 }
 const temp=mkdtempSync(join(tmpdir(),'aon-civilian-tick-probe-'));process.on('exit',()=>rmSync(temp,{recursive:true,force:true}));const self=fileURLToPath(import.meta.url)
-for(const [seats,workers,ticks] of [[4,200,100],[4,2000,100],[12,2000,100]]){
+const repeated=process.argv.includes('--repeat12')
+for(const [seats,workers,ticks] of repeated?[[12,2000,100]]:[[4,200,100],[4,2000,100],[12,2000,100]]){
  let samples=[[],[]],walls=[[],[]],last
- for(let rep=0;rep<4;rep++){
+ for(let rep=0;rep<(repeated?7:4);rep++){
   const a=[]
   for(const k of rep%2?[1,0]:[0,1]){const f=join(temp,`${seats}-${workers}-${rep}-${k}`);const child=spawnSync(process.execPath,[self,k===0?baseline:current,'--phase',seats,workers,ticks,f],{stdio:'inherit',timeout:180000});assert.equal(child.status,0);a[k]=JSON.parse(readFileSync(f+'.json','utf8'));a[k].init=readFileSync(f+'.init');a[k].bytes=readFileSync(f+'.final')}
   assert(a[0].init.equals(a[1].init),'initial complete serialized worlds differ')
   assert(isDeepStrictEqual(deserialize(Buffer.from(a[0].bytes)),deserialize(Buffer.from(a[1].bytes))),'actual final graph diverged');assert(a[0].bytes.equals(a[1].bytes),'actual final serialized bytes diverged')
   assert.deepEqual(a[0].after,a[1].after);last=a[1]
-  if(rep>0)for(let k=0;k<2;k++){samples[k].push(...a[k].chunks);walls[k].push(...a[k].wall)}
+  if(rep>0)for(let k=0;k<2;k++){if(repeated){samples[k].push(a[k].chunks.reduce((sum,v)=>sum+v,0)/a[k].chunks.length);walls[k].push(a[k].wall.reduce((sum,v)=>sum+v,0)/a[k].wall.length)}else{samples[k].push(...a[k].chunks);walls[k].push(...a[k].wall)}}
  }
  const delivered=last.after.reduce((n,p,i)=>n+p.slice(0,3).reduce((s,v,j)=>s+v-last.before[i][j],0),0)
  assert(delivered>0,'actual staged loaded workers must deliver')
- console.log(JSON.stringify({seats,workers,ticks,exact:true,digest:last.digest,resourceReceipts:delivered,cpuMsPerTick:samples.map(stat),wallMsPerTick:walls.map(stat),samples:samples[0].length,fixture:'staged peaceful ordinary civilians, half start with normal carried load; actual 100 World.step calls, no render or networking'}))
+ console.log(JSON.stringify({seats,workers,ticks,exact:true,digest:last.digest,resourceReceipts:delivered,cpuMsPerTick:samples.map(stat),wallMsPerTick:walls.map(stat),samples:samples[0].length,aggregation:repeated?'independent full-run means':'10-tick slices, correlated within each run',fixture:'staged peaceful ordinary civilians, half start with normal carried load; actual 100 World.step calls, no render or networking'}))
 }
