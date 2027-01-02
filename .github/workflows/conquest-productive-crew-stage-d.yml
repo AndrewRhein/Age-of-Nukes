@@ -1,0 +1,113 @@
+name: Conquest productive-crew direct score screen only
+on:
+  push:
+    branches: [dot/qa-productive-crew-stage-d-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: productive-crew-direct (${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - lane: direct-coast-candidate
+            screen: coast
+            direct: candidate
+          - lane: direct-caribbean-candidate
+            screen: caribbean
+            direct: candidate
+          - lane: direct-gaul-candidate
+            screen: gaul
+            direct: candidate
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact source, approved policy leaves and frozen harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate rev-parse HEAD:engine)" = 4f33eeeeada3d84e58cdc1f61ff352d0b6a7d35b
+          test "$(git -C candidate rev-parse HEAD:engine/city.mjs)" = 871cc627ec22aec2c513f2ae09e8e557bbd7db8d
+          test "$(git -C candidate rev-parse HEAD:engine/civilian_productive_crew.mjs)" = 9382828d0af716a81350488a3d9a2a8fe214e71e
+          test "$(git -C candidate rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          echo "Exact productive-crew engine and unchanged #721 official-score case harness. Test only, no publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual direct World and saved continuation, official scoreboard
+        shell: bash
+        env:
+          CIVS: none
+          AON_LANE: ${{ matrix.lane }}
+          AON_SCREEN: ${{ matrix.screen }}
+          AON_DIRECT: ${{ matrix.direct }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          const lane=process.env.AON_LANE,screen=process.env.AON_SCREEN,direct=process.env.AON_DIRECT
+          assert.equal(process.version,'v22.17.0')
+          assert.equal(direct,'candidate')
+          const configs={
+            coast:{id:'screen-coast',map:0,size:3,seats:2,seed:41,ticks:7200},
+            caribbean:{id:'screen-caribbean',map:15,size:5,seats:8,seed:731,ticks:3600},
+            gaul:{id:'screen-gaul',map:17,size:5,seats:12,seed:321,ticks:3600}}
+          const chosen=configs[screen]
+          assert(chosen&&lane==='direct-'+screen+'-'+direct)
+          const labels=Array(chosen.seats).fill(direct)
+          const spec={base:resolve('frozen/engine'),baseTree:'a3b656a22af24c2e9fc5152cef9566632b75f9f0',
+            candidate:resolve('candidate/engine'),candidateTree:'4f33eeeeada3d84e58cdc1f61ff352d0b6a7d35b',
+            allowedPolicyFiles:['city.mjs','civilian_productive_crew.mjs'],observe:true,direct,
+            case:{...chosen,teams:Array(chosen.seats).fill(0),civs:Array.from({length:chosen.seats},(_,i)=>i%9),
+              participants:Array.from({length:chosen.seats},(_,i)=>i),teamHomogeneous:false,labels,
+              hard:true,conquest:true,peace:false,resources:1,era:0,pop:500,victory:'conquest',minutes:30}}
+          console.log('AON_SCREEN_START '+JSON.stringify({lane,direct,case:spec.case,tree:spec.candidateTree}))
+          const out=spawnSync(process.execPath,[resolve('candidate/tools/conquest_tournament_case.mjs')],{
+            env:{...process.env,CIVS:'none',AON_TOURNAMENT_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:1800000,maxBuffer:64*1024*1024})
+          if(out.stderr)process.stderr.write(out.stderr)
+          if(out.error)throw out.error
+          assert.equal(out.status,0)
+          const result=JSON.parse(out.stdout.trim().split('\n').at(-1))
+          assert.equal(result.baseTree,spec.baseTree);assert.equal(result.candidateTree,spec.candidateTree)
+          assert.deepEqual(result.changed,[
+            {file:'city.mjs',before:'de498866dfba58b0b1796680d7844ddeb9001c7b',after:'871cc627ec22aec2c513f2ae09e8e557bbd7db8d'},
+            {file:'civilian_productive_crew.mjs',before:null,after:'9382828d0af716a81350488a3d9a2a8fe214e71e'}])
+          assert.equal(result.version,1);assert.equal(result.node,'v22.17.0');assert.equal(result.mode,direct);assert.equal(result.observed,true)
+          assert.deepEqual(result.case,spec.case)
+          assert.equal(result.scoreUnits,'existing public scoreboard points (exit snapshot for defeated seats)')
+          assert.deepEqual(result.rows.map(r=>r.label),labels)
+          assert(result.dispatchCounts.every(x=>x===0),'Direct Worlds must not use policy adapter')
+          assert(result.continuation&&/^[0-9a-f]{64}$/.test(result.continuation.graph),'Missing saved World continuation')
+          assert(result.win!==-1||result.tick===spec.case.ticks,'Incomplete horizon')
+          assert(result.rows.every(r=>r.final.tick===result.tick&&Number.isFinite(r.score)&&Array.isArray(r.final.income)&&Number.isFinite(r.final.spend)),'Missing comparable actual end accounting')
+          console.log('AON_RESULT_START '+lane)
+          console.log(JSON.stringify(result,null,2))
+          console.log('AON_RESULT_END '+lane)
+          JS
