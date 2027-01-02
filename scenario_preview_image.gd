@@ -167,24 +167,27 @@ static func render(raw:PackedByteArray,edge:int,packet:Dictionary,doc:Dictionary
  var compared=int(prior.get("edge",0))==edge and prior.get("raw") is PackedByteArray and prior.raw.size()==raw.size()
  var changed_tiles=0;var surface_changes=0;var delta={}
  if compared:
-  var changed=PackedByteArray();changed.resize(EDGE*EDGE)
   var old_appearance=Ground.surface_mask(prior.get("packet",{}),edge)
-  var has_surface=appearance.size()==raw.size();var had_surface=old_appearance.size()==raw.size()
-  for i in raw.size():
-   var terrain_changed=raw[i]!=prior.raw[i]
-   var surface_changed=(appearance[i] if has_surface else 0)!=(old_appearance[i] if had_surface else 0)
-   if terrain_changed:changed_tiles+=1
-   if surface_changed:surface_changes+=1
-   if terrain_changed or surface_changed:
-    var p=project(i%edge+.5,i/edge+.5,edge);changed[p.x+p.y*EDGE]=1
-  # Outline altered terrain, with a subtle sparse tint for large fills, so
-  # the underlying real land/water classes remain legible.
-  for y in EDGE:
-   for x in EDGE:
-    var j=x+y*EDGE
-    if not changed[j]:continue
-    var boundary=x==0 or y==0 or x==EDGE-1 or y==EDGE-1 or not changed[j-1] or not changed[j+1] or not changed[j-EDGE] or not changed[j+EDGE]
-    if boundary or (x+y)%4==0:img.set_pixel(x,y,img.get_pixel(x,y).lerp(GOLD,.76 if boundary else .36))
+  # Equal authoritative byte rasters have zero terrain/surface changes.
+  # Marker differences below are still evaluated for every compared preview.
+  if raw!=prior.raw or appearance!=old_appearance:
+   var changed=PackedByteArray();changed.resize(EDGE*EDGE)
+   var has_surface=appearance.size()==raw.size();var had_surface=old_appearance.size()==raw.size()
+   for i in raw.size():
+    var terrain_changed=raw[i]!=prior.raw[i]
+    var surface_changed=(appearance[i] if has_surface else 0)!=(old_appearance[i] if had_surface else 0)
+    if terrain_changed:changed_tiles+=1
+    if surface_changed:surface_changes+=1
+    if terrain_changed or surface_changed:
+     var p=project(i%edge+.5,i/edge+.5,edge);changed[p.x+p.y*EDGE]=1
+   # Outline altered terrain, with a subtle sparse tint for large fills, so
+   # the underlying real land/water classes remain legible.
+   for y in EDGE:
+    for x in EDGE:
+     var j=x+y*EDGE
+     if not changed[j]:continue
+     var boundary=x==0 or y==0 or x==EDGE-1 or y==EDGE-1 or not changed[j-1] or not changed[j+1] or not changed[j-EDGE] or not changed[j+EDGE]
+     if boundary or (x+y)%4==0:img.set_pixel(x,y,img.get_pixel(x,y).lerp(GOLD,.76 if boundary else .36))
   var old_doc=prior.get("document",{});var old_packet=prior.get("packet",{})
   var resource=changed_anchors(old_doc,doc,"resources",true)
   resource.merge(changed_anchors(old_doc,doc,"removals",true),true)
