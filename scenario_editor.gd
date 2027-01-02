@@ -947,14 +947,18 @@ func relocation_context()->Dictionary:
   details="%s · Seat %d\nGenerated opening · read-only\nMove the player start in Players."%[str(g.db.types.get(move_inspected.kind,{}).get("name",move_inspected.kind)),int(move_inspected.owner)+1]
  # Display-only identity: use the exact selected canonical authored row,
  # never the unrelated placement palette owner or an inferred generated ID.
+ # The selected canonical row may be last in thousands of authored rows.
+ # Reuse the exact synchronous checks only within this display context.
+ var selectable=relocation_can_select()
+ var source_current=selectable and move_mode=="select" and move_inspected.is_empty() and (model.v3() or face_supported) and relocation_source_current()
  var preview={}
- if model.v3() and move_mode=="select" and relocation_source_current() and relocation_can_select() and move_inspected.is_empty():
+ if model.v3() and source_current:
   var row=move_selection.row;var seat=int(row[0]);var owners=validated.scenario.get("seats",[])
   if seat>=0 and seat<owners.size():
    var owner=owners[seat];var role=str(row[1]);var civ=nation_keys().find(str(owner.civ));var color=int(owner.color)
    if civ>=0 and color>=0 and color<12:
     preview={"identity":move_selection.duplicate(true),"seat":seat,"role":role,"civ":civ,"color":color,"title":str(g.db.types.get(role,{}).get("name",role)),"icon_key":str(move_selection.layer)+":"+role}
- return {"mode":move_mode,"can_select":relocation_can_select(),"can_move":move_mode=="select" and editable and relocation_can_select(),"has_object":has_object,"details":details,"notice":move_notice,"rotate_reason":"Generated opening is read-only." if not move_inspected.is_empty() else "Civilian sites and workers have no supported saved scenario rotation.","model_preview":preview,"face_supported":face_supported,"can_face":face_supported and move_mode=="select" and relocation_source_current() and relocation_can_select(),"facing":facing}
+ return {"mode":move_mode,"can_select":selectable,"can_move":move_mode=="select" and editable and selectable,"has_object":has_object,"details":details,"notice":move_notice,"rotate_reason":"Generated opening is read-only." if not move_inspected.is_empty() else "Civilian sites and workers have no supported saved scenario rotation.","model_preview":preview,"face_supported":face_supported,"can_face":face_supported and source_current,"facing":facing}
 func refresh_v2_relocation():
  if not is_instance_valid(v2_move_bar) or not v2_move_bar.visible:return
  var state=relocation_context()
