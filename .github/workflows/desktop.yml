@@ -1,33 +1,22 @@
-name: Windows game update
+name: PC323 paired actual native room diagnostic QA only
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      fresh:
-        description: Rebuild everything, reusing no finished art
-        type: boolean
-        default: false
-
-# A newer push replaces the build of the same branch. Trying a branch leaves the
-# release build alone.
-concurrency:
-  group: age-of-nukes-pc-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [dot/qa-pc323-online-ai-growth-native-pair-jan02]
 permissions:
   contents: read
-
 jobs:
-  package:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install pinned build tools
+          ref: aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          fetch-depth: 2
+      - name: Install pinned Node and Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -42,58 +31,117 @@ jobs:
           tar xJf node.tar.xz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
-      # Finished art from the last build. tools/bake_cache.mjs and
-      # tools/import_art.mjs check each piece against what it was made from
-      # before using it, so an old cache costs time but never ships old art.
-      # The repository's 10 GB of cache is free and apart from the artifact
-      # storage below; GitHub drops the oldest entries when it is full.
-      - name: Fetch the finished art of the last build
-        id: kept
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - name: Exact current read-only imported-art cache
+        id: imported
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             .bake
             .godot/imported
             .godot/kept-imports.json
-          key: art-none
-          restore-keys: art-
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ${{ inputs.fresh && '1' || '' }}
-        run: bash tools/desktop.sh
-      # Also after a failed test or a build that a newer push replaced: the art is
-      # finished either way.
-      - name: Is there new finished art to keep
-        id: art
-        if: always()
+          key: art-58b635438bffb910bea5899ea29bcd2e
+      - name: Exact prior/current fresh native worktrees and unchanged physical test
         shell: bash
-        run: |
-          key="art-$(cat .bake/*/kept.json .godot/kept-imports.json 2>/dev/null | sha256sum | cut -c1-32)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          if ls .bake/*/kept.json >/dev/null 2>&1 && [ "$key" != "$KEPT" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
-          du -sh .bake .godot/imported || true
         env:
-          KEPT: ${{ steps.kept.outputs.cache-matched-key }}
-      - name: Keep the finished art for the next build
-        if: always() && steps.art.outputs.new == 'yes'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            .bake
-            .godot/imported
-            .godot/kept-imports.json
-          key: ${{ steps.art.outputs.key }}
-      # Straight to the release from this machine. Handing the 500 MB file to a
-      # second job used up the account's whole Actions storage quota.
-      - name: Publish a private PC update
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          CIVS: none
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP"
-          tag="pc-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ]; then echo "Superseded build"; exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' > notes.txt
-          gh release create "$tag" Age-of-Nukes-Update.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Age of Nukes • $tag" --notes-file notes.txt --latest
+          unset AGE_OF_NUKES_CIVS
+          test '${{ steps.imported.outputs.cache-hit }}' = true
+          test "$(node -p process.versions.node)" = 22.17.0
+          godot --version
+          test "$(git rev-parse HEAD)" = aca95bdd632542ab6bb3ef10fd67d3629750d5cf
+          test "$(git rev-parse HEAD^{tree})" = 9aeb3fc8744e947f00f64451cf025d94797ad09b
+          test "$(git rev-parse HEAD:engine)" = bad83cf8f094f8cf62cd1e7d7c752ebc55f2a88b
+          test "$(git rev-parse HEAD^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse HEAD^:)" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git rev-parse HEAD^:engine)" = 5d3461cd22b73f0c16015b583f23628c1ebdac4f
+          test "$(git rev-parse HEAD:art)" = "$(git rev-parse HEAD^:art)"
+          test "$(git rev-parse HEAD:data)" = "$(git rev-parse HEAD^:data)"
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 27
+          prior="$RUNNER_TEMP/prior-pc323-native"
+          git worktree add --detach "$prior" 334fad59c6a66485ca6d868f16d569e07c7d3993
+          mkdir -p "$prior/.godot"
+          cp -a .godot/imported .godot/kept-imports.json "$prior/.godot/"
+          cp -a .bake "$prior/"
+          printf '%s\n' "AON_PAIR_PRIOR $prior" "AON_PAIR_CIVS none"
+          for checkout in "$prior" "$GITHUB_WORKSPACE"; do
+            (
+              cd "$checkout"
+              test "$(git rev-parse HEAD:tools/shared_rules_native_test.gd)" = e4030ae242743ac92acff0f418f7e8d090b5d232
+              test "$(git rev-parse HEAD:tools/scenario_native_tcp_qa.gd)" = 6544139176437d2b8ecd2a1842d3ee6a61a40405
+              test "$(git rev-parse HEAD:tools/scenario_native_room_relay.mjs)" = 97a7b2596801af7bf76aff623b3b13532639a371
+              git diff --exit-code
+              echo "AON_PAIR_VERIFIED $(git rev-parse HEAD) $(git rev-parse HEAD^{tree})"
+            )
+          done
+      - name: Prior then candidate actual native room test with fresh isolated profiles
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          unset AGE_OF_NUKES_CIVS
+          prior="$RUNNER_TEMP/prior-pc323-native"
+          for side in prior candidate; do
+            checkout="$prior"
+            if [ "$side" = candidate ]; then checkout="$GITHUB_WORKSPACE"; fi
+            (
+              cd "$checkout"
+              # Match tools/checks.mjs: separate fresh directory for each Godot invocation.
+              home=$(mktemp -d "$RUNNER_TEMP/native-$side.XXXXXX")
+              export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+              echo "AON_PAIR_START $side $(git rev-parse HEAD)"
+              timeout 240s node tools/import_art.mjs 2>&1 | tee "$RUNNER_TEMP/pair-$side-import.log"
+              ! grep -q 'ERROR:' "$RUNNER_TEMP/pair-$side-import.log"
+              # Import uses its own profile; test gets a distinct clean one.
+              home=$(mktemp -d "$RUNNER_TEMP/native-$side-test.XXXXXX")
+              export XDG_DATA_HOME="$home" XDG_CONFIG_HOME="$home" XDG_CACHE_HOME="$home"
+              test -z "$(find "$home" -mindepth 1 -print -quit)"
+              python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          original=Path("tools/shared_rules_native_test.gd").read_bytes()
+          assert hashlib.sha1(b"blob "+str(len(original)).encode()+b"\0"+original).hexdigest()=="e4030ae242743ac92acff0f418f7e8d090b5d232"
+          anchor=b" await button_click(legacy.apply_button)\n"
+          assert original.count(anchor)==1
+          before=b' growth_pair_observe("before_click",host)\n'
+          after=b' growth_pair_observe("after_click",host)\n'
+          appended=b'''
+          func growth_pair_rect(control):
+           if not is_instance_valid(control):return []
+           var r=control.get_global_rect()
+           return [r.position.x,r.position.y,r.size.x,r.size.y]
+          func growth_pair_class(value):
+           var s=str(value).to_lower()
+           if s.is_empty():return "none"
+           for label in ["version","setup","timeout","relay","error","create","room","ready","connect"]:
+            if s.contains(label):return label
+           return "other"
+          func growth_pair_observe(tag,g):
+           var p=g.local_playtest_panel
+           var a=p.apply_button if is_instance_valid(p) else null
+           var errors=g.received.filter(func(packet):return packet.has("error"))
+           var row={"tag":tag,"viewport":[root.size.x,root.size.y],"panel":growth_pair_rect(p.panel) if is_instance_valid(p) else [],"apply":growth_pair_rect(a),"disabled":a.disabled if is_instance_valid(a) else null,"visible":a.is_visible_in_tree() if is_instance_valid(a) else false,"focus":a.has_focus() if is_instance_valid(a) else false,"create_count":g.sent.filter(func(packet):return packet.get("op","")=="room" and packet.get("action","")=="create").size(),"error_count":errors.size(),"error_class":growth_pair_class(errors[-1].error) if not errors.is_empty() else "none","status_class":growth_pair_class(g.status),"busy":g.busy,"in_room":g.in_room()}
+           print("AON_PAIR_OBSERVATION "+JSON.stringify(row))
+          func until(condition,why,seconds=15.):
+           var result=await super.until(condition,why,seconds)
+           if why=="actual default room creation":growth_pair_observe("after_wait",games[0])
+           return result
+          '''
+          derived=original.replace(anchor,before+anchor+after)+appended
+          assert derived.endswith(appended)
+          assert derived[:-len(appended)].replace(before,b"").replace(after,b"")==original
+          Path("tools/online_growth_native_observer_scratch.gd").write_bytes(derived)
+          print("AON_PAIR_ORIGINAL_UNCHANGED_WITH_OBSERVATION",hashlib.sha256(original).hexdigest())
+          PY
+              timeout 180s godot --headless --audio-driver Dummy --script tools/online_growth_native_observer_scratch.gd 2>&1 | tee "$RUNNER_TEMP/pair-$side-native.log"
+              grep -q '^Pass: actual native host and guest' "$RUNNER_TEMP/pair-$side-native.log"
+              ! grep -q 'ERROR:' "$RUNNER_TEMP/pair-$side-native.log"
+              test "$(grep -c '^AON_PAIR_OBSERVATION ' "$RUNNER_TEMP/pair-$side-native.log")" = 3
+              rm tools/online_growth_native_observer_scratch.gd
+              git diff --exit-code
+              echo "AON_PAIR_COMPLETE $side"
+            )
+          done
+          echo "AON_PAIR_BOTH_COMPLETE"
