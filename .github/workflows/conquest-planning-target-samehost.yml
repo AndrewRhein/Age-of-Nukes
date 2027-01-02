@@ -1,0 +1,114 @@
+name: Conquest same-host planning target segment timing only
+on:
+  push:
+    branches: [dot/qa-conquest-planning-target-samehost-jan02]
+permissions:
+  contents: read
+jobs:
+  simulation:
+    name: one runner AUTO-300-300-AUTO deterministic segments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - name: Verify exact frozen engine and test-only files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_case.mjs)" = f356cac31949121fda6c9aae44cf71fc4055a637
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_observer.mjs)" = 87d4f2cc9e5c4c12ce33fb917ffdee858331a32a
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_capture.mjs)" = 8072d8e7f23210a5dac93a66aa29ffcf30d1f582
+          test "$(git -C qa rev-parse HEAD:tools/conquest_population_target_segment.mjs)" = 3cc84bd3f93274c62b3a02ced56cd6715369b80c
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Ephemeral native checkpoints, balanced segments, no raw state output
+        shell: bash
+        env:
+          CIVS: none
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/aon-target-perf"
+          trap 'rm -rf -- "$RUNNER_TEMP/aon-target-perf"' EXIT
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {resolve} from 'node:path'
+          import {createHash} from 'node:crypto'
+          import {readFileSync} from 'node:fs'
+          import {cpus,totalmem,availableParallelism,release,arch} from 'node:os'
+          assert.equal(process.version,'v22.17.0')
+          const sha=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+          const original=readFileSync('qa/tools/conquest_population_target_case.mjs','utf8'),capturePatch=["const source=Buffer.from(encode(w)),restored=decode(source)","const source=Buffer.from(encode(w)),restored=decode(source)\nassert(endTick===7200&&win===-1,'Capture only the approved known live checkpoint')\nassert(typeof spec.capturePath==='string'&&dirname(resolve(spec.capturePath))===resolve(process.env.RUNNER_TEMP,'aon-target-perf'),'Capture path must remain ephemeral')\nfs.writeFileSync(spec.capturePath,source,{mode:0o600,flag:'wx'})"]
+          assert.equal(original.split(capturePatch[0]).length,2)
+          assert.equal(readFileSync('qa/tools/conquest_population_target_capture.mjs','utf8'),original.replace(...capturePatch))
+          const priorCase=readFileSync('qa/tools/conquest_tournament_case.mjs','utf8'),digest=priorCase.slice(priorCase.indexOf('function digestGraph(b) {'),priorCase.indexOf('function snapshot(w,label)'))
+          assert(readFileSync('qa/tools/conquest_population_target_segment.mjs','utf8').includes(digest),'Exact prior graph decoder mismatch')
+          const expected={"auto":{"planningTarget":null,"expectedLimit":240,"case":{"id":"screen-caribbean","map":15,"size":5,"seats":8,"seed":731,"ticks":7200,"teams":[0,0,0,0,0,0,0,0],"civs":[0,1,2,3,4,5,6,7],"participants":[0,1,2,3,4,5,6,7],"teamHomogeneous":false,"labels":["frozen","frozen","frozen","frozen","frozen","frozen","frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30},"openingSha":"65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129","normalizedOpening":{"graph":"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81","objects":11515},"openingRowsSha":"a37c6bb01575f1e6807ea506559f8a956c22c2c8b9b7559cf1ca7b0e565fe31a","prefixGraphsSha":"121b5901596c5e4151b13d8e22a3ae0ee59764815cb5b92a20a842726258abb7","startGraph":{"graph":"4fc07307787062c9b58ae7457ceaf4d746cd8d2f5eb8556712267aa2e3c77e97","objects":39373},"endGraph":{"graph":"ef7ad85ea81edc5f067bbc03e7adc3ede114f6252c6ee996696ca541d29c4c5d","objects":41727},"samplesSha":{"7800":"8201b6890587823c77ec705fa7116e81f7bfb5fa78e874de179f1e330a45a6fa","8400":"19db6c79de3d58c685976ad9d9376981f3b9b62e0406243a97e5533d1bb0e3b3"},"roomOption":null,"knownRun":53325545587,"knownJob":165143932014},"target300":{"planningTarget":300,"expectedLimit":300,"case":{"id":"screen-caribbean","map":15,"size":5,"seats":8,"seed":731,"ticks":7200,"teams":[0,0,0,0,0,0,0,0],"civs":[0,1,2,3,4,5,6,7],"participants":[0,1,2,3,4,5,6,7],"teamHomogeneous":false,"labels":["frozen","frozen","frozen","frozen","frozen","frozen","frozen","frozen"],"hard":true,"conquest":true,"peace":false,"resources":1,"era":0,"pop":500,"victory":"conquest","minutes":30},"openingSha":"65dc225adf2e97f763f3ea6f6b7e0d5ab69e519254676bc2460d8e08199dc129","normalizedOpening":{"graph":"77a8a253152847e2558c48b81a9649ff2b2cd1484f38cabfe40e214c2724dc81","objects":11515},"openingRowsSha":"eac66191d55584b8c1fdbf1075140f7a3801b6e7cff9e902b45db4f47dd2c7b0","prefixGraphsSha":"fcc230cf967a60f2b7d2e77943699f13a3ec0a5f77486fab7f3def9302eec275","startGraph":{"graph":"c2680326b0de8a678c1f383dcad6668acfb48b305d18af0733f583397baf45c8","objects":39723},"endGraph":{"graph":"e945cfd991e6dc17e5c28cd2b6c13586be458ada5b4d5a4e9295e4c95a2ed250","objects":41907},"samplesSha":{"7800":"ba2dc5c9a0d24ae7cb4c783b75652b2e253501ba2e0065aace0bf3b39dae21e1","8400":"031396de61df3028687846965ee6374e55692a925fd11795a290714f23364280"},"roomOption":[300,300,300,300,300,300,300,300],"knownRun":53325545587,"knownJob":165143932361}}
+          const engine=resolve('frozen/engine'),tree='a3b656a22af24c2e9fc5152cef9566632b75f9f0',dir=resolve(process.env.RUNNER_TEMP,'aon-target-perf')
+          const host={cpuModel:cpus()[0]?.model??null,logicalCpus:cpus().length,availableParallelism:availableParallelism(),totalMemoryBytes:totalmem(),osRelease:release(),architecture:arch(),runnerOS:process.env.RUNNER_OS??null,runnerArch:process.env.RUNNER_ARCH??null,imageVersion:process.env.ImageVersion??null}
+          const prepare={},segments=[]
+          function child(file,env){
+           const out=spawnSync(process.execPath,[resolve(file)],{env:{...process.env,CIVS:'none',...env},encoding:'utf8',timeout:2700000,maxBuffer:64*1024*1024})
+           if(out.stderr)process.stderr.write(out.stderr);if(out.error)throw out.error;assert.equal(out.status,0)
+           return JSON.parse(out.stdout.trim().split('\n').at(-1))
+          }
+          const economic=x=>x.samples.map(s=>({tick:s.tick,dead:s.dead,liveScore:s.liveScore,exitScore:s.exitScore,exit:s.exit,workers:s.workers,pop:s.pop,pending:s.pending,cap:s.cap,era:s.era,studies:s.studies,stock:s.stock,spend:s.spend,income:s.income,productive:s.productive}))
+          for(const arm of ['auto','target300']){
+           const e=expected[arm],path=resolve(dir,arm+'.sav')
+           const spec={base:engine,baseTree:tree,candidate:engine,candidateTree:tree,allowedPolicyFiles:[],observe:true,direct:'frozen',case:e.case,planningTarget:e.planningTarget,expectedNormalizedOpening:e.normalizedOpening,expectedOpeningSha:e.openingSha,capturePath:path}
+           console.log('AON_PREPARE_BEGIN '+arm)
+           const {baseline:r,observation:q,normalizedOpening,target,roomOption}=child('qa/tools/conquest_population_target_capture.mjs',{AON_TOURNAMENT_SPEC:JSON.stringify(spec)})
+           assert.equal(r.version,1);assert.equal(r.node,'v22.17.0');assert.equal(r.baseTree,tree);assert.equal(r.candidateTree,tree);assert.deepEqual(r.changed,[])
+           assert.equal(r.tick,7200);assert.equal(r.win,-1);assert.equal(r.outcome,'horizon');assert.deepEqual(r.case,e.case);assert.equal(r.mode,'frozen');assert.deepEqual(r.dispatchCounts,Array(8).fill(0));assert.deepEqual(normalizedOpening,e.normalizedOpening);assert.equal(target,e.expectedLimit);assert.deepEqual(roomOption,e.roomOption);assert(q.rows.every(x=>x.firstKnown?.limit===target))
+           const openingSha=sha(r.opening),rowsSha=sha(r.rows.map(economic)),graphsSha=sha(r.checkpoints.filter(x=>x.label!=='final').map(x=>[x.label,x.tick,x.graph,x.objects])),g=r.checkpoints.at(-1)
+           assert.equal(openingSha,e.openingSha);assert.equal(rowsSha,e.openingRowsSha);assert.equal(graphsSha,e.prefixGraphsSha);assert.deepEqual({graph:g.graph,objects:g.objects},e.startGraph)
+           const bytes=readFileSync(path)
+           prepare[arm]={openingSha,rowsSha,graphsSha,checkpoint:e.startGraph,capturedFileSha:createHash('sha256').update(bytes).digest('hex'),captureBytes:bytes.length,nativeFirstLimits:q.rows.map(x=>x.firstKnown),continuation:r.continuation,untimedPreparationWallMs:r.ms}
+           console.log('AON_PREPARE_END '+arm)
+          }
+          for(const arm of ['auto','target300','target300','auto']){
+           const e=expected[arm],spec={arm,engine,path:resolve(dir,arm+'.sav'),expectedLimit:e.expectedLimit,roomOption:e.roomOption,startGraph:e.startGraph,endGraph:e.endGraph,samplesSha:e.samplesSha}
+           console.log('AON_SEGMENT_BEGIN '+arm+' '+segments.length)
+           const r=child('qa/tools/conquest_population_target_segment.mjs',{AON_SEGMENT_SPEC:JSON.stringify(spec)})
+           assert.equal(r.arm,arm);assert.deepEqual(r.startGraph,e.startGraph);assert.deepEqual(r.endGraph,e.endGraph);assert.equal(r.segments.length,2)
+           for(const s of r.segments){assert.equal(s.ticks,600);assert(Number.isFinite(s.wallMs)&&s.wallMs>0&&Number.isFinite(s.cpuUserMicros)&&Number.isFinite(s.cpuSystemMicros));assert.equal(s.receiptSha,e.samplesSha[s.to])}
+           assert.equal(r.continuation.tick,8460);assert.equal(r.continuation.win,-1)
+           segments.push(r);console.log('AON_SEGMENT_END '+arm+' '+(segments.length-1))
+          }
+          const comparison={}
+          for(const arm of ['auto','target300']){
+           const pair=segments.filter(x=>x.arm===arm);assert.equal(pair.length,2)
+           const strip=r=>({startGraph:r.startGraph,startAggregate:r.startAggregate,endGraph:r.endGraph,segments:r.segments.map(x=>({from:x.from,to:x.to,ticks:x.ticks,receiptSha:x.receiptSha,aggregate:x.aggregate})),continuation:{tick:r.continuation.tick,win:r.continuation.win,graph:r.continuation.graph}})
+           assert.deepEqual(strip(pair[0]),strip(pair[1]),'Same-arm repeat deterministic mismatch')
+           const timings=pair.map(r=>{const wallMs=r.segments.reduce((n,x)=>n+x.wallMs,0),cpuMicros=r.segments.reduce((n,x)=>n+x.cpuUserMicros+x.cpuSystemMicros,0);return{wallMs,cpuMicros,wallMsPerTick:wallMs/1200,cpuMsPerTick:cpuMicros/1000/1200}})
+           comparison[arm]={sameArmRepeatExact:true,timings,meanWallMsPerTick:timings.reduce((n,x)=>n+x.wallMsPerTick,0)/2,meanCpuMsPerTick:timings.reduce((n,x)=>n+x.cpuMsPerTick,0)/2}
+          }
+          const report={version:1,tree,node:process.version,host,knownRun:53325545587,expected,prepare,order:segments.map(x=>x.arm),segments,comparison,ratios:{wall:comparison.target300.meanWallMsPerTick/comparison.auto.meanWallMsPerTick,cpu:comparison.target300.meanCpuMsPerTick/comparison.auto.meanCpuMsPerTick},scope:'One same-host game simulation segment, legitimate evolved states differ; fresh child processes balanced order. Timed native World.step and existing Results.record only. No FPS, full-match performance or causal algorithm claim; ephemeral saves deleted.'}
+          console.log('AON_RESULT_START planning-samehost')
+          console.log(JSON.stringify(report,null,2))
+          console.log('AON_RESULT_END planning-samehost')
+          console.log('AON_RESULT_SHA256 '+sha(report))
+          JS
