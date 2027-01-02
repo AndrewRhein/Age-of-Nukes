@@ -30,6 +30,7 @@ import {strandedDropPlan} from './civilian_drop_rescue.mjs'
 import {pruneCivilianUnload,reconsiderHaul} from './civilian_haul_reallocation.mjs'
 import {earlyIslandFishing} from './civilian_early_fishing.mjs'
 import {civilianCargoPlanner} from './civilian_cargo_pair.mjs'
+import {productiveCrewAllowed,productiveCrew} from './civilian_productive_crew.mjs'
 
 const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const nearest=(list,o)=>list.reduce((best,a)=>!best||sq(a,o)<sq(best,o)?a:best,null)
@@ -363,14 +364,15 @@ export function lot(w,p,m,s,k,at,lo,hi,{dir,spread=Math.PI,tries=46,rank,ok}={})
  return best
 }
 
-export function builders(w,s,site,most=1,kind=site.k){
+export function builders(w,s,site,most=1,kind=site.k,productive=null){
  const reach=u=>buildDistance(site,u.x,u.y)
- return s.hands.filter(u=>!s.hired.has(u.id)&&(!localContinuity(w,w.players[u.i])||!u.route.length)&&access(w,u,site,buildDistance))
+ const ranked=s.hands.filter(u=>!s.hired.has(u.id)&&(!localContinuity(w,w.players[u.i])||!u.route.length)&&access(w,u,site,buildDistance))
   .map(u=>[reach(u)+(u.job==='idle'?-4:0)+laborPenalty(w,u,kind),u])
-  .sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).slice(0,most).map(a=>a[1])
+  .sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id)
+ return productive?productiveCrew(w,productive,ranked,most,T):ranked.slice(0,most).map(a=>a[1])
 }
 export function raise(w,p,m,s,k,spot,critical=false){
- const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k)
+ const crew=builders(w,s,spot,types[k].time>=16?3:types[k].time>=9?2:1,k,productiveCrewAllowed(w,p,m,k,critical)?p:null)
  if(!crew.length)return false
  const delayed=canDefer(w,p,k,critical)?crew.filter(u=>nearComplete(w,u)):[]
  if(delayed.length){
