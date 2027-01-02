@@ -1,0 +1,101 @@
+name: QA only standalone decorative sky art native stills (no publish)
+on:
+  push:
+    branches: [dot/qa-decorative-sky-art-jan02]
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Isolated standalone project with exact original PC323 art
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 334fad59c6a66485ca6d868f16d569e07c7d3993
+          test "$(git rev-parse "$(git rev-parse HEAD^)^{tree}")" = 3335c755b38def65ac3223c60b05d48acae82f70
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 7
+          d="$RUNNER_TEMP/decorative-sky"
+          mkdir -p "$d/art" "$d/data" "$RUNNER_TEMP/sky-captures"
+          cp tools/qa_decorative_sky/{project.godot,sky_burst.gd,sky_art_test.gd,sky_gallery.gd,source-manifest.sha256,README.md} "$d/"
+          for f in art/magic-vfx.webp art/magic-warm-vfx.webp art/grass.webp data/ground.bin map.gdshader atmosphere.gdshaderinc terrain.gd; do git show "HEAD^:$f" > "$d/$f"; done
+          cd "$d"
+          sha256sum -c source-manifest.sha256
+          cp source-manifest.sha256 "$RUNNER_TEMP/sky-captures/"
+      - name: Install pinned Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Actual native standalone art and capacity checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/decorative-sky"
+          export XDG_DATA_HOME="$RUNNER_TEMP/sky-user-data" XDG_CONFIG_HOME="$RUNNER_TEMP/sky-config" XDG_CACHE_HOME="$RUNNER_TEMP/sky-cache"
+          godot --headless --editor --path . --import --quit 2>&1 | tee "$RUNNER_TEMP/sky-captures/import.log"
+          godot --headless --audio-driver Dummy --path . --check-only --script sky_art_test.gd
+          godot --headless --audio-driver Dummy --path . --check-only --script sky_gallery.gd
+          godot --headless --audio-driver Dummy --path . --script sky_art_test.gd 2>&1 | tee "$RUNNER_TEMP/sky-captures/native-test.log"
+          if grep -E 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/sky-captures/import.log" "$RUNNER_TEMP/sky-captures/native-test.log"; then exit 1; fi
+          grep -q '^PASS standalone original sky art' "$RUNNER_TEMP/sky-captures/native-test.log"
+      - name: Real software OpenGL native gallery and frame timings
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/decorative-sky"
+          command -v xvfb-run
+          export XDG_DATA_HOME="$RUNNER_TEMP/sky-user-data" XDG_CONFIG_HOME="$RUNNER_TEMP/sky-config" XDG_CACHE_HOME="$RUNNER_TEMP/sky-cache"
+          export AON_SKY_CAPTURE_DIR="$RUNNER_TEMP/sky-captures" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --rendering-method gl_compatibility --windowed --resolution 1280x720 --audio-driver Dummy --script sky_gallery.gd 2>&1 | tee "$RUNNER_TEMP/sky-captures/native-render.log"
+          if grep -E 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/sky-captures/native-render.log"; then exit 1; fi
+          grep -q 'OpenGL API .*Compatibility.*llvmpipe' "$RUNNER_TEMP/sky-captures/native-render.log"
+          grep -q '^PASS actual native decorative sky gallery' "$RUNNER_TEMP/sky-captures/native-render.log"
+      - name: Verify every real native PNG and metric manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sky-captures"
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,struct
+          log=Path('native-render.log').read_text()
+          frames=[json.loads(l.removeprefix('SKY_NATIVE_FRAME ')) for l in log.splitlines() if l.startswith('SKY_NATIVE_FRAME ')]
+          expected={'normal-reference','dense-0','dense-1'}|{f'{view}-{phase}' for view in ('normal','strategic','reduced') for phase in (4,18,42,72,91)}
+          assert len(frames)==18 and {f['name'] for f in frames}==expected
+          for f in frames:
+           assert f['climate']=='neutral-synthetic-land' and f['backend']!='headless'
+           assert f['stamps'] <= (12 if f['low'] else 28)*f['cues'] and f['cues'] <= 6
+           assert f['stamps'] > 0 if f['cues'] else f['stamps']==0
+           data=Path(f["name"]+'.png').read_bytes()
+           assert data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',data[16:24])==(1280,720)
+           f['sha256']=hashlib.sha256(data).hexdigest();f['bytes']=len(data)
+          bench=[json.loads(l.removeprefix('SKY_RENDER_BENCH ')) for l in log.splitlines() if l.startswith('SKY_RENDER_BENCH ')]
+          assert len(bench)==6 and {(r['low'],r['cues']) for r in bench}=={(l,n) for l in (False,True) for n in (0,1,6)}
+          for r in bench:
+           assert r['stamps']<=(12 if r['low'] else 28)*r['cues']
+           for key in ('frame_wall_us_p50_p95','canvas_submit_us_p50_p95','renderer_draw_calls_p50_p95'):
+            assert len(r[key])==2 and r[key][0]>=0 and r[key][1]>=r[key][0]
+          renderer=next(l for l in log.splitlines() if 'OpenGL API' in l)
+          Path('manifest.json').write_text(json.dumps({'source':'334fad59c6a66485ca6d868f16d569e07c7d3993','renderer':renderer,'frames':frames,'metrics':bench,'note':'Standalone decorative visual art only; neutral synthetic terrain, not an ordinary match. No gameplay, hardware Windows or quality claim.'},indent=2))
+          print('SKY_NATIVE_CAPTURE_COMPLETE',len(frames),len(bench))
+          PY
+      - name: Retain true native visual QA evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: decorative-sky-native-stills
+          path: ${{ runner.temp }}/sky-captures/
+          if-no-files-found: warn
+          retention-days: 7
