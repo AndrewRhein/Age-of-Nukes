@@ -57,7 +57,7 @@ import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
 import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
-import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
+import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareTerrainInputs,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
 import {install as installScenarioTriggers} from './scenario_triggers.mjs'
@@ -156,9 +156,10 @@ export class World{
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
  const islandTerrain=!blank&&!geo&&this.islands?prepareIslandTerrain(room,mid,bases):null
+ const prepared=!blank&&!geo?prepareTerrainInputs(room,mid,plan):null
  if(geo&&!blank)geographicTerrain(room.map,this.terrain,this.land)
  else for(let j=0;j<N*N;j++){
- const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
+ const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain,prepared)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
  this.mud=placeMud(this,room,bases,N,mid,!mudEnabled(room)||blank||geo||!!room.scenario||this.islands)
@@ -1619,7 +1620,11 @@ export class World{
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
  let end=0,best=start,score=Infinity;
- const valid=j=>this.walkable(u,j);
+ // Only ordinary civilian worker move/work queries use the exact
+ // empty-cell predicate. Custom goals, callbacks, or other jobs keep
+ // the original query path and every occupied-cell rule.
+ const civilian=u.k==='worker'&&!u.defending&&!u.foe&&(u.job==='idle'||u.job==='move'||u.job==='gather'||u.job==='return'||u.job==='build'||u.job==='blocked')
+ const valid=civilian&&!goals&&this.regionWalkable===ordinaryRegionFactory&&this.gap===ordinaryRouteGap&&(!busy||busy instanceof Set&&busy.has===ordinaryRouteSetHas)?this.regionWalkable(u):j=>this.walkable(u,j);
  function push(j,r){
    let i=end++;
    while(i){let p=(i-1)>>1;if(rank[p]<=r)break;heap[i]=heap[p];rank[i]=rank[p];i=p}
@@ -2682,3 +2687,6 @@ export class World{
 
 // Retain the actual implementation to honor custom prototype overrides.
 const ordinaryRegionWalkable=World.prototype.walkable
+
+// A custom route callback or predicate is authoritative.
+const ordinaryRegionFactory=World.prototype.regionWalkable,ordinaryRouteGap=World.prototype.gap,ordinaryRouteSetHas=Set.prototype.has
