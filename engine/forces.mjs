@@ -12,6 +12,7 @@ import {affordable} from './city.mjs'
 import {governmentEraSite} from './government_centers.mjs'
 import {SCHOLAR,scholarCrew,localEconomicProfile} from './economic_personality.mjs'
 import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
+import {flowUnmet,flowQueueReceipt} from './civilian_feasible_flow.mjs'
 
 const guns=['arty','mlrs','mortar','superArty']
 // Every commander has a taste. It leans the mix, it never replaces a counter.
@@ -32,7 +33,10 @@ export function raiseForces(w,p,m,s){
  function train(a,k,reserve=hold,depth=0){
   if(!a||a.hp<=0||a.build||a.q.length>depth)return false
   const d=types[k]
-  if(!d||requirement(p,d,types)||!affordable(p,k,reserve))return false
+  if(!d||requirement(p,d,types)||!affordable(p,k,reserve)){
+   if(s.flow&&d)flowUnmet(w,p,m,s,a,k,reserve,depth,'train')
+   return false
+  }
   if(d.tech&&(p.tech[k]||queued.has(k)))return false
   // Soldiers leave room for the workers and trucks that pay for them.
   // With a trade road planned, a few places wait for its trucks.
@@ -46,6 +50,7 @@ export function raiseForces(w,p,m,s){
   const before=a.q.length
   w.command(p.id,{kind:'train',ids:[a.id],what:k,x:0,y:0})
   if(a.q.length===before)return false
+  if(s.flow)flowQueueReceipt(w,p,m,s,a,k,a.q.at(-1))
   queued.add(k);s.count[k]=n(k)+(d.specialistSquad?d.squad:1)
   return true
  }
@@ -169,7 +174,10 @@ function study(w,p,m,s,ready,train,n){
   }
  }
  list.sort((x,y)=>y.v-x.v)
- for(const {a,k} of list.slice(0,4))if(spare(k)&&train(a,k,m.hold,1)){m.studyAt=w.tick+(m.keen?40:90);return}
+ for(const {a,k} of list.slice(0,4)){
+  if(spare(k)){if(train(a,k,m.hold,1)){m.studyAt=w.tick+(m.keen?40:90);return}}
+  else if(s.flow)flowUnmet(w,p,m,s,a,k,[0,1,2,3,4].map(r=>(m.hold?.[r]||0)+(m.want[r]??250)*.2),1,'spare')
+ }
 }
 
 function navy(w,p,m,s,ready,train,n,foot){
