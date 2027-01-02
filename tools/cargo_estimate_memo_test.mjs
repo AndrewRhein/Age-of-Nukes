@@ -1,4 +1,4 @@
-// Exact civilian cargo parity: warm same-tick memo versus a cold clone, or
+// Exact civilian cargo parity: warm distance memo versus a cold clone, or
 // the optional pristine engine supplied by release QA. No engine test flag,
 // cached routes, combat, timing threshold, or synthetic resource credit.
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ const from=process.argv[2]?pathToFileURL(resolve(process.argv[2])+'/'):null
 const load=async base=>{
  const get=p=>import(new URL(p,base))
  const sim=await get('sim.mjs'),economy=await get('economy.mjs'),save=await get('save.mjs'),cloning=await get('clone.mjs'),gathering=await get('gathering.mjs')
- return {World:sim.World,deliver:economy.deliver,dropFor:economy.dropFor,encode:save.encode,decode:save.decode,clone:cloning.clone,workTicks:gathering.workTicks,capacity:gathering.capacity}
+ return {World:sim.World,T:sim.T,deliver:economy.deliver,dropFor:economy.dropFor,encode:save.encode,decode:save.decode,clone:cloning.clone,workTicks:gathering.workTicks,capacity:gathering.capacity}
 }
 const candidate=await load(new URL('../engine/',import.meta.url)),baseline=from?await load(from):candidate
 const graph=(api,w)=>deserialize(api.encode(w))
@@ -52,7 +52,132 @@ function dispatch(f,key='worker',r=2,exclude=null){
 }
 const target=(f,key='worker')=>id(f,key).target
 function fresh(f){f.w=f.api.clone(f.w)}
+// Observe the actual distance callback passed to the route search. Probe
+// the same tile after each edit, even if the new path avoids that tile.
+function probe(f){
+ const proto=f.api.World.prototype,original=proto.route
+ let goal
+ proto.route=function(u,o,range,projected,busy,goals){
+  goal=goals
+  return original.call(this,u,o,range,projected,busy,goals)
+ }
+ try{assert(dispatch(f))}finally{proto.route=original}
+ assert.equal(typeof goal,'function')
+ return goal
+}
+function staggered(count,size){
+ const a=arena(baseline,count,size),b=arena(candidate,count,size)
+ const check=(tick,edit=()=>{})=>{
+  if(!from)fresh(a)
+  for(const f of [a,b]){f.w.tick=tick;edit(f)}
+  const old=probe(a),now=probe(b)
+  assert.equal(now(34.5,40.5),old(34.5,40.5))
+  equal(a,b,count+' seats staggered cargo tick '+tick)
+  return now
+ }
+ check(0)
+ const warm=check(0)
+ assert.equal(check(1),warm,'reuse identical live rings across ticks')
+ assert.equal(check(candidate.T-1),warm,'hits do not slide the expiry')
+ assert.notEqual(check(candidate.T),warm,'expire after one simulation second')
+ const next=check(candidate.T)
+ assert.notEqual(check(1),next,'rewind before the window')
+ const rewound=check(1)
+ assert.notEqual(check(2,f=>f.w.layoutChanged()),rewound,'layout revision')
+ const stable=check(2)
+ const wider=check(3,f=>{id(f,'west').span=4})
+ assert.notEqual(wider(34.5,40.5),stable(34.5,40.5),'live span change without a layout revision')
+ check(3)
+ const transferred=check(4,f=>{id(f,'west').i=1})
+ assert.notEqual(transferred(34.5,40.5),wider(34.5,40.5),'foreign depot dropped')
+ assert.notEqual(target(b),b.ids.west)
+}
+// One connected depot on each island keeps World.route out of this
+// probe. Count reads of the real immutable region map, including the
+// worker's own tile. Restore the typed array before serializing.
+function islandAccess(api){
+ const f=arena(api,2,0),{w}=f,u=id(f,'worker'),west=id(f,'west')
+ w.land.fill(0)
+ for(const cx of [32,50])for(let y=35;y<=45;y++)for(let x=cx-5;x<=cx+5;x++)w.land[x+y*w.n]=1
+ w.layoutChanged()
+ u.x=28.5;u.y=40.5
+ assert(dispatch(f));assert.equal(target(f),west.id)
+ const map=w.regions[0],original=map.labels
+ let reads=0
+ map.labels=new Proxy(original,{get(grid,key){
+  if(typeof key==='string'&&/^\d+$/.test(key))reads++
+  return grid[key]
+ }})
+ const check=(x,name)=>{
+  u.x=x;reads=0
+  assert(dispatch(f));assert.equal(target(f),f.ids[name])
+  return reads
+ }
+ try{
+  const cold=check(28.5,'west')
+  assert(cold>1)
+  check(54.5,'east')
+  const warm=check(28.5,'west')
+  if(api===candidate)assert.equal(warm,1,'returning to the first component only reads the worker tile')
+  // The building moves without a region rebuild in this staged case.
+  // Width and height alone can restore access to the island's edge.
+  west.x=24
+  assert(!dispatch(f));assert.equal(u.job,'blocked')
+  west.span=6
+  check(28.5,'west')
+  west.span=0;west.x=32;west.y=32
+  assert(!dispatch(f))
+  west.size=6
+  check(28.5,'west')
+ }finally{map.labels=original}
+ return f
+}
+equal(islandAccess(baseline),islandAccess(candidate),'alternating disconnected depots and live footprint changes')
+// Each bank has enough depots for a separate multi-goal estimate.
+// Alternating banks must reuse both while keeping their distances distinct.
+function islandEstimates(api){
+ const f=arena(api,2,0),{w}=f,u=id(f,'worker')
+ w.land.fill(0,60*w.n,61*w.n)
+ w.layoutChanged()
+ for(let j=0;j<5;j++){
+  w.add(0,'mine',80+j*6,40)
+  w.add(0,'mine',30+j*6,80)
+ }
+ const visit=y=>{
+  u.y=y
+  return probe(f)
+ }
+ visit(40.5)
+ const north=visit(40.5)
+ visit(77.5)
+ const south=visit(77.5)
+ assert.notEqual(north(33.5,40.5),south(33.5,40.5))
+ const northAgain=visit(40.5),southAgain=visit(77.5)
+ if(api===candidate){
+  assert.equal(northAgain,north,'retain north bank distance estimates')
+  assert.equal(southAgain,south,'retain south bank distance estimates')
+ }
+ // A third ordered list displaces the oldest. Even when the original
+ // span returns, that bank must start cold again.
+ const depot=id(f,'west')
+ const span=depot.span
+ depot.span=4
+ const wider=visit(40.5)
+ assert.notEqual(wider(34.5,40.5),north(34.5,40.5))
+ if(span===undefined)delete depot.span
+ else depot.span=span
+ const restored=visit(40.5)
+ assert.equal(restored(34.5,40.5),north(34.5,40.5))
+ if(api===candidate)assert.notEqual(restored,north,'evict the oldest of three lists')
+ const warm=visit(40.5)
+ w.tick+=api.T
+ const expired=visit(40.5)
+ if(api===candidate)assert.notEqual(expired,warm,'new window starts cold')
+ return f
+}
+equal(islandEstimates(baseline),islandEstimates(candidate),'split city haul estimates')
 for(const [count,size] of [[2,0],[4,2],[12,5]]){
+ staggered(count,size)
  const edges=[arena(baseline,count,size),arena(candidate,count,size)]
  for(const f of edges){
   const {w}=f,u=id(f,'worker'),o=id(f,'west'),p=w.players[u.i]
@@ -76,6 +201,27 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  }
  equal(...edges,count+' seats unload boundary and corner paths')
 
+ for(const f of edges){
+  const {w}=f,u=id(f,'worker'),west=id(f,'west'),p=w.players[0]
+  // A one-tile lane between two valid camps. The distant HQ precedes
+  // both, and only the facing edges of the two camps are accessible.
+  const neighbor=w.add(0,'mine',35,40)
+  u.x=33.5;u.y=40.5
+  w.land.fill(0)
+  const j=33+40*w.n
+  w.land[j]=1;w.layoutChanged()
+  const serial=w.nav?.serial,stock=p.stock[2]
+  assert(dispatch(f));assert.equal(target(f),west.id,'first adjacent depot in building order')
+  assert(dispatch(f,'worker',2,'west'));assert.equal(target(f),neighbor.id,'exclude first adjacent depot')
+  assert.equal(w.nav?.serial,serial,'neither adjacent handoff starts a route')
+  assert.equal(p.stock[2],stock)
+  w.work(u);assert.equal(p.stock[2],stock+17.5);assert.equal(u.cargo,0)
+  w.land[j]=0;w.layoutChanged()
+  assert(!dispatch(f));assert.equal(u.job,'blocked');assert.equal(u.cargo,17.5)
+  assert.equal(p.stock[2],stock+17.5,'no second receipt without access')
+ }
+ equal(...edges,count+' seats competing adjacent depots and lost access')
+
  const a=arena(baseline,count,size),b=arena(candidate,count,size)
  const both=[a,b]
  const tick=a.w.tick
@@ -87,6 +233,20 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  equal(a,b,'initial')
  run('warm route',f=>{assert(dispatch(f));assert(id(f,'worker').path?.length)})
  run('repeat and second worker',f=>{assert(dispatch(f));assert(dispatch(f,'second'))})
+ run('filter disconnected depots before routing and restore them in order',f=>{
+  const {w}=f,u=id(f,'worker')
+  w.land.fill(0)
+  for(let x=39;x<=48;x++)w.land[x+40*w.n]=1
+  w.layoutChanged()
+  const serial=w.nav?.serial
+  assert(dispatch(f));assert.equal(target(f),f.ids.east)
+  assert.equal(w.nav?.serial,serial,'one reachable site skips multi-goal search')
+  for(let x=33;x<39;x++)w.land[x+40*w.n]=1
+  w.layoutChanged()
+  assert(dispatch(f));assert.equal(target(f),f.ids.west);assert(u.path?.length)
+  w.land.fill(1);w.layoutChanged()
+  assert(dispatch(f));assert(dispatch(f,'second'))
+ })
  run('exclude ordered chosen depot',f=>{
   const prior=target(f)
   const exclude=['west','east','far','pending'].find(k=>f.ids[k]===prior)
@@ -181,7 +341,7 @@ for(const [count,size] of [[2,0],[4,2],[12,5]]){
  })
  run('same tick reconnected and reconsidered',f=>{f.w.land.fill(1);f.w.layoutChanged();assert(dispatch(f))})
  assert.equal(a.w.tick,tick);assert.equal(b.w.tick,tick)
- run('next tick fresh memo',f=>{f.w.tick++;assert(dispatch(f));assert(dispatch(f,'second'))})
+ run('next tick live candidates',f=>{f.w.tick++;assert(dispatch(f));assert(dispatch(f,'second'))})
  run('actual cleanup of dead source and depot',f=>{f.w.step();assert(!f.w.ids[f.ids.source]);assert(!f.w.ids[f.ids.pending]);assert(dispatch(f))})
  // A loaded or cloned World must not inherit any module-private memo.
  const c={...b,w:candidate.clone(b.w)},d={...b,w:candidate.decode(candidate.encode(b.w))}

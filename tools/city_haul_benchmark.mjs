@@ -13,6 +13,7 @@ const OldWorld=path?(await import(new URL('sim.mjs',path))).World:World
 const oldEncode=path?(await import(new URL('save.mjs',path))).encode:encode
 // Small ordinary cities intentionally exercise the uncached (<8 candidate) path.
 const districts=process.env.AON_HAUL_SMALL==='1'?3:20
+const split=districts===20&&process.env.AON_HAUL_SPLIT==='1'
 const options={players:[{civ:0},{civ:1},{civ:2},{civ:3}],seed:301,map:0,size:5}
 
 function setup(W,route){
@@ -20,6 +21,9 @@ function setup(W,route){
  w.owned=w.players.map(p=>p.hq);w.objs=w.owned.slice();w.ids=Object.fromEntries(w.owned.map(o=>[o.id,o]))
  w.land.fill(1);w.fields.fill(0);w.block.fill(0);w.oilLand.fill(0);w.reserves.clear()
  for(const a of w.owned)w.footprint(a,j=>w.block[j]=a.id)
+ // Split each city's rows in half without blocking its local depot.
+ // Workers on either side must ignore destinations across the water.
+ if(split)for(const y of [53,233])w.land.fill(0,y*w.n,(y+1)*w.n)
  w.layoutChanged()
  for(const [i,p] of w.players.entries()){
   const X=40+(i%2)*180,Y=40+Math.floor(i/2)*180
@@ -79,7 +83,7 @@ for(const route of [false,true]){
   // everything else in the serialized World graph, not just a checksum.
   assert(isDeepStrictEqual(deserialize(oldEncode(old.w)),deserialize(encode(next.w))), 'World diverged after batch '+r)
  }
- console.log({route,workers:2000,depots:districts*4,exactSavedGraphs:30,timedWaves:24,medianCpuMs:times.map(med),p95CpuMs:times.map(p95),
+ console.log({route,split,workers:2000,depots:districts*4,exactSavedGraphs:30,timedWaves:24,medianCpuMs:times.map(med),p95CpuMs:times.map(p95),
   pairedRatio:med(times[1].map((t,i)=>t/times[0][i])),
   arrayRebuildMedianCpuMs:rebuild.map(med)})
 }
