@@ -72,7 +72,7 @@ for(const seats of [2,4,12]){
  const actualPreview=Buffer.from(p.preview,'base64')
  for(let j=0;j<wet.length;j++){
   assert(!(wet[j]&&ford[j]),"Ford cannot simultaneously be wet")
-  if(wet[j]){assert.equal(w.land[j],0,"Authored river is not actual native water");assert(actualPreview[j]>=99&&actualPreview[j]<128,"River must be shallow water in native preview")}
+  if(wet[j]){assert.equal(w.land[j],0,"Authored river is not actual native water");assert.equal(w.terrain[j],-1,"Logical river depth stays shallow even in a widened channel");assert(actualPreview[j]<128,"River must remain water in native preview")}
   if(ford[j])assert.equal(w.land[j],1,"Actual ford must be traversable dry terrain")
  }
  const riverCoverage=[]
