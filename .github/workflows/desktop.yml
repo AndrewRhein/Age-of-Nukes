@@ -77,8 +77,12 @@ jobs:
           test "$(git diff --name-only 257860ca18088a9627dfbbbe38f94f12e8fb9491 HEAD | wc -l)" = 13
           export CIVS=none
           python3 tools/package_headroom_test.py
-          node tools/civilian_multidepot_route_test.mjs "$base/engine"
-          node tools/civilian_road_graph_test.mjs "$base/engine"
+          # The route/road optimization-specific tests intentionally require the pre-#704 reference, not already optimized #707.
+          beforeRoutes="$RUNNER_TEMP/before-routes"
+          mkdir -p "$beforeRoutes"
+          git archive 864fef85825038f796a5e971b09ac517cd560d97 engine data | tar -x -C "$beforeRoutes"
+          node tools/civilian_multidepot_route_test.mjs "$beforeRoutes/engine"
+          node tools/civilian_road_graph_test.mjs "$beforeRoutes/engine"
           node tools/civilian_worker_recount_test.mjs
           node tools/civilian_recount_probe.mjs "$base/engine"
           node tools/civilian_recount_world_probe.mjs "$base/engine"
