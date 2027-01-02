@@ -1,0 +1,61 @@
+name: Conquest productive civilian capacity QA only
+on:
+  push:
+    branches: [dot/qa-conquest-productive-capacity-jan02]
+    paths:
+      - '.github/workflows/conquest-productive-capacity-qa.yml'
+      - 'tools/conquest_productive_capacity_qa.mjs'
+permissions:
+  contents: read
+jobs:
+  observer:
+    name: productive-capacity (${{ matrix.case }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        case: [coast, caribbean]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          fetch-depth: 3
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - name: Verify exact frozen gameplay and QA-only branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD~2)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C qa rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD:engine/commander.mjs)" = 2d99d6473817d773abca0c3567b1b992797e9912
+          test "$(git -C qa rev-parse HEAD:engine/sim.mjs)" = 0ce08f6e6fa5e7df451aa96b118f9693aa54b7f6
+          test "$(git -C qa rev-parse HEAD:engine/economy.mjs)" = 090092ee2c4c128821db12069f60ea4ff53e4a00
+          test "$(git -C qa rev-parse HEAD:engine/city.mjs)" = de498866dfba58b0b1796680d7844ddeb9001c7b
+          test "$(git -C qa rev-parse HEAD:tools/conquest_productive_capacity_qa.mjs)" = 9fdd13b5c665fd5908ff8cd960860d7fcec0dfed
+          test "$(git -C qa diff --name-only HEAD~2 HEAD | sort)" = "$(printf '%s\n' .github/workflows/conquest-productive-capacity-qa.yml tools/conquest_productive_capacity_qa.mjs | sort)"
+          echo "Exact frozen engine. QA observation only; no publication or product change."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Independent actual ordinary game and ordered graph parity
+        shell: bash
+        env:
+          CIVS: none
+          AON_CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          node --check qa/tools/conquest_productive_capacity_qa.mjs
+          node qa/tools/conquest_productive_capacity_qa.mjs "$AON_CASE" qa/engine
+          git -C qa diff --exit-code -- engine
