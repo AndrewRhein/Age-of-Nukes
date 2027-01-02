@@ -55,6 +55,7 @@ export function begin(w,u,o){
    (under.k==='wall'||under.k==='reinforced')
   if(covers(o,u)||ownLine){
    const site=ownLine?under:o
+   if(u.k==='worker'&&stepAside(w,u,(x,y)=>covers(site,{x,y})))return false
    const dx=(site.span||site.size)/2+.5,dy=site.size/2+.5
    const ring=[]
    for(let y=site.y-dy;y<=site.y+dy;y++)for(let x=site.x-dx;x<=site.x+dx;x++){
@@ -69,11 +70,17 @@ export function begin(w,u,o){
   if(buildDistance(o,u.x,u.y)>0)return false
   const blocker=w.owned.find(v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&covers(o,v))
   if(blocker){
+   // An unstarted site needs an empty footprint before the next builder
+   // can begin. Hold the approaching crew temporarily so they do not
+   // refill the footprint while their own worker is clearing it.
+   if(u.k==='worker'&&blocker.k==='worker'&&blocker.i===u.i&&!o.constructionClearance)
+    o.constructionClearance={lead:u.id,until:w.tick+90}
    // Our own troops step off the plot. Only allies' or stuck units warn.
    let own=false
-   for(const v of w.owned)if(v.i===u.i&&v!==u&&ground(v)&&covers(o,v)&&!(v.job==='build'&&v.target===o.id)){
+   for(const v of w.owned)if(v.i===u.i&&v!==u&&ground(v)&&covers(o,v)&&
+    (v.k==='worker'||!(v.job==='build'&&v.target===o.id))){
     own=true
-    if(!v.move)stepAside(w,v,(x,y)=>covers(o,{x,y}))
+    if(!v.move&&!v.constructionAside)stepAside(w,v,(x,y)=>covers(o,{x,y}))
    }
    // Our own boats moored on a shore plot sail off it to open water.
    for(const v of w.owned)if(v.i===u.i&&!v.b&&!v.inside&&v.hp>0&&types[v.k].sea&&!v.move&&covers(o,v)){
@@ -108,7 +115,22 @@ export function begin(w,u,o){
   w.layoutChanged()
  }
  o.plan=false
+ delete o.constructionClearance
  delete o.planPaid
+ return true
+}
+
+// Only an unstarted own construction site can briefly reserve clearance.
+// The worker's paid target, route, follow list and gathering task remain
+// authoritative. Once construction starts, every builder helps normally.
+export function constructionHold(w,u,o){
+ const hold=o?.constructionClearance
+ if(!hold)return false
+ const lead=w.ids[hold.lead]
+ if(!o.plan||!o.build||hold.until<=w.tick||!lead||lead.hp<=0||lead.i!==o.i||lead.job!=='build'||lead.target!==o.id){delete o.constructionClearance;return false}
+ if(u.id===hold.lead||u.k!=='worker'||u.i!==o.i||u.job!=='build'||u.target!==o.id)return false
+ if(w.gap(u,o)<2.2)stepAside(w,u,(x,y)=>covers(o,{x,y})||buildDistance(o,x,y)<1.5)
+ u.path=null;u.busy=0
  return true
 }
 
@@ -130,7 +152,8 @@ function sailOff(w,v,o){
 const ground=v=>!v.b&&!v.inside&&v.hp>0&&!types[v.k].air&&!types[v.k].sea
 const parked=v=>!v.move&&!v.path?.length&&['idle','attack','returnPost'].includes(v.job)
 export function stepAside(w,v,keep){
- if(v.asideAt>w.tick)return false
+ if(v.asideAt>w.tick||v.constructionAside)return false
+ const building=v.k==='worker'&&v.job==='build'
  const x0=Math.floor(v.x),y0=Math.floor(v.y)
  const crowd=w.nearby(v,4).filter(a=>a!==v&&ground(a))
  for(let r=1;r<=4;r++){
@@ -139,12 +162,17 @@ export function stepAside(w,v,keep){
    if(Math.max(Math.abs(x-x0),Math.abs(y-y0))!==r||x<1||y<1||x>=N-1||y>=N-1)continue
    const j=x+N*y,cx=x+.5,cy=y+.5
    if(!w.walkable(v,j)||w.block[j]||keep(cx,cy))continue
-   if(crowd.some(a=>Math.hypot(a.x-cx,a.y-cy)<a.radius+v.radius+.1))continue
+   if(crowd.some(a=>Math.hypot(a.x-cx,a.y-cy)<a.radius+v.radius+.1||
+     building&&a.constructionAside&&Math.hypot(a.constructionAside.x-cx,a.constructionAside.y-cy)<a.radius+v.radius+.1))continue
    const d=(cx-v.x)**2+(cy-v.y)**2
    if(d<score){score=d;best={x:cx,y:cy}}
   }
   if(best){
-   w.order(v,best.x,best.y,null)
+   if(building){
+    // A temporary clearance move never replaces the paid construction
+    // target, explicit follow-up tasks or the worker's current job.
+    v.constructionAside={...best,until:w.tick+80};v.path=null;v.checkAt=0;v.busy=0
+   }else w.order(v,best.x,best.y,null)
    v.anchor=null;v.asideAt=w.tick+15
    return true
   }
