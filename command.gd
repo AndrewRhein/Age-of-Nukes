@@ -1419,6 +1419,27 @@ func production_total():
  for u in production:total+=u[18].size()
  return total
 
+# Count every blocked exit for the label, but keep only the visible
+# prefix in each priority class. A center can have two separate cards.
+func production_preview(limit:int):
+ var cards=[]
+ var blocked=0
+ for u:Array in production:
+  if u[18][0][1]<=0:
+   blocked+=1
+   if cards.size()<limit:cards.append(u)
+ if not blocked:
+  cards=production.slice(0,limit)
+ elif cards.size()<limit:
+  for u:Array in production:
+   if u[18][0][1]>0:cards.append(u)
+   if cards.size()>=limit:break
+ for projects in [construction,installations]:
+  for u in projects:
+   if cards.size()>=limit:break
+   cards.append(u)
+ return {"cards":cards,"blocked":blocked}
+
 func overview():
  var x=x0+21
  var y=top
@@ -1436,22 +1457,18 @@ func overview():
   icon(k,Rect2(r.position+Vector2(1,4),Vector2(28,28)))
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
- var held=production.filter(func(u):return u[18][0][1]<=0)
- # Queue heads (blocked first), standalone construction, then the separate
- # district jobs. A center may legitimately have two cards at once.
- var list=held+production.filter(func(u):return u[18][0][1]>0)+construction if held else production+construction
- var ordinary_count=list.size()
- list+=installations
- if list:
-  txt("%d waiting"%held.size() if held else "In progress",x,y+115,17,RED if held else INK,101,TITLE)
+ if production or construction or installations:
+  var preview=production_preview(maxi(0,int((room-112)/51.)))
+  var ordinary_count=production.size()+construction.size()
+  txt("%d waiting"%preview.blocked if preview.blocked else "In progress",x,y+115,17,RED if preview.blocked else INK,101,TITLE)
   txt(Hotkeys.label(g,"production")+" to locate",x,y+138,12,FAINT,100)
-  for j in mini(list.size(),int((room-112)/51.)):
-   var u=list[j]
+  for j in preview.cards.size():
+   var u=preview.cards[j]
    var wing=site_installation(u) if j>=ordinary_count else {}
    var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
    var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else queue_share(u[18][0]) if u[18] else done_share(u[9],k)
-   var waiting=j<held.size()
+   var waiting=j<preview.blocked
    var status=job(u) if waiting else "%d%%"%int(progress*100)
    var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
    frame(r,hot)
@@ -2821,8 +2838,11 @@ func choose_next(list,prev):
  return next if next else first
 
 func production_sites(mode):
+ # Hotkeys can run before the deck refresh. Only use an owned subset
+ # belonging to the current snapshot and seat, never the rendered list.
+ var subset=g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
  var sites=[]
- for u in g.units.values():
+ for u:Array in subset if subset!=null else g.units.values():
   if not g.own(u):continue
   match mode:
    "waiting":
@@ -2830,7 +2850,8 @@ func production_sites(mode):
    "idle":
     if not u[9] and u[17] and not u[18]:sites.append(u)
    _:
-    if u[9] or u[18] or site_installation(u).get("left",0)>0:sites.append(u)
+    # Districts and annexes both require a service report in column 34.
+    if u[9] or u[18] or (u.size()>34 and u[34] is Dictionary and site_installation(u).get("left",0)>0):sites.append(u)
  return sites
 
 func locate_production(mode):
