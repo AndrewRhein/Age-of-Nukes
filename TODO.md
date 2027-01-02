@@ -4,6 +4,36 @@ These requests supersede older rules in the play guide. Check items off when the
 
 - [ ] Measured civilian and renderer optimization follow-up: [#357](https://github.com/AndrewRhein/Age-of-Nukes/issues/357).
 
+## What to add next
+
+The top 25 of 153 planned ideas, ranked by fun for the effort. Each links to a plan that a build team can start from. [See all 153, with the shared groundwork to build first](docs/plans/README.md).
+
+1. [ ] [Computer leaders with a nuclear temper](docs/plans/06-nuclear.md#computer-leaders-with-a-nuclear-temper): Computer players build silos, threaten, hesitate and launch for reasons you can read and prevent. (size M)
+2. [ ] [Paradrop assault](docs/plans/07-air-naval.md#paradrop-assault): Transport planes drop squads by parachute behind the enemy line without ever landing. (size M)
+3. [ ] [Abandoned armor: steal their tanks](docs/plans/08-land.md#abandoned-armor-steal-their-tanks): Crippled tanks can be abandoned on the field, then repaired, stolen or blown up by whoever arrives first. (size M)
+4. [ ] [Loose Warhead](docs/plans/03-modes.md#loose-warhead): One warhead, one slow truck, everyone wants it: steal it, guard it, get it home. (size M)
+5. [ ] [The Inflatable Army](docs/plans/15-espionage-powers.md#the-inflatable-army): Park cheap rubber tanks that look deadly until somebody pokes one and it farts away. (size M)
+6. [ ] [Soldiers for Hire](docs/plans/05-diplomacy-economy.md#soldiers-for-hire): Rival players bid in a live auction for invented mercenary companies that can change sides later. (size M)
+7. [ ] [Downed pilots](docs/plans/07-air-naval.md#downed-pilots): Shot-down pilots bail out, and both sides race to rescue or capture them. (size M)
+8. [ ] [Dummy silos and ghost launches](docs/plans/06-nuclear.md#dummy-silos-and-ghost-launches): Fake a silo, fake a launch, and make your rivals scatter from nothing. (size M)
+9. [ ] [Boarding parties and prize ships](docs/plans/07-air-naval.md#boarding-parties-and-prize-ships): Cripple an enemy ship, send marines across and sail it home under your flag. (size M)
+10. [ ] [Musical Nations](docs/plans/03-modes.md#musical-nations): Every six minutes everyone swaps nations, so build something you would hate to face. (size M)
+11. [ ] [Fallout zones](docs/plans/06-nuclear.md#fallout-zones): Every detonation leaves a drifting hot zone that reshapes the map for three minutes. (size M)
+12. [ ] [Army blueprints that refill themselves](docs/plans/10-interface.md#army-blueprints-that-refill-themselves): Save the army you want, and your factories keep replacing its losses. (size M)
+13. [ ] [Squad legends: named squads with a war diary](docs/plans/08-land.md#squad-legends-named-squads-with-a-war-diary): Squads earn names, ranks and honors from what they really did, and you will hate losing one. (size M)
+14. [ ] [Government in Exile](docs/plans/16-cities-epochs.md#government-in-exile): Lose your last factory and your leaders flee in a convoy for one dramatic chance to start again. (size M)
+15. [ ] [Burning Forests](docs/plans/09-weather-maps.md#burning-forests): Trees catch fire, wind carries it, and both armies must run, cut or use the blaze. (size M)
+16. [ ] [City on Fire](docs/plans/16-cities-epochs.md#city-on-fire): Battered buildings burn and spread flames block to block until fire crews or smart streets stop them. (size M)
+17. [ ] [Dead Hand](docs/plans/06-nuclear.md#dead-hand): Wire your silo to fire back after you fall, and let everyone know it. (size M)
+18. [ ] [Doctrine Draft](docs/plans/16-cities-epochs.md#doctrine-draft): Pick one of three national policy cards at every epoch and build a different country each match. (size M)
+19. [ ] [Falling Satellite](docs/plans/09-weather-maps.md#falling-satellite): A dead satellite crashes somewhere new, and everyone races to haul its secret core home. (size M)
+20. [ ] [Ghost squadron](docs/plans/07-air-naval.md#ghost-squadron): A jammer plane blinds radar, fools missiles and paints a fake air raid on enemy screens. (size M)
+21. [ ] [Hear the Guns](docs/plans/11-sound-spectacle.md#hear-the-guns): Your radars can hear artillery through the fog and draw where the sound came from. (size M)
+22. [ ] [Motherlode](docs/plans/05-diplomacy-economy.md#motherlode): A rare metal vein surfaces at mid-map and the whole match races to drill it and haul it home. (size M)
+23. [ ] [Proving Ground: the instant what-if battle](docs/plans/13-editor-mods.md#proving-ground-the-instant-what-if-battle): Drop two armies on a field, press go, and settle the argument in thirty seconds. (size M)
+24. [ ] [Push Lines](docs/plans/03-modes.md#push-lines): Command the factories, not the soldiers: armies march by themselves down three lanes. (size M)
+25. [ ] [Raise the wrecks](docs/plans/07-air-naval.md#raise-the-wrecks): Sunken ships stay on the seabed, and a salvage crew can strip them or bring them back to fight. (size M)
+
 ## Dec 28 playtest [#72](https://github.com/AndrewRhein/Age-of-Nukes/issues/72)
 
 Keep these open until verified in the private PC launcher.
