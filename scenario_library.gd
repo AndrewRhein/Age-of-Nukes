@@ -146,7 +146,7 @@ func _dir():
 func _allowed(name: String)->bool:
  return name==name.get_file() and filename_pattern.search(name)!=null
 
-func _read(name: String)->Dictionary:
+func _read_bytes(name: String)->Dictionary:
  if folder==FOLDER and BUNDLED.has(name):
   var packaged=FileAccess.open(BUNDLED[name].path,FileAccess.READ)
   if packaged==null:return {"ok":false,"error":"The packaged map is unavailable."}
@@ -157,10 +157,7 @@ func _read(name: String)->Dictionary:
   var bytes=packaged.get_buffer(length);packaged.close()
   var raw=bytes.get_string_from_utf8()
   if bytes.size()!=length or raw.to_utf8_buffer()!=bytes:return {"ok":false,"error":"Invalid packaged map bytes."}
-  var parsed=JSON.parse_string(raw)
-  if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or parsed.get("version")!=5 or not parsed.get("name") is String or not parsed.get("template") is Dictionary or not parsed.get("seats") is Array or not parsed.get("terrain") is Array or not parsed.get("resources") is Array:
-   return {"ok":false,"error":"Invalid packaged scenario."}
-  return {"ok":true,"name":name,"hash":raw.sha256_text(),"text":raw,"meta":parsed,"bundled":true}
+  return {"ok":true,"name":name,"hash":raw.sha256_text(),"text":raw,"bundled":true}
  var directory=_dir()
  if directory==null or not _allowed(name) or directory.is_link(name) or not directory.file_exists(name):
   return {"ok":false,"error":"File is missing, unsafe, or no longer in the library."}
@@ -180,12 +177,22 @@ func _read(name: String)->Dictionary:
  var suffix=filename_pattern.search(name).get_string(1)
  if not digest.begins_with(suffix):
   return {"ok":false,"error":"File content no longer matches the saved filename digest."}
+ return {"ok":true,"name":name,"hash":digest,"text":raw}
+
+func _read(name: String)->Dictionary:
+ var result=_read_bytes(name)
+ if not result.ok:return result
+ var raw=result.text
  var parsed=JSON.parse_string(raw)
+ if result.get("bundled",false):
+  if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or parsed.get("version")!=5 or not parsed.get("name") is String or not parsed.get("template") is Dictionary or not parsed.get("seats") is Array or not parsed.get("terrain") is Array or not parsed.get("resources") is Array:
+   return {"ok":false,"error":"Invalid packaged scenario."}
+  return {"ok":true,"name":name,"hash":result.hash,"text":raw,"meta":parsed,"bundled":true}
  if not parsed is Dictionary or parsed.get("format")!="age-of-nukes-scenario" or (parsed.get("version")!=1 and parsed.get("version")!=2 and parsed.get("version")!=3 and parsed.get("version")!=4 and parsed.get("version")!=5 and parsed.get("version")!=6 and parsed.get("version")!=7):
   return {"ok":false,"error":"Not a supported scenario document."}
  if not parsed.get("name") is String or not parsed.get("template") is Dictionary or not parsed.get("seats") is Array or not parsed.get("terrain") is Array or not parsed.get("resources") is Array:
   return {"ok":false,"error":"Scenario metadata is incomplete."}
- return {"ok":true,"name":name,"hash":digest,"text":raw,"meta":parsed}
+ return {"ok":true,"name":name,"hash":result.hash,"text":raw,"meta":parsed}
 
 func refresh():
  if not built:return
@@ -262,9 +269,12 @@ func _activate(index: int):
  _select(index)
  _open_selected()
 
-func _current(snapshot: Dictionary)->Dictionary:
+# A selection has already parsed the exact full hash. For actions that do
+# not need metadata, still read and verify the bytes again, but do not
+# decode the same document a second time.
+func _current(snapshot: Dictionary,metadata=true)->Dictionary:
  if snapshot.is_empty():return {}
- var result=_read(str(snapshot.name))
+ var result=_read(str(snapshot.name)) if metadata else _read_bytes(str(snapshot.name))
  if not result.ok or result.hash!=snapshot.hash:
   refresh()
   status.text="Saved file changed or disappeared. Select it again."
@@ -273,7 +283,7 @@ func _current(snapshot: Dictionary)->Dictionary:
 
 func _open_selected():
  if not visible or not pending_delete.is_empty():return
- var current=_current(selected)
+ var current=_current(selected,false)
  if current.is_empty():return
  # Parent owns dirty-draft confirmation and backend validation. Pass exact
  # bytes and their digest rather than reopening arbitrary paths later.
@@ -299,7 +309,7 @@ func _confirm_delete():
  pending_delete={}
  confirmation.hide()
  if not visible or snapshot.get("bundled",false):return
- var current=_current(snapshot)
+ var current=_current(snapshot,false)
  if current.is_empty():return
  var directory=_dir()
  if directory==null or directory.is_link(snapshot.name) or not _allowed(snapshot.name):
