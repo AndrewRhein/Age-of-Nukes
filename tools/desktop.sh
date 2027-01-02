@@ -316,6 +316,7 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/districts_panel_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/terrain_raster_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_surface_edges_settings_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
@@ -381,6 +382,7 @@ godot --headless --script tools/crew_test.gd | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_model_expand_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_objects_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_editor_model_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_draft_sort_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/scenario_facility_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
@@ -433,6 +435,8 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_region_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_repeat_region_test.gd | ^Pass: | no errors
 480 godot --headless --audio-driver Dummy --script tools/scenario_editor_world_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_world_view_pan_cache_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_canvas_marker_cache_test.gd | ^Pass: | no errors
 480 godot --headless --audio-driver Dummy --script tools/scenario_v6_surface_native_tcp_qa.gd | ^Pass: | no errors
 900 godot --headless --audio-driver Dummy --script tools/scenario_select_move_native_test.gd | ^Pass: | no errors
 900 godot --headless --audio-driver Dummy --script tools/scenario_v7_worker_facing_native_test.gd | ^Pass: | no errors
@@ -441,6 +445,7 @@ godot --headless --script tools/crew_test.gd | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_playability_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_objective_lint_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_preview_markers_test.gd | ^Pass: | no errors
+180 godot --headless --audio-driver Dummy --script tools/scenario_preview_rgb_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_room_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_room_cancel_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_export_durable_native_tcp_qa.gd | ^Pass: | no errors
@@ -502,8 +507,10 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 180 godot --headless --audio-driver Dummy --script tools/city_journal_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/freight_board_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_sites_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/civic_register_order_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/civic_budget_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/idle_assignment_ui_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/idle_crew_count_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/airfield_traffic_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/carrier_guide_ui_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/carrier_bulk_compat_test.gd | ^Pass: | no errors

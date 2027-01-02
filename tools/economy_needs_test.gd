@@ -109,8 +109,28 @@ func find_button(g,text):
   if c is Button and c.text==text:return c
  return null
 
+func check_targets():
+ # Higher-priority rows can arrive after lower-priority rows. Only the
+ # winning group survives, in packet order, using the live objects.
+ var rows={7:row(7,"worker",0,"gather"),6:row(6),4:row(4,"home",0,"idle","",100,20),
+  3:row(3),2:row(2,"flats",0,"idle","",100,12),1:row(1,"home",1,"idle","",100,40)}
+ var targets=Needs.for_action(rows,0,"capacity")
+ check(targets.counts==Needs.collect(rows,0) and targets.rows==[rows[4],rows[2]],"Housing must replace earlier worker candidates")
+ rows[4][9]=0;rows[2][7]=0
+ targets=Needs.for_action(rows,0,"capacity")
+ check(targets.rows==[rows[6],rows[3]],"Live idle fallback after completion and loss")
+ rows[6][30]=[[12,12]];rows[3][31]="Waiting for field supplies"
+ targets=Needs.for_action(rows,0,"capacity")
+ check(targets.rows==[rows[7],rows[6],rows[3]] and is_same(targets.rows[0],rows[7]),"Fallback must include all live own workers")
+ check(Needs.for_action(rows,0,"field_supplies").rows==[rows[3]],"Field wait lost or counted as idle")
+ rows[3][2]=1;rows[7][7]=0;rows[6][2]=NAN
+ rows[8]=[];rows[9]=null
+ targets=Needs.for_action(rows,0,"capacity")
+ check(targets.rows.is_empty() and targets.counts==Needs.summary(),"Stale or malformed target retained")
+
 func _init():run.call_deferred()
 func run():
+ check_targets()
  var units=fixture()
  var counts=Needs.collect(units,0)
  check(counts=={"workers":4,"idle":1,"blocked":1,"housing":2,"exit":2,"supplies":2,"population":1,"field_supplies":0},"Actual category facts not deduplicated: "+str(counts))
@@ -177,6 +197,15 @@ func run():
  for id in [29,30,29]:
   check(click(g,["need","capacity"]) and g.selected==[id],"Housing locator did not cycle own sites")
   show_needs(g)
+ # After the panel opens, both housing jobs finish. The next click
+ # must take the idle fallback, then a busy worker when idle work ends.
+ units[29][34].district.left=0;units[30][9]=0
+ check(click(g,["need","capacity"]) and g.selected==[1],"Capacity lost live idle fallback")
+ show_needs(g)
+ units[1][15]="gather"
+ check(click(g,["need","capacity"]) and g.selected==[2],"Capacity lost live busy fallback or cursor order")
+ units[1][15]="idle";units[29][34].district.left=50;units[30][9]=40
+ show_needs(g)
  check(click(g,["need","idle"]) and g.selected==[1],"Idle selector did not select own live idle worker")
  show_needs(g)
  check(click(g,["need","blocked"]) and g.selected==[3],"Blocked worker locator incorrect")

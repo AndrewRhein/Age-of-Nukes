@@ -144,22 +144,48 @@ func paint_allowed(p,brush):
   return resources.has(p) or resource_mask.size()!=n*n or bool(resource_mask[j])
  return false
 func ordered(a,b):return a.y<b.y or a.y==b.y and a.x<b.x
+# Native integer sort avoids a GDScript comparison callback for every
+# pair of tile keys. Signed y occupies the high word; offset signed x
+# into the unsigned low word. This preserves y-major order across the
+# entire Vector2i range, including local malformed/out-of-bounds tiles.
+func ordered_tiles(layer):
+ if layer.size()<64:
+  var keys=layer.keys()
+  keys.sort_custom(ordered)
+  return keys
+ var packed=PackedInt64Array()
+ packed.resize(layer.size())
+ var i=0
+ for p in layer:
+  # Defensive fallback for a malformed direct caller: do not coerce
+  # fractional Vector2 keys, which the prior serializer preserved.
+  if not p is Vector2i:
+   var keys=layer.keys();keys.sort_custom(ordered);return keys
+  packed[i]=(int(p.y)<<32)|(int(p.x)+2147483648)
+  i+=1
+ packed.sort()
+ var keys:Array[Vector2i]=[]
+ keys.resize(packed.size())
+ for j in packed.size():
+  var value=packed[j]
+  keys[j]=Vector2i((value&0xffffffff)-2147483648,value>>32)
+ return keys
+
 func serialized():
  var result=config.duplicate(true)
- var keys=terrain.keys()
- keys.sort_custom(ordered)
+ var keys=ordered_tiles(terrain)
  var runs=[]
  for p in keys:
   var brush=terrain[p]
   if not runs.is_empty() and int(runs.back()[1])==p.y and int(runs.back()[0])+int(runs.back()[2])==p.x and runs.back()[3]==brush:runs.back()[2]+=1
   else:runs.append([p.x,p.y,1,brush])
  var nodes=[]
- keys=resources.keys();keys.sort_custom(ordered)
+ keys=ordered_tiles(resources)
  for p in keys:nodes.append([p.x,p.y,resources[p][0],resources[p][1]])
  result.terrain=runs
  if v6():
   var surface_runs=[]
-  keys=surfaces.keys();keys.sort_custom(ordered)
+  keys=ordered_tiles(surfaces)
   for at in keys:
    var appearance=surfaces[at]
    if not surface_runs.is_empty() and int(surface_runs.back()[1])==at.y and int(surface_runs.back()[0])+int(surface_runs.back()[2])==at.x and surface_runs.back()[3]==appearance:surface_runs.back()[2]+=1
@@ -167,7 +193,7 @@ func serialized():
   result.surfaces=surface_runs
  result.resources=nodes
  if v2():
-  var removed=[];keys=removals.keys();keys.sort_custom(ordered)
+  var removed=[];keys=ordered_tiles(removals)
   for p in keys:removed.append([p.x,p.y,removals[p]])
   result.removals=removed
   result.sites=placement_rows(sites,false,v4());result.units=placement_rows(units,v3())
