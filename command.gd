@@ -2830,7 +2830,7 @@ func production_sites(mode):
    "idle":
     if not u[9] and u[17] and not u[18]:sites.append(u)
    _:
-    if u[9] or u[18] or site_installation(u).get("left",0)>0:sites.append(u)
+    if u[9] or u[18] or (u[1] in ["townCenter","farm","lumber","mine"] and site_installation(u).get("left",0)>0):sites.append(u)
  return sites
 
 func locate_production(mode):
