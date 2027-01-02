@@ -924,8 +924,82 @@ func group_summary(members):
   pieces.append("%d× %s"%[kinds[kind],label])
  return {"count":count,"composition":", ".join(PackedStringArray(pieces))}
 
+# Invocation-local civilian/ordinary group contribution memo; anchored
+# squads and all command behavior retain the original path.
+func group_summary_live(members,memo):
+ var seen={};var kinds={};var count=0
+ for id in members:
+  if not memo.has(id):
+   if not g.live_group_member(id):memo[id]=null
+   else:
+    var u=g.units[id]
+    var squad=g.squad_of(u)
+    memo[id]=[squad,str(u[1])+(" squad" if squad else "")]
+  var value=memo[id]
+  if value==null:continue
+  var squad=value[0]
+  if squad:
+   if seen.has(squad):continue
+   seen[squad]=true
+  var kind=value[1]
+  kinds[kind]=int(kinds.get(kind,0))+1
+  count+=1
+ var pieces=[]
+ for kind in kinds:
+  var is_squad=kind.ends_with(" squad")
+  var key=kind.trim_suffix(" squad") if is_squad else kind
+  var label="Hero" if key=="president" else squad_title(key) if is_squad else name_for(key)
+  pieces.append("%d× %s"%[kinds[kind],label])
+ return {"count":count,"composition":", ".join(PackedStringArray(pieces))}
+
+# Ordinary group lists can overlap heavily. Keep the exact old path
+# unless a large live overlap is evidenced; stale/disjoint lists and
+# collapsed strips never need the memo.
+func group_memo_allowed(rows:Array)->bool:
+ if rows.size()<3 or g.groups.size()<2 or g.units.size()<64:return false
+ var lists=[]
+ var total=0
+ var master_index=-1
+ var master_size=0
+ for item in rows:
+  var key=item[1]
+  if key<0 or not g.group_squads.get(key,{}).is_empty():continue
+  var ids=g.groups.get(key,[])
+  total+=ids.size()
+  if ids.size()<32:continue
+  if ids.size()>master_size:
+   master_index=lists.size()
+   master_size=ids.size()
+  lists.append(ids)
+ if total<256 or total<=g.units.size() or lists.size()<2:return false
+ var master=lists[master_index]
+ var evidence=0
+ var checks=0
+ for i in lists.size():
+  if i==master_index:continue
+  var ids=lists[i]
+  var first=ids.front()
+  if not g.live_group_member(first) or not g.live_group_member(ids[ids.size()/2]):continue
+  var at=master.find(first)
+  if at<0 or at+ids.size()>master.size():continue
+  if master[at+1]!=ids[1] or master[at+ids.size()-1]!=ids.back():continue
+  checks+=1
+  if checks>4:return false
+  # Prove that the entire ordered subgroup occurs in the largest group.
+  # Bounded comparisons leave unrelated or stale group lists on the
+  # exact original path, even if a few IDs happen to coincide.
+  if ids.size()==master.size():
+   if master!=ids:continue
+  elif master.slice(at,at+ids.size())!=ids:continue
+  evidence+=ids.size()
+  if evidence>=128:return true
+ return false
+
 func draw_group_strip():
- for item in g.group_strip_rects():
+ var rows=g.group_strip_rects()
+ var use_memo=group_memo_allowed(rows)
+ var memo={} if use_memo else null
+ for item in rows:
   var r=item[0]
   var key=item[1]
   if key==-1:
@@ -934,7 +1008,7 @@ func draw_group_strip():
    frame(r,hot)
    center("‹" if g.group_strip_open else "Groups ›",r.position.x,r.position.y+21,r.size.x,13,GOLD)
    continue
-  var summary=group_summary(g.group_strip_members(key))
+  var summary=group_summary_live(g.groups.get(key,[]),memo) if use_memo and g.group_squads.get(key,{}).is_empty() else group_summary(g.group_strip_members(key))
   var count=summary.count
   var saved=g.groups.has(key) or g.group_squads.has(key)
   var title="Group %d · %d deployed"%[key-KEY_0,count]
