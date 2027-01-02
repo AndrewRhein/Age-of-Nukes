@@ -63,24 +63,62 @@ func former_list(deck):
  list+=deck.installations
  return list
 
+# Measure both original header passes and card preparation together.
+func former_panel(deck):
+ var total=deck.construction.size()+deck.installations.size()
+ for u in deck.production:total+=u[18].size()
+ var waiting=0
+ for u in deck.production:
+  if u[18][0][1]<=0:waiting+=1
+ return [Vector2i(total,waiting),former_list(deck)]
+
+func current_panel(deck):
+ var counts=deck.production_counts()
+ return [counts,deck.production_cards(12,counts.y)]
+
 func preview(deck):
- for n in [8,100,500,2000]:
-  for period in [0,5]:
+ for n in [0,8,100,500,2000]:
+  for period in [0,5,-1]:
    deck.production=[]
    for i in n:
     var u=[]
     u.resize(37)
     u[0]=i+1
-    u[18]=[["worker",i%period if period else 10]]
+    u[18]=[["worker",i%period if period>0 else 0 if period<0 and i==n-1 else 10]]
+    if i%3==0:u[18].append(["worker",0])
     deck.production.append(u)
    deck.construction=[["site"]]
-   deck.installations=[deck.production[0]]
-   var expected=former_list(deck)
+   deck.installations=[deck.production[0]] if n else []
+   var expected=former_panel(deck)
+   var counts=deck.production_counts()
+   check(counts==expected[0],"total orders and blocked sites")
    for limit in [0,1,6,12,n+2]:
-    var result=deck.production_preview(limit)
-    check(result.blocked==(ceili(float(n)/period) if period else 0),"waiting count")
-    same_rows(expected.slice(0,limit),result.cards,"preview")
-   measure("staged queues %d blocked period %d"%[n,period],func():return former_list(deck),func():return deck.production_preview(12))
+    same_rows(expected[1].slice(0,limit),deck.production_cards(limit,counts.y),"preview")
+   measure("header and preview %d period %d"%[n,period],former_panel.bind(deck),current_panel.bind(deck))
+
+# Mutate existing queue heads between consecutive draws, with no deck
+# refresh. Compare the actual header, card order, buttons and tooltips.
+func queue_draws(g,prior,current):
+ var site=g.units.values().filter(func(u):return g.own(u) and u[1]=="hq").front()
+ var rows=[]
+ for i in 40:
+  var u=site.duplicate(true)
+  u[0]=100000+i
+  u[18]=[["worker",10,i,20],["worker",0,i+40,20]]
+  rows.append(u)
+ for deck in [prior,current]:
+  deck.production=rows
+  deck.construction=[]
+  deck.installations=[]
+ for width in [1024,1366,1920]:
+  g.size=Vector2(width,768)
+  for blocked in [0,1,40,3,0]:
+   for i in rows.size():rows[i][18][0][1]=0 if i>=rows.size()-blocked else 10
+   var captures=[]
+   for deck in [prior,current]:
+    g.deck=deck
+    captures.append(g.record_panel())
+   check(captures[0]==captures[1],"live production draw at %d, %d blocked"%[width,blocked])
 
 # Record the actual panel twice with the same textures, presentation
 # settings and rows, including a page beyond the first set of portraits.
@@ -110,6 +148,7 @@ func panel_parity(f):
    deck.roster_page=1
    captures.append(g.record_panel())
   check(captures[0]==captures[1] and g.selected==selection,"ordered native draw, labels, buttons and page")
+ queue_draws(g,prior,current)
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.queue_free()
 

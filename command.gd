@@ -611,6 +611,9 @@ func site_annex(u):
  var data=u[34].get("annex",{}) if u and u[1] in ["farm","lumber","mine"] and u.size()>34 and u[34] is Dictionary else {}
  return data if data is Dictionary else {}
 func site_installation(u):
+ # Both service types require a report. Skip the district and annex
+ # lookups together on ordinary units and older snapshots.
+ if not u or u.size()<=34 or not u[34] is Dictionary:return {}
  var wing=site_district(u)
  return wing if wing else site_annex(u)
 func annex_available(u):
@@ -890,11 +893,13 @@ func draw_panel():
   draw_tree()
   return
  map_layout()
- top_strip()
+ # Both readouts use one live tally for this draw only.
+ var counts=production_counts()
+ top_strip(counts)
  actions()
  if not group and not neutral.is_empty():neutral_info(neutral)
  elif not group and g.survey and g.state.inspection and g.state.inspection[0]==g.survey:resource_info(g.state.inspection)
- elif not group:overview()
+ elif not group:overview(counts.y)
  elif g.place:blueprint()
  elif group.size()>1:formation()
  else:single(unit)
@@ -1423,33 +1428,43 @@ func resource_info(info):
 
 # A wing installs independently of its center's training queue. Count it
 # once as a project, while the navigator still visits each site only once.
-func production_total():
- var total=construction.size()+installations.size()
- for u in production:total+=u[18].size()
- return total
-
-# Count every blocked exit for the label, but keep only the visible
-# prefix in each priority class. A center can have two separate cards.
-func production_preview(limit:int):
- var cards=[]
- var blocked=0
+# x counts individual orders and projects, y counts sites waiting at the exit.
+func production_counts()->Vector2i:
+ var total:=construction.size()+installations.size()
+ var waiting:=0
  for u:Array in production:
-  if u[18][0][1]<=0:
-   blocked+=1
-   if cards.size()<limit:cards.append(u)
- if not blocked:
+  var queue:Array=u[18]
+  total+=queue.size()
+  if queue and queue[0][1]<=0:waiting+=1
+ return Vector2i(total,waiting)
+
+func production_total():
+ return production_counts().x
+
+# The header has already counted all blocked queues. Stop as soon as we
+# have their visible prefix, then fill any spare slots in snapshot order.
+func production_cards(limit:int,waiting:int):
+ if limit<=0:return []
+ var cards=[]
+ if not waiting:
   cards=production.slice(0,limit)
- elif cards.size()<limit:
+ else:
+  var needed=mini(waiting,limit)
+  for u:Array in production:
+   if u[18][0][1]<=0:
+    cards.append(u)
+    if cards.size()==needed:break
+  if cards.size()==limit:return cards
   for u:Array in production:
    if u[18][0][1]>0:cards.append(u)
-   if cards.size()>=limit:break
+   if cards.size()==limit:return cards
  for projects in [construction,installations]:
   for u in projects:
    if cards.size()>=limit:break
    cards.append(u)
- return {"cards":cards,"blocked":blocked}
+ return cards
 
-func overview():
+func overview(blocked=-1):
  var x=x0+21
  var y=top
  var room=minf(x1-x-19,770.)
@@ -1467,17 +1482,18 @@ func overview():
   txt(str(values[i]),r.position.x+36,y+77,19,INK,48)
   right(["Workers","Idle","Army","Active"][i],r.position.x+65,y+76,gap-78,13,FAINT)
  if production or construction or installations:
-  var preview=production_preview(maxi(0,int((room-112)/51.)))
+  if blocked<0:blocked=production_counts().y
+  var cards=production_cards(maxi(0,int((room-112)/51.)),blocked)
   var ordinary_count=production.size()+construction.size()
-  txt("%d waiting"%preview.blocked if preview.blocked else "In progress",x,y+115,17,RED if preview.blocked else INK,101,TITLE)
+  txt("%d waiting"%blocked if blocked else "In progress",x,y+115,17,RED if blocked else INK,101,TITLE)
   txt(Hotkeys.label(g,"production")+" to locate",x,y+138,12,FAINT,100)
-  for j in preview.cards.size():
-   var u=preview.cards[j]
+  for j in cards.size():
+   var u=cards[j]
    var wing=site_installation(u) if j>=ordinary_count else {}
    var k=wing.kind if wing else u[18][0][0] if u[18] else u[1]
    var r=Rect2(x+111+j*51,y+101,48,49)
    var progress=clampf(1.-wing.left/maxf(1.,wing.total),0.,1.) if wing else queue_share(u[18][0]) if u[18] else done_share(u[9],k)
-   var waiting=j<preview.blocked
+   var waiting=j<blocked
    var status=job(u) if waiting else "%d%%"%int(progress*100)
    var hot=pressable(r,["jump",int(u[0])],["info",g.unit_name(u),name_for(k)+"   ·   "+status+"   ·   Click to locate"])
    frame(r,hot)
@@ -2863,8 +2879,7 @@ func production_sites(mode):
    "idle":
     if not u[9] and u[17] and not u[18]:sites.append(u)
    _:
-    # Districts and annexes both require a service report in column 34.
-    if u[9] or u[18] or (u.size()>34 and u[34] is Dictionary and site_installation(u).get("left",0)>0):sites.append(u)
+    if u[9] or u[18] or site_installation(u).get("left",0)>0:sites.append(u)
  return sites
 
 func locate_production(mode):
@@ -3302,7 +3317,7 @@ func era_label(age):
  if g.session.get("conquest",false):return ("Frontline  /  " if g.session.get("front",false) else "Conquest  /  ")+age
  return age
 
-func top_strip():
+func top_strip(counts=null):
  var w=g.size.x
  var s=g.state
  h.draw_texture_rect(plate,Rect2(0,0,w,32),false)
@@ -3350,10 +3365,9 @@ func top_strip():
  h.draw_texture_rect_region(tex.flags,Rect2(r.position.x+5,2,25,25),Rect2(0,faction*160,160,160))
  txt(era,r.position.x+29,20,15,GOLD,136,TITLE,HORIZONTAL_ALIGNMENT_CENTER)
  right("F2",r.end.x-27,19,21,11,IVORY)
- var total=production_total()
- var waiting=0
- for u in production:
-  if u[18][0][1]<=0:waiting+=1
+ if counts==null:counts=production_counts()
+ var total=counts.x
+ var waiting=counts.y
  var clock=int(s.tick/10)
  var list=[["idle",str(idle.size()),54,"idle","%s   ·   Next idle worker    %s   ·   Select all idle workers"%[Hotkeys.label(g,"idle"),Hotkeys.label(g,"idle",Hotkeys.SHIFT)]],["production",str(total),56,"production","Production   ·   "+Hotkeys.label(g,"production")+("   ·   %d waiting"%waiting if waiting else "")],["timer","%02d:%02d"%[int(clock/60),clock%60],86,"clock","Elapsed match time"]]
  if not g.session.online:list.append_array([["pause","▶" if s.pause else "Ⅱ",42,"","Resume   ·   Space" if s.pause else "Pause   ·   Space"],["fast","%d×"%s.speed,45,"","Change speed"]])

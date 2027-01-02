@@ -94,8 +94,14 @@ func indexed_navigation():
  deck.production=[center,blocked,late]
  deck.installations=[center]
  deck.construction=[row(33,0,20)]
- check(deck.production_preview(0)=={"cards":[],"blocked":2},"Zero-width preview")
- check(deck.production_preview(5).cards==[blocked,late,center,deck.construction[0],center],"Preview order")
+ var counts=deck.production_counts()
+ check(counts==Vector2i(5,2) and deck.production_cards(0,counts.y)==[],"Zero-width preview")
+ late[18].append(["worker",10,0,10])
+ late[18][0][1]=1
+ check(deck.production_counts()==Vector2i(6,1),"Same-site queue change missed or non-head order counted as waiting")
+ late[18].pop_back()
+ late[18][0][1]=0
+ check(deck.production_cards(5,counts.y)==[blocked,late,center,deck.construction[0],center],"Preview order")
  deck.construction=[]
  for n in [1,4]:
   deck.x1=40+112+51*n

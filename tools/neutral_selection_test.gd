@@ -29,12 +29,12 @@ class NeutralDeck extends "res://command.gd":
  var record={}
  var labels=[]
  var capture=false
- func top_strip():pass
+ func top_strip(_counts=null):pass
  func map_controls():pass
  func draw_group_strip():pass
  func draw_city_view_strip():pass
  func draw_hero_strip():pass
- func overview():pass
+ func overview(_blocked=-1):pass
  func neutral_info(row):
   capture=true;labels.clear()
   super.neutral_info(row)
