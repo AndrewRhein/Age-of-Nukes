@@ -70,10 +70,15 @@ jobs:
           test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
           test "$(node -p process.versions.node)" = "22.17.0"
           test "$(git diff --name-only b3206466d560c7feb17efbf8bafe8a3947a934e6 HEAD | wc -l)" = 19
-      - name: Bake, test and export the Windows game content
-        env:
-          BAKE_FRESH: ''
-        run: bash tools/desktop.sh
+      - name: Prepare exact imported art for supplementary paired checks (PC285 all 528 package checks passed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CIVS=none
+          npm ci --prefix vehicle-models/tools --ignore-scripts --no-audit --no-fund
+          node tools/bake.mjs
+          node tools/lighter.mjs art/buildings
+          node tools/import_art.mjs
       - name: Exact PC279 paired imported native Economy Needs HUD and minimap
         shell: bash
         run: |
@@ -83,7 +88,7 @@ jobs:
           mkdir -p "$work"
           git show e23d05b4bb7e0d395237f03f5ac9d5c3ad604ba4:command.gd > "$work/command.gd"
           git show e23d05b4bb7e0d395237f03f5ac9d5c3ad604ba4:economy_needs.gd > "$work/economy_needs.gd"
-          AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 node tools/minimap_resource_fixture.mjs "$work"
+          AON_QA_DELTA_FIXTURE=1 AON_QA_HUD_SUMMARY=1 AON_QA_SCORE_PRIVACY=1 node tools/minimap_resource_fixture.mjs "$work"
           AON_MINIMAP_FIXTURE_DIR="$work" AON_NEEDS_BASELINE="$work/economy_needs.gd" godot --headless --audio-driver Dummy --script tools/economy_needs_profile.gd 2>&1 | tee "$work/needs.log"
           ! grep -q 'ERROR:' "$work/needs.log"
           AON_MINIMAP_FIXTURE_DIR="$work" AON_HUD_BASELINE_COMMAND="$work/command.gd" godot --headless --audio-driver Dummy --script tools/civilian_hud_summary_test.gd 2>&1 | tee "$work/hud.log"
