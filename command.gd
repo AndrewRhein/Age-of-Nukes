@@ -128,17 +128,24 @@ var squad_totals={}
 var shape="line"
 var owner=0
 var map_center
-var scale_x
-var scale_y
+var scale_x:float
+var scale_y:float
 var map_shape=PackedVector2Array()
 # Consecutive markers of equal width can share a draw call. Keep the
 # original order when armies overlap, including each HQ's gold outline.
 class MarkerBatch:
  var width:float
- var lines=PackedVector2Array()
- var colors=PackedColorArray()
- var outline=Rect2()
- func _init(w):width=w
+ var lines:=PackedVector2Array()
+ var colors:=PackedColorArray()
+ var outline:=Rect2()
+ var half_line:Vector2
+ func _init(w):
+  width=w
+  half_line=Vector2(width*.5,0.)
+ func add(p:Vector2,tint:Color):
+  lines.append(p-half_line)
+  lines.append(p+half_line)
+  colors.append(tint)
 
 var marker_batches=[]
 var marker_center=null
@@ -2201,7 +2208,10 @@ func map_layout():
   map_point(Vector2.ONE*across),map_point(Vector2(0,across)),map_point(Vector2.ZERO)])
 
 func map_point(p):
- return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-g.vis.mapn)*scale_y)
+ return project_tile(p,g.vis.mapn)
+
+func project_tile(p:Vector2,edge:float)->Vector2:
+ return map_center+Vector2((p.x-p.y)*scale_x,(p.x+p.y-edge)*scale_y)
 
 # Start a gesture only on the painted diamond. Once dragging, mini_click
 # still clamps to the nearest legal tile when the pointer leaves the map.
@@ -2400,27 +2410,40 @@ func rebuild_unit_markers():
  var seat=marker_session_seat()
  marker_seat=seat if seat!=null else -1
  marker_palette=g.vis.palette.duplicate()
- var scale=marker_scale()
+ var scale:float=marker_scale()
  marker_batches.clear()
- var batch=null
- var palette=PackedColorArray()
+ var batch:MarkerBatch
+ var palette:=PackedColorArray()
  for tint in g.vis.palette:palette.append(tint.lightened(.11))
- for u in g.units.values():
-  var d=db.types[u[1]]
-  if u[1]=="fpv" and not g.own(u):continue
-  if d.get("sub",false) and u.size()>34 and u[34] and not u[34].track:continue
-  var economic=u[1]=="worker" or d.get("b",false)
-  if u[1]!="hq" and (mode==1 and economic or mode==2 and not economic):continue
-  var p=map_point(Vector2(u[3],u[4])).round()
-  var width=scale*(5. if u[1]=="hq" else 2.9 if d.get("b",false) else 1.8)
+ # Consecutive rows often share a type. Reuse only type-level decisions
+ # for this rebuild. Ownership and submarine tracking are per row.
+ var previous=null
+ var hidden:=false
+ var hq:=false
+ var own_only:=false
+ var sub:=false
+ var width:=0.
+ for u:Array in g.units.values():
+  var kind=u[1]
+  if kind!=previous:
+   previous=kind
+   var d:Dictionary=db.types[kind]
+   hq=kind=="hq"
+   own_only=kind=="fpv"
+   var building:bool=d.get("b",false)
+   var economic:bool=kind=="worker" or building
+   hidden=not hq and (mode==1 and economic or mode==2 and not economic)
+   sub=d.get("sub",false)
+   width=scale*(5. if hq else 2.9 if building else 1.8)
+  if hidden:continue
+  if own_only and not g.own(u):continue
+  if sub and u.size()>34 and u[34] and not u[34].track:continue
+  var p:=project_tile(Vector2(u[3],u[4]),marker_edge).round()
   if not batch or batch.width!=width:
    batch=MarkerBatch.new(width)
    marker_batches.append(batch)
-  var half_line=Vector2(width*.5,0.)
-  batch.lines.append(p-half_line)
-  batch.lines.append(p+half_line)
-  batch.colors.append(palette[int(u[2])])
-  if u[1]=="hq":
+  batch.add(p,palette[int(u[2])])
+  if hq:
    batch.outline=Rect2(p-Vector2.ONE*(width*.5+1.),Vector2.ONE*(width+2.))
    batch=null
 
