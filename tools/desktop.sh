@@ -43,6 +43,9 @@ node tools/worker_queued_drop_rescue_test.mjs
 node tools/ai_civilian_nearest_transfer_test.mjs
 90 node tools/ai_civilian_idle_assignment_test.mjs | ^Pass: | no errors
 90 node tools/ai_civilian_expansion_defer_test.mjs | ^Pass: | no errors
+180 node tools/conquest_settlement_reach_test.mjs | ^Pass: | no errors
+360 node tools/conquest_objective_cleanup_test.mjs | ^Pass: | no errors
+360 node tools/conquest_secondary_objective_cleanup_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
@@ -220,6 +223,7 @@ node tools/civilian_depots_test.mjs
 120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_claim_buckets_test.mjs --audit-only
 node tools/civilian_region_rebuild_test.mjs
+180 node tools/civilian_completion_index_test.mjs | ^Pass: | no errors
 180 node tools/civilian_single_goal_route_test.mjs | ^Pass: | no errors
 180 node tools/civilian_bucket_maintenance_test.mjs | ^Pass: | no errors
 node tools/fog_shade_test.mjs

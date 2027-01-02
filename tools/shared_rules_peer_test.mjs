@@ -192,7 +192,7 @@ if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
   // Save on the normal stable mark; reopen the same authenticated guest.
   p.relay.advance(23000)
   await until(()=>existsSync(join(p.guest.home,'match.json')),'ordinary persisted shared save',40000)
-  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2027010220')
+  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2027010230')
   const home=p.guest.home;await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
   p.guest.send({op:'rejoin',name:'Same'})
   const resumed=await p.guest.find(v=>v.init,'verified shared rejoin',0,35000)

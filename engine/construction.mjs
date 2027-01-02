@@ -2,11 +2,34 @@ import {label} from './doctrine.mjs'
 // Reservations occupy the placement grid only. Turn a reservation into
 // an obstacle atomically, after all ground units have cleared the site.
 import {gateGap,gatePanel} from './barriers.mjs'
-import {N,cell} from './sim.mjs'
+import {N,cell,World} from './sim.mjs'
 import {types,canBuild,sight} from './roster.mjs'
 import {REACH,access,fieldOwner,patch,sourceFor} from './economy.mjs'
 import {civilianPlan} from './plan_receipts.mjs'
 import {activeLocalPlaytestRoom} from './local_playtest_rules.mjs'
+
+// Same-tick civilian completion bursts repeatedly ask for the ordered
+// building rows. The product owned list only appends or replaces; keep
+// no live eligibility, coordinates, owner, or route information here.
+const completionRows=new WeakMap()
+function buildingsFor(w){
+ const owned=w.owned
+ if(owned.length<512||Object.getPrototypeOf(w)!==World.prototype)return owned
+ let entry=completionRows.get(owned)
+ if(!entry||entry.tick!==w.tick||entry.layout!==w.layout||entry.length>owned.length){
+  entry={tick:w.tick,layout:w.layout,queries:0,length:0,rows:null}
+  completionRows.set(owned,entry)
+ }
+ // Ordinary one-off completions do not build an index.
+ if(!entry.rows&&++entry.queries<=8)return owned
+ if(!entry.rows)entry.rows=[]
+ for(let j=entry.length;j<owned.length;j++){
+  const o=owned[j]
+  if(o.b||o.k==='field')entry.rows.push(o)
+ }
+ entry.length=owned.length
+ return entry.rows
+}
 
 const distance=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const covers=(o,v)=>o.diagonal?gateGap(o,v.x,v.y)===0:Math.abs(o.x-v.x)<(o.span||o.size)/2&&Math.abs(o.y-v.y)<o.size/2
@@ -167,7 +190,7 @@ function harvest(w,u,done){
  const near=HARVEST_RADIUS+Math.max(0,done.size-3)/2
  const options=done.k==='field'?[]:list.flatMap(r=>patch(w,{x:done.x,y:done.y,r},near))
  if(list.includes(0))
-  for(const f of w.owned)if(f.k==='field'&&f.i===u.i&&distance(f,done)<=near**2)options.push(f)
+  for(const f of buildingsFor(w))if(f.k==='field'&&f.i===u.i&&distance(f,done)<=near**2)options.push(f)
  // In the explicit local civilian trial, an automatic assignment must
  // not consume a plot already named by another worker's Shift route.
  // The route still dispatches normally; no claim or persistent state
@@ -231,7 +254,7 @@ export function afterBuild(w,u,done){
  // Any unfinished site in sight qualifies. Prefer one no other crew has
  // queued, then ordinary buildings over pipeline sections, then the nearest.
  const radius=helpRadius(w,u)
- const sites=w.owned.filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&
+ const sites=buildingsFor(w).filter(o=>o.i===u.i&&o.b&&o.build&&o.hp>0&&
   w.gap(u,o)<=radius&&canBuild(u,types[o.k]))
  if(!sites.length)return false
  const reserved=new Set()

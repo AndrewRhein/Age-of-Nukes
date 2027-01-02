@@ -630,7 +630,7 @@ if(only==='native-authored'||process.env.AON_SCENARIO_AUTHORED_FILE)await runCas
   if(s.version>=5)assert.deepEqual(reference.authoredRegions,s.triggers?.version>=3?s.triggers.regions:[],'Actual native named regions missing from canonical preview')
   await prepareMatch(p,raw)
   const r=await launchMatch(p)
-  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010227',civMark)+' '),'native exported V7 uses production identity')
+  if(s.version===7)assert(r.title.startsWith(roomToken('AoN2027010237',civMark)+' '),'native exported V7 uses production identity')
   await awaitConfirmations(r)
   assert.deepEqual(confirmations(r).map(o=>JSON.parse(o.data).what),[scenarioAnnouncement(expected.hash,s.version),scenarioAnnouncement(expected.hash,s.version)])
   p.relay.advance(r,95)
@@ -1241,10 +1241,10 @@ if(only==='civilization-previous-build')await runCase('civilization-previous-bui
  const previousTokens=['protocol','scenarioProtocol',...Array.from({length:4},(_,i)=>'scenarioProtocolV'+(i+2))].map(key=>text.match(new RegExp("^const "+key+"='([^']+)'$",'m'))?.[1])
  const previousV6=text.match(/^const scenarioProtocolV6='([^']+)'$/m)?.[1];if(previousV6)previousTokens.push(previousV6)
  const previousV7=text.match(/^const scenarioProtocolV7='([^']+)'$/m)?.[1];if(previousV7)previousTokens.push(previousV7)
- const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))],['AoN2027010190',...Array.from({length:7},(_,i)=>'AoN202701019'+(i+1))],['AoN2027010200',...Array.from({length:7},(_,i)=>'AoN202701020'+(i+1))],['AoN2027010210',...Array.from({length:7},(_,i)=>'AoN202701021'+(i+1))]]
+ const oldBlocks=[...['AoN202612319','AoN202612320'].map(prefix=>[prefix+'0',...Array.from({length:5},(_,i)=>prefix+(i+2))]),['AoN2027010100','AoN2027010101','AoN2027010102','AoN2027010103','AoN2027010104','AoN2027010105'],['AoN2027010110','AoN2027010112','AoN2027010113','AoN2027010114','AoN2027010115','AoN2027010116'],['AoN2027010120','AoN2027010122','AoN2027010123','AoN2027010124','AoN2027010125','AoN2027010126','AoN2027010127'],['AoN2027010130',...Array.from({length:7},(_,i)=>'AoN202701013'+(i+2))],['AoN2027010190',...Array.from({length:7},(_,i)=>'AoN202701019'+(i+1))],['AoN2027010200',...Array.from({length:7},(_,i)=>'AoN202701020'+(i+1))],['AoN2027010210',...Array.from({length:7},(_,i)=>'AoN202701021'+(i+1))],['AoN2027010220',...Array.from({length:7},(_,i)=>'AoN202701022'+(i+1))]]
  const known=oldBlocks.some(tokens=>JSON.stringify(previousTokens)===JSON.stringify(tokens))
  assert(known,'expected exact known previous desktop protocol block, got '+previousTokens.join(','))
- const currentTokens=['AoN2027010220','AoN2027010221','AoN2027010222','AoN2027010223','AoN2027010224','AoN2027010225','AoN2027010226','AoN2027010227']
+ const currentTokens=['AoN2027010230','AoN2027010231','AoN2027010232','AoN2027010233','AoN2027010234','AoN2027010235','AoN2027010236','AoN2027010237']
  const previous=await import(pathToFileURL(join(resolve(old),'engine/civs.mjs')).href)
  assert.equal(previous.mark,civMark,'equal pack marks isolate the desktop version')
  const cases=[[0,null],[1,scenarioBase],[2,scenarioV2],[3,scenarioV3Civilian],[4,scenarioV4],[5,scenarioV5RegionFixture]]

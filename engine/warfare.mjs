@@ -276,6 +276,9 @@ function campaign(w,p,m,s,troops){
  const close=m.sighted.filter(e=>armed(e)&&gap(e,at)<20),foe=force(close),power=force(army),chance=odds(power,foe)
  const strength=size(power)
  if(op.stage==='march'){
+  // A defeated game seat ends a still-preparing objective. Use the same
+  // established return/cooldown state, without selecting a new goal here.
+  if(m.keen&&w.room.conquest&&!w.room.peace&&w.players[op.victim]?.dead)return withdraw(w,p,m,'done')
   const wing=new Set(op.wing||[]),main=army.filter(u=>!wing.has(u.id))
   if(close.length>5&&chance<.6||strength<op.start*.5&&chance<1.3)return withdraw(w,p,m,'ambushed')
   const near=9+Math.sqrt(main.length)*.95
@@ -376,6 +379,8 @@ function missions(w,p,m,s,troops){
  for(const t of m.missions){
   t.ids=live(w,t.ids).map(u=>u.id)
   if(!t.ids.length){t.over=true;continue}
+  // Publicly defeated seats invalidate preparing ground game objectives.
+  if(m.keen&&w.room.conquest&&!w.room.peace&&t.type==='raid'&&t.stage==='sneak'&&w.players[t.at.owner]?.dead){homeward(w,p,m,t,live(w,t.ids));continue}
   ;(t.type==='drop'?dropStep:raidStep)(w,p,m,s,t)
  }
  m.missions=m.missions.filter(t=>!t.over)
@@ -415,7 +420,10 @@ function plan(w,p,m,s,troops){
  if(!path?.reached)return false
  travel(w,p,team,path.slice(0,-1).length?path.slice(0,-1):path)
  event(w,m,'raid',team.length,spot.k)
- m.missions.push({type:'raid',stage:'sneak',ids:team.map(u=>u.id),at:{x:spot.x,y:spot.y,id:spot.id},path,start:team.length,t:w.tick})
+ const at={x:spot.x,y:spot.y,id:spot.id}
+ // Keep ownership from the existing game sighting, not from hidden objects.
+ if(m.keen&&w.room.conquest&&!w.room.peace&&Number.isInteger(spot.i))at.owner=spot.i
+ m.missions.push({type:'raid',stage:'sneak',ids:team.map(u=>u.id),at,path,start:team.length,t:w.tick})
  return true
 }
 function homeward(w,p,m,t,team){
