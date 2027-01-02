@@ -192,7 +192,7 @@ export function lineQuote(w,i,k,start,end,n){
  const gate=k==='gate',route=[]
  const wallAt=j=>{
   const a=w.ids[w.block[j]]
-  return a&&a.i===i&&a.hp>0&&!a.build&&(a.k==='wall'||a.k==='reinforced')
+  return a&&a.i===i&&a.hp>0&&(a.k==='wall'||a.k==='reinforced')
  }
  if(gate){
   const x=Math.abs(dx),y=Math.abs(dy)
