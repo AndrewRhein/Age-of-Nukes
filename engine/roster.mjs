@@ -16,9 +16,8 @@ let category
 // Workers build at a quarter of their old pace: every site takes four times
 // as long for one builder (more builders still share the work).
 export const BUILD_PACE=4
-// Every building is two and a half times as tough as it was.
-// Every building has twice the health it had (was 2.5).
-export const BUILDING_HP=5
+// New matches and newly built sites have 70% of the prior building health.
+export const BUILDING_HP=3.5
 function site(k,name,img,size,hp,cost,time,desc,age=0,extra={}){
  types[k]={k,name,img,size,hp:Math.round(hp*BUILDING_HP),cost,time:time*BUILD_PACE,desc,age,category,b:true,train:[],vision:9,...extra}
 }
