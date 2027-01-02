@@ -575,8 +575,14 @@ export class World{
  for(let p of this.players){p.sites={};p.residentialWings=0;p.producers=0;p.used=0;p.cap=14;p.pending=0;p.power=false;p.refinery=false}
  this.army=[];this.active=[];this.airfields=[];this.detectors=this.players.map(()=>[]);const heroes=[]
  const soldiers=this.players.map(()=>[])
+ // The ordinary live civilian worker cannot receive a squad reservation
+ // or structure/detector bookkeeping. Keep the original path for inside,
+ // support, any altered roster or old unusual building-marked rows.
+ const workerType=types.worker,plainWorkers=this.owned.length>=512&&Object.getPrototypeOf(this)===World.prototype&&workerType&&!workerType.sonar&&!workerType.squad&&!workerType.transient
  for(let o of this.owned)if(o.i>=0&&o.hp>0){
- let p=this.players[o.i];if(o.inside){if(o.abilityOrder||o.route?.some(v=>v.ability)){abilityOrders.clear(o);o.route=(o.route||[]).filter(v=>!v.ability)}if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o);if(o.k==='president')heroes.push(o);if(o.support)continue;
+ let p=this.players[o.i];if(o.inside){if(o.abilityOrder||o.route?.some(v=>v.ability)){abilityOrders.clear(o);o.route=(o.route||[]).filter(v=>!v.ability)}if(types[o.k].squad)soldiers[o.i].push(o);else p.used+=types[o.k].pop||1;continue}this.active.push(o)
+ if(plainWorkers&&o.k==='worker'&&!o.support&&!o.b){p.used+=workerType.pop||1;this.army.push(o);continue}
+ if(o.k==='president')heroes.push(o);if(o.support)continue;
  if(types[o.k].sonar||o.k==='lab'||o.k==='radar')this.detectors[o.i].push(o)
  if(o.b||o.k==='carrier'){if(air.capacity(o.k)&&!o.build)this.airfields.push(o)}
  if(o.k==='carrier')for(const q of o.q)if(!types[q.k].tech)p.pending+=queuePopulation(q)

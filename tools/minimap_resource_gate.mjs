@@ -36,5 +36,11 @@ try{
  assert.doesNotMatch(camera.stderr,/ERROR:/)
  const hud=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/hud_owned_rows_test.gd'],{stdio:'inherit',env,timeout:120000})
  assert.equal(hud.status,0,'actual native ordered HUD owned-row index and fallback parity')
+ const library=spawnSync('godot',['--headless','--audio-driver','Dummy','--script','tools/library_game_entry_memory_test.gd'],{encoding:'utf8',env,timeout:120000})
+ process.stdout.write(library.stdout ?? '')
+ process.stderr.write(library.stderr ?? '')
+ assert.equal(library.status,0,'native model library match-entry lifetime')
+ assert.doesNotMatch(library.stderr,/ERROR:/)
+ assert.match(library.stdout,/Library native match-entry lifetime QA passed\./)
  console.log('Pass: actual generated local bridge resource overview, native marker, chart redraw and incremental reconciliation parity')
 }finally{rmSync(dir,{recursive:true,force:true})}
