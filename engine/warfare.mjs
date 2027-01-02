@@ -403,7 +403,10 @@ function plan(w,p,m,s,troops){
    if(path&&!path.some(v=>v.danger>4)){
     go(w,p,team,lift,{target:lift.id,attack:false})
     event(w,m,'landing behind the lines',team.length,spot.k)
-    m.missions.push({type:'drop',stage:'board',lift:lift.id,ids:team.map(u=>u.id),at:{x:spot.x,y:spot.y,id:spot.id},zone,t:w.tick})
+    const at={x:spot.x,y:spot.y,id:spot.id}
+    // Ownership comes only from the task's existing game sighting.
+    if(m.keen&&w.room.conquest&&!w.room.peace&&Number.isInteger(spot.i))at.owner=spot.i
+    m.missions.push({type:'drop',stage:'board',lift:lift.id,ids:team.map(u=>u.id),at,zone,t:w.tick})
     return true
    }
   }
@@ -481,6 +484,25 @@ function dropStep(w,p,m,s,t){
  const aboard=lift?.hp>0?lift.passengers.length:0
  if(t.stage==='board'){
   if(!lift||lift.hp<=0){t.over=true;return}
+  // Only an empty preparing game task owns this remembered seat. Once any
+  // game passenger is aboard, retain the existing complete task lifecycle.
+  if(m.keen&&w.room.conquest&&!w.room.peace&&aboard&&Object.hasOwn(t.at,'owner'))delete t.at.owner
+  if(m.keen&&w.room.conquest&&!w.room.peace&&!aboard&&Number.isInteger(t.at.owner)&&!w.allied(p.id,t.at.owner)&&w.players[t.at.owner]?.dead){
+   const team=live(w,t.ids),assigned=new Set(t.ids),normal=lift.i===p.id&&!lift.inside&&(lift.job==='pickup'||lift.job==='idle')
+   const exact=team.length>0&&team.every(u=>u.i===p.id&&!u.inside&&u.job==='board'&&u.target===lift.id&&!u.abilityOrder&&!u.invocation?.cast&&!u.surgeCast)
+   const unrelated=w.owned.some(u=>u.hp>0&&!u.inside&&u.job==='board'&&u.target===lift.id&&!assigned.has(u.id))
+   const command={kind:'stop',ids:t.ids.slice()},selection=exact?w.selection(p.id,command):[]
+   const safe=normal&&exact&&!unrelated&&selection.length===team.length&&selection.every(u=>assigned.has(u.id))
+   if(safe){
+    // Clear only actual task boarding orders with the ordinary game stop
+    // command; the empty transport follows its existing lifecycle.
+    w.command(p.id,command)
+    if(team.every(u=>u.job!=='board'||u.target!==lift.id)){
+     w.command(p.id,{kind:'up',ids:[lift.id],what:'unload'})
+     t.over=true;return
+    }
+   }
+  }
   const coming=live(w,t.ids).filter(u=>u.job==='board').length
   if(coming&&age<350)return
   if(aboard<4){w.command(p.id,{kind:'up',ids:[lift.id],what:'unload'});t.over=true;return}
