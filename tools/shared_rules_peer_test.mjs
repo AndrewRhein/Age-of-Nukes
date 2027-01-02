@@ -18,7 +18,7 @@ async function until(fn,label,ms=30000){const end=Date.now()+ms;do{const v=fn();
 const options=(mask,map=12)=>({title:'Shared QA',map,size:0,mode:0,level:0,resources:3,era:0,pop:200,victory:'conquest',minutes:30,reveal:2,speed:2,cheats:false,sharedRules:mask,seats:[{civ:0,color:0,team:1,bot:false},{civ:1,color:1,team:2,bot:false},{civ:2,color:2,team:3,bot:true},{civ:3,color:3,team:4,bot:true}]})
 function makeRelay(){
  const rooms=new Map(),log=[];let serial=0,mode='',joinCalls=0,gate=null
- const view=r=>({name:r.title,code:r.code,cap:r.cap,players:r.members.map((p,i)=>({name:p.name,civ:p.civ,ready:i===0||p.ready})),chat:r.chat.slice(-30),...r.start?{start:r.start,seed:301}:{}})
+ const view=r=>({name:r.title,code:r.code,cap:r.cap,players:r.members.map((p,i)=>({name:p.name,civ:p.civ,ready:i===0||p.ready})),chat:r.chat.slice(-30),...r.start?{start:r.start,seed:301}:{},...mode==='growth-extras'?{aiGrowthTarget:500,aiGrowthVersion:9,aiTargets:Array(12).fill(500)}:{}})
  const add=(r,seat,c,stamp=r.clock)=>{const seq=r.orders.length+1;r.orders.push({seq,nonce:seq,seat,stamp,data:JSON.stringify(c)})}
  function reply(b){
   log.push(structuredClone(b))
@@ -51,6 +51,7 @@ function makeRelay(){
     r.batches.add(batch)
     for(const input of b.q){const c=structuredClone(input)
      if(seat===1&&c.kind==='pick'&&Object.hasOwn(c,'readySetup')){
+      if(mode==='growth-bad-ready')c.readySetup=encode({...parse(c.readySetup),aiGrowthTarget:0})
       if(mode==='ready-missing')delete c.readySetup
       if(mode==='ready-forged')c.readySeat=0
       if(mode==='ready-civ')c.readyCiv=(c.readyCiv+1)%9
@@ -66,6 +67,7 @@ function makeRelay(){
       if(mode==='hero-late'){add(r,seat,c,r.start+16000);continue}
      }
      if(seat===1&&c.kind==='setup'){
+      if(mode==='growth-bad-setup')c.what=encode({...parse(c.what),aiGrowthTarget:0})
       if(mode==='omit')continue
       if(mode==='wrong-mask')c.what=encode({...parse(c.what),sharedRules:3})
       if(mode==='different-setup')c.what=encode({...parse(c.what),map:14})
@@ -192,7 +194,7 @@ if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)try{
   // Save on the normal stable mark; reopen the same authenticated guest.
   p.relay.advance(23000)
   await until(()=>existsSync(join(p.guest.home,'match.json')),'ordinary persisted shared save',40000)
-  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2027010250')
+  const meta=JSON.parse(readFileSync(join(p.guest.home,'match.json'),'utf8'));assert.equal(meta.sharedRules,7);assert.equal(meta.sharedRulesVersion,2);assert.equal(meta.setup,p.setup);assert.equal(meta.build,'AoN2027010260')
   const home=p.guest.home;await p.guest.stop();p.guest=await new Client(p.relay,'Same',1,home).launch(500)
   p.guest.send({op:'rejoin',name:'Same'})
   const resumed=await p.guest.find(v=>v.init,'verified shared rejoin',0,35000)

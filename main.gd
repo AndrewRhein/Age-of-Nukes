@@ -2498,6 +2498,7 @@ var shared_hero_notice=""
 var shared_hero_notice_until=0
 var shared_ready_notice={}
 const LocalPlaytestPanel=preload("res://local_playtest_panel.gd")
+const ONLINE_AI_GROWTH_TARGET=300
 var local_playtest_panel
 var local_playtest_entry:Button
 var shared_rules_entry:Button
@@ -2531,7 +2532,7 @@ func open_local_playtest_panel():
 
 func open_shared_rules(readonly=false):
  if page!="lobby" or in_room()!=readonly or is_instance_valid(local_playtest_panel) or is_instance_valid(hero_choice_modal) or is_instance_valid(guide) or opening:return
- local_playtest_panel=LocalPlaytestPanel.new(self,2 if readonly else 1,int(table.get("sharedRules",0)) if readonly else 0)
+ local_playtest_panel=LocalPlaytestPanel.new(self,2 if readonly else 1,int(table.get("sharedRules",0)) if readonly else 0,int(table.get("aiGrowthTarget",0)) if readonly else 0)
  add_child(local_playtest_panel)
 
 func close_local_playtest_panel():
@@ -2790,6 +2791,7 @@ func geographic_choice(map_id):
  return int(map_id)>=15 and int(map_id)<=17
 
 func set_rule(key,value):
+ if in_room() and int(table.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET and key in ["mode","level"]:return
  if key=="mode" and in_room() and bool(int(table.get("sharedRules",0))&15):return
  if key=="size" and geographic_choice(rules().map):return
  rules()[key]=value
@@ -2824,6 +2826,7 @@ func seat_teams():
   out.append(out.size()%2+1 if team_map() else 0 if fixed_match() else int(rules().seats[i].get("team",0)))
  return out
 func setup_problem():
+ if in_room() and int(table.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET and seat_count()>8:return "AI target 300 supports at most 8 players. Remove computers or host Automatic."
  var teams=seat_teams()
  if teams.size()>1 and teams[0]!=0 and teams.all(func(t):return t==teams[0]):return "Everyone is on team %d. Put someone on another team."%teams[0]
  return ""
@@ -3114,6 +3117,7 @@ func settings_panel():
  var now=rules()
  var geographic_size=not fixed_map and geographic_choice(now.map)
  var shared= in_room() and bool(int(now.get("sharedRules",0))&15)
+ var growth= in_room() and int(now.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET
  var modes=[0,1,3] if viewer() else [0,1] if in_room() else [0,1,2,3,4]
  modes.append_array(SPECIAL_MODES)
  var rich=mode==DEATH_MATCH
@@ -3122,10 +3126,10 @@ func settings_panel():
  # Peaceful computer players would never finish a match among themselves.
  var floor_level=1 if viewer() else 0
  var rows=[
-  ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):set_rule("mode",modes[i]),shared],
+  ["Game mode",modes.map(func(m):return MODES[m]),modes.find(mode),func(i):set_rule("mode",modes[i]),shared or growth],
   ["Map",db.maps,int(now.map),func(i):set_rule("map",i),fixed_map],
   ["Map size",SIZES,SIZES.size()-1 if geographic_size else int(now.size),func(i):set_rule("size",i),fixed_map or geographic_size],
-  ["Difficulty",LEVELS.slice(floor_level),maxi(int(now.level),floor_level)-floor_level,func(i):set_rule("level",i+floor_level),mode==4],
+  ["Difficulty",LEVELS.slice(floor_level),maxi(int(now.level),floor_level)-floor_level,func(i):set_rule("level",i+floor_level),mode==4 or growth],
   ["Resources",["50,000 each"] if rich else PLENTY,0 if rich else int(now.resources),func(i):set_rule("resources",i),fixed_map or rich],
   ["Starting era",ERAS.slice(floor_era),3 if rich else maxi(int(now.era),floor_era)-floor_era,func(i):set_rule("era",i+floor_era),fixed_map or rich],
   ["Population limit",POPS.map(func(n):return str(n)),int(now.pop),func(i):set_rule("pop",i),fixed_map],
@@ -3152,7 +3156,7 @@ func settings_panel():
   var opt=choice(row[1],row[2],x,y+18,width,row[3],32)
   opt.disabled=row[4]
   var preset=rich and row[0] in ["Game mode","Resources","Starting era"] or objective and row[0] in ["Game mode","Victory"]
-  opt.tooltip_text="Geographic maps use the full 448 × 448 Colossal layout so islands and cities stay playable." if geographic_size and row[0]=="Map size" else "Shared rules require Standard; leave and host a new room to change them." if shared and row[0]=="Game mode" else "Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
+  opt.tooltip_text="Geographic maps use the full 448 × 448 Colossal layout so islands and cities stay playable." if geographic_size and row[0]=="Map size" else "AI target 300 fixes Hardest Conquest. Host a new room to change it." if growth and row[0] in ["Game mode","Difficulty"] else "Shared rules require Standard; leave and host a new room to change them." if shared and row[0]=="Game mode" else "Secondary deadline is available only with normal local Conquest, HQ or Prosperity victory. A saved choice is retained but ignored in this mode." if row[0]=="Deadline" and not secondary_allowed else "God mode is disabled for the Prosperity race." if race and row[0]=="God mode" else mode_info(mode) if preset else SETTING_TIPS[row[0]]
  if in_room():
   var x=r.position.x+14+(w+12)*(rows.size()%3)
   var tick=mount(CheckBox.new(),x,settings_top()+int(rows.size()/3)*SETTING_ROW+18,w,32)
@@ -3169,9 +3173,9 @@ func settings_panel():
  if in_room():
   var mask=int(now.get("sharedRules",0))
   var count=int(bool(mask&1))+int(bool(mask&2))+int(bool(mask&4))+int(bool(mask&8))+int(bool(mask&16))+int(bool(mask&32))
-  shared_rules_entry=button("Rules %d/6"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0)
+  shared_rules_entry=button("AI 300" if growth else "Rules %d/6"%count,r.end.x-108,r.position.y+4,92,26,open_shared_rules.bind(true),count>0 or growth)
   shared_rules_entry.focus_mode=Control.FOCUS_ALL
-  shared_rules_entry.tooltip_text="Read the room-wide optional rules. Fixed at hosting."
+  shared_rules_entry.tooltip_text="AI growth target 300 for all computers, capped by the match population. Fixed Hardest Conquest; at most 8 players. Click to review rules." if growth else "Read the room-wide optional rules. Fixed at hosting."
   if shared_hero_room():
    var model=hero_choice_model(shared_hero_current_draft())
    shared_hero_entry=button("Choose hero",r.end.x-226,r.position.y+4,112,26,open_hero_choice)
@@ -3535,6 +3539,7 @@ func room_options(t):
   "reveal":int(t.reveal),"speed":int(t.speed)+1,"cheats":bool(t.cheats) and (int(t.victory)!=PROSPERITY or int(t.mode) in OBJECTIVE_MODES.values()),
   "seats":t.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":int(s.team),"bot":bool(s.bot)})}
  if int(t.get("sharedRules",0))!=0:result.sharedRules=int(t.sharedRules)
+ if int(t.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET:result.aiGrowthTarget=ONLINE_AI_GROWTH_TARGET
  return result
 # And back: the room's settings as its lobby service last had them.
 func table_from_options(o):
@@ -3542,6 +3547,7 @@ func table_from_options(o):
   "pop":maxi(0,POPS.find(int(o.pop))),"victory":maxi(0,VICTORY_KEYS.find(str(o.victory))),"minutes":maxi(0,MINUTES.find(int(o.minutes))),
   "reveal":int(o.reveal),"speed":int(o.speed)-1,"cheats":bool(o.cheats),"seats":o.seats.map(func(s):return s.duplicate())}
  if int(o.get("sharedRules",0))!=0:result.sharedRules=int(o.sharedRules)
+ if int(o.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET:result.aiGrowthTarget=ONLINE_AI_GROWTH_TARGET
  return result
 func read_table():
  var o=lobby.room.options
@@ -3570,7 +3576,10 @@ func share_table():
 # Host: the room is open to friends right away, with the settings of the last
 # match. All of it can still change there.
 func host_room(shared_mask:int=0):
- if opening:return
+ host_room_with_growth(shared_mask,0)
+func host_room_with_growth(shared_mask:int,ai_growth_target:int):
+ if opening or ai_growth_target not in [0,ONLINE_AI_GROWTH_TARGET]:return
+ if ai_growth_target==ONLINE_AI_GROWTH_TARGET and bool(shared_mask&15):return
  opening=true
  save_profile()
  var t={"cheats":false,"seats":profile.seats.map(func(s):return {"civ":int(s.civ),"color":int(s.color),"team":0,"bot":false})}
@@ -3578,6 +3587,10 @@ func host_room(shared_mask:int=0):
  if not t.mode in SPECIAL_MODES:t.mode=clampi(t.mode,0,1)
  if bool(shared_mask&15):t.mode=0
  if shared_mask>0:t.sharedRules=shared_mask
+ if ai_growth_target==ONLINE_AI_GROWTH_TARGET:
+  t.mode=1
+  t.level=2
+  t.aiGrowthTarget=ONLINE_AI_GROWTH_TARGET
  var o=room_options(t)
  o.title=profile.name
  request("create",o)
@@ -4084,7 +4097,7 @@ func room_ui():
   var rdy=r.players[id].ready
   var ready_args={"ready":not rdy}
   var ready_action=shared_hero_room_action.bind("ready",ready_args,str(r.code),id,shared_hero_epoch,action_scope) if shared_opening else request.bind("ready",ready_args,action_scope)
-  var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 else ""
+  var ready_hint="Choose a hero or Random first; then click Ready Up after your choice is accepted." if needs_opening and not rdy else "Ready confirms the exact current shared setup and your opening choice. Changes require Ready again." if int(r.options.get("sharedRules",0))!=0 or int(r.options.get("aiGrowthTarget",0))==ONLINE_AI_GROWTH_TARGET else ""
   menu_button("Cancel Ready" if rdy else "Ready Up",size.x-286,by,270,52,ready_action,ready_hint).disabled=shared_hero_pending or shared_hero_starting
  menu_button("Leave",size.x-446,by,150,52,leave_room)
  menu_button("Tech Tree",size.x-606,by,150,52,open_guide)
