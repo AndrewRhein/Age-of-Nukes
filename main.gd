@@ -824,6 +824,12 @@ func locator_owned_rows():
  if units.size()<HudOwnedRows.MIN_VISIBLE:return null
  return hud_owned_index.rows(units,session.get("seat"))
 
+# Workforce and freight display only: trust the index on the latest accepted
+# immutable packet. Direct/preview callers or stale sources scan as before.
+func workforce_display_rows():
+ if units.size()<HudOwnedRows.MIN_VISIBLE or motion.frames.is_empty() or not is_same(motion.frames.back()[1],units):return null
+ return hud_owned_index.peek_rows(units,session.get("seat"))
+
 # A coalesced panel rebuild invalidates its unit marker cache after a packet
 # may already have queued a chart repaint. Keep that later change dirty too.
 func refresh_deck_data():

@@ -61,6 +61,28 @@ func record(g,deck,baseline):
    var w=under[4] if under[0]=="rect" else under[3]
    check(w==3. and contrast(under[2],white[2])>=10.,"legible 3px backing around unchanged white line")
  return ink.ops
+# Overlapping rows must stay in snapshot order. Adjacent FPVs and
+# submarines of the same type can have different visibility.
+func mixed_markers(g,deck):
+ g.units={}
+ for spec in [["worker",1],["fpv",1],["fpv",0],["fpv",1],["hq",0],["hq",1],["sub",0,false],["sub",1,true],["sub",0],["home",1]]:
+  var id=g.units.size()+1
+  var row=[id,spec[0],spec[1],10.,10.]
+  if spec.size()>2:
+   row.resize(35)
+   row[34]={"track":spec[2]}
+  g.units[id]=row
+ var expected=[[1,0,0,1,1,0,1],[0,0,1,1,0],[1,0,1,1]]
+ for mode in 3:
+  deck.mode=mode
+  var ink=Ink.new()
+  deck.h=ink
+  deck.rebuild_unit_markers()
+  deck.draw_unit_markers()
+  var colors=PackedColorArray()
+  for seat in expected[mode]:colors.append(g.vis.palette[seat].lightened(.11))
+  check(ink.marker_colors==colors and ink.ops.size()==2,"per-row visibility, filter order and two HQ outlines in mode "+str(mode))
+
 func sample(file,expected_workers,baseline):
  var value=JSON.parse_string(FileAccess.get_file_as_string(file))
  var info=value.init;var news=value.news
@@ -147,6 +169,7 @@ func sample(file,expected_workers,baseline):
   var report={"center":[preview_origin.x,preview_origin.y],"frames":all_frames,"markers":preview_markers}
   var output=FileAccess.open(OS.get_environment("AON_CAMERA_PREVIEW_DIR").path_join(str(n)+"-camera.json"),FileAccess.WRITE)
   output.store_string(JSON.stringify(report))
+ mixed_markers(g,deck)
  for node in [g.camera,g.world,g.hud,g.chart,g.dash,g.lens,g.ui]:node.free()
  if is_instance_valid(g.civ_files):g.civ_files.free()
  g.free()
