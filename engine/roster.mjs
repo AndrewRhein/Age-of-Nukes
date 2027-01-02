@@ -116,16 +116,16 @@ unit('dog','Scout dog','dog','townCenter',45,4.4,16,0,0,0,[30,0,0,0,8],3,'Fast u
 unit('operator','FPV drone operator','rifle','academy',74,2.7,12,21,165,300,[175,0,18,0,25],11,'Right-click a surface target or attack-move to seek nearby combatants. One strike drone, then 30 seconds to reload.',{age:2,study:'sensors'})
 unit('special','Special forces','rifle','academy',145,3.05,15,5.5,19,8,[165,0,8,0,21],10,'Elite mobile infantry.',{age:2})
 // Flame weapons: short reach, double damage to structures, little to armor.
-unit('flamer','Flamethrower','rifle','camp',95,2.6,10,2.8,12,5,[85,0,0,10,5],6,'Short-range flame stream. Strong against infantry and structures, weak against armor.',{flame:true,against:'foot'})
+unit('flamer','Flamethrower','rifle','camp',95,2.6,10,2.8,12,5,[85,0,0,10,5],6,'Short-range flame stream. Triple game damage against structures, strong against infantry, weak against armor.',{flame:true,against:'foot'})
 category=categories[2]
 unit('humvee','Recon vehicle','humvee','garage',122,4.65,20,4.8,12,8,[0,0,53,22],7,'Fast scout. Fires on the move.',{pop:1})
 unit('lav','Light armored vehicle','bradley','garage',195,3.65,12,5.2,15,6,[0,0,77,34],9,'Mobile fire support.',{against:'foot'})
 unit('apc','Armored personnel carrier','bradley','garage',255,3.2,12,4.6,10,9,[0,0,85,39],11,'Carries eight infantry or workers.',{carry:8})
-unit('lightTank','Light tank','tank','mill',235,3.7,13,6,38,15,[0,0,83,34],10,'Fast flanking tank.')
-unit('tank','Main battle tank','tank','mill',370,2.45,12,6.7,53,19,[0,0,105,50],12,'Heavy cannon. Fires while moving.')
-unit('heavyTank','Heavy tank','tank','mill',565,1.65,11,7.1,77,24,[0,0,180,80],17,'Slow breakthrough armor.',{age:2})
+unit('lightTank','Light tank','tank','mill',235,3.7,13,6,38,15,[0,0,83,34],10,'Fast light tank. +35% game damage against structures; reduced crowd splash.')
+unit('tank','Main battle tank','tank','mill',370,2.45,12,6.7,53,19,[0,0,105,50],12,'Standard tank. +35% game damage against structures; reduced crowd splash. Fires while moving.')
+unit('heavyTank','Heavy tank','tank','mill',565,1.65,11,7.1,77,24,[0,0,180,80],17,'Heavy armor. +35% game damage against structures; reduced crowd splash.',{age:2})
 unit('destroyer','Tank destroyer','arty','mill',246,2.7,14,9,57,21,[0,0,137,62],14,'Long-range anti-armor gun.',{against:'armor'})
-unit('flameTank','Flame tank','tank','mill',330,2.4,11,3.6,24,6,[0,0,120,70],13,'Short-range flame projector on a tank hull. Burns infantry and structures.',{flame:true,against:'foot'})
+unit('flameTank','Flame tank','tank','mill',330,2.4,11,3.6,24,6,[0,0,120,70],13,'Short-range flame projector. Triple game damage against structures and strong against infantry.',{flame:true,against:'foot'})
 unit('arty','Self-propelled artillery','arty','works',245,1.8,15,10,82,26,[0,0,150,85],15,'Long-range mobile bombardment.',{splash:1.3})
 unit('mlrs','Rocket artillery','arty','works',205,1.85,16,12,75,37,[0,0,170,105],17,'Wide-area bombardment.',{splash:2.5,age:2})
 unit('aa','Mobile anti-aircraft gun','aa','works',192,3.25,13,7.4,18,8,[0,0,78,32],9,'Fast anti-air and light ground fire.',{anti:true})
@@ -151,7 +151,7 @@ unit('heavyBomber','Heavy bomber','bomber','airport',420,6.3,16,6,300,30,[0,0,42
 unit('shahed','Heavy one-way drone','jet','heliport',60,4.8,10,.7,430,300,[0,0,90,60,30],12,'Flies into a surface target and explodes. Slow, cheap and easy to shoot down.',{pop:1,age:2,splash:2,oneWay:true,look:'fpv',grow:1.9})
 unit('kamikaze','One-way attack plane','jet','airport',130,7.4,12,.8,950,300,[0,0,190,170,90],18,'An old jet packed with explosives. One flight, one enormous blast.',{pop:1,splash:3,oneWay:true,look:'jet'})
 category=categories[2]
-unit('superTank','Super heavy tank','tank','fort',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'The heaviest armor in the war. Slow, expensive and very hard to stop.',{age:2,pop:4,look:'heavyTank',grow:1.32})
+unit('superTank','Super heavy tank','tank','fort',1250,1.2,11,8.2,150,30,[0,0,430,210,220],36,'Heavy armor. +35% game damage against structures; reduced crowd splash. Slow and expensive.',{age:2,pop:4,look:'heavyTank',grow:1.32})
 unit('superArty','Super heavy artillery','arty','fort',430,1.05,15,17,230,60,[0,0,410,250,220],36,'Outranges every other gun on land. Needs an escort.',{age:2,pop:4,splash:2.4,look:'arty',grow:1.35})
 // These hulls share forest routes with dogs, but only the hulls fell trees.
 // Keep this independent of national stat bonuses and the infantry trample rule.
@@ -263,7 +263,14 @@ export const foot=o=>o.k==='worker'||types[o.k].category==='Infantry'
 export const excludedFlyingPlane=(d,v,landed=false)=>!landed&&v?.air&&v.facility==='airport'&&d?.category==='Infantry'&&d.k!=='manpad'
 // Tanks fire high-explosive rounds that hurt every soldier near the burst
 // (engine/ballistics.mjs land): blast radius in tiles.
-for(const [k,r] of [['lightTank',1.9],['tank',2.5],['heavyTank',2.9],['superTank',3.5],['destroyer',2.1]])if(types[k])types[k].blast=r
+// Game-only category balance: faster ordinary foot units, stronger structure
+// pressure for flame and standard cannon classes, smaller cannon crowd effect.
+for(const d of Object.values(types))if(!d.b&&!d.tech&&d.category==='Infantry'&&!['dog','scout'].includes(d.k))d.speed=Math.round(d.speed*1300)/1000
+for(const k of ['flamer','flameTank'])types[k].buildingTargetMultiplier=3
+for(const [k,r] of [['lightTank',1.35],['tank',1.75],['heavyTank',2.05],['superTank',2.45]]){
+ types[k].blast=r;types[k].buildingTargetMultiplier=1.35
+}
+if(types.destroyer)types.destroyer.blast=2.1
 // Surface-only crowd reach for armed ground vehicles that otherwise have
 // no area effect. No additional effect on structures or other vehicles.
 for(const d of Object.values(types))if(d.category==='Vehicles'&&!d.b&&d.damage&&!d.splash&&!d.blast&&d.only!=='air')d.blast=.85
