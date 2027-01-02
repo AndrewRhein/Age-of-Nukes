@@ -570,6 +570,10 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     unpacked = sum(i.file_size for i in z.infolist())
 packed = target.stat().st_size
 print(target, f'{packed/1e6:.0f} MB to download, {unpacked/1e6:.0f} MB unpacked')
+remaining = 512*1024**2 - packed
+print(f'Package budget: {packed} bytes packed; {remaining} bytes ({remaining/1024**2:.2f} MiB) remaining to 512 MiB launcher limit')
+if packed >= 480*1024**2:
+    print('Warning: Windows update is at or above 480 MiB; plan asset headroom before the 512 MiB launcher limit.')
 # Installed launchers (tools/launcher/Launcher.cs) refuse anything larger.
 if unpacked > 1024**3 or packed > 512*1024**2:
     sys.exit('Too large for the installed launcher')
