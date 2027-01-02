@@ -1,0 +1,115 @@
+name: Civilian site raw representation diagnostic
+on:
+  push:
+    branches: [dot/qa-large-world-site-raw-representation-jan02]
+permissions:
+  contents: read
+env:
+  CIVS: none
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 47008d9c5a79c088a72b70e2e1628c8ee7d41713
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen #709 baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "47008d9c5a79c088a72b70e2e1628c8ee7d41713"
+          test "$(git rev-parse HEAD^{tree})" = "98f18cf56b47e7b61bac92336cb096493d2220f5"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 6e2022a224a86acb091a7748ea407bb5891fd83a engine data | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Same-source independent raw V8 witness and normalized graph
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          export BASE="$RUNNER_TEMP/site-base/engine" CAND="$GITHUB_WORKSPACE/engine"
+          test "$(git hash-object "$BASE/sim.mjs")" = 0ce08f6e6fa5e7df451aa96b118f9693aa54b7f6
+          test "$(git hash-object "$CAND/sim.mjs")" = 66d93ba6cf0398a02d6717182bd96854eea2d7ae
+          cp tools/site_geometry_world_test.mjs tools/site_raw_diagnostic_scratch.mjs
+          trap 'rm -f tools/site_raw_diagnostic_scratch.mjs' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tools/site_raw_diagnostic_scratch.mjs")
+          s=p.read_text()
+          assert s.count("import {deserialize} from 'node:v8'")==1
+          s=s.replace("import {deserialize} from 'node:v8'","import {deserialize,serialize} from 'node:v8'\nimport {writeFileSync} from 'node:fs'")
+          old="assert.equal(ga,gb);console.log(JSON.stringify({label,tick:x.tick,first:sha(a),repeat:sha(b),repeatSame:a.equals(b),graph:ga,owned:x.owned.length,spent:x.players.reduce((s,p)=>s+(p.record?.spent||0),0)}))"
+          new="assert.equal(ga,gb);const na=serialize(deserialize(a)),nb=serialize(deserialize(b)),nna=serialize(deserialize(na)),nnb=serialize(deserialize(nb));for(const d of [na,nb,nna,nnb])assert.equal(decodedDigest(deserialize(d)),ga);for(const [key,buf] of Object.entries({a,b,na,nb,nna,nnb}))writeFileSync(resolve(process.env.SNAPSHOT_DIR,x.tick+'-'+key+'.bin'),buf);console.log(JSON.stringify({label,tick:x.tick,first:sha(a),repeat:sha(b),repeatSame:a.equals(b),graph:ga,normalized:[sha(na),sha(nb),sha(nna),sha(nnb)],lengths:[a.length,b.length,na.length,nb.length,nna.length,nnb.length],owned:x.owned.length,spent:x.players.reduce((s,p)=>s+(p.record?.spent||0),0)}))"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          for side in baseline candidate baseline candidate baseline candidate; do
+            run="$RUNNER_TEMP/site-raw-$side-$(find "$RUNNER_TEMP" -maxdepth 1 -type d -name "site-raw-$side-*" | wc -l)"
+            mkdir "$run"
+            echo "Independent same-source control $run"
+            MODE=independent SIDE="$side" SEATS=8 MAP=12 SIZE=4 SEED=123 SNAPSHOT_DIR="$run" node tools/site_raw_diagnostic_scratch.mjs | tee "$run/report.jsonl"
+          done
+          python3 - "$RUNNER_TEMP" <<'PY'
+          from pathlib import Path
+          import json,sys
+          root=Path(sys.argv[1]); runs=sorted(root.glob("site-raw-*/report.jsonl"))
+          assert len(runs)==6
+          reports=[[json.loads(l) for l in p.read_text().splitlines()] for p in runs]
+          assert all(len(r)==8 for r in reports)
+          for i in range(8):
+              rows=[r[i] for r in reports]
+              assert len({(r["tick"],r["graph"],r["owned"],r["spent"]) for r in rows})==1
+              t=rows[0]["tick"]
+              for side in ("baseline","candidate"):
+                  group=[j for j,p in enumerate(runs) if side in p.parent.name]
+                  print(json.dumps({"tick":t,"same_source":side,"first":[rows[j]["first"] for j in group],"repeat":[rows[j]["repeat"] for j in group],"normalized":[rows[j]["normalized"] for j in group],"lengths":[rows[j]["lengths"] for j in group]}))
+              # Raw witness detail of first unequal pair including same-source; no gate is weakened.
+              for j in range(1,len(runs)):
+                  a=(runs[0].parent/f"{t}-a.bin").read_bytes(); b=(runs[j].parent/f"{t}-a.bin").read_bytes()
+                  if a!=b:
+                      pos=next((k for k,(x,y) in enumerate(zip(a,b)) if x!=y),min(len(a),len(b)))
+                      print(json.dumps({"tick":t,"raw_diff_with":runs[j].parent.name,"first_diff":pos,"len":[len(a),len(b)],"wire_prefix_a":a[max(pos-4,0):pos+8].hex(),"wire_prefix_b":b[max(pos-4,0):pos+8].hex()}))
+          print("Diagnostic only: all six exact ordered graphs and receipts match; raw variation reported without replacing initial failing gate.")
+          PY
+          rm tools/site_raw_diagnostic_scratch.mjs
+          trap - EXIT
+          git diff --exit-code
+  save-clone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 47008d9c5a79c088a72b70e2e1628c8ee7d41713
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pinned Node 22.17 and exact frozen #709 baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "47008d9c5a79c088a72b70e2e1628c8ee7d41713"
+          test "$(git rev-parse HEAD^{tree})" = "98f18cf56b47e7b61bac92336cb096493d2220f5"
+          test "$(git rev-parse HEAD:data)" = "366a2b1fba179044ce075f5fbff353d1393360c2"
+          test "$(git rev-parse HEAD:art)" = "7eb69360e7651c17e228173f6b6de60ae2830fd6"
+          base="$RUNNER_TEMP/site-base"
+          mkdir -p "$base"
+          git archive 6e2022a224a86acb091a7748ea407bb5891fd83a engine data | tar -x -C "$base"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar -xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Existing unchanged clone and save controls
+        run: |
+          set -euo pipefail
+          test "$(node -p process.versions.node)" = 22.17.0
+          node tools/clone_test.mjs
+          node tools/save_test.mjs
+          git diff --exit-code
