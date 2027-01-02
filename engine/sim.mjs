@@ -1414,7 +1414,17 @@ export class World{
    t.passengers=left
    if(left.length)this.note(t.i,'Move closer to open ground')
  }
- walkable(u,j){
+ regionWalkable(u){
+   const fallback=j=>this.walkable(u,j)
+   if(u.k!=='worker'||this.walkable!==ordinaryRegionWalkable||this.ids[0]||types.worker.sea||types.worker.sub)return fallback
+   const {land,fields,block,closed}=this
+   // Region construction supplies a fixed ordinary worker kind and never
+   // changes the layout during this pure scan. Empty cells need only land
+   // and the existing closed-cell check. Occupied/bridge cells use the
+   // authoritative ordinary predicate unchanged.
+   return j=>fields[j]||block[j]?fallback(j):Boolean(land[j])&&!(closed?.size&&closed.has(j))
+ }
+  walkable(u,j){
    const tile=this.ids[this.fields[j]],b=this.ids[this.block[j]]
    const bridge=tile?.k==='bridge'&&!tile.build
    if(onRoad(u))return paved(this,j)
@@ -2667,3 +2677,6 @@ export class World{
  if(this.win!==-1||this.tick%this.interval===0)sample(this)
  }
 }
+
+// Retain the actual implementation to honor custom prototype overrides.
+const ordinaryRegionWalkable=World.prototype.walkable
