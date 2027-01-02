@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
-          test "$(git rev-parse HEAD:tools/objective_readiness_shadow.mjs)" = eb27fbd25ef789a44c5317154bb3d6e9a474eb3a
+          test "$(git rev-parse HEAD:tools/objective_readiness_shadow.mjs)" = eccf45a7138e342d514d092c91f5b08136208ae8
           echo "Exact frozen engine; read-only shadow observer only."
       - name: Install pinned Node 22.17.0
         shell: bash
@@ -128,7 +128,7 @@ jobs:
           const graphFields=q=>q.graphs.map(x=>[x.label,x.tick,x.graph,x.objects])
           assert.deepEqual(graphFields(pure),graphFields(observed),'Exact complete ordered game graph parity')
           const rawEqual=pure.graphs.every((x,i)=>x.raw===observed.graphs[i].raw||x.repeatRaw===observed.graphs[i].repeatRaw)
-          if(!spec.hard||spec.peace||spec.map!==15||spec.seats<8)assert(observed.rows.every(x=>x.potentialPulses===0&&x.eligibleDuePulses===0),'Scope/isolated controls must produce no opportunities')
+          if(!spec.hard||spec.peace||spec.map!==15||spec.seats<8)assert(observed.rows.every(x=>x.potentialPulses===0&&x.runwayPotentialPulses===0&&x.eligibleDuePulses===0),'Scope/isolated controls must produce no opportunities')
           console.log('AON_READY_RESULT_START '+spec.id)
           console.log(JSON.stringify({spec,tick:pure.tick,win:pure.win,parity:{actualSampleEqual:true,orderedGraphEqual:true,rawEqual,pureGraphs:pure.graphs,observedGraphs:observed.graphs},opening:pure.snapshots[0],rows:observed.rows},null,2))
           console.log('AON_READY_RESULT_END '+spec.id)

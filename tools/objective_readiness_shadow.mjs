@@ -16,6 +16,10 @@ if(observed)registerHooks({load(u,ctx,next){const r=next(u,ctx);let s=String(r.s
   s=replace(s,'if(paid)o.planPaid=paid','if(paid)o.planPaid=paid;globalThis.__readySite(this,p,k,paid,o)')
   return {...r,source:s}
  }
+ if(u===url('city.mjs')){
+  s=replace(s,' exchange(w,p,m,s)\n expand(w,p,m,s)',' globalThis.__readyOperating(w,p,m,s)\n exchange(w,p,m,s)\n expand(w,p,m,s)')
+  return {...r,source:s}
+ }
  if(u===url('commander.mjs')){
   s=replace(s,' runCity(w,p,m,s)\n raiseForces(w,p,m,s)',' runCity(w,p,m,s)\n globalThis.__readyHold(w,p,m,s,0)\n raiseForces(w,p,m,s)')
   s=replace(s,' droneOrders(w,p,m,ready)\n runWar(w,p,m,s)',' droneOrders(w,p,m,ready)\n globalThis.__readyHold(w,p,m,s,1)\n runWar(w,p,m,s)')
@@ -23,12 +27,13 @@ if(observed)registerHooks({load(u,ctx,next){const r=next(u,ctx);let s=String(r.s
  }
  return r
 }})
-const {World}=await import(url('sim.mjs')),{Results}=await import(url('results.mjs')),{encode}=await import(url('save.mjs')),{types}=await import(url('roster.mjs')),{CIVILIAN_STUDIES}=await import(url('civilian_research.mjs')),{geographicIslands,geographicTerrain,GEOGRAPHIC_EDGE}=await import(url('geographic_maps.mjs')),{scores}=await import(url('investment.mjs')),{LOT}=await import(url('market.mjs'))
+const {World}=await import(url('sim.mjs')),{Results}=await import(url('results.mjs')),{encode}=await import(url('save.mjs')),{types}=await import(url('roster.mjs')),{CIVILIAN_STUDIES}=await import(url('civilian_research.mjs')),{geographicIslands,geographicTerrain,GEOGRAPHIC_EDGE}=await import(url('geographic_maps.mjs')),{scores}=await import(url('investment.mjs')),{LOT}=await import(url('market.mjs')),{MERCHANT}=await import(url('economic_personality.mjs'))
 const groups={halls:['hq','townCenter'],housing:['home','flats'],food:['farm','field'],timber:['lumber'],steel:['mine'],energy:['oil','refinery'],exchange:['market','office'],freight:['port'],research:['university']}
 const productive=new Set(Object.values(groups).flat()),core=[0,1,2,4],rawIndices=[0,1,2]
 const zero=()=>[0,0,0,0,0],normalizePaid=v=>{assert(Array.isArray(v)&&v.length<=5,'actual pay vector length');const q=zero();v.forEach((x,i)=>{assert(Number.isFinite(x)&&x>=0,'actual present pay entry');q[i]=x});return q},n0=x=>Number.isFinite(x)?x:0,sum=(v,ix)=>ix.reduce((x,i)=>x+n0(v[i]),0),add=(v,q)=>{for(let i=0;i<5;i++)v[i]+=n0(q[i])},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),nonnegative=v=>v.every(x=>Number.isFinite(x)&&x>=0)
 const plus=(a,b)=>a.map((x,i)=>x+b[i]),minus=(a,b)=>a.map((x,i)=>x-b[i]),pos=v=>v.map(x=>Math.max(0,x)),eps=1e-8
 function fraction(demand,credit,ix){let n=sum(demand,ix);return n>eps?ix.reduce((x,i)=>x+Math.max(0,demand[i]-Math.max(0,credit[i])),0)/n:null}
+function ixDeficit(paid,attributed,residual){return paid.map((v,i)=>Math.max(0,v+Math.max(0,-residual[i])-attributed[i]))}
 function coreDraw(delta,ix=core){return ix.reduce((n,i)=>n+Math.max(0,-delta[i]),0)}
 const sha=b=>createHash('sha256').update(b).digest('hex')
 function decodedDigest(root){const h=createHash('sha256'),seen=new WeakMap();let next=0;const put=(tag,value='')=>{const b=Buffer.isBuffer(value)?value:Buffer.from(String(value));h.update(tag+':'+b.length+':');h.update(b)}
@@ -53,8 +58,21 @@ function hold(w,p,own=liveOwned(w,p)){const m=p.mind;if(!m?.hold)return {key:nul
  const quote=m.hold.slice(),queued=key==='refinery'?own.some(a=>a.k==='refinery'):key!=='opaque'&&own.some(a=>(a.q||[]).some(q=>q.k===key))
  return{key,quote,queued,deficit:queued?zero():quote.map((v,i)=>Math.max(0,v-p.stock[i]))}
 }
+function protectedRunway(stock,h,operating,D){
+ if(!operating||!Array.isArray(operating.rawBase)||operating.rawBase.length!==4)return null
+ const outstanding=h.quote&&!h.queued?normalizePaid(h.quote):zero()
+ // Reuse the actual ordinary exchange profile's raw shortage line, not its
+ // larger discretionary sale floor. Re-apply only the current outstanding
+ // hold after production (a paid queue/site is not a second reserve).
+ const line=operating.rawBase.map((v,i)=>Math.max(v,outstanding[i]))
+ const saving=outstanding[4]>stock[4],restricted=saving&&outstanding[4]>2000
+ line.push(restricted?outstanding[4]:Math.max(200,outstanding[4]+120))
+ const floor=stock.map((v,i)=>Math.max(outstanding[i],Math.min(v,line[i])))
+ const free=minus(stock,floor),pass=free.every((v,i)=>v+eps>=D[i])
+ return {pass,D,line,floor,free,blocked:free.map((v,i)=>Math.max(0,D[i]-v)),cashRestricted:restricted}
+}
 const window=()=>({allPaid:zero(),productivePaid:zero(),queue:{worker:0,era:0,civilianStudy:0},siteCount:0,acceptedGoalKeys:[],completedSites:0,lostSites:0,marketNet:zero(),debitCount:0})
-const scopeRows=Array.from({length:spec.seats},()=>({window:window(),lastDebit:null,plans:new Map(),windows:[],latestBefore:null,latestAfter:null,token:null,eligibleDuePulses:0,potentialPulses:0,refusedDuePulses:0,firstPotential:null,lastPotential:null,maxDeferralTicks:0,deferralRun:0,pulseRefusals:{}}))
+const scopeRows=Array.from({length:spec.seats},()=>({window:window(),lastDebit:null,plans:new Map(),windows:[],latestBefore:null,latestAfter:null,latestOperating:null,token:null,runwayToken:null,potentialByRule:{},runwayPotentialPulses:0,runwayRefusedDuePulses:0,runwayFirstPotential:null,runwayLastPotential:null,runwayMaxDeferralTicks:0,runwayDeferralRun:0,runwayPulseRefusals:{},eligibleDuePulses:0,potentialPulses:0,refusedDuePulses:0,firstPotential:null,lastPotential:null,maxDeferralTicks:0,deferralRun:0,pulseRefusals:{}}))
 let world
 const track=(w,p)=>w===world&&!p.god&&Number.isInteger(p.id)&&p.id>=0&&p.id<scopeRows.length?scopeRows[p.id]:null
 if(observed){
@@ -63,8 +81,13 @@ if(observed){
  globalThis.__readyQueue=(w,p,k,paid,q,a)=>{const x=accepted(w,p,k,paid);if(!x)return;assert(q.k===k&&Number.isInteger(q.serial),'actual accepted queue');const kind=k==='worker'?'worker':k==='ind'||k==='avi'?'era':CIVILIAN_STUDIES.includes(k)?'civilianStudy':null;if(!kind)return;add(x.r.window.productivePaid,x.paid);x.r.window.queue[kind]++;if(kind!=='worker'&&!x.r.window.acceptedGoalKeys.includes(k))x.r.window.acceptedGoalKeys.push(k)}
  globalThis.__readySite=(w,p,k,paid,o)=>{const x=accepted(w,p,k,paid);if(!x||!productive.has(k))return;assert(o.i===p.id&&o.k===k&&w.ids[o.id]===o,'actual accepted productive site');add(x.r.window.productivePaid,x.paid);x.r.window.siteCount++;x.r.plans.set(o.id,{k,tick:w.tick});if(!x.r.window.acceptedGoalKeys.includes(k))x.r.window.acceptedGoalKeys.push(k)}
  const original=Results.prototype.marketReceipt;Results.prototype.marketReceipt=function(i,r,sell,lots,amount){const a=original.call(this,i,r,sell,lots,amount);if(world?.results===this&&Number.isInteger(i)&&scopeRows[i]&&lots){const v=scopeRows[i].window.marketNet;v[r]+=LOT*lots*(sell?-1:1);v[4]+=amount*(sell?1:-1)}return a}
+ globalThis.__readyOperating=(w,p,m,s)=>{const r=track(w,p);if(!r)return
+  const preHold=m.hold?.slice()||null,merchant=m.economy===MERCHANT,rawBase=[0,1,2,3].map(i=>i===3?p.era&&s.done.mill?180:0:m.want[i]*(merchant?(i===0?.42:.35):.3))
+  const rawLine=rawBase.map((v,i)=>Math.max(v,preHold?.[i]||0)),saving=!!preHold&&preHold[4]>p.stock[4],cashRestricted=saving&&preHold[4]>2000
+  r.latestOperating={tick:w.tick,want:m.want.slice(),merchant,era:p.era,mill:!!s.done.mill,marketReady:s.sites.some(a=>a.k==='market'&&!a.build),preHold,rawBase,rawLine,cashLine:cashRestricted?null:Math.max(200,(preHold?.[4]||0)+120),cashRestricted,strength:Number.isFinite(m.strength)?m.strength:null}
+ }
  globalThis.__readyHold=(w,p,m,s,phase)=>{const r=track(w,p);if(!r)return;const h=hold(w,p);if(phase===0){r.latestBefore={tick:w.tick,...h};return}r.latestAfter={tick:w.tick,...h};const due=eligible(w,p)&&!m.op&&Number.isFinite(p.next)&&p.next<=w.tick
-  if(!due){r.deferralRun=0;return}
+  if(!due){r.deferralRun=0;r.runwayDeferralRun=0;return}
   r.eligibleDuePulses++
   let reason='noReviewToken'
   if(r.token&&w.tick<=r.token.until){const c=capacity(w,p),lost=c.sites.halls<r.token.cap.sites.halls||c.workers<r.token.cap.workers&&sum(p.delivered||zero(),rawIndices)<r.token.rawTotal
@@ -72,8 +95,16 @@ if(observed){
    const currentSupport=!h.quote||h.queued||h.deficit.every(x=>x<=eps)||(sameHold&&h.deficit.every((x,i)=>x<=r.token.hold.deficit[i]+eps))
    reason=lost?'currentLoss':!currentSupport?'currentHold':'potential'
   }
-  if(reason==='potential'){r.potentialPulses++;r.firstPotential??=w.tick;r.lastPotential=w.tick;r.deferralRun=0}
+  if(reason==='potential'){r.potentialPulses++;r.firstPotential??=w.tick;r.lastPotential=w.tick;r.deferralRun=0;r.potentialByRule[r.token.rule]=(r.potentialByRule[r.token.rule]||0)+1}
   else{r.refusedDuePulses++;r.deferralRun+=20;r.maxDeferralTicks=Math.max(r.maxDeferralTicks,r.deferralRun);r.pulseRefusals[reason]=(r.pulseRefusals[reason]||0)+1}
+  let runwayReason='noRunwayToken'
+  if(r.runwayToken&&w.tick<=r.runwayToken.until){
+   if(reason!=='potential')runwayReason='original:'+reason
+   else if(r.latestOperating?.tick!==w.tick)runwayReason='missingCurrentOperating'
+   else runwayReason=protectedRunway(p.stock,h,r.latestOperating,r.runwayToken.D)?.pass?'potential':'currentOperatingFloor'
+  }
+  if(runwayReason==='potential'){r.runwayPotentialPulses++;r.runwayFirstPotential??=w.tick;r.runwayLastPotential=w.tick;r.runwayDeferralRun=0}
+  else{r.runwayRefusedDuePulses++;r.runwayDeferralRun+=20;r.runwayMaxDeferralTicks=Math.max(r.runwayMaxDeferralTicks,r.runwayDeferralRun);r.runwayPulseRefusals[runwayReason]=(r.runwayPulseRefusals[runwayReason]||0)+1}
  }
 }
 const room={mode:1,conquest:true,watch:true,players:Array.from({length:spec.seats},(_,i)=>({name:'P'+i,civ:i%9,color:i,bot:true,team:spec.team?i%2+1:0})),map:spec.map,size:spec.size,seed:spec.seed,hard:spec.hard!==false,peace:!!spec.peace,resources:1,era:0,pop:500,victory:'conquest',minutes:30,reveal:0,speed:1,god:false}
@@ -102,8 +133,11 @@ function evaluate(s,prev,prevWindow,r){const W=r.window,delta=minus(s.stock,prev
  const C=U!==null&&prevWindow?.U!=null&&U<prevWindow.U-eps&&rawDraw<prevWindow.rawDraw-eps&&noWorse&&totalNotWorse
  const rule=!s.eligible?'scopeOrTopology':!priorValid?'warmup':loss?'recovery':!progress?'noActualProgress':!support?'essentialHold':A?'A':B?'B':C?'C':'flowNoContinuity'
  const ready=['A','B','C'].includes(rule)
- r.token=ready?{until:s.tick+600,cap:s.cap,hold:h,rawTotal:sum(s.raw,rawIndices)}:null
- const out={tick:s.tick,rule,ready,eligible:s.eligible,dueAtReview:s.due,workers:s.cap.workers,target:s.cap.target,sites:s.cap.sites,cap:s.cap.cap,era:s.cap.era,studies:s.cap.studies,score:s.score,stock:s.stock,spent:s.spent,raw:s.raw,earned,marketNet:W.marketNet,allPaid:W.allPaid,productivePaid:W.productivePaid,queue:W.queue,siteCount:W.siteCount,completedSites:W.completedSites,lostSites:W.lostSites,debitCount:W.debitCount,acceptedGoalKeys:W.acceptedGoalKeys,bankDelta:delta,residual,draw,rawDraw,residualDrain,U,totalGap,progress,stable,loss,hold:h,holdReason,latestBefore:r.latestBefore,latestAfter:r.latestAfter,A,B,C}
+ r.token=ready?{until:s.tick+600,rule,cap:s.cap,hold:h,rawTotal:sum(s.raw,rawIndices)}:null
+ const D=ixDeficit(W.allPaid,attributed,residual),freshOperating=r.latestOperating&&s.tick-r.latestOperating.tick>=0&&s.tick-r.latestOperating.tick<20
+ const runway=freshOperating?protectedRunway(s.stock,h,r.latestOperating,D):null,runwayReady=rule==='A'&&!!runway?.pass
+ r.runwayToken=runwayReady?{until:s.tick+600,D}:null
+ const out={tick:s.tick,rule,ready,eligible:s.eligible,dueAtReview:s.due,workers:s.cap.workers,target:s.cap.target,sites:s.cap.sites,cap:s.cap.cap,era:s.cap.era,studies:s.cap.studies,score:s.score,stock:s.stock,spent:s.spent,raw:s.raw,earned,marketNet:W.marketNet,allPaid:W.allPaid,productivePaid:W.productivePaid,queue:W.queue,siteCount:W.siteCount,completedSites:W.completedSites,lostSites:W.lostSites,debitCount:W.debitCount,acceptedGoalKeys:W.acceptedGoalKeys,bankDelta:delta,residual,draw,rawDraw,residualDrain,U,totalGap,progress,stable,loss,hold:h,holdReason,latestBefore:r.latestBefore,latestAfter:r.latestAfter,latestOperating:r.latestOperating,runway,runwayReady,A,B,C}
  r.windows.push(out);r.window=window();return out
 }
 while(world.tick<spec.ticks&&world.win===-1){
@@ -115,5 +149,5 @@ while(world.tick<spec.ticks&&world.win===-1){
  }
 }
 if(graphs.at(-1).tick!==world.tick)graphs.push(digest(world,'final'))
-const rows=observed?scopeRows.map((r,i)=>({seat:i,windows:r.windows,eligibleDuePulses:r.eligibleDuePulses,potentialPulses:r.potentialPulses,refusedDuePulses:r.refusedDuePulses,firstPotential:r.firstPotential,lastPotential:r.lastPotential,maxDeferralTicks:r.maxDeferralTicks,pulseRefusals:r.pulseRefusals})):null
+const rows=observed?scopeRows.map((r,i)=>({seat:i,windows:r.windows,eligibleDuePulses:r.eligibleDuePulses,potentialPulses:r.potentialPulses,refusedDuePulses:r.refusedDuePulses,firstPotential:r.firstPotential,lastPotential:r.lastPotential,maxDeferralTicks:r.maxDeferralTicks,pulseRefusals:r.pulseRefusals,potentialByRule:r.potentialByRule,runwayPotentialPulses:r.runwayPotentialPulses,runwayRefusedDuePulses:r.runwayRefusedDuePulses,runwayFirstPotential:r.runwayFirstPotential,runwayLastPotential:r.runwayLastPotential,runwayMaxDeferralTicks:r.runwayMaxDeferralTicks,runwayPulseRefusals:r.runwayPulseRefusals})):null
 console.log(JSON.stringify({version:1,case:spec.id,tick:world.tick,win:world.win,observed,snapshots,graphs,rows}))
