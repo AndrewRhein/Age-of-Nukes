@@ -25,7 +25,7 @@ import {normalizedHandicaps,normalizedAiTargets,normalizedWorkers,localSeatEras,
 import {ceiling as aiCeiling} from './commander.mjs'
 import {brief,copiedPrices,regicideReport} from './dispatch.mjs'
 import {observe,observeResources,observeOil} from './recon.mjs'
-import {mergeExplored} from './fog_transport.mjs'
+import {mergeExplored,fogShade} from './fog_transport.mjs'
 import {encodeCivilianDelta} from './civilian_row_cache.mjs'
 import {ISLANDS,TEAM_ISLANDS,islandShore} from './islands.mjs'
 import {unitAction} from './labor.mjs'
@@ -487,8 +487,7 @@ function fogFrame(vis,god){
   if(lastFog&&light.equals(lastFog))return {shade:null,b64:()=>''}
   lastFog=light
  }
- const shade=Buffer.alloc(vis.length*2)
- for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222
+ const shade=fogShade(vis)
  return {shade,b64}
 }
 function finiteFieldReport(world,field){

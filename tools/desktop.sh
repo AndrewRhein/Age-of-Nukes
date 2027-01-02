@@ -133,6 +133,7 @@ node tools/lobby_test.mjs
 node tools/room_header_test.mjs | real time
 node tools/map_seed_test.mjs
 node tools/scenario_data_test.mjs
+node tools/scenario_canonical_performance_test.mjs
 90 node tools/scenario_select_move_authority_test.mjs | ^Pass: | no errors
 90 node tools/scenario_editor_world_data_test.mjs | ^Pass:
 90 node tools/authored_setup_codec_test.mjs | ^Pass: | no errors
@@ -216,6 +217,8 @@ node tools/civilian_depots_test.mjs
 180 node tools/civilian_drop_rescue_test.mjs | ^Pass: | no errors
 120 node tools/civilian_drop_rescue_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_claim_buckets_test.mjs --audit-only
+node tools/civilian_region_rebuild_test.mjs
+node tools/fog_shade_test.mjs
 node tools/cargo_estimate_memo_test.mjs
 node tools/civilian_housing_test.mjs
 180 node tools/civilian_housing_rescue_test.mjs | ^Pass: | no errors
@@ -264,6 +267,7 @@ node tools/willow_marsh_test.mjs
 node tools/willow_marsh_peer_gate.mjs | real time
 node tools/build_geographic_standard.mjs --check | ^Pass: | no errors
 300 node tools/geographic_standard_test.mjs | ^Pass: | no errors
+60 node tools/world_opening_invariants_test.mjs | ^Pass: | no errors
 600 node tools/geographic_standard_peer_gate.mjs | ^Pass: | no errors
 node tools/squads_test.mjs
 node tools/infantry_balance_test.mjs
@@ -330,6 +334,9 @@ godot --headless --script tools/motion_test.gd
 120 godot --headless --audio-driver Dummy --script tools/ordinary_placement_affordability_native_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/unit_rows_test.gd | ^Pass: | no errors
 35 godot --headless --script tools/nature_test.gd
+90 godot --headless --audio-driver Dummy --script tools/nature_resource_cache_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/terrain_relief_test.gd | Terrain relief byte-exact | no errors
+90 godot --headless --audio-driver Dummy --script tools/terrain_relief_editor_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 300 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
@@ -366,6 +373,7 @@ godot --headless --script tools/crew_test.gd | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_model_expand_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_objects_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_editor_model_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/scenario_facility_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd | ^Pass: | no errors
@@ -493,6 +501,7 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 120 godot --headless --audio-driver Dummy --script tools/carrier_bulk_compat_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/game_matchup_guide_ui_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/build_finder_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/build_finder_performance_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/town_center_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_reserve_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/market_restock_panel_test.gd | ^Pass: | no errors

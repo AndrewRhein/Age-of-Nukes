@@ -904,10 +904,18 @@ func position_finder_input():
 func finder_page_size():
  return maxi(1,floori((finder_rect().size.y-166.)/42.))
 
+# Only the Military/all category can offer replacement headquarters.
+# Scan only when needed, avoiding a per-row callable and ownership check
+# for ordinary workers. Always derive from the current authoritative rows.
+func finder_rebuild_capital():
+ for u in g.units.values():
+  if u[1]=="hq" and u[7]>0 and g.own(u):return false
+ return true
+
 func finder_matches():
  if not finder_available():return []
  g.deck.layout()
- var rebuild=not g.units.values().any(func(u):return g.own(u) and u[7]>0 and u[1]=="hq")
+ var rebuild=(finder_category<0 or finder_category==1) and finder_rebuild_capital()
  var terms=finder_entry.text.to_lower().strip_edges().split(" ",false) if is_instance_valid(finder_entry) else PackedStringArray()
  var result=[]
  for i in 4:
@@ -918,7 +926,10 @@ func finder_matches():
    var title=g.deck.name_for(k)
    var keywords=(title+" "+str(d.name)+" "+k+" "+g.deck.CATEGORIES[i]+" "+FINDER_ALIASES.get(k,"")).to_lower()
    if k=="road" and g.has_method("unified_roads") and g.unified_roads():keywords+=" bridge crossing water"
-   if not Array(terms).all(func(term):return term in keywords):continue
+   var matches=true
+   for term in terms:
+    if not term in keywords:matches=false;break
+   if not matches:continue
    var reason=g.deck.blocked(k)
    var price=[]
    var prices=g.deck.prices(d)

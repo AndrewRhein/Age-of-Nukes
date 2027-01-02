@@ -705,8 +705,8 @@ var editor_terrain_cache={}
 var editor_terrain_order=[]
 var editor_terrain_rebuilds=0
 func editor_terrain_material(raw,paint,existing=null,appearance=PackedByteArray()):
- var sha=HashingContext.new();sha.start(HashingContext.HASH_SHA256);sha.update(raw)
- var key=str(mapn)+":"+str(paint[0])+":"+sha.finish().hex_encode()
+ # Climate controls shader tint, not height or relief. Key the geometry only.
+ var key=preload("res://terrain_relief.gd").geometry_key(raw,mapn)
  var entry=editor_terrain_cache.get(key)
  if entry==null:
   var t0=Time.get_ticks_usec()
@@ -735,41 +735,8 @@ func editor_refresh_terrain(info,raw,local_surface):
 # water stay level. Drawn only: units, buildings and orders stay on the grid.
 # Red holds the light on each slope (0.5 is level ground), green the height.
 func hills(raw,out=PackedByteArray()):
- var noise=FastNoiseLite.new()
- noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
- noise.seed=hash(raw)
- noise.frequency=1./32.
- noise.fractal_type=FastNoiseLite.FRACTAL_FBM
- noise.fractal_octaves=3
- noise.fractal_gain=.35
- # Land a few tiles in from the water, soft at the edges.
- var mask=Image.create_from_data(mapn,mapn,false,Image.FORMAT_L8,raw)
- var coarse=maxi(8,mapn/6)
- mask.resize(coarse,coarse,Image.INTERPOLATE_BILINEAR)
- mask.resize(mapn,mapn,Image.INTERPOLATE_BILINEAR)
- var keep=mask.get_data()
- var h=PackedFloat32Array()
- h.resize(mapn*mapn)
- for y in mapn:
-  for x in mapn:
-   var i=y*mapn+x
-   h[i]=noise.get_noise_2d(x,y)
- out.resize(mapn*mapn*2)
- # Height increases against the light on a sun-facing slope.
- var sun=Vector2(-1.,.42).normalized()
- for y in mapn:
-  for x in mapn:
-   var i=y*mapn+x
-   var gx=h[y*mapn+mini(x+2,mapn-1)]-h[y*mapn+maxi(x-2,0)]
-   var gy=h[mini(y+2,mapn-1)*mapn+x]-h[maxi(y-2,0)*mapn+x]
-   # Dry land is 200 in the terrain bytes, beaches 140: full hills from
-   # about two tiles inland, none on the sand.
-   var shore=clampf((keep[i]-152.)/42.,0.,1.)
-   shore*=shore*(3.-2.*shore)
-   out[2*i]=clampi(roundi(128.+(gx*sun.x+gy*sun.y)*520.*shore),0,255)
-   out[2*i+1]=clampi(roundi(128.+h[i]*127.*shore),0,255)
+ preload("res://terrain_relief.gd").bake(raw,mapn,out)
  return ImageTexture.create_from_image(Image.create_from_data(mapn,mapn,false,Image.FORMAT_RG8,out))
-
 # A missing pad can mean fog or a pump. Only clear a remembered wellhead
 # when we see its tile occupied, including a pump restored by a replay.
 func update_wells(deposits,god=false):

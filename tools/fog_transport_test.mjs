@@ -9,7 +9,8 @@ import {readFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
 import {resolve,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
-import {mergeExplored} from '../engine/fog_transport.mjs'
+import {mergeExplored,fogShade} from '../engine/fog_transport.mjs'
+import './fog_shade_test.mjs'
 import {World} from '../engine/sim.mjs'
 import {canonicalScenario,scenarioRoom,BUILTIN_KEYS} from '../engine/scenario_data.mjs'
 const oldRoot=resolve(process.argv[2]||'')
@@ -61,9 +62,12 @@ function exactFog(src){
  return src.slice(i,j)
 }
 const oldFog=exactFog(oldSrc),currentFog=exactFog(currentSrc)
-const scalarCode=oldFog.slice(oldFog.indexOf('{')+1,oldFog.indexOf('\n if(reuseFog)'))
-const scalar=new Function('vis','explored','god',scalarCode)
-assert.equal(currentFog,oldFog.replace(scalarCode,'\n mergeExplored(vis,explored,god)'),'only original explored/light merge replaced')
+const oldScalar=oldFog.slice(oldFog.indexOf('{')+1,oldFog.indexOf('\n if(reuseFog)'))
+const scalar=(vis,explored,god)=>{for(let j=0;j<vis.length;j++){if(vis[j]){if(!god)explored[j]=108}else vis[j]=explored[j]}}
+const shadeScalar=` const shade=Buffer.alloc(vis.length*2)
+ for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222`
+const expected=oldFog.replace(oldScalar,'\n mergeExplored(vis,explored,god)').replace(shadeScalar,' const shade=fogShade(vis)')
+assert.equal(currentFog,expected,'only original explored/light merge and shade expansion replaced')
 function pairs(raw,known,god){
  const a=raw.slice(),b=raw.slice(),x=known.slice(),y=known.slice()
  scalar(a,x,god);mergeExplored(b,y,god)
@@ -104,10 +108,10 @@ for(const god of [false,true])for(let offset=0;offset<4;offset++)for(const len o
 }
 console.log('Pass: all 256x256 byte pairs in every word slot, canonical/noncanonical, God/normal, unaligned, mismatch and overlapping shared backing scalar parity')
 function makeState(code,reuse,memory,last=null){
- const make=new Function('reuseFog','explored','lastFog','mergeExplored',
+ const make=new Function('reuseFog','explored','lastFog','mergeExplored','fogShade',
   "const b64=a=>Buffer.from(a).toString('base64');\n"+code+
   "\nreturn {run:fogFrame,memory:()=>explored.slice(),last:()=>lastFog?Buffer.from(lastFog):null}")
- return make(reuse,memory.slice(),last?Buffer.from(last):null,mergeExplored)
+ return make(reuse,memory.slice(),last?Buffer.from(last):null,mergeExplored,fogShade)
 }
 function equalFrame(a,b,raw,god){
  const x=raw.slice(),y=raw.slice(),p=a.run(x,god),q=b.run(y,god)

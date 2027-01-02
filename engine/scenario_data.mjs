@@ -41,13 +41,17 @@ function keys(o,list,label){
 const textOK=(v,max,label)=>typeof v==='string'&&v.isWellFormed()&&v.trim()===v&&v.length>=1&&v.length<=max&&!/[\u0000-\u001f\u007f]/.test(v)?v:fail('Invalid '+label+'.')
 // JSON.parse alone silently accepts repeated keys. Reject ambiguous files
 // before interpreting them, with a shallow bounded scanner over valid JSON.
-export function noDuplicateKeys(raw){
+export function noDuplicateKeys(raw){return scanDuplicateKeys(raw,false)}
+// Canonical entry points have already parsed the full JSON successfully.
+// They need decoded object keys, but not decoded string values.
+function scanDuplicateKeys(raw,parsed){
  let at=0
- const ws=()=>{while(/\s/.test(raw[at]||'')&&at<raw.length)at++}
- function string(){
+ const jsonSpace=c=>c===32||c===9||c===10||c===13
+ const ws=parsed?()=>{while(jsonSpace(raw.charCodeAt(at)))at++}:()=>{while(/\s/.test(raw[at]||'')&&at<raw.length)at++}
+ function string(key=false){
   const begin=at++
   while(at<raw.length){const c=raw[at++];if(c==='\\'){at++;continue}if(c==='"')break}
-  return JSON.parse(raw.slice(begin,at))
+  if(key||!parsed)return JSON.parse(raw.slice(begin,at))
  }
  function value(depth){
   if(depth>16)fail('Scenario JSON is nested too deeply.')
@@ -56,7 +60,7 @@ export function noDuplicateKeys(raw){
    at++;ws();const seen=new Set()
    if(raw[at]==='}'){at++;return}
    for(;;){
-    ws();const k=string()
+    ws();const k=string(true)
     if(seen.has(k))fail('Scenario JSON has a repeated field: '+k+'.')
     seen.add(k);ws();at++;value(depth+1);ws()
     if(raw[at++]==='}')break
@@ -65,6 +69,7 @@ export function noDuplicateKeys(raw){
    at++;ws();if(raw[at]===']'){at++;return}
    for(;;){value(depth+1);ws();if(raw[at++]===']')break}
   }else if(raw[at]==='"'){string()}
+  else if(parsed)while(at<raw.length){const c=raw.charCodeAt(at);if(c===44||c===125||c===93||jsonSpace(c))break;at++}
   else while(at<raw.length&&!/[\s,}\]]/.test(raw[at]))at++
  }
  value(0)
@@ -83,7 +88,7 @@ export function civKey(id){
 export function canonicalScenarioTriggers(input,seats,version=VERSION4,n=null){
  if(![VERSION2,VERSION3,VERSION4,VERSION5,VERSION6,VERSION7].includes(version))fail('Unsupported scenario trigger context version.')
  const checked=canonicalTriggers(input,seats,{allowRegions:version>=VERSION5,allowFlow:version>=VERSION7,mapEdge:n})
- noDuplicateKeys(input)
+ scanDuplicateKeys(input,true)
  return checked
 }
 export function canonicalScenario(input){
@@ -91,7 +96,7 @@ export function canonicalScenario(input){
  if(typeof input==='string'){
   if(Buffer.byteLength(input,'utf8')>MAX_BYTES)fail('Scenario exceeds 512 KiB.')
   try{raw=JSON.parse(input)}catch{fail('Invalid scenario JSON.')}
-  noDuplicateKeys(input)
+  scanDuplicateKeys(input,true)
  }else{
   let encoded
   try{encoded=JSON.stringify(input)}catch{fail('Scenario must be plain JSON data.')}

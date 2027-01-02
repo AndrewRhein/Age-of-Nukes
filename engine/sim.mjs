@@ -56,7 +56,7 @@ import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} f
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
-import {geographicMap,geographicIslands,geographicResources,geographicHill,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
+import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
@@ -156,7 +156,8 @@ export class World{
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
  const islandTerrain=!blank&&!geo&&this.islands?prepareIslandTerrain(room,mid,bases):null
- for(let j=0;j<N*N;j++){
+ if(geo&&!blank)geographicTerrain(room.map,this.terrain,this.land)
+ else for(let j=0;j<N*N;j++){
  const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
@@ -200,11 +201,12 @@ export class World{
  let best=1e6,sx,sy;
  const openingBoats=geo?this.owned.filter(o=>types[o.k]?.sea):[]
  for(let j=0;j<N*N;j++){
- let X=j%N+.5,Y=Math.floor(j/N)+.5;
  if(this.terrain[j]>-1.75)continue;
- if(geo&&openingBoats.some(o=>Math.hypot(o.x-X,o.y-Y)<2))continue;
+ let X=j%N+.5,Y=Math.floor(j/N)+.5;
  let score=(X-x)**2+(Y-y)**2+Math.abs(X-Y-x+y)*10;
- if(score<best){best=score;sx=X;sy=Y}
+ // A non-improving candidate never changes the original row-major winner.
+ // Only improving deep-water tiles need the existing spacing predicate.
+ if(score<best&&(!geo||!openingBoats.some(o=>Math.hypot(o.x-X,o.y-Y)<2))){best=score;sx=X;sy=Y}
  }
  // Inland maps can lack open water within reach of a start.
  if(sx!==undefined){let boat=this.add(i,'boat',sx,sy);boat.angle=-.46}
@@ -1414,7 +1416,17 @@ export class World{
    t.passengers=left
    if(left.length)this.note(t.i,'Move closer to open ground')
  }
- walkable(u,j){
+ regionWalkable(u){
+   const fallback=j=>this.walkable(u,j)
+   if(u.k!=='worker'||this.walkable!==ordinaryRegionWalkable||this.ids[0]||types.worker.sea||types.worker.sub)return fallback
+   const {land,fields,block,closed}=this
+   // Region construction supplies a fixed ordinary worker kind and never
+   // changes the layout during this pure scan. Empty cells need only land
+   // and the existing closed-cell check. Occupied/bridge cells use the
+   // authoritative ordinary predicate unchanged.
+   return j=>fields[j]||block[j]?fallback(j):Boolean(land[j])&&!(closed?.size&&closed.has(j))
+ }
+  walkable(u,j){
    const tile=this.ids[this.fields[j]],b=this.ids[this.block[j]]
    const bridge=tile?.k==='bridge'&&!tile.build
    if(onRoad(u))return paved(this,j)
@@ -2667,3 +2679,6 @@ export class World{
  if(this.win!==-1||this.tick%this.interval===0)sample(this)
  }
 }
+
+// Retain the actual implementation to honor custom prototype overrides.
+const ordinaryRegionWalkable=World.prototype.walkable
