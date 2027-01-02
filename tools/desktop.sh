@@ -111,6 +111,7 @@ node tools/freight_same_route_test.mjs
 node tools/freight_report_test.mjs
 node tools/roads_test.mjs
 node tools/market_test.mjs
+90 node tools/conquest_energy_surplus_test.mjs | ^Pass: | no errors
 node tools/market_restock_test.mjs
 node tools/units_test.mjs
 node tools/anti_infantry_defense_test.mjs
