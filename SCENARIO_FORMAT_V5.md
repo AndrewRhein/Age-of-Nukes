@@ -161,8 +161,8 @@ not conceal its authored definitions from players who import that file.
 
 ## Multiplayer versioning and verification
 
-V5 uses scenario-only room protocol **AoN2027010245** and full digest
-declaration `!scenario-v5 <sha256>`. V1–V4 use AoN2027010241–AoN2027010244. Ordinary rooms use AoN2027010240.
+V5 uses scenario-only room protocol **AoN2027010255** and full digest
+declaration `!scenario-v5 <sha256>`. V1–V4 use AoN2027010251–AoN2027010254. Ordinary rooms use AoN2027010250.
 All six reject earlier builds with different deterministic gameplay rules.
 Matching canonical manual import, immutable title digest prefix and full
 on-wire confirmation, fixed setup, and historical replay/rejoin rules

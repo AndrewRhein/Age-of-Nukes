@@ -38,6 +38,7 @@ node tools/ai_civilian_assignment_test.mjs
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
 node tools/civilian_field_haul_test.mjs
+120 node tools/civilian_field_endpoint_regression.mjs | ^Pass: | no errors
 180 node tools/civilian_multidepot_route_test.mjs | ^Pass: | no errors
 180 node tools/civilian_road_graph_test.mjs | ^Pass: | no errors
 120 node tools/civilian_field_index_test.mjs | ^Pass: | no errors
