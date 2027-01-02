@@ -130,7 +130,7 @@ function summarizeGroup(rows){
   dead:rows.filter(r=>r.final.dead).length,liveTicks:live,rawShortagePct:[0,1,2].map(k=>live?100*safe(r=>r.shortage[k])/live:null),
   cashLowPct:live?100*safe(r=>r.cashLowTicks)/live:null,housingOnlyPct:live?100*safe(r=>r.housingOnlyTicks)/live:null,ceilingOnlyPct:live?100*safe(r=>r.ceilingOnlyTicks)/live:null,
   objectiveActiveTicks:safe(r=>r.activeObjectiveTicks),objectiveStarts:safe(r=>r.objectiveStarts),objectiveEnds:safe(r=>r.objectiveEnds),
-  missionActiveTicks:safe(r=>r.missionActiveTicks),missionStarts:safe(r=>r.missionStarts),missionEnds:safe(r=>r.missionEnds),
+  missionActiveTicks:safe(r=>r.missionActiveTicks),missionStarts:safe(r=>r.missionStarts),missionEnds:safe(r=>r.missionEnds),seaStarts:safe(r=>r.seaStarts),primaryAndSeaSameTick:safe(r=>r.primaryAndSeaSameTick),newSeaWhilePrimaryActive:safe(r=>r.newSeaWhilePrimaryActive),
   primaryDueIdleTicks:safe(r=>r.primaryDueIdleTicks),secondaryDueIdleTicks:safe(r=>r.secondaryDueIdleTicks)}
 }
 function pairGame(r,c){

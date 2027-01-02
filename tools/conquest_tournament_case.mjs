@@ -129,8 +129,8 @@ const start=performance.now()
 const w=new World(room);w.results=new Results(w)
 if(caseSpec.teamHomogeneous)for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(w.alliance[i]===w.alliance[j])assert.equal(labels[i],labels[j],'Teams must have homogeneous policy')
 const opening=w.players.map(p=>({id:p.id,alliance:w.alliance[p.id],civ:civs[p.id],stock:p.stock.slice(),used:p.used,pending:p.pending,cap:p.cap,carry:capacity(p),era:p.era,score:publicScore(w,p),workers:w.owned.filter(o=>o.i===p.id&&o.hp>0&&o.k==='worker').length}))
-const rows=w.players.map(p=>({seat:p.id,liveTicks:0,shortage:[0,0,0],cashLowTicks:0,housingOnlyTicks:0,ceilingOnlyTicks:0,activeObjectiveTicks:0,objectiveStarts:0,objectiveEnds:0,objectiveStageTicks:{},objectiveStageTransitions:0,missionStarts:0,missionEnds:0,missionActiveTicks:0,missionCountTicks:0,peakMissions:0,primaryDueIdleTicks:0,secondaryDueIdleTicks:0,peakPopulation:p.used,macroPhaseTicks:{},macroFocusTicks:{},macroTransitions:0,carry:[capacity(p)],samples:[]}))
-const prior=w.players.map(()=>({op:null,stage:null,missions:new Set(),macroPhase:null,macroFocus:null}))
+const rows=w.players.map(p=>({seat:p.id,liveTicks:0,shortage:[0,0,0],cashLowTicks:0,housingOnlyTicks:0,ceilingOnlyTicks:0,activeObjectiveTicks:0,objectiveStarts:0,objectiveEnds:0,objectiveStageTicks:{},objectiveStageTransitions:0,missionStarts:0,missionEnds:0,missionActiveTicks:0,missionCountTicks:0,peakMissions:0,seaStarts:0,primaryAndSeaSameTick:0,newSeaWhilePrimaryActive:0,primaryDueIdleTicks:0,secondaryDueIdleTicks:0,peakPopulation:p.used,macroPhaseTicks:{},macroFocusTicks:{},macroTransitions:0,carry:[capacity(p)],samples:[]}))
+const prior=w.players.map(()=>({op:null,stage:null,missions:new Set(),sailFrom:null,macroPhase:null,macroFocus:null}))
 const models=['hq','townCenter','farm','field','lumber','mine','market','port','oil','refinery','university']
 const count=(obj,k,n=1)=>obj[k]=(obj[k]||0)+n
 function measure(w,takeSample=false) {
@@ -138,7 +138,10 @@ function measure(w,takeSample=false) {
   const r=rows[p.id],v=prior[p.id],m=p.mind
   const op=!p.dead?m?.op:null,stage=op?String(op.stage??'unspecified'):null
   const missions=new Set(!p.dead&&Array.isArray(m?.missions)?m.missions:[])
+  const newPrimary=!!op&&v.op!==op,sailFrom=!p.dead&&Number.isFinite(m?.sailFrom)?m.sailFrom:null,newSea=sailFrom!==null&&sailFrom!==v.sailFrom
   if(v.op!==op){if(v.op)r.objectiveEnds++;if(op)r.objectiveStarts++}
+  if(newSea){r.seaStarts++;if(newPrimary)r.primaryAndSeaSameTick++;else if(op)r.newSeaWhilePrimaryActive++}
+  v.sailFrom=sailFrom
   if(v.stage!==stage&&v.stage!==null&&stage!==null)r.objectiveStageTransitions++
   for(const x of missions)if(!v.missions.has(x))r.missionStarts++
   for(const x of v.missions)if(!missions.has(x))r.missionEnds++
