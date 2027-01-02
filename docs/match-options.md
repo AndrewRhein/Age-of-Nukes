@@ -26,6 +26,6 @@ and rejoin saves bind the exact title/vector and ordinary build.
 The six base62 packed option digits and prior A (zero high bits) title codes
 are unchanged. B/C/D explicitly represent magic off, wildlife off, or both,
 and carry shared-rules version 3. Version 1/2 low-bit saves retain their
-original semantics. Ordinary build token is now AoN2027010230; old different
+original semantics. Ordinary build token is now AoN2027010240; old different
 ordinary builds are rejected at join. Authored scenario formats and their
 separate room protocol are unchanged by this feature.

@@ -49,6 +49,7 @@ node tools/ai_civilian_nearest_transfer_test.mjs
 180 node tools/conquest_settlement_reach_test.mjs | ^Pass: | no errors
 360 node tools/conquest_objective_cleanup_test.mjs | ^Pass: | no errors
 360 node tools/conquest_secondary_objective_cleanup_test.mjs | ^Pass: | no errors
+360 node tools/conquest_transport_objective_cleanup_test.mjs | ^Pass: | no errors
 node tools/economy_plan_test.mjs
 node tools/drop_candidates_test.mjs
 node tools/depleted_patch_test.mjs
