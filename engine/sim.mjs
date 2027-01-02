@@ -56,7 +56,7 @@ import {plate,startTrade,sameTradeAssignment,tradeStep,paved,truckExit,onRoad} f
 import * as market from './market.mjs'
 import {workTicks,capacity,felled,gatheringPace} from './gathering.mjs'
 import {placeMud,mudPace,MUD_PACE} from './mud.mjs'
-import {geographicMap,geographicIslands,geographicResources,geographicHill,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
+import {geographicMap,geographicIslands,geographicResources,geographicHill,geographicTerrain,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
 import {startPoints,mapEdge,desert,desertPlan,terrainAt,prepareIslandTerrain,placeDesert,plenty,classic,alliances,ringLayout,spin,RIVER_VALLEY,ALPINE_PASS,WILLOW_MARSH,willowMeadowClear,alpinePlan,alpinePassClear,pine} from './maps.mjs'
 import {checkScenarioRoom,VERSION2} from './scenario_data.mjs'
 import {applyScenarioWorld,scenarioBases,scenarioOpeningSite} from './scenario_world.mjs'
@@ -156,7 +156,8 @@ export class World{
  const bases=this.bases=v2?scenarioBases(v2,generated,N):generated
  const plan=!blank&&desert(room.map)?desertPlan(room,bases,mid):null
  const islandTerrain=!blank&&!geo&&this.islands?prepareIslandTerrain(room,mid,bases):null
- for(let j=0;j<N*N;j++){
+ if(geo&&!blank)geographicTerrain(room.map,this.terrain,this.land)
+ else for(let j=0;j<N*N;j++){
  const d=blank?3:terrainAt(room,j%N+.5,(j/N|0)+.5,mid,bases,plan,islandTerrain)
  this.terrain[j]=d;this.land[j]=+(d>=0);
  }
@@ -200,11 +201,12 @@ export class World{
  let best=1e6,sx,sy;
  const openingBoats=geo?this.owned.filter(o=>types[o.k]?.sea):[]
  for(let j=0;j<N*N;j++){
- let X=j%N+.5,Y=Math.floor(j/N)+.5;
  if(this.terrain[j]>-1.75)continue;
- if(geo&&openingBoats.some(o=>Math.hypot(o.x-X,o.y-Y)<2))continue;
+ let X=j%N+.5,Y=Math.floor(j/N)+.5;
  let score=(X-x)**2+(Y-y)**2+Math.abs(X-Y-x+y)*10;
- if(score<best){best=score;sx=X;sy=Y}
+ // A non-improving candidate never changes the original row-major winner.
+ // Only improving deep-water tiles need the existing spacing predicate.
+ if(score<best&&(!geo||!openingBoats.some(o=>Math.hypot(o.x-X,o.y-Y)<2))){best=score;sx=X;sy=Y}
  }
  // Inland maps can lack open water within reach of a start.
  if(sx!==undefined){let boat=this.add(i,'boat',sx,sy);boat.angle=-.46}
