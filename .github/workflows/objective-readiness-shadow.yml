@@ -1,0 +1,135 @@
+name: Baseline objective readiness shadow only
+on:
+  push:
+    branches: [dot/qa-baseline-objective-readiness-shadow-jan02]
+permissions:
+  contents: read
+jobs:
+  shadow:
+    name: readiness-shadow (${{ matrix.id }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - id: caribbean731
+            map: 15
+            seats: 8
+            size: 5
+            seed: 731
+            ticks: 7200
+            hard: true
+            peace: false
+          - id: caribbean732
+            map: 15
+            seats: 8
+            size: 5
+            seed: 732
+            ticks: 7200
+            hard: true
+            peace: false
+          - id: isolated-caribbean
+            map: 15
+            seats: 4
+            size: 5
+            seed: 731
+            ticks: 2400
+            hard: true
+            peace: false
+          - id: ordinary-coast
+            map: 0
+            seats: 2
+            size: 3
+            seed: 41
+            ticks: 2400
+            hard: true
+            peace: false
+          - id: ordinary-islands
+            map: 6
+            seats: 4
+            size: 3
+            seed: 77
+            ticks: 1800
+            hard: true
+            peace: false
+          - id: normal-caribbean
+            map: 15
+            seats: 8
+            size: 5
+            seed: 731
+            ticks: 1800
+            hard: false
+            peace: false
+          - id: peace-caribbean
+            map: 15
+            seats: 8
+            size: 5
+            seed: 731
+            ticks: 1800
+            hard: true
+            peace: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - name: Verify exact frozen gameplay and QA-only observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git rev-parse HEAD:tools/objective_readiness_shadow.mjs)" = cfbc006b4dfdd4a57691cbf2177d60a88f42b9f9
+          echo "Exact frozen engine; read-only shadow observer only."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Actual baseline and independent shadow graph and receipt parity
+        shell: bash
+        env:
+          CIVS: none
+          AON_CASE: ${{ matrix.id }}
+          AON_MAP: ${{ matrix.map }}
+          AON_SEATS: ${{ matrix.seats }}
+          AON_SIZE: ${{ matrix.size }}
+          AON_SEED: ${{ matrix.seed }}
+          AON_TICKS: ${{ matrix.ticks }}
+          AON_HARD: ${{ matrix.hard }}
+          AON_PEACE: ${{ matrix.peace }}
+        run: |
+          set -euo pipefail
+          node --check tools/objective_readiness_shadow.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          const e=process.env,spec={id:e.AON_CASE,map:Number(e.AON_MAP),seats:Number(e.AON_SEATS),size:Number(e.AON_SIZE),seed:Number(e.AON_SEED),ticks:Number(e.AON_TICKS),hard:e.AON_HARD==='true',peace:e.AON_PEACE==='true'}
+          assert.equal(process.version,'v22.17.0')
+          function run(observe){
+            console.log('AON_READY_CASE '+spec.id+' observe='+observe)
+            const r=spawnSync(process.execPath,['tools/objective_readiness_shadow.mjs'],{env:{...e,CIVS:'none',AON_READY_OBSERVE:observe?'1':'0',AON_READY_SPEC:JSON.stringify(spec)},encoding:'utf8',timeout:1200000,maxBuffer:64*1024*1024})
+            if(r.stderr)process.stderr.write(r.stderr)
+            if(r.error)throw r.error
+            assert.equal(r.status,0)
+            return JSON.parse(r.stdout.trim().split('\n').at(-1))
+          }
+          const pure=run(false),observed=run(true)
+          assert.equal(pure.tick,observed.tick);assert.equal(pure.win,observed.win)
+          assert.deepEqual(pure.snapshots,observed.snapshots,'Actual public/own opening and sampled bank/cargo/hold/paid/score/capacity parity')
+          const graphFields=q=>q.graphs.map(x=>[x.label,x.tick,x.graph,x.objects])
+          assert.deepEqual(graphFields(pure),graphFields(observed),'Exact complete ordered game graph parity')
+          const rawEqual=pure.graphs.every((x,i)=>x.raw===observed.graphs[i].raw||x.repeatRaw===observed.graphs[i].repeatRaw)
+          if(!spec.hard||spec.peace||spec.map!==15||spec.seats<8)assert(observed.rows.every(x=>x.potentialPulses===0&&x.eligibleDuePulses===0),'Scope/isolated controls must produce no opportunities')
+          console.log('AON_READY_RESULT_START '+spec.id)
+          console.log(JSON.stringify({spec,tick:pure.tick,win:pure.win,parity:{actualSampleEqual:true,orderedGraphEqual:true,rawEqual,pureGraphs:pure.graphs,observedGraphs:observed.graphs},opening:pure.snapshots[0],rows:observed.rows},null,2))
+          console.log('AON_READY_RESULT_END '+spec.id)
+          JS
