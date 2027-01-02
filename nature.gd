@@ -10,6 +10,15 @@ const WELL=9
 # UV.x selects the surface grain. UV.y is the strength of the sun glint.
 enum { PLAIN, BARK_GRAIN, LEAVES, STONE }
 var surfaces=PackedVector2Array()
+# UV2.x is an integer material layer + 1 (zero keeps the old grain).
+# Every layer is a separate texture array image, so repeating and filtering
+# never borrow color from a neighboring atlas cell.
+const PAINT_SOURCE="res://art/nature-materials.png"
+const PAINT_SIDE=128
+const PAINT_LAYERS=16
+static var painted_bank:Texture2DArray
+var paint_layers=PackedVector2Array()
+var paint_kind=0
 var material=ShaderMaterial.new()
 var models={}
 var rng=RandomNumberGenerator.new()
@@ -21,6 +30,86 @@ func _init(fog):
  material.shader=preload("res://nature.gdshader")
  material.set_shader_parameter("sight",fog)
  material.set_shader_parameter("grain",make_grain())
+ var paint=make_paint()
+ if paint:material.set_shader_parameter("painted_detail",paint)
+ material.set_shader_parameter("paint_ready",paint!=null)
+
+# Artist-painted source material atlas, 4x4 edge-to-edge cells, in row order:
+# broadleaf x4 / needles x2, palms, shrub / 3 barks, end grain /
+# ore, silver seam, berry skin, gravel. Extract each into its own mipmapped
+# layer. Normalizing each channel to mid gray retains the established tree
+# palettes and sun; painted shapes, grooves and flecks now supply relief.
+# The bank is shared by all maps. The shader still takes only one detail sample.
+func prepare_paint_images(source:Image)->Array[Image]:
+ var layers:Array[Image]=[]
+ if not source or source.is_empty():return layers
+ if source.is_compressed() and source.decompress()!=OK:return layers
+ var w=source.get_width()
+ var h=source.get_height()
+ if w<256 or h<256 or w!=h:return layers
+ for row in 4:
+  for col in 4:
+   # Crop two pixels from each border before reducing; the source is not
+   # required to have dimensions divisible by four.
+   var lo=Vector2i(floori(col*w/4.),floori(row*h/4.))+Vector2i(2,2)
+   var hi=Vector2i(floori((col+1)*w/4.),floori((row+1)*h/4.))-Vector2i(2,2)
+   var tile=source.get_region(Rect2i(lo,hi-lo))
+   tile.resize(PAINT_SIDE,PAINT_SIDE,Image.INTERPOLATE_LANCZOS)
+   tile.convert(Image.FORMAT_RGB8)
+   var bytes=tile.get_data()
+   var mean=Vector3.ZERO
+   for i in range(0,bytes.size(),3):
+    mean+=Vector3(bytes[i],bytes[i+1],bytes[i+2])
+   mean/=float(PAINT_SIDE*PAINT_SIDE)
+   # Keep the measured channel mean as the center even for a very dark
+   # channel. Only the denominator needs a floor to limit contrast.
+   var scale=mean.max(Vector3.ONE*32.)
+   var clipped_mean=Vector3.ZERO
+   for i in range(0,bytes.size(),3):
+    for channel in 3:
+     # Signed, bounded detail rather than baking a second direction of
+     # light into the mesh. Keep crevices and bright material variations.
+     bytes[i+channel]=clampi(roundi(128.+108.*(bytes[i+channel]-mean[channel])/scale[channel]),18,238)
+    clipped_mean+=Vector3(bytes[i],bytes[i+1],bytes[i+2])
+   # Correct only remaining bias from bounded quantization. This constant
+   # offset does not reduce the painted pattern's local contrast.
+   var bias=Vector3.ONE*128.-clipped_mean/float(PAINT_SIDE*PAINT_SIDE)
+   if bias.length_squared()>1.:
+    for i in range(0,bytes.size(),3):
+     for channel in 3:
+      bytes[i+channel]=clampi(roundi(bytes[i+channel]+bias[channel]),18,238)
+   tile=Image.create_from_data(PAINT_SIDE,PAINT_SIDE,false,Image.FORMAT_RGB8,bytes)
+   tile.generate_mipmaps()
+   layers.append(tile)
+ return layers
+
+func make_paint()->Texture2DArray:
+ if painted_bank:return painted_bank
+ var asset=load(PAINT_SOURCE) as Texture2D
+ if not asset:return null
+ var layers=prepare_paint_images(asset.get_image())
+ if layers.size()!=PAINT_LAYERS:return null
+ var result=Texture2DArray.new()
+ if result.create_from_images(layers)!=OK:return null
+ painted_bank=result
+ return result
+
+func painted_layer(surface:int,color:Color,gloss:float)->int:
+ if paint_kind==WELL:return -1
+ if surface==LEAVES:
+  if paint_kind>=11:return 6
+  if paint_kind==10:return 7
+  if paint_kind==7:return 3
+  if paint_kind in [4,5,6]:return 4 if paint_kind!=5 else 5
+  return [0,1,2,0][clampi(paint_kind,0,3)]
+ if surface==BARK_GRAIN:
+  if paint_kind>=11:return 10
+  if paint_kind in [4,5,6]:return 9
+  return 8
+ if surface==STONE:
+  if gloss>.4:return 13
+  return 15 if color.r>color.b*.9 else 12
+ return -1
 
 # One small, tileable detail map shared by every kind. The red channel
 # has overlapping leaflets, green has mineral flecks and fine bark grain.
@@ -120,6 +209,7 @@ func model(kind:int,stage:int)->ArrayMesh:
  var key=Vector2i(kind,stage)
  if models.has(key):return models[key]
  rng.seed=173+kind*31
+ paint_kind=kind
  match kind:
   8:ore(stage)
   WELL:wellhead(stage)
@@ -134,6 +224,7 @@ func model(kind:int,stage:int)->ArrayMesh:
  arrays[Mesh.ARRAY_NORMAL]=normals
  arrays[Mesh.ARRAY_COLOR]=colors
  arrays[Mesh.ARRAY_TEX_UV]=surfaces
+ arrays[Mesh.ARRAY_TEX_UV2]=paint_layers
  var result=ArrayMesh.new()
  result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  models[key]=result
@@ -141,6 +232,7 @@ func model(kind:int,stage:int)->ArrayMesh:
  normals=PackedVector3Array()
  colors=PackedColorArray()
  surfaces=PackedVector2Array()
+ paint_layers=PackedVector2Array()
  return result
 
 func radial(angle:float,r:float,y:float=0.)->Vector3:
@@ -148,14 +240,14 @@ func radial(angle:float,r:float,y:float=0.)->Vector3:
 
 # Oil pads keep the contributor's stained ground, survey stakes and drums.
 # Add a raised casing and a three-window reserve gauge facing the camera.
-func column(base:Vector3,r:float,h:float,color:Color,sides=12):
+func column(base:Vector3,r:float,h:float,color:Color,sides=12,cap_layer=-1):
  var rise=Vector3.UP*h
  for i in sides:
   var a=base+radial(i*TAU/sides,r)
   var b=base+radial((i+1)*TAU/sides,r)
   face(a,a+rise,b,color)
   face(b,a+rise,b+rise,color)
-  face(base+rise,b+rise,a+rise,color)
+  face(base+rise,b+rise,a+rise,color,0.,PLAIN,0.,cap_layer)
 
 func plate(center:Vector3,size:Vector3,color:Color,yaw=0.):
  var axes=[Vector3.RIGHT.rotated(Vector3.UP,yaw)*size.x*.5,Vector3.UP*size.y*.5,Vector3.BACK.rotated(Vector3.UP,yaw)*size.z*.5]
@@ -240,14 +332,16 @@ func wellhead(level:int):
   var glass=Color("ffb52e") if i<level else Color("4a4c4c")
   plate(post+Vector3(.045,.465+i*.155,.045),Vector3(.15,.10,.03),glass,PI/4.)
 
-func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.,surface:int=PLAIN,gloss:float=0.):
+func face(a:Vector3,b:Vector3,c:Vector3,color:Color,flex:float=0.,surface:int=PLAIN,gloss:float=0.,layer:int=-1):
  var n=(b-a).cross(c-a).normalized()
  var pigment=Color(color,flex)
+ var paint=painted_layer(surface,color,gloss) if layer<0 else layer
  for p in [a,b,c]:
   points.push_back(p)
   normals.push_back(n)
   colors.push_back(pigment)
   surfaces.push_back(Vector2(surface,gloss))
+  paint_layers.push_back(Vector2(paint+1,0.))
 
 # Tapered branches and logs, with contrasting end grain on cut surfaces.
 func limb(a:Vector3,b:Vector3,r:float,tip:float,cut=false):
@@ -267,7 +361,7 @@ func limb(a:Vector3,b:Vector3,r:float,tip:float,cut=false):
    log_end(a,-axis,q,p,r,wood)
    log_end(b,axis,p,q,tip,wood)
   elif cut:
-   face(b,b+p*tip,b+q*tip,CUT)
+   face(b,b+p*tip,b+q*tip,CUT,0.,PLAIN,0.,11)
 
 func log_end(base:Vector3,axis:Vector3,p:Vector3,q:Vector3,r:float,wood:Color):
  var end=base+axis*r*.12
@@ -275,7 +369,7 @@ func log_end(base:Vector3,axis:Vector3,p:Vector3,q:Vector3,r:float,wood:Color):
  var y=end+q*r*.8
  face(base+p*r,base+q*r,x,wood*1.28,0.,BARK_GRAIN)
  face(x,base+q*r,y,wood*1.28,0.,BARK_GRAIN)
- face(end,x,y,CUT)
+ face(end,x,y,CUT,0.,PLAIN,0.,11)
 
 # Offset rings give each leafy mass and stone a broken, faceted contour.
 func clump(at:Vector3,size:Vector3,color:Color,flex=0.,sides=6,surface=LEAVES):
@@ -435,8 +529,8 @@ func palms(kind:int,cut:bool):
      face(root,blade if flip else next,next if flip else blade,palm*1.16,.06,LEAVES)
 
 func grain_rings(top:Vector3,r:float):
- column(top,r*.74,.005,Color("bf8e52"),10)
- column(top+Vector3.UP*.005,r*.44,.004,CUT,9)
+ column(top,r*.74,.005,Color("bf8e52"),10,11)
+ column(top+Vector3.UP*.005,r*.44,.004,CUT,9,11)
 
 # Keep the stump visible between two cut lengths. Return the thinner end
 # for the fallen crown, with the same rotation as the standing tree.
@@ -490,8 +584,8 @@ func berries(stage:int):
    for side in 5:
     var left=fruit+radial(side*TAU/5.,.057)
     var right=fruit+radial((side+1)*TAU/5.,.057)
-    face(left,fruit+Vector3.UP*.054,right,red,.18,PLAIN,.64)
-    face(right,fruit-Vector3.UP*.054,left,red*.81,.18)
+    face(left,fruit+Vector3.UP*.054,right,red,.18,PLAIN,.64,14)
+    face(right,fruit-Vector3.UP*.054,left,red*.81,.18,PLAIN,0.,14)
     # Smooth each berry without rounding the surrounding foliage.
     for v in range(-6,0):normals[v]=(points[v]-fruit).normalized()
 
