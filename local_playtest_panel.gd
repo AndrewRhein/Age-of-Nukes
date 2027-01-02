@@ -101,7 +101,7 @@ func _ready():
   body.add_child(row)
   growth_note=Label.new()
   growth_note.add_theme_font_size_override("font_size",12)
-   body.add_child(growth_note)
+  body.add_child(growth_note)
  var spacer=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(spacer)
  var actions=HBoxContainer.new()
  body.add_child(actions)
