@@ -3,7 +3,7 @@ import * as recruitment from './recruitment.mjs'
 import {canSubmitEra,completedGovernment} from './government_centers.mjs'
 import {civicReview} from './civic_review.mjs'
 import * as prosperity from './prosperity.mjs'
-import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits} from './handicaps.mjs'
+import {percent as handicapPercent,localHandicaps,workerTarget,localSeatEras,normalizedSeatEras,scaleNeutralDeposits,assertOnlineAiGrowthRoom} from './handicaps.mjs'
 import {dealHeroes,openingHero,localHeroRecruitment,replacementHero,completedHeroIdentity} from './heroes.mjs'
 import {heroMeleeTarget,attackCooldown,startAttackCooldown} from './hero_melee.mjs'
 import {mentorDelivery,mentorPulse,indexActiveHeroes,startWorkday,workdayLabor} from './hero_leadership.mjs'
@@ -126,6 +126,7 @@ function meleePoint(u,t){
 }
 export class World{
  constructor(room,allowGod=false){
+ assertOnlineAiGrowthRoom(room)
  // Online only a room that allows cheats has god mode, for everyone in it.
  this.allowGod=!room.scenario&&room.victory!=='prosperity'&&(room.code?!!room.cheats:allowGod)
  if(room.scenario)checkScenarioRoom(room)

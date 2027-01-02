@@ -37,6 +37,8 @@ node tools/ai_civilian_assignment_test.mjs
 240 node tools/shared_opening_hero_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_ready_peer_test.mjs | ^Pass: | no errors
 240 node tools/shared_rules_peer_test.mjs | ^Pass: | no errors
+180 node tools/online_ai_growth_test.mjs | ^Pass: | no errors
+360 node tools/online_ai_growth_peer_test.mjs | ^Pass: | no errors
 node tools/civilian_field_haul_test.mjs
 120 node tools/civilian_field_endpoint_regression.mjs | ^Pass: | no errors
 180 node tools/civilian_multidepot_route_test.mjs | ^Pass: | no errors
@@ -505,6 +507,7 @@ godot --headless --script tools/fx_test.gd
 45 godot --headless --audio-driver Dummy --script tools/guide_ui_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/tech_empty_query_regression.gd | ^Signal parity: actual nation/search/filter/reset controls for every nation and three viewports | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_rules_native_test.gd | ^Pass: | no errors
+90 godot --headless --audio-driver Dummy --script tools/online_ai_growth_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_opening_hero_prompt_native_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/shared_ready_native_test.gd | ^Pass: | no errors

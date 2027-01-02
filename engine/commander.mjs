@@ -7,7 +7,7 @@
 //  counters.mjs  what beats what, from the shared unit stats
 //  warfare.mjs   the main army, defense, raids, landings and air strikes
 import {types,queueMembers} from './roster.mjs'
-import {aiTarget,localHandicaps} from './handicaps.mjs'
+import {aiTarget,localHandicaps,activeOnlineAiGrowth,ONLINE_AI_GROWTH_TARGET} from './handicaps.mjs'
 import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
@@ -21,6 +21,7 @@ const sq=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 // Computer players stop growing well under the match limit, so a lobby full
 // of them stays inside the simulation's time budget.
 export function ceiling(w,p){
+ if(p?.bot&&activeOnlineAiGrowth(w.room))return Math.min(w.pop??500,ONLINE_AI_GROWTH_TARGET)
  const explicit=p?.bot&&w.room&&localHandicaps(w.room)&&Array.isArray(w.room.aiTargets)?aiTarget(w.room.aiTargets[p.id]):0
  if(explicit)return Math.min(w.pop??500,explicit)
  const bots=w.players.filter(p=>p.bot).length

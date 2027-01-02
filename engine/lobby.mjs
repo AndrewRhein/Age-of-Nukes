@@ -2,6 +2,7 @@ import {nations} from './roster.mjs'
 import {sharedMask,sharedMarkers,sharedModeAllowed} from './shared_rules.mjs'
 import {MAX_SEATS,MAX_TEAMS,sizes,biomes} from './maps.mjs'
 import {geographicMap,GEOGRAPHIC_SIZE} from './geographic_maps.mjs'
+import {onlineAiGrowthAllowed,ONLINE_AI_GROWTH_TARGET,ONLINE_AI_GROWTH_VERSION} from './handicaps.mjs'
 
 // The lobby service relays a room's title, its members and its chat, nothing
 // else. The rest of the match setup (map, options, and a team, nation and
@@ -64,11 +65,12 @@ export function normalize(o){
   return {civ:whole(s.civ,nations.length),team:whole(s.team,MAX_TEAMS+1),color:free.splice(i,1)[0],bot:!!s.bot}
  })
  const near=(list,v,fallback)=>{const i=list.indexOf(v);return i<0?fallback:i}
- const map=whole(o.map,biomes.length)
+ const map=whole(o.map,biomes.length),mask=sharedMask(o.sharedRules,o.mode??0),growth=o.aiGrowthTarget===undefined?0:o.aiGrowthTarget
+ if(!onlineAiGrowthAllowed(growth,o.mode??0,o.level,mask)||o.aiGrowthVersion!==undefined&&(growth!==ONLINE_AI_GROWTH_TARGET||o.aiGrowthVersion!==ONLINE_AI_GROWTH_VERSION))throw RangeError('AI growth target must be Automatic or 300 in Hardest Conquest.')
  return {map,size:geographicMap(map)?GEOGRAPHIC_SIZE:whole(o.size,sizes.length,2),mode:near(MODES,o.mode,0),level:whole(o.level,3,1),
   resources:whole(o.resources,4,1),era:whole(o.era,4),pop:near(POPS,o.pop,POPS.length-1),victory:near(VICTORIES,o.victory,0),
   minutes:near(MINUTES,o.minutes,1),reveal:whole(o.reveal,3),speed:o.speed===2?1:0,cheats:o.cheats?1:0,
-  humans:seats.filter(s=>!s.bot).length-1,sharedRules:sharedMask(o.sharedRules,o.mode??0),seats}
+  humans:seats.filter(s=>!s.bot).length-1,sharedRules:mask,...growth?{aiGrowthTarget:growth}:{},seats}
 }
 // Explicit code-format/rules discriminator. Earlier builds used 0..6
 // with five option digits. This format can now grow without exceeding
@@ -84,17 +86,17 @@ export const roomCodeInfo=Object.freeze({
  maxMapsWithCurrentRules:Number(RULE_DIGIT/(OPTION_COUNT/BigInt(biomes.length))),
  seatWidths:Object.freeze(WIDTHS.slice())
 })
-// The two new off-switches fit in the previously unused leading discriminator
-// values B–D; the six packed option digits and all legacy A codes stay exact.
+// A–D remain byte-exact for Automatic. E–H add only the explicit
+// room-wide planning target to the same immutable header and title width.
 export function encode(o){
- const v=normalize(o),variant=BigInt(v.sharedRules>>4)
+ const v=normalize(o),variant=BigInt((v.sharedRules>>4)+(v.aiGrowthTarget?4:0))
  return encodePacked({...v,sharedRules:v.sharedRules&15},FIELDS,BUILD_RULES+variant)
 }
 // This is only an authored scenario's saved metadata, never an ordinary
 // room title or accepted ordinary setup. Keep exact prior format-8 bytes.
 export function encodeAuthoredSetup(o){
  if(o?.mode!==0||!Number.isInteger(o.map)||o.map<0||o.map>=14||!Number.isInteger(o.size)||o.size<0||o.size>=6||
-  o.sharedRules!==undefined&&o.sharedRules!==0)throw RangeError('Invalid authored scenario setup metadata.')
+  o.sharedRules!==undefined&&o.sharedRules!==0||o.aiGrowthTarget!==undefined&&o.aiGrowthTarget!==0||o.aiGrowthVersion!==undefined)throw RangeError('Invalid authored scenario setup metadata.')
  const v=normalize(o)
  if(AUTHORED_FIELDS.some(([k,size])=>v[k]<0||v[k]>=size))throw RangeError('Authored scenario setup exceeds its fixed schema.')
  return encodePacked(v,AUTHORED_FIELDS,8n)
@@ -120,12 +122,13 @@ export function parse(code){
  if(typeof code!=='string'||!CODE.test(code))return null
  let n=read(code.slice(0,HEAD))
  const variant=n/RULE_DIGIT-BUILD_RULES
- if(variant<0n||variant>3n)return null
+ if(variant<0n||variant>7n)return null
+ const growth=variant>=4n?ONLINE_AI_GROWTH_TARGET:0
  n%=RULE_DIGIT
  const v={}
  for(const [k,size] of [...FIELDS].reverse()){v[k]=Number(n%BigInt(size));n/=BigInt(size)}
- v.sharedRules|=Number(variant)<<4
- if(geographicMap(v.map)&&v.size!==GEOGRAPHIC_SIZE||n!==FORMAT||!sharedModeAllowed(v.sharedRules,MODES[v.mode]))return null
+ v.sharedRules|=Number(variant%4n)<<4
+ if(geographicMap(v.map)&&v.size!==GEOGRAPHIC_SIZE||n!==FORMAT||!sharedModeAllowed(v.sharedRules,MODES[v.mode])||!onlineAiGrowthAllowed(growth,MODES[v.mode],v.level,v.sharedRules))return null
  const tail=code.slice(HEAD+PAINT),marks=[],count=WIDTHS.indexOf(tail.length)
  if(count<0)return null
  let pack=read(tail)
@@ -140,7 +143,7 @@ export function parse(code){
  const free=Array.from({length:COLORS},(_,i)=>i),colors=picks.map(at=>free.splice(at,1)[0])
  return {map:v.map,size:v.size,mode:MODES[v.mode],level:v.level,resources:v.resources,era:v.era,pop:POPS[v.pop],
   victory:VICTORIES[v.victory],minutes:MINUTES[v.minutes],reveal:v.reveal,speed:v.speed+1,cheats:!!v.cheats,
-  ...v.sharedRules?{sharedRules:v.sharedRules}:{},seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
+  ...v.sharedRules?{sharedRules:v.sharedRules}:{},...growth?{aiGrowthTarget:growth}:{},seats:marks.map((m,i)=>({civ:m%NATIONS,team:Math.floor(m/NATIONS),color:colors[i],bot:i>=humans}))}
 }
 // The relayed name is limited to 48 UTF-16 code units. The canonical
 // AoNYYYYMMDDbb build identifier remains readable in source/logs; only its
@@ -184,7 +187,7 @@ export function decode(code){
  if(!o)return null
  const {mode,...rest}=o
  const rules={...rest,conquest:mode===1,peace:o.level===0,hard:o.level===2,regicide:false,deathMatch:false,
-  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode),...sharedMarkers(o.sharedRules,mode)}
+  humans:o.seats.filter(s=>!s.bot).length,...modeRules(mode),...sharedMarkers(o.sharedRules,mode),...o.aiGrowthTarget?{mode,aiGrowthVersion:ONLINE_AI_GROWTH_VERSION}:{}}
  if(rules.victory==='prosperity')rules.cheats=false
  return rules
 }
@@ -196,8 +199,8 @@ const MARKS=['civ','team','color']
 const alike=(a,b)=>MARKS.every(k=>a[k]===b[k])
 export function merge(now,from,to){
  const out={...now},total=now.seats.length
- const mask=now.sharedRules||0
- if((from.sharedRules||0)!==mask||(to.sharedRules||0)!==mask||!sharedModeAllowed(mask,from.mode)||!sharedModeAllowed(mask,to.mode))return now
+ const mask=now.sharedRules||0,growth=now.aiGrowthTarget||0
+ if((from.sharedRules||0)!==mask||(to.sharedRules||0)!==mask||(from.aiGrowthTarget||0)!==growth||(to.aiGrowthTarget||0)!==growth||!sharedModeAllowed(mask,from.mode)||!sharedModeAllowed(mask,to.mode)||!onlineAiGrowthAllowed(growth,from.mode,from.level,mask)||!onlineAiGrowthAllowed(growth,to.mode,to.level,mask))return now
  for(const k of SCALARS)if(from[k]!==to[k])out[k]=to[k]
  const split=o=>[o.seats.filter(s=>!s.bot).map(s=>({...s})),o.seats.filter(s=>s.bot).map(s=>({...s}))]
  const [people,bots]=split(now),[oldPeople,oldBots]=split(from),[newPeople,newBots]=split(to)
@@ -236,17 +239,17 @@ const reads=line=>{
 // each change named, and the line the host should add, if any, so that
 // people who come later or missed something see the same.
 export function fold(code,chat,seen=null){
- const lines=Array.isArray(chat)?chat:[],initial=parse(code),mask=initial?.sharedRules||0
+ const lines=Array.isArray(chat)?chat:[],initial=parse(code),mask=initial?.sharedRules||0,growth=initial?.aiGrowthTarget||0
  // The relay chat prefix is merely the display name, not an authenticated
- // seat. Neither a mutable set nor sync line may rewrite the title's mask.
- const marks=lines.map(reads).map(m=>m&&(m.from.sharedRules||0)===mask&&(m.to.sharedRules||0)===mask&&sharedModeAllowed(mask,m.from.mode)&&sharedModeAllowed(mask,m.to.mode)?m:null),first=marks.find(Boolean)
+ // seat. Neither a mutable set nor sync line may rewrite the title's immutable settings.
+ const marks=lines.map(reads).map(m=>m&&(m.from.sharedRules||0)===mask&&(m.to.sharedRules||0)===mask&&(m.from.aiGrowthTarget||0)===growth&&(m.to.aiGrowthTarget||0)===growth&&sharedModeAllowed(mask,m.from.mode)&&sharedModeAllowed(mask,m.to.mode)&&onlineAiGrowthAllowed(growth,m.from.mode,m.from.level,mask)&&onlineAiGrowthAllowed(growth,m.to.mode,m.to.level,mask)?m:null),first=marks.find(Boolean)
  let now,at=0
  if(seen){
   // The new lines are those after the longest stretch both lists share.
   at=Math.min(seen.lines.length,lines.length)
   while(at&&!seen.lines.slice(-at).every((l,i)=>l===lines[i]))at--
  }
- if(seen&&(parse(seen.setup)?.sharedRules||0)===mask&&(at||!seen.lines.length||!first))now=parse(seen.setup)
+ if(seen&&(parse(seen.setup)?.sharedRules||0)===mask&&(parse(seen.setup)?.aiGrowthTarget||0)===growth&&(at||!seen.lines.length||!first))now=parse(seen.setup)
  // The oldest change still listed says what the setup was before it.
  else{now=first?first.from:parse(code);at=0}
  for(let i=at;i<lines.length;i++){
