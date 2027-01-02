@@ -679,6 +679,11 @@ func draw():
   label("%ds"%int(age/10.),x+257,y+19,30,DIM,12)
   y+=ALERT_STEP
 
+# Use the same live, ordered subset as the idle locator. Null means scan
+# visible rows, whereas an empty subset is a valid result.
+func dashboard_owned_rows():
+ return g.locator_owned_rows() if g.has_method("locator_owned_rows") else null
+
 # Keep a cached summary only for this snapshot's dictionary. A click
 # classifies fresh authoritative rows again, so a delayed draw never selects
 # an old assignment, an enemy, or a worker that has left the map.
@@ -686,13 +691,13 @@ func current_workers():
  if not is_same(worker_source,g.units) or worker_seat!=int(g.session.seat):
   worker_source=g.units
   worker_seat=int(g.session.seat)
-  worker_groups=WorkerBoard.collect(g.units,worker_seat)
+  worker_groups=WorkerBoard.collect(g.units,worker_seat,dashboard_owned_rows())
  return worker_groups
 
 func choose_workers(category,locate):
  if page!="workers" or not workers_available():return
  if category<0 or category>WorkerBoard.ALL:return
- var rows=WorkerBoard.collect(g.units,int(g.session.seat))[category]
+ var rows=WorkerBoard.matching(g.units,int(g.session.seat),category,dashboard_owned_rows())
  if not rows:
   worker_source=null
   return
@@ -1047,7 +1052,7 @@ func current_freight():
  if not is_same(freight_source,g.units):
   freight_source=g.units
   freight_seat=seat
-  freight_data=FreightBoard.collect(g.units,seat)
+  freight_data=FreightBoard.collect(g.units,seat,dashboard_owned_rows())
  return freight_data
 
 func scroll_freight(direction):
@@ -1060,25 +1065,23 @@ func choose_freight(key,action,seat):
  if page!="freight" or not workers_available() or seat!=int(g.session.seat):return
  # A rendered button may now point to a removed/reassigned trader. Re-read
  # the current authoritative rows and match the stable route key, not index.
- var rows=FreightBoard.collect(g.units,seat).routes
- for route in rows:
-  if route.key!=key:continue
-  if action=="freight_home":
-   var home=FreightBoard.home_row(g.units,key,seat)
-   if home:
-    toggle("freight")
-    g.deck.focus_id(int(home[0]))
-  elif action=="freight_locate":
-   var id=g.deck.choose_next(route.units,freight_cursor.get(key,0))
-   freight_cursor[key]=id
+ var rows=FreightBoard.matching(g.units,seat,key,dashboard_owned_rows(),action=="freight_home")
+ if rows.is_empty():return
+ if action=="freight_home":
+  var home=FreightBoard.home_row(g.units,key,seat)
+  if home:
    toggle("freight")
-   g.deck.focus_id(id)
-  elif action=="freight_select":
-   toggle("freight")
-   g.set_place("")
-   g.selected=route.units.map(func(u):return int(u[0]))
-   g.refresh()
-  return
+   g.deck.focus_id(int(home[0]))
+ elif action=="freight_locate":
+  var id=g.deck.choose_next(rows,freight_cursor.get(key,0))
+  freight_cursor[key]=id
+  toggle("freight")
+  g.deck.focus_id(id)
+ elif action=="freight_select":
+  toggle("freight")
+  g.set_place("")
+  g.selected=rows.map(func(u):return int(u[0]))
+  g.refresh()
 
 func freight_panel():
  if not workers_available():

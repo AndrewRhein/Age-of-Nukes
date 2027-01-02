@@ -19,11 +19,22 @@ static func category(u):
  if job in ["move","advance","board","returnPost"]:return 8
  return 9
 
-static func collect(units,seat):
- var groups=[]
- for i in LABELS.size()+1:groups.append([])
- for u in units.values():
+static func collect(units,seat,subset=null):
+ return _scan(subset if subset!=null else units.values(),seat,-1)
+
+static func matching(units,seat,group,subset=null):
+ return _scan(subset if subset!=null else units.values(),seat,group)
+
+# Only panel rebuilds need every bucket. A click needs one ordered list,
+# and Select All can skip assignment classification entirely.
+static func _scan(rows:Array,seat:int,group:int)->Array:
+ var result=[]
+ if group<0:
+  for i in LABELS.size()+1:result.append([])
+ for u:Array in rows:
   if u.size()<32 or u[1]!="worker" or int(u[2])!=seat or u[7]<=0:continue
-  groups[category(u)].append(u)
-  groups[ALL].append(u)
- return groups
+  if group<0:
+   result[category(u)].append(u)
+   result[ALL].append(u)
+  elif group==ALL or category(u)==group:result.append(u)
+ return result
