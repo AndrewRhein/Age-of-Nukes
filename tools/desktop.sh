@@ -361,6 +361,7 @@ godot --headless --script tools/motion_test.gd
 90 node tools/civilian_worker_score_test.mjs | ^Pass: | no errors
 120 node tools/civilian_worker_recount_test.mjs | ^Pass: | no errors
 480 node tools/minimap_resource_gate.mjs | ^Pass: | no errors
+900 node tools/site_geometry_gate.mjs | ^Pass: exact civilian footprint verdicts, paid plans and saved-world parity | no errors
 300 node tools/minimap_camera_gate.mjs | ^Pass: | no errors
 240 node tools/finite_farms_gate.mjs | ^Pass: | no errors
 godot --headless --script tools/crew_test.gd | no errors
@@ -436,6 +437,8 @@ godot --headless --script tools/crew_test.gd | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_append_trigger_rows_native_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_template_config_tcp_qa.gd | ^Pass: | no errors
 180 node tools/scenario_brush_gate.mjs | ^Pass: exact native brush pointer canvas, ordered edit layers, masks, caps and undo/redo | no errors
+360 node tools/scenario_overlay_gate.mjs | ^Pass: native pending overlay call-local layers, exact pixels, paint/erase/undo and lazy preference parity | no errors
+480 node tools/scenario_relocation_gate.mjs | ^Pass: native relocation context and actual local TCP authority/export parity | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_shapes_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_shapes_tcp_qa.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_compare_map_test.gd | ^Pass: | no errors

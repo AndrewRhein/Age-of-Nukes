@@ -202,17 +202,22 @@ func remember_world():
  world_revision=model.revision
  pending_image=Image.create_empty(model.n,model.n,false,Image.FORMAT_RGBA8)
  pending_image.fill(Color.TRANSPARENT);pending_texture=ImageTexture.create_from_image(pending_image)
-func update_world_pending(p):
- if not pending_image or pending_image.get_width()!=model.n:return
+# The six layers retain their original priority. References and the optional
+# default surface tint belong only to this synchronous overlay update.
+func update_world_pending(p,previous,current_layers,style_cache):
  var c=Color.TRANSPARENT
- for key in ["terrain","surfaces","resources","removals","sites","units"]:
-  var old=world_values.get(key,{}).get(p);var current=model.get(key).get(p)
+ for i in 6:
+  var old=previous[i].get(p);var current=current_layers[i].get(p)
   if current==old:continue
-  if key=="terrain" and current!=null:c=Color(color_for(current),.65)
-  elif key=="surfaces":
-   if model.effective(p,raw)=="land":c=Color(SurfaceTerrain.appearance_color(model.SURFACES.find(current)+1),.65) if current!=null else Color(SurfaceTerrain.style(latest_world_packet,editor.g.terrain_surface)[1],.65)
-  elif key=="resources" and current!=null:c=Color(RESOURCE_COLORS.get(current[0],GOLD),.7)
-  elif key in ["sites","units"] and current!=null:c=Color(GOLD,.45)
+  if i==0 and current!=null:c=Color(color_for(current),.65)
+  elif i==1:
+   if model.effective(p,raw)=="land":
+    if current!=null:c=Color(SurfaceTerrain.appearance_color(model.SURFACES.find(current)+1),.65)
+    else:
+     if style_cache.is_empty():style_cache.append(Color(SurfaceTerrain.style(latest_world_packet,editor.g.terrain_surface)[1],.65))
+     c=style_cache[0]
+  elif i==2 and current!=null:c=Color(RESOURCE_COLORS.get(current[0],GOLD),.7)
+  elif i>=4 and current!=null:c=Color(GOLD,.45)
   else:c=Color("ed746e99")
  pending_image.set_pixelv(p,c)
 
@@ -383,6 +388,12 @@ func update_overlay():
   for p in model.surfaces:model.dirty_points[p]=true
   for p in model.resources:model.dirty_points[p]=true
   for p in model.removals:model.dirty_points[p]=true
+ var pending=not model.dirty_points.is_empty() and pending_image!=null and pending_image.get_width()==model.n
+ var previous;var current_layers;var style_cache
+ if pending:
+  previous=[world_values.get("terrain",{}),world_values.get("surfaces",{}),world_values.get("resources",{}),world_values.get("removals",{}),world_values.get("sites",{}),world_values.get("units",{})]
+  current_layers=[model.terrain,model.surfaces,model.resources,model.removals,model.sites,model.units]
+  style_cache=[]
  for p in model.dirty_points:
   if not model.in_bounds(p):continue
   var c=Color.TRANSPARENT
@@ -395,7 +406,7 @@ func update_overlay():
   if model.removals.has(p):c=Color("ed746e")
   if model.resources.has(p):c=RESOURCE_COLORS.get(model.resources[p][0],GOLD)
   overlay_image.set_pixelv(p,c)
-  update_world_pending(p)
+  if pending:update_world_pending(p,previous,current_layers,style_cache)
  if pending_texture and pending_image:pending_texture.update(pending_image)
  model.dirty_points.clear()
  if reset or not edit_texture:edit_texture=ImageTexture.create_from_image(overlay_image)
