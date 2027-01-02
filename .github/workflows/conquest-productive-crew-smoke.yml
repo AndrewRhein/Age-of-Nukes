@@ -1,0 +1,89 @@
+name: Conquest productive crew smoke QA only
+on:
+  push:
+    branches: [dot/qa-conquest-productive-crew-jan02]
+    paths:
+      - '.github/workflows/conquest-productive-crew-smoke.yml'
+      - 'tools/conquest_productive_crew_smoke.mjs'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: productive-crew (${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        lane: [controls, active-coast]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: qa
+          fetch-depth: 7
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+            tools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e2022a224a86acb091a7748ea407bb5891fd83a
+          path: frozen
+          persist-credentials: false
+          sparse-checkout: |
+            engine
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 17f4b01fd28fc863d2868ed53edb6a233bfba9d9
+          path: harness
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - name: Verify exact final two-file policy and frozen harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C frozen rev-parse HEAD:engine)" = a3b656a22af24c2e9fc5152cef9566632b75f9f0
+          test "$(git -C qa rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C qa rev-parse HEAD~2)" = 749900c2a301488a6687cf17fb2d08ecf02b897b
+          test "$(git -C qa rev-parse HEAD~6)" = 6e2022a224a86acb091a7748ea407bb5891fd83a
+          test "$(git -C qa rev-parse HEAD:engine/civilian_productive_crew.mjs)" = 9382828d0af716a81350488a3d9a2a8fe214e71e
+          test "$(git -C qa rev-parse HEAD:engine/city.mjs)" = 871cc627ec22aec2c513f2ae09e8e557bbd7db8d
+          test "$(git -C qa rev-parse HEAD:tools/conquest_productive_crew_smoke.mjs)" = ad63bead9a8b9c31476b12d2195f7fac40d6b193
+          test "$(git -C qa diff --name-only HEAD~6 HEAD | sort)" = "$(printf '%s\n' .github/workflows/conquest-productive-crew-smoke.yml tools/conquest_productive_crew_smoke.mjs engine/civilian_productive_crew.mjs engine/city.mjs | sort)"
+          test "$(git -C harness rev-parse HEAD:tools/conquest_tournament_case.mjs)" = 5ada8b323d61e98e7fd31b637d5df5d646af6098
+          test "$(git -C harness rev-parse HEAD:tools/conquest_tournament.mjs)" = c549180b303d903b7bd19630547516f48fad706a
+          echo "CANDIDATE_ENGINE_TREE=$(git -C qa rev-parse HEAD:engine)"
+          echo "CANDIDATE_POLICY_ROOT=$(git -C qa rev-parse HEAD~2^{tree})"
+          echo "QA_ROOT=$(git -C qa rev-parse HEAD^{tree})"
+          echo "AON_CANDIDATE_TREE=$(git -C qa rev-parse HEAD:engine)" >> "$GITHUB_ENV"
+          echo "Exact policy and QA-only paths; no publication."
+      - name: Install pinned Node 22.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v22.17.0/node-v22.17.0-linux-x64.tar.xz
+          echo '325c0f1261e0c61bcae369a1274028e9cfb7ab7949c05512c5b1e630f7e80e12  node.tar.xz' | sha256sum -c
+          tar xJf node.tar.xz
+          echo "$RUNNER_TEMP/node-v22.17.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Exact legacy controls or active actual paid crew smoke
+        shell: bash
+        env:
+          CIVS: none
+          AON_LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          node --check qa/engine/city.mjs
+          node --check qa/engine/civilian_productive_crew.mjs
+          node --check qa/tools/conquest_productive_crew_smoke.mjs
+          if [ "$AON_LANE" = controls ]; then
+            node harness/tools/conquest_tournament.mjs --base frozen/engine --base-tree a3b656a22af24c2e9fc5152cef9566632b75f9f0 --candidate qa/engine --candidate-tree "$AON_CANDIDATE_TREE" --policy-files civilian_productive_crew.mjs,city.mjs --suite controls --ticks 1200
+          else
+            node qa/tools/conquest_productive_crew_smoke.mjs coast-smoke frozen/engine frozen
+            node qa/tools/conquest_productive_crew_smoke.mjs coast-smoke qa/engine candidate
+          fi
+          git -C qa diff --exit-code -- engine
+          git -C frozen diff --exit-code -- engine
