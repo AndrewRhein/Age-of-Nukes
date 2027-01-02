@@ -1,0 +1,98 @@
+// QA-only actual game observer: exact frozen engine remains unchanged.
+import assert from 'node:assert/strict'
+import {cpSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {tmpdir} from 'node:os'
+import {spawnSync} from 'node:child_process'
+import {deserialize} from 'node:v8'
+import {createHash} from 'node:crypto'
+const observerSource = "// Read-only actual existing otherwise-legal queue and market observer.\nimport {World,maps,types} from '../engine/sim.mjs'\nimport {Results} from '../engine/results.mjs'\nimport {encode} from '../engine/save.mjs'\nimport {price,QUEUE_LIMIT} from '../engine/roster.mjs'\nimport {requirement} from '../engine/rules.mjs'\nimport {CIVILIAN_STUDIES} from '../engine/civilian_research.mjs'\nimport {workTicks,capacity} from '../engine/gathering.mjs'\nimport {spec} from '../engine/doctrine.mjs'\nimport {createHash} from 'node:crypto'\nimport {writeFileSync} from 'node:fs'\nconst [map=0,seats=2,seed=41,size=3,ticks=3600]=process.argv.slice(2).map(Number)\nconst worldPath=process.argv[7]\nconst w=new World({mode:1,conquest:true,watch:true,players:Array.from({length:seats},(_,i)=>({name:'P'+i,civ:i%9,color:i,bot:true,team:0})),map,size,seed,hard:true,resources:1,era:0,pop:500,victory:'conquest',minutes:30,reveal:0,speed:1})\nw.results=new Results(w)\nconst zero=()=>[0,0,0,0,0]\nconst blank=()=>({attempts:0,ready:0,bank:0,reserve:0,paid:0,unpaidReady:0,bankGap:zero(),reserveGap:zero(),bankEpisodes:0,reserveEpisodes:0,bankEpisodePaid:0,reserveEpisodePaid:0,paidQuote:zero(),overlapOtherAfterBlocked:0,overlapQuote:zero()})\nconst cat=k=>k==='worker'?'worker':k==='ind'||k==='avi'?'era':CIVILIAN_STUDIES.includes(k)?'civilianStudy':null\nconst fresh=()=>({worker:blank(),era:blank(),civilianStudy:blank()})\nconst marketBlank=()=>({buy:[0,0,0,0],sell:[0,0,0,0],buyCash:0,sellCash:0,buyCount:[0,0,0,0],sellCount:[0,0,0,0]})\nconst rows=w.players.map(p=>({seat:p.id,total:fresh(),window:fresh(),market:marketBlank(),marketWindow:marketBlank(),samples:[],examples:[],episodes:new Map(),pulse:new Map(),tick:-1}))\nconst add=(to,v)=>{for(let i=0;i<to.length;i++)to[i]+=v[i]||0}\nfunction flush(r){\n if(r.tick<0)return\n for(const e of r.pulse.values())if(e.state==='ready'&&!e.paid){for(const b of [r.total[e.cat],r.window[e.cat]])b.unpaidReady++}\n r.pulse.clear()\n}\nfunction row(p){const r=rows[p.id];if(r.tick!==w.tick){flush(r);r.tick=w.tick}return r}\nfunction valid(w,p,s,a,k,d,depth){\n if(!a||!d||a.hp<=0||a.build||a.q.length>depth||a.q.length>=QUEUE_LIMIT||requirement(p,d,types)||!w.orders(a).includes(k))return false\n if(d.tech)return !p.tech[k]&&!s.own.some(o=>o.q.some(q=>q.k===k))\n return !w.limitReason(p,k)&&p.used+p.pending+(d.pop||1)<=Math.min(p.cap,p.mind.limit)\n}\n// Full ordinary delivery-cycle observation only. No game state mutation,\n// extra path query, forced research, or estimated income credited to play.\nconst lastCredit=new Map(),cycle=new Map(),latestEpisode=new Map()\nconst payoffRows=w.players.map(p=>({seat:p.id,credits:[0,0,0],full:[0,0,0],validCycles:[0,0,0],partialOrBonus:0,invalidIdentity:0,changed:0,invalidInterval:0,interrupted:0,episodes:[],programPaid:[],programCompleted:0,matchedAfter:[]}))\nconst program=k=>types[k]?.tech&&types[k].program&&Number.isInteger(types[k].resource)&&types[k].resource>=0&&types[k].resource<3\nconst close=(a,b)=>Math.abs(a-b)<1e-7\nconst mean=a=>a.length?a.reduce((n,v)=>n+v,0)/a.length:null\nconst med=a=>{if(!a.length)return null;const b=a.slice().sort((x,y)=>x-y),i=Math.floor(b.length/2);return b.length%2?b[i]:(b[i-1]+b[i])/2}\nglobalThis.__payoffCredit=(p,u,tick)=>{\n const r=u.carry,row=payoffRows[p.id]\n if(!row||u.k!=='worker'||!Number.isInteger(r)||r<0||r>2)return\n row.credits[r]++\n const cap=capacity(p),work=workTicks(p,r),source=u.source,drop=u.target,previous=lastCredit.get(u.id)\n if(!close(u.cargo,cap)){row.partialOrBonus++;lastCredit.delete(u.id);cycle.delete(u.id);return}\n if(!Number.isInteger(source)||source<=0||!Number.isInteger(drop)||drop<=0||u.resource!==r){row.invalidIdentity++;lastCredit.delete(u.id);cycle.delete(u.id);return}\n row.full[r]++\n const now={seat:p.id,r,source,drop,cap,work,tick}\n lastCredit.set(u.id,now)\n if(!previous)return\n if(previous.r!==r||previous.source!==source||previous.drop!==drop||previous.cap!==cap||previous.work!==work){\n  row.changed++;cycle.delete(u.id);return\n }\n const dt=tick-previous.tick\n if(dt<work||dt>1200){row.invalidInterval++;cycle.delete(u.id);return}\n const c={...now,dt,rate:cap*600/dt}\n cycle.set(u.id,c);row.validCycles[r]++\n // Same worker/resource/source/drop/capacity before/after a real paid and\n // completed ordinary study, observational only (travel/traffic may vary).\n for(const e of row.programPaid)if(e.completeTick!==null&&tick>=e.completeTick&&e.resource===r&&!e.after.has(u.id)){\n  const old=e.before.get(u.id)\n  if(old&&old.source===source&&old.drop===drop&&old.cap===cap&&old.work>work){\n   e.after.add(u.id)\n   row.matchedAfter.push({k:e.k,paidTick:e.paidTick,completeTick:e.completeTick,afterTick:tick,oldWork:old.work,newWork:work,beforeCycle:old.dt,afterCycle:dt})\n  }\n }\n}\nfunction payoffStep(w){\n // A full-cycle sample requires continuous recorded gather/return work\n // between actual receipts, not an interval including reassigned labor.\n for(const [id,c] of lastCredit){\n  const u=w.ids[id],p=w.players[c.seat]\n  if(!u||u.hp<=0||u.inside||u.i!==c.seat||!['gather','return'].includes(u.job)||u.resource!==c.r||u.source!==c.source||u.defending||u.fled>w.tick||\n    capacity(p)!==c.cap||workTicks(p,c.r)!==c.work){\n   payoffRows[c.seat].interrupted++;lastCredit.delete(id);cycle.delete(id)\n  }\n }\n for(const row of payoffRows){const p=w.players[row.seat];for(const e of row.programPaid)if(e.completeTick===null&&p.tech[e.k]){\n  e.completeTick=w.tick;row.programCompleted++\n  if(e.episode!==null)row.episodes[e.episode].completeTick=w.tick\n }}\n}\nfunction working(s,r){return s.workers.filter(u=>u.resource===r&&['gather','return'].includes(u.job)&&!u.inside&&!u.defending)}\nfunction observedCycles(w,p,s,r){\n return working(s,r).map(u=>[u,cycle.get(u.id)]).filter(([u,c])=>c&&c.seat===p.id&&c.r===r&&c.source===u.source&&c.cap===capacity(p)&&c.work===workTicks(p,r)&&w.tick-c.tick<=1200)\n}\nfunction quoteWorkerCost(q,rates){\n let total=0\n for(let i=0;i<3;i++)if(q[i]){\n  if(!(rates[i]>0))return null\n  total+=q[i]/rates[i]\n }\n return total\n}\nfunction estimate(w,p,m,s,a,k,quote,stock,bank,gap,workerNow){\n const resource=types[k].resource,affected=working(s,resource)\n const observed=[0,1,2].map(r=>observedCycles(w,p,s,r))\n const rates=observed.map(v=>mean(v.map(x=>x[1].rate))),selected=observed[resource]\n const oldWork=workTicks(p,resource),newWork=workTicks({tech:{...p.tech,[k]:true},gatherPace:p.gatherPace},resource),reduction=oldWork-newWork\n // Only sampled currently affected workers; travel and other measured\n // delay held fixed, no claim that the conditional estimate always occurs.\n const increments=reduction>0?selected.map(([,c])=>c.cap*600*(1/(c.dt-reduction)-1/c.dt)):[]\n const gain=increments.length?increments.reduce((n,v)=>n+v,0):null\n const cost=quoteWorkerCost(quote,rates),equivalent=gain!==null&&rates[resource]>0?gain/rates[resource]:null\n const queueTicks=a.q.reduce((n,q)=>n+q.left,0),researchTicks=spec(p,k).time*10\n const payback=cost!==null&&equivalent>0?cost/equivalent+(queueTicks+researchTicks)/600:null\n let worker=null\n if(workerNow?.tick===w.tick){\n  const costWorker=quoteWorkerCost(workerNow.quote,rates),workerTicks=workerNow.queueAndTrainTicks\n  worker={state:workerNow.state,quote:workerNow.quote,paid:workerNow.paid,rawWorkerWindows:costWorker,queueAndTrainTicks:workerTicks,\n   estimatedOneWorkerCargo600:rates[resource],conditionalRawPaybackWindows:costWorker!==null&&rates[resource]>0?costWorker+workerTicks/600:null}\n }\n return {tick:w.tick,resource,affected:affected.length,sampled:selected.length,coverage:affected.length?selected.length/affected.length:0,\n  measuredSampleByResource:observed.map(v=>v.length),creditedPerWorker600:rates,actualRecentCargo:p.delivered?.slice()||[0,0,0],medianCycle:med(selected.map(x=>x[1].dt)),\n  oldWork,newWork,quote:quote.slice(),stock:stock.slice(),bareGap:bank.slice(),reserveGap:gap.slice(),existingHold:m.hold?.slice()||null,\n  currentWorkerCount:s.workers.length,room:Math.min(p.cap,m.limit)-p.used-p.pending,queueTicks,researchTicks,conditionalMarginalCargo600:gain,\n  rawWorkerWindowCost:cost,conditionalRawPaybackWindows:payback,workerAlternative:worker}\n}\nfunction payoffObserve(w,p,m,s,a,k,category,quote,stock,state,bank,gap,r){\n if(category==='worker'){\n  if(r.workerNow?.tick!==w.tick)r.workerNow={tick:w.tick,facility:a.id,state,quote:quote.slice(),paid:false,queueAndTrainTicks:spec(p,'worker').time*10+a.q.reduce((n,q)=>n+q.left,0)}\n  return\n }\n if(category!=='civilianStudy'||!program(k)||state!=='bank')return\n const row=payoffRows[p.id],key=p.id+':'+a.id+':'+k,previous=latestEpisode.get(key)\n if(!previous||w.tick-previous.lastTick>20){\n  const first=estimate(w,p,m,s,a,k,quote,stock,bank,gap,r.workerNow)\n  const e={k,facility:a.id,firstTick:w.tick,lastTick:w.tick,attempts:1,first,last:first,paidTick:null,completeTick:null}\n  row.episodes.push(e);latestEpisode.set(key,e)\n }else{\n  previous.attempts++;previous.lastTick=w.tick\n  previous.last=estimate(w,p,m,s,a,k,quote,stock,bank,gap,r.workerNow)\n }\n}\nfunction payoffPaid(w,p,m,s,a,k,q,r){\n if(k==='worker'&&r.workerNow?.tick===w.tick&&r.workerNow.facility===a.id)r.workerNow.paid=true\n if(!program(k)||!Array.isArray(q?.paid))return\n const row=payoffRows[p.id],resource=types[k].resource,key=p.id+':'+a.id+':'+k,episode=latestEpisode.get(key)\n if(episode){episode.paidTick=w.tick;episode.actualPaid=q.paid.slice()}\n row.programPaid.push({k,resource,facility:a.id,serial:q.serial,paidTick:w.tick,paid:q.paid.slice(),completeTick:null,\n  episode:episode?row.episodes.indexOf(episode):null,before:new Map(observedCycles(w,p,s,resource).map(([u,c])=>[u.id,{...c}])),after:new Set()})\n}\nfunction finalPayoff(row){\n return {...row,programPaid:row.programPaid.map(({before,after,...e})=>({...e,beforeSample:before.size,matchedAfter:after.size}))}\n}\n\nglobalThis.__latentTry=(w,p,m,s,a,k,reserve,depth,source)=>{\n const category=cat(k);if(!category)return\n const r=row(p),d=types[k]\n if(!valid(w,p,s,a,k,d,depth))return\n const id=a.id+':'+k\n if(r.pulse.has(id))return\n const quote=price(p,k),stock=p.stock.slice()\n const bank=stock.map((v,i)=>Math.max(0,(quote[i]||0)-v))\n const gap=stock.map((v,i)=>quote[i]?Math.max(0,(quote[i]||0)+(reserve?.[i]||0)-v):0)\n const state=bank.some(Boolean)?'bank':gap.some(Boolean)?'reserve':'ready'\n const e={tick:w.tick,id,cat:category,k,quote:quote.slice(),stock,reserve:reserve?.slice()||null,bank,gap,state,source,paid:false}\n r.pulse.set(id,e)\n payoffObserve(w,p,m,s,a,k,category,quote,stock,state,bank,gap,r)\n for(const b of [r.total[category],r.window[category]]){b.attempts++;b[state]++;if(state==='bank')add(b.bankGap,bank);if(state==='reserve')add(b.reserveGap,gap)}\n const previous=r.episodes.get(id)\n if(state!=='ready'){\n  if(!previous||previous.state!==state||w.tick-previous.tick>20){\n   for(const b of [r.total[category],r.window[category]])b[state+'Episodes']++\n   if(r.examples.length<35)r.examples.push({tick:w.tick,category,k,facility:a.id,stock,quote:quote.slice(),state,bank,gap,want:m.want?.slice()})\n  }\n  r.episodes.set(id,{state,tick:w.tick,cat:category})\n }\n}\nglobalThis.__latentPaid=(w,p,m,s,a,k,q)=>{\n const r=row(p),category=cat(k),id=a.id+':'+k,e=r.pulse.get(id)\n payoffPaid(w,p,m,s,a,k,q,r)\n if(category&&q){\n  for(const b of [r.total[category],r.window[category]]){b.paid++;add(b.paidQuote,q.paid)}\n  if(e)e.paid=true\n  const prior=r.episodes.get(id);if(prior&&w.tick-prior.tick<=20){for(const b of [r.total[category],r.window[category]])b[prior.state+'EpisodePaid']++;r.episodes.delete(id)}\n }else if(q){\n  for(const e of r.pulse.values())if(!e.paid&&e.state!=='ready'&&q.paid.some((v,i)=>v>0&&e.gap[i]>0)){\n   for(const b of [r.total[e.cat],r.window[e.cat]]){b.overlapOtherAfterBlocked++;add(b.overlapQuote,q.paid)}\n  }\n }\n}\nglobalThis.__latentMarket=(w,p,m,s,what,before,after)=>{\n const r=row(p),match=/^(buy|sell)([0-3])$/.exec(what);if(!match)return\n const kind=match[1],i=Number(match[2]),amount=kind==='buy'?after[i]-before[i]:before[i]-after[i],cash=kind==='buy'?before[4]-after[4]:after[4]-before[4]\n if(!(amount>0&&cash>0))return\n for(const b of [r.market,r.marketWindow]){b[kind][i]+=amount;b[kind+'Count'][i]++;b[kind+'Cash']+=cash}\n}\nwhile(w.tick<ticks&&w.win===-1){\n w.step();w.results.record(w);payoffStep(w)\n if(w.tick%600===0){\n  for(const p of w.players){const r=rows[p.id];flush(r);r.samples.push({tick:w.tick,stock:p.stock.slice(),raw:p.delivered?.slice()||zero().slice(0,3),want:p.mind?.want?.slice(),actualIncome:w.results.rows[p.id].income.slice(),score:w.worth(p),used:p.used,pending:p.pending,workers:w.owned.filter(o=>o.i===p.id&&o.k==='worker'&&o.hp>0).length,window:r.window,market:r.marketWindow});r.window=fresh();r.marketWindow=marketBlank()}\n  console.error(w.tick)\n }\n}\nfor(const r of rows){flush(r);delete r.episodes;delete r.pulse;delete r.workerNow;r.payoff=finalPayoff(payoffRows[r.seat])}\nconst sha=b=>createHash('sha256').update(b).digest('hex'),first=encode(w),second=encode(w)\nif(worldPath)writeFileSync(worldPath,second)\nconsole.log(JSON.stringify({name:maps[map],seats,seed,size,ticks:w.tick,firstDigest:sha(first),digest:sha(second),rows}))\n"
+const cases={
+ coast:{map:0,seats:2,seed:41,size:3,ticks:7200,prior:'adcf5ed9bd84822bd9f92e1eb59d1865a83aba3f8f8c6faf700ccac692723247'},
+ caribbean:{map:15,seats:8,seed:731,size:5,ticks:3600,prior:'c2bd6cbd9098672c41524f888b86c5abe9135b38835a82b9b30eef3643c3b249'},
+ gaul:{map:17,seats:12,seed:321,size:5,ticks:3600,prior:'2c8abe3fcd1aa130d87a182c444cc03ec8475a3566198e84dc25a33359617231'}
+}
+const [caseName,enginePath]=process.argv.slice(2)
+const spec=cases[caseName]
+assert(spec&&enginePath,'Expected fixed case and exact frozen engine directory')
+assert.equal(process.version,'v22.17.0')
+const root=mkdtempSync(join(tmpdir(),'aon-payoff-'))
+const expected={forces:'644e38bd92a7f2f4e3dd64902eb0968c0fedd0a0',city:'de498866dfba58b0b1796680d7844ddeb9001c7b',economy:'090092ee2c4c128821db12069f60ea4ff53e4a00'}
+function blob(bytes){return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')}
+function patch(path,replacements){
+ let source=readFileSync(path,'utf8')
+ for(const [before,after] of replacements){
+  assert.equal(source.split(before).length,2,'Exact original observer insertion required: '+path)
+  source=source.replace(before,after)
+ }
+ writeFileSync(path,source)
+}
+function prepare(mode){
+ const dir=join(root,mode)
+ mkdirSync(join(dir,'tools'),{recursive:true})
+ cpSync(resolve(enginePath),join(dir,'engine'),{recursive:true})
+ for(const [file,sha] of Object.entries(expected))assert.equal(blob(readFileSync(join(dir,'engine',file+'.mjs'))),sha)
+ writeFileSync(join(dir,'tools','latent.mjs'),observerSource)
+ if(mode==='observed'){
+  patch(join(dir,'engine','forces.mjs'),[
+   [" function train(a,k,reserve=hold,depth=0){\n  if(!a||"," function train(a,k,reserve=hold,depth=0){\n  globalThis.__latentTry?.(w,p,m,s,a,k,reserve,depth,'train')\n  if(!a||"],
+   ["  if(a.q.length===before)return false\n","  if(a.q.length===before)return false\n  globalThis.__latentPaid?.(w,p,m,s,a,k,a.q.at(-1))\n"],
+   [" for(const {a,k} of list.slice(0,4))if(spare(k)&&train(a,k,m.hold,1)){m.studyAt=w.tick+(m.keen?40:90);return}"," for(const {a,k} of list.slice(0,4)){\n  globalThis.__latentTry?.(w,p,m,s,a,k,[0,1,2,3,4].map(r=>(m.hold?.[r]||0)+(m.want[r]??250)*.2),1,'ordinary spare study')\n  if(spare(k)&&train(a,k,m.hold,1)){m.studyAt=w.tick+(m.keen?40:90);return}\n }"]
+  ])
+  patch(join(dir,'engine','city.mjs'),[
+   [" const trade=what=>{w.command(p.id,{kind:'up',ids:[market.id],what})}"," const trade=what=>{const before=p.stock.slice();w.command(p.id,{kind:'up',ids:[market.id],what});globalThis.__latentMarket?.(w,p,m,s,what,before,p.stock)}"]
+  ])
+  patch(join(dir,'engine','economy.mjs'),[
+   [" p.loads[tick%(60*T)*3+r]+=u.cargo"," globalThis.__payoffCredit?.(p,u,tick)\n p.loads[tick%(60*T)*3+r]+=u.cargo"]
+  ])
+ }
+ return dir
+}
+function run(mode){
+ const dir=prepare(mode),world=join(dir,'final.world')
+ const out=spawnSync(process.execPath,[join(dir,'tools','latent.mjs'),spec.map,spec.seats,spec.seed,spec.size,spec.ticks,world],{
+  env:{...process.env,CIVS:'none'},encoding:'utf8',timeout:1200000,maxBuffer:64*1024*1024})
+ if(out.stderr)process.stderr.write(mode+' '+out.stderr)
+ if(out.error)throw out.error
+ assert.equal(out.status,0)
+ const report=JSON.parse(out.stdout.trim().split('\n').at(-1))
+ assert.equal(report.ticks,spec.ticks)
+ return {report,bytes:readFileSync(world)}
+}
+function graphEqual(x,y){
+ const seenX=new Map(),seenY=new Map(),stack=[[x,y]]
+ while(stack.length){
+  const [a,b]=stack.pop()
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object'){assert(Object.is(a,b),'Primitive graph mismatch');continue}
+  if(seenX.has(a)||seenY.has(b)){assert(seenX.get(a)===b&&seenY.get(b)===a,'Graph reference mismatch');continue}
+  seenX.set(a,b);seenY.set(b,a)
+  assert.equal(Object.prototype.toString.call(a),Object.prototype.toString.call(b))
+  if(ArrayBuffer.isView(a)){
+   assert(ArrayBuffer.isView(b));assert.equal(a.constructor.name,b.constructor.name);assert.equal(a.byteLength,b.byteLength)
+   assert(Buffer.from(a.buffer,a.byteOffset,a.byteLength).equals(Buffer.from(b.buffer,b.byteOffset,b.byteLength)),'Typed bytes mismatch');continue
+  }
+  if(a instanceof ArrayBuffer){assert(Buffer.from(a).equals(Buffer.from(b)));continue}
+  if(a instanceof Date){assert(Object.is(a.getTime(),b.getTime()));continue}
+  if(a instanceof Map){assert.equal(a.size,b.size);const aa=[...a],bb=[...b];for(let i=aa.length-1;i>=0;i--){stack.push([aa[i][1],bb[i][1]],[aa[i][0],bb[i][0]])}continue}
+  if(a instanceof Set){assert.equal(a.size,b.size);const aa=[...a],bb=[...b];for(let i=aa.length-1;i>=0;i--)stack.push([aa[i],bb[i]]);continue}
+  const ka=Object.keys(a),kb=Object.keys(b);assert.deepEqual(ka,kb,'Ordered own keys mismatch')
+  if(Array.isArray(a))assert.equal(a.length,b.length)
+  for(let i=ka.length-1;i>=0;i--)stack.push([a[ka[i]],b[kb[i]]])
+ }
+ return seenX.size
+}
+function receipts(report){
+ return report.rows.map(r=>({seat:r.seat,samples:r.samples.map(({window,market,...game})=>game)}))
+}
+try{
+ const pure=run('pure'),observed=run('observed')
+ const count=graphEqual(deserialize(pure.bytes),deserialize(observed.bytes))
+ assert.deepEqual(receipts(pure.report),receipts(observed.report),'Actual independent game state receipt samples differ')
+ const actual=observed.report.rows
+ assert(actual.some(r=>r.total.worker.attempts>0&&r.total.worker.paid>0),'Observer did not witness actual legal paid worker requests')
+ const state={pureFirst:pure.report.firstDigest,pureSecond:pure.report.digest,observedFirst:observed.report.firstDigest,observedSecond:observed.report.digest,
+  prior:spec.prior,priorPure:pure.report.digest===spec.prior,priorObserved:observed.report.digest===spec.prior,rawEqual:pure.bytes.equals(observed.bytes),graphEqual:true,graphObjects:count,actualSampleEqual:true}
+ console.log('AON_PAYOFF_RESULT_START '+caseName)
+ console.log(JSON.stringify({caseName,spec,state,rows:actual}))
+ console.log('AON_PAYOFF_RESULT_END '+caseName)
+}finally{rmSync(root,{recursive:true,force:true})}
