@@ -1617,7 +1617,11 @@ export class World{
  const mem=this.nav??={from:new Int32Array(N*N),cost:new Float64Array(N*N),seen:new Uint32Array(N*N),serial:0,heap:[],rank:[]};
  const {from,cost,seen,heap,rank}=mem,serial=++mem.serial;
  let end=0,best=start,score=Infinity;
- const valid=j=>this.walkable(u,j);
+ // Only ordinary civilian worker move/work queries use the exact
+ // empty-cell predicate. Custom goals, callbacks, or other jobs keep
+ // the original query path and every occupied-cell rule.
+ const civilian=u.k==='worker'&&!u.defending&&!u.foe&&(u.job==='idle'||u.job==='move'||u.job==='gather'||u.job==='return'||u.job==='build'||u.job==='blocked')
+ const valid=civilian&&!goals&&this.regionWalkable===ordinaryRegionFactory&&this.gap===ordinaryRouteGap&&(!busy||busy instanceof Set&&busy.has===ordinaryRouteSetHas)?this.regionWalkable(u):j=>this.walkable(u,j);
  function push(j,r){
    let i=end++;
    while(i){let p=(i-1)>>1;if(rank[p]<=r)break;heap[i]=heap[p];rank[i]=rank[p];i=p}
@@ -2680,3 +2684,6 @@ export class World{
 
 // Retain the actual implementation to honor custom prototype overrides.
 const ordinaryRegionWalkable=World.prototype.walkable
+
+// A custom route callback or predicate is authoritative.
+const ordinaryRegionFactory=World.prototype.regionWalkable,ordinaryRouteGap=World.prototype.gap,ordinaryRouteSetHas=Set.prototype.has
