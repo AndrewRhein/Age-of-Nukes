@@ -102,6 +102,7 @@ node tools/friendly_formation_yield_test.mjs
 node tools/idle_assembly_test.mjs
 node tools/crowd_test.mjs
 node tools/oil_test.mjs
+node tools/civilian_oil_refresh_test.mjs
 node tools/tree_test.mjs
 node tools/trade_test.mjs
 node tools/trade_occupied_road_test.mjs
@@ -143,6 +144,7 @@ node tools/scenario_v2_test.mjs
 node tools/caribbean_map_test.mjs
 node tools/west_asia_map_test.mjs
 node tools/gaul_map_test.mjs
+node tools/desert_terrain_performance_test.mjs
 node tools/scenario_v2_local_bridge_test.mjs
 node tools/scenario_v2_peer_gate.mjs | real time
 node tools/scenario_objective_scope_test.mjs
@@ -232,6 +234,7 @@ node tools/civilian_recovery_test.mjs
 180 node tools/civilian_worker_exit_legacy_test.mjs | ^Pass: | no errors
 node tools/civilian_depot_anchor_test.mjs
 node tools/civilian_region_rebuild_test.mjs
+node tools/civilian_single_goal_route_test.mjs
 node tools/civilian_resource_mix_test.mjs
 90 node tools/ai_civilian_incoming_cargo_test.mjs | ^Pass: | no errors
 node tools/civilian_survey_test.mjs
@@ -282,6 +285,7 @@ node tools/airdefense_test.mjs
 node tools/manners_test.mjs
 node tools/unit_rows_test.mjs
 node tools/fog_shade_test.mjs
+node tools/byte_encoding_test.mjs
 node tools/check.mjs
 60 godot --headless --audio-driver Dummy --script tools/model_assignments_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/operations_ui_test.gd | ^Pass: | no errors
@@ -308,8 +312,10 @@ node tools/check.mjs
 45 godot --headless --audio-driver Dummy --script tools/sunshine_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/terrain_preference_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/terrain_relief_test.gd | ^Terrain relief byte-exact | no errors
+120 godot --headless --audio-driver Dummy --script tools/terrain_raster_cache_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/terrain_relief_editor_cache_test.gd | ^Pass: | no errors
 60 godot --headless --audio-driver Dummy --script tools/scenario_facility_cache_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_world_view_pan_cache_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_surface_edges_settings_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/atmosphere_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/health_display_test.gd | ^Pass: | no errors
@@ -373,6 +379,7 @@ godot --headless --script tools/crew_test.gd | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_model_expand_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_objects_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v4_editor_model_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_draft_sort_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_v3_editor_model_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/scenario_library_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/caribbean_map_native_test.gd | ^Pass: | no errors
@@ -392,6 +399,7 @@ godot --headless --script tools/crew_test.gd | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v2_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_eraser_size_test.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_preview_error_status_test.gd | ^Pass: | no errors
+120 godot --headless --audio-driver Dummy --script tools/scenario_preview_rgb_test.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_stock_clear_native_tcp_qa.gd | ^Pass: | no errors
 120 godot --headless --audio-driver Dummy --script tools/scenario_native_v3_tcp_qa.gd | ^Pass: | no errors
 180 godot --headless --audio-driver Dummy --script tools/scenario_native_v4_tcp_qa.gd | ^Pass: | no errors

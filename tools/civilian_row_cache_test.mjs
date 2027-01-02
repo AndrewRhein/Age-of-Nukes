@@ -133,7 +133,11 @@ const shadeAfter=' const shade=fogShade(vis)',shadeBefore=" const shade=Buffer.a
 const fogImportBefore="\nimport {mergeExplored} from './fog_transport.mjs'",fogImportAfter="\nimport {mergeExplored,fogShade} from './fog_transport.mjs'"
 const shaded=currentBridge.includes(fogImportAfter)
 assert.equal(currentBridge.split(shadeAfter).length,shaded?2:1,'exact tested generic fog shade expansion replacement')
-assert.equal(currentBridge.replace(replacement,exactLoop).replace(fogAfter,fogBefore).replace(shadeAfter,shadeBefore).replace("\nimport {encodeCivilianDelta} from './civilian_row_cache.mjs'",'').replace(shaded?fogImportAfter:fogImportBefore,''),bridgeSource,'exact current core bridge outside the three approved transport helpers')
+const base64Import="\nimport {byteBase64 as b64} from './byte_encoding.mjs'",base64Original="const b64=a=>Buffer.from(a).toString('base64')\n"
+const encoded=currentBridge.includes(base64Import)
+assert.equal(currentBridge.split(base64Original).length,encoded?1:2,'exact original or no-copy base64 declaration')
+const comparable=encoded?currentBridge.replace(base64Import,'').replace('const round=n=>Math.round(n*1000)/1000',base64Original+'const round=n=>Math.round(n*1000)/1000'):currentBridge
+assert.equal(comparable.replace(replacement,exactLoop).replace(fogAfter,fogBefore).replace(shadeAfter,shadeBefore).replace("\nimport {encodeCivilianDelta} from './civilian_row_cache.mjs'",'').replace(shaded?fogImportAfter:fogImportBefore,''),bridgeSource,'exact current core bridge outside the three approved transport helpers')
 const encodeDelta=new Function('told','news','units',exactLoop+'\nreturn {told,news,rows,gone}')
 const simple=v=>v===null||v===undefined||['string','number','boolean'].includes(typeof v)||Array.isArray(v)&&v.length===0
 const simpleWorker=r=>r[1]==='worker'&&r.every(simple)

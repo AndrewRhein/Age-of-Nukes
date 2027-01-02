@@ -11,7 +11,7 @@ export const OIL_STOCK=7200
 const steps=()=>[1,N,-1,-N]
 export const point=j=>({x:j%N+.5,y:Math.floor(j/N)+.5})
 const at=(w,j)=>w.ids[w.fields[j]||w.block[j]]
-const network=o=>o&&['pipe','oil','refinery'].includes(o.k)
+const network=o=>o&&(o.k==='pipe'||o.k==='oil'||o.k==='refinery')
 export function reserve(w,x,y,separation=13){
  if(x<3||y<3||x>N-4||y>N-4)return false
  const j=cell(x,y)
@@ -118,13 +118,18 @@ export const draw=(p,pad)=>pad?Math.max(Math.min(oilRate(p),pad.stock),seepRate(
 export function refresh(w){
  if(!w.oilDirty)return
  w.oilDirty=false
- const q=[],dirs=steps()
+ const q=[],dirs=steps(),refineries=[],pumps=[]
+ // Preserve insertion order of the live network without walking the
+ // entire owned list again for the two uncommon infrastructure types.
  for(const o of w.owned)if(network(o)){
   o.linked=false;o.mask=0
   if(o.k==='pipe'){
    const j=cell(o.x,o.y)
-   dirs.forEach((d,n)=>{const v=at(w,j+d);if(network(v)&&v.i===o.i)o.mask|=1<<n})
-  }
+   for(let n=0;n<dirs.length;n++){
+    const v=at(w,j+dirs[n]);if(network(v)&&v.i===o.i)o.mask|=1<<n
+   }
+  }else if(o.k==='refinery')refineries.push(o)
+  else pumps.push(o)
  }
  const visit=(j,i,pipe)=>{
   const o=at(w,j)
@@ -132,11 +137,14 @@ export function refresh(w){
   if(o.k==='pipe'){o.linked=true;q.push(j)}
   if(pipe&&o.k==='oil'){o.linked=true;w.footprint(o,t=>q.push(t))}
  }
- for(const r of w.owned)if(r.k==='refinery'&&!r.build&&r.hp>0)
+ for(const r of refineries)if(!r.build&&r.hp>0)
   w.footprint(r,j=>{for(const d of dirs)visit(j+d,r.i,false)})
- for(let h=0;h<q.length;h++)for(const d of dirs)visit(q[h]+d,at(w,q[h]).i,true)
+ for(let h=0;h<q.length;h++){
+  const j=q[h],i=at(w,j).i
+  for(const d of dirs)visit(j+d,i,true)
+ }
  for(const p of w.players){p.flow=0;p.fresh=false}
- for(const o of w.owned)if(o.k==='oil'&&o.linked){
+ for(const o of pumps)if(o.linked){
   const p=w.players[o.i],pad=w.reserves.get(cell(o.x,o.y))
   p.flow=Math.round((p.flow+draw(p,pad)*(trait(p,'oil')||1))*10)/10
   if(pad?.stock)p.fresh=true

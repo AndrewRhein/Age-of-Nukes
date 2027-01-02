@@ -338,10 +338,21 @@ export function terrainAt(room,x,y,mid,bases,plan,islandTerrain=null){
   const p=room.map===5?5:4.4
   d=edge*s-Math.pow(Math.abs(u)**p+Math.abs(v)**p,1/p)+.8*Math.cos(u*.21)*Math.cos(v*.27)+.5*Math.sin(u*.53+v*.31)
   if(room.map===4)d=Math.min(d,Math.hypot(u,v)-15*s+1.1*Math.cos(u*.6)*Math.sin(v*.5))
-  for(const [px,py,r] of plan.ponds)for(const [qx,qy] of plan.sym===1?[[px,py]]:quarters(px,py,mid))
-   d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
+  // Keep the exact quarters() coordinate rotation and order, without
+  // allocating one or four coordinate rows for every pond at every tile.
+  for(const [px,py,r] of plan.ponds){
+   if(plan.sym===1)d=Math.min(d,Math.max(Math.hypot(x-px,y-py)-r,-1.5))
+   else{
+    let u=px-mid,v=py-mid
+    for(let k=0;k<4;k++){
+     d=Math.min(d,Math.max(Math.hypot(x-(mid+u),y-(mid+v))-r,-1.5))
+     const next=-v;v=u;u=next
+    }
+   }
+  }
   for(const [px,py,r] of plan.shared?.ponds||[])for(let k=0;k<plan.spin;k++){
-   const [qx,qy]=spin(px,py,mid,k*Math.PI*2/plan.spin)
+   // Exactly spin()'s arithmetic, including the same operation order.
+   const a=k*Math.PI*2/plan.spin,u=px-mid,v=py-mid,c=Math.cos(a),s=Math.sin(a),qx=mid+u*c-v*s,qy=mid+u*s+v*c
    d=Math.min(d,Math.max(Math.hypot(x-qx,y-qy)-r,-1.5))
   }
  }else if(islandMap(room.map)){
