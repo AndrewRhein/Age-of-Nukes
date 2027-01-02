@@ -91,8 +91,6 @@ export function front(w){
   for(const j of [-1,1])unit('arty',8.05,5.6*j,true)
   unit('mlrs',8.72,-1.7,true)
   unit('mortar',7.77,2.27,true)
-  unit('scout',6,-9.8)
-  unit('scout',6,9.8)
  }
  w.recount()
 }

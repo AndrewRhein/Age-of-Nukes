@@ -378,7 +378,7 @@ func offered(d,civ):
  return not base.has("only_for") or base.only_for.any(func(n):return int(n)==civ)
 
 func matches_entry(d,site,civ):
- if not offered(d,civ) or d.get("transient",false):return false
+ if not offered(d,civ) or d.get("transient",false) or d.get("retired",false):return false
  if era_picker.selected>0 and int(d.get("age",0))!=era_picker.selected-1:return false
  var tech=d.get("tech",false)
  var building=d.get("b",false)
