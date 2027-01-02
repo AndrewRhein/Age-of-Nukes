@@ -17,6 +17,10 @@ const MATCH_BITS={"disableMagic":16,"disableWildlife":32,"enableMud":64}
 var g
 var shared_mode=0 # 0 local, 1 pre-host, 2 read-only joined room
 var shared_mask=0
+var shared_ai_growth=0
+var growth_picker:OptionButton
+var growth_note:Label
+const ONLINE_AI_GROWTH_TARGET=300
 const SHARED_BITS={"finiteFarms":1,"unifiedRoads":2,"civilianPlanner":4,"heroChoice":8}
 var shell:ColorRect
 var panel:PanelContainer
@@ -26,10 +30,11 @@ var apply_button:Button
 var cancel_button:Button
 var enable_button:Button
 var reset_button:Button
-func _init(game,mode=0,mask=0):
+func _init(game,mode=0,mask=0,growth=0):
  g=game
  shared_mode=mode
  shared_mask=mask
+ shared_ai_growth=ONLINE_AI_GROWTH_TARGET if growth==ONLINE_AI_GROWTH_TARGET else 0
  layer=40
 func _ready():
  shell=ColorRect.new()
@@ -66,6 +71,7 @@ func _ready():
   check.disabled=shared_mode==2
   check.custom_minimum_size.y=30
   checks[item[0]]=check
+  if shared_mode==1:check.toggled.connect(func(_on):update_growth_scope())
   body.add_child(check)
   var line=Label.new();line.text=detail_text;line.add_theme_font_size_override("font_size",13)
   body.add_child(line)
@@ -79,6 +85,23 @@ func _ready():
   check.custom_minimum_size.y=30
   match_checks[item[0]]=check
   body.add_child(check)
+ if shared_mode!=0:
+  var row=HBoxContainer.new()
+  var growth_label=Label.new();growth_label.text="AI growth target (all computers)"
+  growth_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  row.add_child(growth_label)
+  growth_picker=OptionButton.new()
+  growth_picker.add_item("Automatic",0)
+  growth_picker.add_item("300 · Hardest Conquest",ONLINE_AI_GROWTH_TARGET)
+  growth_picker.select(1 if shared_ai_growth else 0)
+  growth_picker.disabled=shared_mode==2
+  growth_picker.tooltip_text="300 is a planning target capped by match population. Hardest Conquest only, at most 8 participating players. A measured 8-seat match segment used about 25% more simulation CPU; may run slower."
+  growth_picker.item_selected.connect(func(_i):update_growth_scope())
+  row.add_child(growth_picker)
+  body.add_child(row)
+  growth_note=Label.new()
+  growth_note.add_theme_font_size_override("font_size",12)
+  body.add_child(growth_note)
  var spacer=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(spacer)
  var actions=HBoxContainer.new()
  body.add_child(actions)
@@ -91,6 +114,7 @@ func _ready():
  for b in [enable_button,reset_button,cancel_button,apply_button]:b.custom_minimum_size.y=36
  if shared_mode==2:
   enable_button.hide();reset_button.hide();apply_button.hide();cancel_button.text="Close"
+ update_growth_scope()
  get_viewport().size_changed.connect(arrange)
  arrange()
  if shared_mode==2:cancel_button.grab_focus()
@@ -105,7 +129,20 @@ func set_all(enabled):
 func reset_defaults():
  set_all(false)
  for control in match_checks.values():control.button_pressed=false
+ if is_instance_valid(growth_picker):growth_picker.select(0)
+ update_growth_scope()
+func selected_growth()->int:
+ return ONLINE_AI_GROWTH_TARGET if is_instance_valid(growth_picker) and growth_picker.get_selected_id()==ONLINE_AI_GROWTH_TARGET else 0
+func growth_conflict()->bool:
+ return selected_growth()!=0 and checks.values().any(func(c):return c.button_pressed)
+func update_growth_scope():
+ if not is_instance_valid(growth_note):return
+ var selected=selected_growth()!=0
+ var conflict=shared_mode==1 and growth_conflict()
+ growth_note.text="Clear Standard-only rules to select 300." if conflict else "Hardest Conquest · 8 players max · ~25% more simulation CPU in test." if selected else "Automatic uses the existing AI planning."
+ if is_instance_valid(apply_button) and shared_mode==1:apply_button.disabled=conflict
 func confirm():
+ if shared_mode==1 and growth_conflict():return
  var draft={}
  var match_draft={}
  for key in match_checks:
@@ -117,7 +154,9 @@ func confirm():
   var mask=0
   for key in draft:mask|=int(SHARED_BITS[key])
   for key in match_draft:mask|=int(MATCH_BITS[key])
-  g.host_room(mask)
+  var growth=selected_growth()
+  if growth:g.host_room_with_growth(mask,growth)
+  else:g.host_room(mask)
  elif shared_mode==0:g.apply_local_playtest_rules(draft,match_draft)
 func key(event):
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:

@@ -17,6 +17,23 @@ export function normalizedAiTargets(values,players){
  return targets.some(Boolean)?targets:[]
 }
 
+// One explicit room-wide online planning option. It is a deterministic,
+// authenticated lobby setting, not a local handicap or extra population.
+export const ONLINE_AI_GROWTH_TARGET=300
+export const ONLINE_AI_GROWTH_VERSION=1
+export const ONLINE_AI_GROWTH_MAX_SEATS=8
+export const onlineAiGrowthAllowed=(value,mode,level,mask=0)=>value===0||value===ONLINE_AI_GROWTH_TARGET&&mode===1&&level===2&&!(mask&15)
+export function activeOnlineAiGrowth(room){
+ return room?.aiGrowthTarget===ONLINE_AI_GROWTH_TARGET&&room.aiGrowthVersion===ONLINE_AI_GROWTH_VERSION&&
+  typeof room.code==='string'&&!!room.code&&typeof room.setup==='string'&&!!room.setup&&typeof room.wireTitle==='string'&&!!room.wireTitle&&room.mode===1&&room.level===2&&room.hard===true&&room.conquest===true&&!room.peace&&
+  !room.scenario&&!room.authored&&!room.watch&&!room.city&&!room.front&&!room.stress&&!room.deathMatch&&!room.regicide&&!(room.sharedRules&15)
+}
+export function assertOnlineAiGrowthRoom(room){
+ if(!Object.hasOwn(room,'aiGrowthTarget')&&!Object.hasOwn(room,'aiGrowthVersion'))return
+ if(!activeOnlineAiGrowth(room))throw RangeError('AI growth target 300 requires an authenticated Hardest Conquest room.')
+ if(!Array.isArray(room.players)||room.players.length<2||room.players.length>ONLINE_AI_GROWTH_MAX_SEATS)throw RangeError('AI growth target 300 supports at most 8 participating players. Host Automatic or remove computers.')
+}
+
 // Optional starting civilian workforce. Zero preserves the eight-worker opening.
 export const workerTarget=value=>[3,5,12,16,20].includes(value)?value:0
 export function normalizedWorkers(values,count){
