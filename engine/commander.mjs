@@ -12,6 +12,7 @@ import {blastRadius} from './strategic.mjs'
 import {regions} from './regions.mjs'
 import {observe,armed,gap} from './intel.mjs'
 import {runCity} from './city.mjs'
+import {flowEndProduction} from './civilian_feasible_flow.mjs'
 import {economyFor} from './economic_personality.mjs'
 import {raiseForces,styles} from './forces.mjs'
 import {runWar,staging} from './warfare.mjs'
@@ -182,6 +183,7 @@ export function commandBase(w,p){
  staging(w,p,m,s)
  runCity(w,p,m,s)
  raiseForces(w,p,m,s)
+ flowEndProduction(w,p,m,s)
  droneOrders(w,p,m,ready)
  runWar(w,p,m,s)
 }
