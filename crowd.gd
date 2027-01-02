@@ -548,6 +548,8 @@ func greet(p:Place,a,b,id:int,t1:float,glance:bool=false)->bool:
  if not c.has("salute") and not worker:return false
  var idle:bool=int(b[11])==0 and not (b.size()>28 and b[28]=="stand") and t1-p.fired>45. and b[16]==a[16]
  var cheer:bool=not worker and jubilant.has(int(b[2]))
+ # Moving, non-cheering actors with no active glance already return false.
+ if not idle and not cheer and not p.gazing and not p.cheering:return false
  var before=[p.gazing,p.cheering,p.greet_from,p.greet_to,p.gaze]
  p.cheering=cheer
  if cheer:
