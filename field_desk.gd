@@ -739,26 +739,16 @@ func needs_badge()->int:
 
 func choose_need(key):
  if page!="needs" or not needs_available():return
- refresh_needs()
+ var action=EconomyNeeds.for_action(g.units,int(g.session.seat),key)
+ observe_needs(action.counts)
  var info=needs.current
  if key=="capacity":
   if not info.full:return
   if info.match_cap:
    toggle("workers")
    return
-  var candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.HOUSING)
-  if candidates.is_empty():
-   candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.IDLE)
-   if candidates.is_empty():candidates=EconomyNeeds.matching(g.units,int(g.session.seat),EconomyNeeds.WORKER)
-  if candidates.is_empty():return
-  var id=g.deck.choose_next(candidates,needs_cursor.get(key,0))
-  needs_cursor[key]=id
-  toggle("needs")
-  g.deck.focus_id(id)
-  return
- if not key in ["idle","blocked","exit","supplies","field_supplies"] or not info.get(key,0):return
- var bits={"idle":EconomyNeeds.IDLE,"blocked":EconomyNeeds.BLOCKED,"exit":EconomyNeeds.EXIT,"supplies":EconomyNeeds.SUPPLIES,"field_supplies":EconomyNeeds.FIELD_SUPPLIES}[key]
- var rows=EconomyNeeds.matching(g.units,int(g.session.seat),bits)
+ elif not info.get(key,0):return
+ var rows=action.rows
  if rows.is_empty():return
  if key=="idle":
   toggle("needs")
