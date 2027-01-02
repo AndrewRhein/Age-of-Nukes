@@ -10,6 +10,7 @@ import {resolve,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {mergeExplored,fogShade} from '../engine/fog_transport.mjs'
+import './fog_shade_test.mjs'
 import {World} from '../engine/sim.mjs'
 import {canonicalScenario,scenarioRoom,BUILTIN_KEYS} from '../engine/scenario_data.mjs'
 const oldRoot=resolve(process.argv[2]||'')
@@ -67,17 +68,6 @@ const shadeScalar=` const shade=Buffer.alloc(vis.length*2)
  for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222`
 const expected=oldFog.replace(oldScalar,'\n mergeExplored(vis,explored,god)').replace(shadeScalar,' const shade=fogShade(vis)')
 assert.equal(currentFog,expected,'only original explored/light merge and shade expansion replaced')
-for(const offset of [0,1,2,3])for(const len of [0,1,7,255,256,257,65536]){
- const vis=Uint8Array.from({length:offset+len},(_,i)=>i&255).subarray(offset)
- const old=Buffer.alloc(len*2)
- for(let i=0;i<len;i++)old[i*2+1]=vis[i]===255?0:vis[i]?112:222
- assert.deepEqual(fogShade(vis),old)
-}
-const allPairs=new Uint8Array(65536*2)
-for(let i=0;i<65536;i++){allPairs[i*2]=i&255;allPairs[i*2+1]=i>>>8}
-const allShade=fogShade(allPairs)
-for(let i=0;i<allPairs.length;i++){assert.equal(allShade[i*2],0);assert.equal(allShade[i*2+1],allPairs[i]===255?0:allPairs[i]?112:222)}
-console.log('Pass all adjacent byte-value pairs and byte alpha values, empty and odd lengths, unaligned inputs; first channel remains zero')
 function pairs(raw,known,god){
  const a=raw.slice(),b=raw.slice(),x=known.slice(),y=known.slice()
  scalar(a,x,god);mergeExplored(b,y,god)

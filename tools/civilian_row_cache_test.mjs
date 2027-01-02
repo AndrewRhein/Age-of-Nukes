@@ -129,7 +129,11 @@ const exactLoop=bridgeSource.slice(start,finish)
 const replacement=' const delta=encodeCivilianDelta(told,news,units)\n told=delta.told\n const rows=delta.rows'
 const fogBefore="function fogFrame(vis,god){\n for(let j=0;j<vis.length;j++){\n  if(vis[j]){if(!god)explored[j]=108}\n  else vis[j]=explored[j]\n }\n if(reuseFog){",fogAfter="function fogFrame(vis,god){\n mergeExplored(vis,explored,god)\n if(reuseFog){"
 assert.equal(currentBridge.split(fogAfter).length,2,'exactly one tested generic fog loop replacement')
-assert.equal(currentBridge.replace(replacement,exactLoop).replace(fogAfter,fogBefore).replace("\nimport {encodeCivilianDelta} from './civilian_row_cache.mjs'",'').replace("\nimport {mergeExplored} from './fog_transport.mjs'",''),bridgeSource,'exact current core bridge outside the two approved transport helpers')
+const shadeAfter=' const shade=fogShade(vis)',shadeBefore=" const shade=Buffer.alloc(vis.length*2)\n for(let j=0;j<vis.length;j++)shade[2*j+1]=vis[j]===255?0:vis[j]?112:222"
+const fogImportBefore="\nimport {mergeExplored} from './fog_transport.mjs'",fogImportAfter="\nimport {mergeExplored,fogShade} from './fog_transport.mjs'"
+const shaded=currentBridge.includes(fogImportAfter)
+assert.equal(currentBridge.split(shadeAfter).length,shaded?2:1,'exact tested generic fog shade expansion replacement')
+assert.equal(currentBridge.replace(replacement,exactLoop).replace(fogAfter,fogBefore).replace(shadeAfter,shadeBefore).replace("\nimport {encodeCivilianDelta} from './civilian_row_cache.mjs'",'').replace(shaded?fogImportAfter:fogImportBefore,''),bridgeSource,'exact current core bridge outside the three approved transport helpers')
 const encodeDelta=new Function('told','news','units',exactLoop+'\nreturn {told,news,rows,gone}')
 const simple=v=>v===null||v===undefined||['string','number','boolean'].includes(typeof v)||Array.isArray(v)&&v.length===0
 const simpleWorker=r=>r[1]==='worker'&&r.every(simple)
