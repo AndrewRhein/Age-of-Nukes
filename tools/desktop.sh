@@ -356,6 +356,7 @@ godot --headless --script tools/motion_test.gd
 90 godot --headless --audio-driver Dummy --script tools/nature_resource_cache_test.gd | ^Pass: | no errors
 90 godot --headless --audio-driver Dummy --script tools/terrain_relief_test.gd | Terrain relief byte-exact | no errors
 90 godot --headless --audio-driver Dummy --script tools/terrain_relief_editor_cache_test.gd | ^Pass: | no errors
+480 node tools/terrain_relief_entry_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/farmland_test.gd | ^Pass: | no errors
 360 node tools/neutral_selection_gate.mjs | ^Pass: | no errors
 90 node tools/civilian_worker_score_test.mjs | ^Pass: | no errors
@@ -519,6 +520,7 @@ godot --headless --audio-driver Dummy --script tools/standard_reconnect_native_t
 90 godot --headless --audio-driver Dummy --script tools/formation_gesture_native_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/destination_emblems_test.gd | ^Pass: | no errors
 60 godot --headless --script tools/control_groups_ui_test.gd | ^Pass: | no errors
+360 node tools/control_group_strip_gate.mjs | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/city_views_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/production_navigation_test.gd | ^Pass: | no errors
 45 godot --headless --audio-driver Dummy --script tools/worker_dashboard_test.gd | ^Pass: | no errors
