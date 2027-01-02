@@ -127,11 +127,11 @@ export function landTest(w,p,m){
 // QA fixed macro-plan overlay. Reuse an existing civilian profile only;
 // do not enable any local-only rules, modifiers, extra queries or options.
 function fixedConquestEconomy(w,p,m){
- const r=w.room,allowed=!!p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
-  !r.scenario&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
+ const r=w.room||{},allowed=w.win===-1&&!!p.bot&&!p.dead&&!p.forfeit&&!p.god&&r.mode===1&&r.conquest===true&&r.hard===true&&!r.peace&&
+  !r.scenario&&!r.authored&&!r.front&&!r.city&&!r.stress&&!r.regicide&&!r.deathMatch&&
   (r.victory==null||['conquest','hq','time','prosperity'].includes(r.victory))
  if(allowed){m.conquestProfile=MERCHANT;m.economy=MERCHANT}
- else if(m.conquestProfile){delete m.conquestProfile;delete m.economy}
+ else if(m.conquestProfile===MERCHANT){if(m.economy===MERCHANT)delete m.economy;delete m.conquestProfile}
 }
 
 export function commandBase(w,p){
